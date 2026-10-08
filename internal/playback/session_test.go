@@ -389,6 +389,13 @@ func TestPersistAndRestore(t *testing.T) {
 	if err := s2.Play(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
+	// The saved position is restored once the player reports it is playing.
+	if snap := s2.Snapshot(); snap.PositionMS < 42000 {
+		t.Errorf("resume position shown before the seek: %d ms", snap.PositionMS)
+	}
+	loaded, _ := p2.URLs()
+	p2.status <- PlayerStatus{State: StatePlaying, URI: loaded, Volume: -1}
+	waitFor(t, "deferred seek", func() bool { return len(p2.Calls()) == 2 })
 	calls := p2.Calls()
 	var seekMS int
 	if len(calls) != 2 || calls[0] != "load 4 true" {
@@ -524,6 +531,16 @@ func TestTransferMovesPlayback(t *testing.T) {
 	if err := h.svc.Transfer(ctx, from.id, to.id); err != nil {
 		t.Fatal(err)
 	}
+	loaded, _ := to.URLs()
+	to.status <- PlayerStatus{State: StatePlaying, URI: loaded, Volume: -1}
+	waitFor(t, "deferred seek", func() bool {
+		for _, c := range to.Calls() {
+			if strings.HasPrefix(c, "seek") {
+				return true
+			}
+		}
+		return false
+	})
 	if c := from.Calls(); c[len(c)-1] != "stop" {
 		t.Errorf("source not stopped: %v", c)
 	}

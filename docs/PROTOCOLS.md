@@ -112,6 +112,9 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
 - If a renderer rejects `SetNextAVTransportURI`, or its SCPD doesn't list it, gapless is turned off
   for that renderer and the session falls back to loading the next track when one ends.
 - `Play` is retried for up to about 2 s when a renderer answers `701 Transition not available`.
+- Resuming at a position (transfer between players, resume after a restart) loads the track,
+  waits until the renderer reports `PLAYING`, and only then sends `Seek`, retrying a few times.
+  Renderers reject or ignore `Seek` while they are still `TRANSITIONING`.
 - Renderers often report the old state for a moment after a command (a poll or event still saying
   `PLAYING` right after `Pause`, the old `RelTime` after `Seek`, the old volume after `SetVolume`).
   For 4 s after a command, the session ignores reports that contradict it, until the renderer

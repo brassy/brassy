@@ -56,5 +56,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - "Move playback here" (formerly "Transfer here") on the Devices page now moves whatever is
   playing, even after the device picker was already switched to the target. It always starts
   playback on the target player.
+- Moving playback to a UPnP renderer, and resuming after a restart, keep the current position
+  instead of starting the track from the beginning. The seek is now sent once the renderer has
+  started playing, because renderers reject or ignore it while still buffering.
 
 [Unreleased]: https://github.com/OWNER/music-server/commits/main

@@ -22,6 +22,7 @@ import (
 )
 
 type rig struct {
+	drv    *upnp.Driver
 	fake   *upnptest.Renderer
 	svc    *playback.Service
 	reg    *playback.Registry
@@ -73,7 +74,7 @@ func newRig(t *testing.T, o upnptest.Options) *rig {
 	if err := drv.Add(ctx, fake.Location()); err != nil {
 		t.Fatal(err)
 	}
-	return &rig{fake: fake, svc: svc, reg: reg, server: server}
+	return &rig{drv: drv, fake: fake, svc: svc, reg: reg, server: server}
 }
 
 func eventually(t *testing.T, what string, cond func() bool) {
@@ -163,9 +164,8 @@ func TestNonGaplessFallbackAndPolling(t *testing.T) {
 	eventually(t, "playing (polled)", func() bool { return s.Snapshot().State == playback.StatePlaying })
 	r.fake.FinishTrack()
 	eventually(t, "advance by reloading", func() bool { return s.Snapshot().Index == 1 })
-	if n := count(r.fake.Actions(), "SetAVTransportURI"); n != 2 {
-		t.Errorf("SetAVTransportURI called %d times", n)
-	}
+	// The session publishes the new index just before it sends SetAVTransportURI.
+	eventually(t, "second SetAVTransportURI", func() bool { return count(r.fake.Actions(), "SetAVTransportURI") == 2 })
 	if count(r.fake.Actions(), "SetNextAVTransportURI") != 0 {
 		t.Error("SetNextAVTransportURI must not be used")
 	}
@@ -259,4 +259,42 @@ func TestNoFlickerWithSlowRenderer(t *testing.T) {
 		t.Fatal(err)
 	}
 	watch("after volume", 2*time.Second, func(x playback.Snapshot) bool { return x.Volume == 70 })
+}
+
+// TestTransferKeepsPosition moves playback to a renderer that rejects Seek until
+// it has started playing, as real renderers do: the position must be kept.
+func TestTransferKeepsPosition(t *testing.T) {
+	r := newRig(t, upnptest.Options{Lag: 500 * time.Millisecond})
+	ctx := context.Background()
+	src := upnptest.New(upnptest.Options{Name: "Source", UDN: "uuid:00000000-0000-0000-0000-0000000000a1"})
+	defer src.Close()
+	if err := r.drv.Add(ctx, src.Location()); err != nil {
+		t.Fatal(err)
+	}
+	from, err := r.svc.Session(src.UDN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := from.Enqueue(ctx, []int64{1, 2}, playback.ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "source playing", func() bool { return from.Snapshot().State == playback.StatePlaying })
+	if err := from.Seek(ctx, 90*time.Second); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := r.svc.Transfer(ctx, src.UDN, r.fake.UDN); err != nil {
+		t.Fatal(err)
+	}
+	to, _ := r.svc.Session(r.fake.UDN)
+	eventually(t, "target playing near 90 s", func() bool {
+		state, _, _, _ := r.fake.State()
+		return state == "PLAYING" && r.fake.Position() >= 89*time.Second
+	})
+	if snap := to.Snapshot(); snap.PositionMS < 89000 {
+		t.Errorf("session position = %d ms", snap.PositionMS)
+	}
+	if state, _, _, _ := src.State(); state != "STOPPED" {
+		t.Errorf("source state = %s", state)
+	}
 }

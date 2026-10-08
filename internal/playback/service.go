@@ -309,16 +309,6 @@ func (s *Service) Transfer(ctx context.Context, from, to string) error {
 			dst.publish()
 			return nil
 		}
-		if err := dst.load(dst.cur, true); err != nil {
-			return err
-		}
-		if pos > time.Second && dst.player.Capabilities().Seek {
-			c, cancel := dst.playerCtx()
-			defer cancel()
-			if err := dst.player.Seek(c, pos); err == nil {
-				dst.setPos(pos)
-			}
-		}
-		return nil
+		return dst.loadFrom(dst.cur, pos)
 	})
 }

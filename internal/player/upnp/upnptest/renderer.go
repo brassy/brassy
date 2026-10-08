@@ -30,6 +30,8 @@ type Options struct {
 	NoGapless bool
 	// NoEvents makes SUBSCRIBE fail so the control point has to poll.
 	NoEvents bool
+	// UDN overrides the device's unique name (default: a fixed placeholder).
+	UDN string
 	// Addr is the listen address (default: a random port on 127.0.0.1).
 	Addr string
 	// AutoAdvance finishes tracks when their duration has elapsed, like a real device.
@@ -73,7 +75,10 @@ func New(o Options) *Renderer {
 	if o.Model == "" {
 		o.Model = "Fake 1"
 	}
-	r := &Renderer{UDN: "uuid:00000000-0000-0000-0000-00000000fa4e", o: o, state: "NO_MEDIA_PRESENT", volume: 30,
+	if o.UDN == "" {
+		o.UDN = "uuid:00000000-0000-0000-0000-00000000fa4e"
+	}
+	r := &Renderer{UDN: o.UDN, o: o, state: "NO_MEDIA_PRESENT", volume: 30,
 		subs: map[string]string{}, seq: map[string]int{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /desc.xml", r.description)
@@ -141,6 +146,13 @@ func (r *Renderer) State() (state, uri, next string, volume int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.state, r.uri, r.nextURI, r.volume
+}
+
+// Position returns the current playback position.
+func (r *Renderer) Position() time.Duration {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.position()
 }
 
 // Metadata returns the DIDL-Lite sent with the current URI.
@@ -307,6 +319,11 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 			code = 701
 			break
 		}
+		if r.o.Lag > 0 && r.state != "PLAYING" {
+			// Real renderers buffer before playing.
+			r.state = "TRANSITIONING"
+			notifyAVT = true
+		}
 		r.later(func() bool {
 			if r.state != "PLAYING" {
 				r.posAt = time.Now()
@@ -325,6 +342,10 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 		r.state = "STOPPED"
 		notifyAVT = true
 	case "avt/Seek":
+		if r.state != "PLAYING" && r.state != "PAUSED_PLAYBACK" {
+			code = 701 // transition not available while stopped or buffering
+			break
+		}
 		target := parseHMS(a["Target"])
 		r.later(func() bool {
 			r.pos = target

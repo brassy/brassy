@@ -121,10 +121,13 @@ type Session struct {
 	expVolUntil   time.Time
 	expMute       bool
 	expMuteUntil  time.Time
-	scrobbled     bool
-	lastPersist   time.Time
-	dirtyQueue    bool
-	dirtyState    bool
+	// startAt is a position to seek to once the player reports that the loaded
+	// track is playing. Renderers reject or ignore Seek while still buffering.
+	startAt     time.Duration
+	scrobbled   bool
+	lastPersist time.Time
+	dirtyQueue  bool
+	dirtyState  bool
 }
 
 func newSession(svc *Service, id string) *Session {
@@ -347,6 +350,9 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		s.expectStop = false
 		s.syncPos(st.Position, prev == StatePlaying)
 		if wasLoading {
+			if s.startAt > 0 {
+				s.seekToStart()
+			}
 			s.preloadNext()
 		}
 	case StatePaused:
@@ -530,6 +536,7 @@ func (s *Session) load(pos int, autoplay bool) error {
 	s.state = StateLoading
 	s.loadStarted = time.Now()
 	s.expStateUntil, s.expPosUntil = time.Time{}, time.Time{}
+	s.startAt = 0
 	s.dirtyState = true
 	s.publish()
 	ctx, cancel := s.playerCtx()
@@ -545,6 +552,42 @@ func (s *Session) load(pos int, autoplay bool) error {
 		s.publish()
 	}
 	return nil
+}
+
+// loadFrom loads queue position pos and resumes it at startAt once playing.
+func (s *Session) loadFrom(pos int, startAt time.Duration) error {
+	if err := s.load(pos, true); err != nil {
+		return err
+	}
+	if startAt > time.Second && s.player.Capabilities().Seek {
+		s.startAt = startAt
+		// Show the resume position straight away and ignore the renderer's
+		// early "0:00" reports until the seek has happened.
+		s.pos = startAt
+		s.expPosUntil = time.Now().Add(loadGrace)
+		s.publish()
+	}
+	return nil
+}
+
+// seekToStart performs the deferred seek recorded by loadFrom.
+func (s *Session) seekToStart() {
+	target := s.startAt
+	s.startAt = 0
+	var err error
+	for attempt := 0; attempt < 5; attempt++ {
+		c, cancel := s.playerCtx()
+		err = s.player.Seek(c, target)
+		cancel()
+		if err == nil {
+			s.setPos(target)
+			s.expPosUntil = time.Now().Add(commandGrace)
+			return
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	s.log.Warn().Err(err).Dur("position", target).Msg("could not resume at the saved position")
+	s.expPosUntil = time.Time{}
 }
 
 // preloadNext hands the following item to gapless-capable players.
@@ -620,20 +663,7 @@ func (s *Session) Play(ctx context.Context, index *int) error {
 			return nil
 		}
 		// Stopped, detached or restored after a restart: reload and resume.
-		pos := max(s.cur, 0)
-		resume := s.pos
-		if err := s.load(pos, true); err != nil {
-			return err
-		}
-		if resume > 5*time.Second && s.player.Capabilities().Seek {
-			c, cancel := s.playerCtx()
-			defer cancel()
-			if err := s.player.Seek(c, resume); err == nil {
-				s.setPos(resume)
-				s.expPosUntil = time.Now().Add(commandGrace)
-			}
-		}
-		return nil
+		return s.loadFrom(max(s.cur, 0), s.pos)
 	})
 }
 
