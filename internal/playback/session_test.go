@@ -395,12 +395,14 @@ func TestPersistAndRestore(t *testing.T) {
 	}
 	loaded, _ := p2.URLs()
 	p2.status <- PlayerStatus{State: StatePlaying, URI: loaded, Volume: -1}
-	waitFor(t, "deferred seek", func() bool { return len(p2.Calls()) == 2 })
+	// The player is muted while it starts, so the start of the track is never heard.
+	waitFor(t, "deferred seek and unmute", func() bool { return len(p2.Calls()) == 4 })
 	calls := p2.Calls()
 	var seekMS int
-	if len(calls) != 2 || calls[0] != "load 4 true" {
+	if len(calls) != 4 || calls[0] != "mute true" || calls[1] != "load 4 true" || calls[3] != "mute false" {
 		t.Fatalf("resume calls = %v", calls)
 	}
+	calls = calls[1:]
 	if _, err := fmt.Sscanf(calls[1], "seek %d", &seekMS); err != nil || seekMS < 42000 || seekMS > 44000 {
 		t.Errorf("resume seek = %q", calls[1])
 	}
@@ -544,8 +546,12 @@ func TestTransferMovesPlayback(t *testing.T) {
 	if c := from.Calls(); c[len(c)-1] != "stop" {
 		t.Errorf("source not stopped: %v", c)
 	}
+	waitFor(t, "unmute", func() bool {
+		c := to.Calls()
+		return c[len(c)-1] == "mute false"
+	})
 	calls := to.Calls()
-	if len(calls) < 2 || calls[0] != "load 2 true" || !strings.HasPrefix(calls[1], "seek 3") {
+	if len(calls) < 3 || calls[0] != "mute true" || calls[1] != "load 2 true" || !strings.HasPrefix(calls[2], "seek 3") {
 		t.Errorf("target calls = %v", calls)
 	}
 	if snap := dst.Snapshot(); snap.QueueLength != 3 || snap.Index != 1 {

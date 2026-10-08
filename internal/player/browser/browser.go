@@ -81,7 +81,7 @@ func (p *Player) Info() playback.PlayerInfo {
 }
 
 func (p *Player) Capabilities() playback.Capabilities {
-	return playback.Capabilities{Gapless: false, Volume: true, Seek: true}
+	return playback.Capabilities{Gapless: false, Volume: true, Seek: true, StartAt: true}
 }
 
 func (p *Player) cmd(c Command) error {
@@ -95,7 +95,7 @@ func (p *Player) cmd(c Command) error {
 }
 
 func (p *Player) Load(_ context.Context, item playback.StreamItem, autoplay bool) error {
-	return p.cmd(Command{Cmd: "load", URL: item.URL, MIME: item.MIME, Autoplay: autoplay,
+	return p.cmd(Command{Cmd: "load", URL: item.URL, MIME: item.MIME, Autoplay: autoplay, PositionMS: item.StartAt.Milliseconds(),
 		Title: item.Meta.Title, Artist: item.Meta.Artist, Album: item.Meta.Album, ArtURL: item.Meta.ArtURL})
 }
 

@@ -172,6 +172,14 @@ func (r *Renderer) Load(ctx context.Context, item playback.StreamItem, autoplay 
 	r.cur.Position = 0
 	r.cur.Duration = item.Duration
 	r.mu.Unlock()
+	if item.StartAt > 0 && r.caps.Seek {
+		// Many renderers accept Seek on a loaded, stopped transport, so playback
+		// starts at the right place. Those that refuse are sought by the session
+		// once playing (muted in the meantime), so the error is not fatal.
+		if _, err := r.avt(ctx, "Seek", Arg{"Unit", "REL_TIME"}, Arg{"Target", formatTarget(item.StartAt)}); err != nil {
+			r.log.Debug().Err(err).Msg("Seek before Play refused")
+		}
+	}
 	if autoplay {
 		if err := r.play(ctx); err != nil {
 			return err

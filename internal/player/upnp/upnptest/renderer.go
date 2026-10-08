@@ -30,6 +30,9 @@ type Options struct {
 	NoGapless bool
 	// NoEvents makes SUBSCRIBE fail so the control point has to poll.
 	NoEvents bool
+	// SeekWhenStopped accepts Seek on a loaded but stopped transport, so playback
+	// can start at the sought position. Otherwise Seek needs PLAYING or PAUSED.
+	SeekWhenStopped bool
 	// UDN overrides the device's unique name (default: a fixed placeholder).
 	UDN string
 	// Addr is the listen address (default: a random port on 127.0.0.1).
@@ -62,6 +65,7 @@ type Renderer struct {
 	subs     map[string]string // service -> callback URL
 	seq      map[string]int
 	closed   bool
+	audible  []time.Duration // positions at which sound started (playing and not muted)
 }
 
 // New starts a fake renderer.
@@ -146,6 +150,21 @@ func (r *Renderer) State() (state, uri, next string, volume int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.state, r.uri, r.nextURI, r.volume
+}
+
+// AudibleStarts returns the positions at which sound started: Play while not
+// muted, or unmuting while playing.
+func (r *Renderer) AudibleStarts() []time.Duration {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]time.Duration{}, r.audible...)
+}
+
+// Muted reports the device mute state.
+func (r *Renderer) Muted() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.muted
 }
 
 // Position returns the current playback position.
@@ -327,6 +346,9 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 		r.later(func() bool {
 			if r.state != "PLAYING" {
 				r.posAt = time.Now()
+				if !r.muted {
+					r.audible = append(r.audible, r.pos)
+				}
 			}
 			r.state = "PLAYING"
 			return true
@@ -342,6 +364,10 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 		r.state = "STOPPED"
 		notifyAVT = true
 	case "avt/Seek":
+		if r.state == "STOPPED" && r.o.SeekWhenStopped && r.uri != "" {
+			r.pos, r.posAt = parseHMS(a["Target"]), time.Time{}
+			break
+		}
 		if r.state != "PLAYING" && r.state != "PAUSED_PLAYBACK" {
 			code = 701 // transition not available while stopped or buffering
 			break
@@ -370,7 +396,13 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 		out = [][2]string{{"CurrentMute", boolStr(r.muted)}}
 	case "rc/SetMute":
 		m := a["DesiredMute"] == "1"
-		r.later(func() bool { r.muted = m; return true }, &notifyRC)
+		r.later(func() bool {
+			if r.muted && !m && r.state == "PLAYING" {
+				r.audible = append(r.audible, r.position())
+			}
+			r.muted = m
+			return true
+		}, &notifyRC)
 	case "cm/GetProtocolInfo":
 		out = [][2]string{{"Source", ""}, {"Sink", "http-get:*:audio/flac:*,http-get:*:audio/mpeg:*,http-get:*:audio/wav:*"}}
 	default:

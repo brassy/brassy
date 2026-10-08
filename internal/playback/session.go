@@ -123,7 +123,10 @@ type Session struct {
 	expMuteUntil  time.Time
 	// startAt is a position to seek to once the player reports that the loaded
 	// track is playing. Renderers reject or ignore Seek while still buffering.
-	startAt     time.Duration
+	startAt time.Duration
+	// startMuted is set while the player is muted to hide the start of a track
+	// that is about to be sought to startAt.
+	startMuted  bool
 	scrobbled   bool
 	lastPersist time.Time
 	dirtyQueue  bool
@@ -351,7 +354,9 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		s.syncPos(st.Position, prev == StatePlaying)
 		if wasLoading {
 			if s.startAt > 0 {
-				s.seekToStart()
+				s.seekToStart(st.Position)
+			} else if s.startMuted {
+				s.scheduleUnmute()
 			}
 			s.preloadNext()
 		}
@@ -451,6 +456,9 @@ func (s *Session) tick() {
 		s.recordPlayIfDue(false)
 		s.publish()
 	}
+	if s.startMuted && time.Since(s.loadStarted) > loadGrace {
+		s.unmuteAfterStart() // never leave the player muted
+	}
 	if s.state == StateLoading && time.Since(s.loadStarted) > loadGrace {
 		s.state = StateStopped
 		s.lastErr = "the player did not start playback"
@@ -516,12 +524,21 @@ func (s *Session) item(pos int) (StreamItem, error) {
 
 // load starts playing queue position pos.
 func (s *Session) load(pos int, autoplay bool) error {
+	return s.loadAt(pos, autoplay, 0)
+}
+
+// loadAt loads queue position pos, asking the player to start at startAt.
+func (s *Session) loadAt(pos int, autoplay bool, startAt time.Duration) error {
 	if s.player == nil {
 		return ErrOffline
 	}
 	item, err := s.item(pos)
 	if err != nil {
 		return err
+	}
+	item.StartAt = startAt
+	if startAt == 0 && s.startMuted {
+		s.unmuteAfterStart() // a new track must not inherit a muted start
 	}
 	s.recordPlayIfDue(false)
 	s.cur = pos
@@ -554,26 +571,56 @@ func (s *Session) load(pos int, autoplay bool) error {
 	return nil
 }
 
-// loadFrom loads queue position pos and resumes it at startAt once playing.
+// loadFrom loads queue position pos and resumes it at startAt.
+//
+// Players that honour StreamItem.StartAt start there directly. Others (UPnP
+// renderers, which usually reject Seek before playback) are muted, started,
+// sought once they report playing, and unmuted, so the beginning of the track
+// is never heard.
 func (s *Session) loadFrom(pos int, startAt time.Duration) error {
-	if err := s.load(pos, true); err != nil {
+	if s.player == nil {
+		return ErrOffline
+	}
+	caps := s.player.Capabilities()
+	if startAt <= time.Second || !caps.Seek {
+		return s.load(pos, true)
+	}
+	if !caps.StartAt && caps.Volume && !s.muted {
+		c, cancel := s.playerCtx()
+		err := s.player.SetMute(c, true)
+		cancel()
+		if err == nil {
+			s.startMuted = true
+			// The mute is internal: keep showing the user's setting.
+			s.expMute, s.expMuteUntil = false, time.Now().Add(loadGrace)
+		}
+	}
+	if err := s.loadAt(pos, true, startAt); err != nil {
+		if s.startMuted {
+			s.unmuteAfterStart()
+		}
 		return err
 	}
-	if startAt > time.Second && s.player.Capabilities().Seek {
-		s.startAt = startAt
-		// Show the resume position straight away and ignore the renderer's
-		// early "0:00" reports until the seek has happened.
-		s.pos = startAt
-		s.expPosUntil = time.Now().Add(loadGrace)
-		s.publish()
-	}
+	s.startAt = startAt
+	// Show the resume position straight away and ignore the player's early
+	// "0:00" reports until it has reached it.
+	s.pos = startAt
+	s.expPosUntil = time.Now().Add(loadGrace)
+	s.publish()
 	return nil
 }
 
-// seekToStart performs the deferred seek recorded by loadFrom.
-func (s *Session) seekToStart() {
+// seekToStart performs the deferred seek recorded by loadFrom, unless the player
+// already started at the right position (reported is its first PLAYING position).
+func (s *Session) seekToStart(reported time.Duration) {
 	target := s.startAt
 	s.startAt = 0
+	defer s.scheduleUnmute()
+	if absDur(reported-target) <= endSlack {
+		s.setPos(reported)
+		s.expPosUntil = time.Time{}
+		return
+	}
 	var err error
 	for attempt := 0; attempt < 5; attempt++ {
 		c, cancel := s.playerCtx()
@@ -588,6 +635,37 @@ func (s *Session) seekToStart() {
 	}
 	s.log.Warn().Err(err).Dur("position", target).Msg("could not resume at the saved position")
 	s.expPosUntil = time.Time{}
+}
+
+// scheduleUnmute lifts a start mute shortly after the seek, once the renderer
+// has flushed the audio from the old position.
+func (s *Session) scheduleUnmute() {
+	if !s.startMuted {
+		return
+	}
+	go func() {
+		time.Sleep(400 * time.Millisecond)
+		_ = s.do(s.svc.ctx, func() error {
+			if s.startMuted {
+				s.unmuteAfterStart()
+			}
+			return nil
+		})
+	}()
+}
+
+// unmuteAfterStart restores sound after a muted start.
+func (s *Session) unmuteAfterStart() {
+	s.startMuted = false
+	if s.player == nil {
+		return
+	}
+	c, cancel := s.playerCtx()
+	defer cancel()
+	if err := s.player.SetMute(c, false); err != nil {
+		s.log.Warn().Err(err).Msg("could not unmute after resuming")
+	}
+	s.expMute, s.expMuteUntil = s.muted, time.Now().Add(commandGrace)
 }
 
 // preloadNext hands the following item to gapless-capable players.

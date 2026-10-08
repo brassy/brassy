@@ -261,40 +261,74 @@ func TestNoFlickerWithSlowRenderer(t *testing.T) {
 	watch("after volume", 2*time.Second, func(x playback.Snapshot) bool { return x.Volume == 70 })
 }
 
-// TestTransferKeepsPosition moves playback to a renderer that rejects Seek until
-// it has started playing, as real renderers do: the position must be kept.
+// TestTransferKeepsPosition moves playback to a slow renderer and checks that it
+// continues at the same position without ever being heard from the start of the
+// track: either the renderer accepts Seek before Play, or the session mutes it
+// until the seek has happened.
 func TestTransferKeepsPosition(t *testing.T) {
-	r := newRig(t, upnptest.Options{Lag: 500 * time.Millisecond})
-	ctx := context.Background()
-	src := upnptest.New(upnptest.Options{Name: "Source", UDN: "uuid:00000000-0000-0000-0000-0000000000a1"})
-	defer src.Close()
-	if err := r.drv.Add(ctx, src.Location()); err != nil {
-		t.Fatal(err)
-	}
-	from, err := r.svc.Session(src.UDN)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := from.Enqueue(ctx, []int64{1, 2}, playback.ModeReplace, true, 0); err != nil {
-		t.Fatal(err)
-	}
-	eventually(t, "source playing", func() bool { return from.Snapshot().State == playback.StatePlaying })
-	if err := from.Seek(ctx, 90*time.Second); err != nil {
-		t.Fatal(err)
-	}
+	for _, tc := range []struct {
+		name            string
+		seekWhenStopped bool
+	}{{"seek before play", true}, {"muted start", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t, upnptest.Options{Lag: 500 * time.Millisecond, SeekWhenStopped: tc.seekWhenStopped})
+			ctx := context.Background()
+			src := upnptest.New(upnptest.Options{Name: "Source", UDN: "uuid:00000000-0000-0000-0000-0000000000a1"})
+			defer src.Close()
+			if err := r.drv.Add(ctx, src.Location()); err != nil {
+				t.Fatal(err)
+			}
+			from, err := r.svc.Session(src.UDN)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := from.Enqueue(ctx, []int64{1, 2}, playback.ModeReplace, true, 0); err != nil {
+				t.Fatal(err)
+			}
+			eventually(t, "source playing", func() bool { return from.Snapshot().State == playback.StatePlaying })
+			if err := from.Seek(ctx, 90*time.Second); err != nil {
+				t.Fatal(err)
+			}
 
-	if err := r.svc.Transfer(ctx, src.UDN, r.fake.UDN); err != nil {
-		t.Fatal(err)
-	}
-	to, _ := r.svc.Session(r.fake.UDN)
-	eventually(t, "target playing near 90 s", func() bool {
-		state, _, _, _ := r.fake.State()
-		return state == "PLAYING" && r.fake.Position() >= 89*time.Second
-	})
-	if snap := to.Snapshot(); snap.PositionMS < 89000 {
-		t.Errorf("session position = %d ms", snap.PositionMS)
-	}
-	if state, _, _, _ := src.State(); state != "STOPPED" {
-		t.Errorf("source state = %s", state)
+			if err := r.svc.Transfer(ctx, src.UDN, r.fake.UDN); err != nil {
+				t.Fatal(err)
+			}
+			to, _ := r.svc.Session(r.fake.UDN)
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				if to.Snapshot().Muted {
+					t.Fatal("the internal start mute must not be shown to the user")
+				}
+				state, _, _, _ := r.fake.State()
+				if state == "PLAYING" && r.fake.Position() >= 89*time.Second && !r.fake.Muted() {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("target not playing unmuted near 90 s: state %s, position %v, muted %v",
+						state, r.fake.Position(), r.fake.Muted())
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			for _, p := range r.fake.AudibleStarts() {
+				if p < 89*time.Second {
+					t.Errorf("sound started at %v, before the resume position", p)
+				}
+			}
+			if snap := to.Snapshot(); snap.PositionMS < 89000 {
+				t.Errorf("session position = %d ms", snap.PositionMS)
+			}
+			if state, _, _, _ := src.State(); state != "STOPPED" {
+				t.Errorf("source state = %s", state)
+			}
+			if tc.seekWhenStopped {
+				var afterPlay bool
+				for _, a := range r.fake.Actions() {
+					afterPlay = afterPlay || a == "Play"
+					if afterPlay && a == "Seek" {
+						t.Error("no second Seek is needed when the renderer started at the position")
+					}
+				}
+			}
+		})
 	}
 }

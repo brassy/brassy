@@ -30,6 +30,9 @@ type Capabilities struct {
 	Gapless       bool     `json:"gapless"`
 	Volume        bool     `json:"volume"`
 	Seek          bool     `json:"seek"`
+	// StartAt means Load reliably honours StreamItem.StartAt, so the session
+	// never needs to seek (or mute) after starting.
+	StartAt bool `json:"startAt"`
 }
 
 // PlayerInfo identifies a player.
@@ -69,6 +72,9 @@ type StreamItem struct {
 	MIME     string
 	Meta     TrackMeta
 	Duration time.Duration
+	// StartAt asks the player to begin at this position. Players that cannot are
+	// sought by the session once they report that playback has started.
+	StartAt time.Duration
 }
 
 // PlayerStatus is pushed by drivers whenever something changes.

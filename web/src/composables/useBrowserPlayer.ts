@@ -89,6 +89,9 @@ export class BrowserPlayer {
         this.url = c.url ?? '';
         this.stopped = false;
         a.src = this.url;
+        // Start at the requested position before playing, so the beginning of the
+        // track is never heard (the media element applies it once metadata loads).
+        if (c.positionMs) a.currentTime = c.positionMs / 1000;
         this.setMediaSession(c);
         if (c.autoplay) await this.tryPlay();
         else this.send({ state: 'paused' });

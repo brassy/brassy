@@ -59,5 +59,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - Moving playback to a UPnP renderer, and resuming after a restart, keep the current position
   instead of starting the track from the beginning. The seek is now sent once the renderer has
   started playing, because renderers reject or ignore it while still buffering.
+- The start of the track is no longer heard briefly when playback resumes at a position. The
+  browser player starts at the position directly. UPnP renderers are first asked to seek before
+  playing, and otherwise stay muted until the seek has happened.
+- "Move playback here" no longer shows on the device that is already playing, or because of paused
+  sessions left over from closed browser tabs.
 
 [Unreleased]: https://github.com/OWNER/music-server/commits/main

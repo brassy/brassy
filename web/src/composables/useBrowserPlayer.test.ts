@@ -23,6 +23,13 @@ describe('BrowserPlayer', () => {
     expect(reports.at(-1)?.state).toBe('stopped');
   });
 
+  it('starts at the requested position', async () => {
+    const p = new BrowserPlayer(() => {});
+    vi.spyOn(p.audio, 'play').mockResolvedValue();
+    await p.handle({ cmd: 'load', url: '/stream/3', autoplay: true, positionMs: 42000 });
+    expect(p.audio.currentTime).toBe(42);
+  });
+
   it('reports paused when autoplay is blocked', async () => {
     const reports: BrowserStatus[] = [];
     const p = new BrowserPlayer((s) => reports.push(s));
