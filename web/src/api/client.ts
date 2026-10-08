@@ -1,0 +1,131 @@
+import type {
+  Album,
+  AlbumSummary,
+  Artist,
+  ArtistSummary,
+  Device,
+  Folder,
+  Genre,
+  Page,
+  QueueMode,
+  QueuePage,
+  QueueSource,
+  ScanStatus,
+  SearchResult,
+  Session,
+  Settings,
+  Stats,
+  SystemInfo,
+  Track,
+} from './types';
+
+const BASE = '/api/v1';
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+type Params = Record<string, string | number | boolean | undefined | null>;
+
+function query(params?: Params): string {
+  if (!params) return '';
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '') q.set(k, String(v));
+  }
+  const s = q.toString();
+  return s ? `?${s}` : '';
+}
+
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  params?: Params,
+): Promise<T> {
+  const res = await fetch(BASE + path + query(params), {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 202 || res.status === 204) {
+    const text = await res.text();
+    return (text ? JSON.parse(text) : undefined) as T;
+  }
+  const data = await res.json().catch(() => undefined);
+  if (!res.ok) {
+    const err = data?.error;
+    throw new ApiError(res.status, err?.code ?? 'error', err?.message ?? res.statusText);
+  }
+  return data as T;
+}
+
+const enc = encodeURIComponent;
+
+export const api = {
+  stats: () => request<Stats>('GET', '/library/stats'),
+  albums: (p: Params) => request<Page<AlbumSummary>>('GET', '/albums', undefined, p),
+  album: (id: number) => request<Album>('GET', `/albums/${id}`),
+  artists: (p: Params) => request<Page<ArtistSummary>>('GET', '/artists', undefined, p),
+  artist: (id: number) => request<Artist>('GET', `/artists/${id}`),
+  genres: () => request<Page<Genre>>('GET', '/genres'),
+  genre: (id: number) => request<Genre>('GET', `/genres/${id}`),
+  track: (id: number) => request<Track>('GET', `/tracks/${id}`),
+  folder: (path: string) => request<Folder>('GET', '/folders', undefined, { path }),
+  search: (q: string, limit = 20) =>
+    request<SearchResult>('GET', '/search', undefined, { q, limit }),
+  recentlyAdded: (limit = 20) =>
+    request<{ items: AlbumSummary[] }>('GET', '/recent/added', undefined, { limit }),
+  recentlyPlayed: (limit = 20) =>
+    request<{ items: AlbumSummary[] }>('GET', '/recent/played', undefined, { limit }),
+  randomAlbums: (limit = 20) =>
+    request<{ items: AlbumSummary[] }>('GET', '/random/albums', undefined, { limit }),
+
+  devices: () => request<{ items: Device[] }>('GET', '/devices'),
+  updateDevice: (id: string, patch: Partial<{ name: string; maxVolume: number }>) =>
+    request<Device>('PATCH', `/devices/${enc(id)}`, patch),
+  discover: () => request<void>('POST', '/devices/discover'),
+
+  session: (id: string) => request<Session>('GET', `/sessions/${enc(id)}`),
+  queue: (id: string, p?: Params) =>
+    request<QueuePage>('GET', `/sessions/${enc(id)}/queue`, undefined, p),
+  enqueue: (id: string, source: QueueSource, mode: QueueMode, play: boolean, startIndex?: number) =>
+    request<Session>('POST', `/sessions/${enc(id)}/queue`, { ...source, mode, play, startIndex }),
+  moveInQueue: (id: string, from: number, to: number) =>
+    request<Session>('PATCH', `/sessions/${enc(id)}/queue`, { move: { from, to } }),
+  removeFromQueue: (id: string, positions: number[]) =>
+    request<Session>('PATCH', `/sessions/${enc(id)}/queue`, { remove: positions }),
+  clearQueue: (id: string) => request<Session>('DELETE', `/sessions/${enc(id)}/queue`),
+  play: (id: string, index?: number) =>
+    request<Session>(
+      'POST',
+      `/sessions/${enc(id)}/play`,
+      index === undefined ? undefined : { index },
+    ),
+  pause: (id: string) => request<Session>('POST', `/sessions/${enc(id)}/pause`),
+  stop: (id: string) => request<Session>('POST', `/sessions/${enc(id)}/stop`),
+  next: (id: string) => request<Session>('POST', `/sessions/${enc(id)}/next`),
+  previous: (id: string) => request<Session>('POST', `/sessions/${enc(id)}/previous`),
+  seek: (id: string, positionMs: number) =>
+    request<Session>('POST', `/sessions/${enc(id)}/seek`, { positionMs: Math.round(positionMs) }),
+  setVolume: (id: string, volume: number) =>
+    request<Session>('PUT', `/sessions/${enc(id)}/volume`, { volume: Math.round(volume) }),
+  setMuted: (id: string, muted: boolean) =>
+    request<Session>('PUT', `/sessions/${enc(id)}/volume`, { muted }),
+  setMode: (id: string, mode: { shuffle?: boolean; repeat?: 'off' | 'one' | 'all' }) =>
+    request<Session>('PUT', `/sessions/${enc(id)}/mode`, mode),
+  transfer: (id: string, toDeviceId: string) =>
+    request<Session>('POST', `/sessions/${enc(id)}/transfer`, { toDeviceId }),
+
+  scanStatus: () => request<ScanStatus>('GET', '/scan'),
+  startScan: (full = false) => request<ScanStatus>('POST', '/scan', { full }),
+  settings: () => request<Settings>('GET', '/settings'),
+  updateSettings: (musicDirs: string[]) => request<Settings>('PUT', '/settings', { musicDirs }),
+  system: () => request<SystemInfo>('GET', '/system'),
+};

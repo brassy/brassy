@@ -35,7 +35,8 @@ when the files are unmodified), Unlicense, CC0-1.0.
 **Not allowed:** GPL, AGPL, SSPL, or any dependency without a license.
 
 CI runs `go-licenses check ./... --allowed_licenses=MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,MPL-2.0`
-and `npx license-checker --onlyAllow "MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0;0BSD"` for `web/`.
+and `license-checker-rseidelsohn --onlyAllow "MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0;0BSD;MPL-2.0"`
+for `web/` (both via `make licenses`). MPL-2.0 is allowed for build tools such as `lightningcss`, used unmodified.
 
 ## 3. Planned dependencies (to re-verify when adding)
 

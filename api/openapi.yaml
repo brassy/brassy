@@ -1,0 +1,700 @@
+openapi: 3.1.0
+info:
+  title: musicd API
+  version: 0.1.0
+  description: |
+    JSON API used by the bundled web UI. Real-time updates are delivered over the
+    WebSocket at `/api/v1/events` (see docs/API.md). Errors use the `Error` schema
+    with a matching HTTP status.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: /api/v1
+tags:
+  - name: library
+  - name: devices
+  - name: sessions
+  - name: admin
+paths:
+  /library/stats:
+    get:
+      tags: [library]
+      operationId: getStats
+      responses:
+        "200": { description: Library summary, content: { application/json: { schema: { $ref: "#/components/schemas/Stats" } } } }
+  /albums:
+    get:
+      tags: [library]
+      operationId: listAlbums
+      parameters:
+        - { name: artistId, in: query, schema: { type: integer, format: int64 } }
+        - { name: genreId, in: query, schema: { type: integer, format: int64 } }
+        - { name: year, in: query, schema: { type: integer } }
+        - { name: decade, in: query, schema: { type: integer }, description: "First year of the decade, e.g. 1990" }
+        - { name: format, in: query, schema: { type: string, enum: [lossless, hires] } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string, enum: [title, artist, year, added, random] } }
+        - { name: order, in: query, schema: { type: string, enum: [asc, desc] } }
+        - { name: seed, in: query, schema: { type: integer }, description: "Keeps random order stable across pages" }
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200": { description: Albums, content: { application/json: { schema: { $ref: "#/components/schemas/AlbumPage" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+  /albums/{id}:
+    get:
+      tags: [library]
+      operationId: getAlbum
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Album with discs and tracks, content: { application/json: { schema: { $ref: "#/components/schemas/Album" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+  /artists:
+    get:
+      tags: [library]
+      operationId: listArtists
+      parameters:
+        - { name: role, in: query, schema: { type: string, enum: [albumartist, artist, composer, conductor] } }
+        - { name: q, in: query, schema: { type: string } }
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200": { description: Artists, content: { application/json: { schema: { $ref: "#/components/schemas/ArtistPage" } } } }
+  /artists/{id}:
+    get:
+      tags: [library]
+      operationId: getArtist
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Artist with grouped albums, content: { application/json: { schema: { $ref: "#/components/schemas/Artist" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+  /genres:
+    get:
+      tags: [library]
+      operationId: listGenres
+      responses:
+        "200":
+          description: Genres
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Genre" } }
+                  total: { type: integer }
+                  next: { type: [string, "null"] }
+  /genres/{id}:
+    get:
+      tags: [library]
+      operationId: getGenre
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Genre, content: { application/json: { schema: { $ref: "#/components/schemas/Genre" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+  /tracks/{id}:
+    get:
+      tags: [library]
+      operationId: getTrack
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Track, content: { application/json: { schema: { $ref: "#/components/schemas/Track" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+  /folders:
+    get:
+      tags: [library]
+      operationId: getFolder
+      parameters:
+        - name: path
+          in: query
+          description: '"" lists the library roots; otherwise "<rootId>/<relative dir>"'
+          schema: { type: string }
+      responses:
+        "200": { description: Folder listing, content: { application/json: { schema: { $ref: "#/components/schemas/Folder" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+  /search:
+    get:
+      tags: [library]
+      operationId: search
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string } }
+        - { name: types, in: query, schema: { type: string }, description: "Comma-separated: artist,album,track" }
+        - $ref: "#/components/parameters/limit"
+      responses:
+        "200": { description: Grouped results, content: { application/json: { schema: { $ref: "#/components/schemas/SearchResult" } } } }
+  /recent/added:
+    get:
+      tags: [library]
+      operationId: recentlyAdded
+      parameters: [{ $ref: "#/components/parameters/limit" }]
+      responses:
+        "200": { $ref: "#/components/responses/AlbumShelf" }
+  /recent/played:
+    get:
+      tags: [library]
+      operationId: recentlyPlayed
+      parameters: [{ $ref: "#/components/parameters/limit" }]
+      responses:
+        "200": { $ref: "#/components/responses/AlbumShelf" }
+  /random/albums:
+    get:
+      tags: [library]
+      operationId: randomAlbums
+      parameters: [{ $ref: "#/components/parameters/limit" }]
+      responses:
+        "200": { $ref: "#/components/responses/AlbumShelf" }
+
+  /devices:
+    get:
+      tags: [devices]
+      operationId: listDevices
+      responses:
+        "200":
+          description: Known players
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Device" } }
+  /devices/discover:
+    post:
+      tags: [devices]
+      operationId: discoverDevices
+      responses:
+        "202": { description: Discovery started }
+  /devices/{deviceId}:
+    parameters: [{ $ref: "#/components/parameters/deviceId" }]
+    get:
+      tags: [devices]
+      operationId: getDevice
+      responses:
+        "200": { description: Device, content: { application/json: { schema: { $ref: "#/components/schemas/Device" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [devices]
+      operationId: updateDevice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, description: "Empty restores the discovered name" }
+                profile: { type: string }
+                preferredDriver: { type: string }
+                maxVolume: { type: integer, minimum: 0, maximum: 100 }
+      responses:
+        "200": { description: Device, content: { application/json: { schema: { $ref: "#/components/schemas/Device" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /sessions:
+    get:
+      tags: [sessions]
+      operationId: listSessions
+      responses:
+        "200":
+          description: Every session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Session" } }
+  /sessions/{deviceId}:
+    parameters: [{ $ref: "#/components/parameters/deviceId" }]
+    get:
+      tags: [sessions]
+      operationId: getSession
+      responses:
+        "200": { $ref: "#/components/responses/Session" }
+        "404": { $ref: "#/components/responses/Error" }
+  /sessions/{deviceId}/queue:
+    parameters: [{ $ref: "#/components/parameters/deviceId" }]
+    get:
+      tags: [sessions]
+      operationId: getQueue
+      parameters:
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200": { description: Queue page, content: { application/json: { schema: { $ref: "#/components/schemas/QueuePage" } } } }
+    post:
+      tags: [sessions]
+      operationId: addToQueue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Exactly one of trackIds, albumId, artistId or folder.
+              properties:
+                trackIds: { type: array, items: { type: integer, format: int64 } }
+                albumId: { type: integer, format: int64 }
+                artistId: { type: integer, format: int64 }
+                folder: { type: string }
+                mode: { type: string, enum: [replace, append, next], default: replace }
+                play: { type: boolean }
+                startIndex: { type: integer }
+      responses:
+        "200": { $ref: "#/components/responses/Session" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [sessions]
+      operationId: editQueue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                move:
+                  type: object
+                  required: [from, to]
+                  properties: { from: { type: integer }, to: { type: integer } }
+                remove: { type: array, items: { type: integer } }
+      responses:
+        "200": { $ref: "#/components/responses/Session" }
+    delete:
+      tags: [sessions]
+      operationId: clearQueue
+      responses:
+        "200": { $ref: "#/components/responses/Session" }
+  /sessions/{deviceId}/play:
+    parameters: [{ $ref: "#/components/parameters/deviceId" }]
+    post:
+      tags: [sessions]
+      operationId: play
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { index: { type: integer } } }
+      responses:
+        "200": { $ref: "#/components/responses/Session" }
+        "409": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+  /sessions/{deviceId}/pause:
+    parameters: [{ $ref: "#/components/parameters/deviceId" }]
+    post: { tags: [sessions], operationId: pause, responses: { "200": { $ref: "#/components/responses/Session" } } }
+  /sessions/{deviceId}/stop:
+    parameters: [{ $ref: "#/components/parameters/deviceId" }]
+    post: { tags: [sessions], operationId: stop, responses: { "200": { $ref: "#/components/responses/Session" } } }
+  /sessions/{deviceId}/next:
+    parameters: [{ $ref: "#/components/parameters/deviceId" }]
+    post: { tags: [sessions], operationId: next, responses: { "200": { $ref: "#/components/responses/Session" } } }
+  /sessions/{deviceId}/previous:
+    parameters: [{ $ref: "#/components/parameters/deviceId" }]
+    post: { tags: [sessions], operationId: previous, responses: { "200": { $ref: "#/components/responses/Session" } } }
+  /sessions/{deviceId}/seek:
+    parameters: [{ $ref: "#/components/parameters/deviceId" }]
+    post:
+      tags: [sessions]
+      operationId: seek
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [positionMs], properties: { positionMs: { type: integer, minimum: 0 } } }
+      responses:
+        "200": { $ref: "#/components/responses/Session" }
+  /sessions/{deviceId}/volume:
+    parameters: [{ $ref: "#/components/parameters/deviceId" }]
+    put:
+      tags: [sessions]
+      operationId: setVolume
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                volume: { type: integer, minimum: 0, maximum: 100 }
+                muted: { type: boolean }
+      responses:
+        "200": { $ref: "#/components/responses/Session" }
+  /sessions/{deviceId}/mode:
+    parameters: [{ $ref: "#/components/parameters/deviceId" }]
+    put:
+      tags: [sessions]
+      operationId: setMode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                shuffle: { type: boolean }
+                repeat: { type: string, enum: ["off", one, all] }
+      responses:
+        "200": { $ref: "#/components/responses/Session" }
+  /sessions/{deviceId}/transfer:
+    parameters: [{ $ref: "#/components/parameters/deviceId" }]
+    post:
+      tags: [sessions]
+      operationId: transfer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [toDeviceId], properties: { toDeviceId: { type: string } } }
+      responses:
+        "200": { $ref: "#/components/responses/Session" }
+
+  /scan:
+    get:
+      tags: [admin]
+      operationId: getScanStatus
+      responses:
+        "200": { description: Scan progress, content: { application/json: { schema: { $ref: "#/components/schemas/ScanStatus" } } } }
+    post:
+      tags: [admin]
+      operationId: startScan
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { full: { type: boolean } } }
+      responses:
+        "202": { description: Scan started, content: { application/json: { schema: { $ref: "#/components/schemas/ScanStatus" } } } }
+        "409": { $ref: "#/components/responses/Error" }
+  /settings:
+    get:
+      tags: [admin]
+      operationId: getSettings
+      responses:
+        "200": { description: Settings, content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } }
+    put:
+      tags: [admin]
+      operationId: updateSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                musicDirs: { type: array, items: { type: string }, description: "Absolute paths; folders not listed are removed" }
+      responses:
+        "200": { description: Settings, content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+  /system:
+    get:
+      tags: [admin]
+      operationId: getSystem
+      responses:
+        "200": { description: System information, content: { application/json: { schema: { $ref: "#/components/schemas/SystemInfo" } } } }
+
+components:
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    deviceId: { name: deviceId, in: path, required: true, schema: { type: string }, description: 'UDN, MAC or "browser:<clientId>"' }
+    limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
+    cursor: { name: cursor, in: query, schema: { type: string } }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Session:
+      description: Session state
+      content: { application/json: { schema: { $ref: "#/components/schemas/Session" } } }
+    AlbumShelf:
+      description: Albums
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [items]
+            properties:
+              items: { type: array, items: { $ref: "#/components/schemas/AlbumSummary" } }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, examples: [not_found, bad_request, offline, empty_queue, player_error, conflict, internal] }
+            message: { type: string }
+    Artwork:
+      type: object
+      required: [id]
+      properties:
+        id: { type: integer, format: int64 }
+        color: { type: string, description: "Dominant colour, #rrggbb" }
+    ArtistRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+    AlbumSummary:
+      type: object
+      required: [id, title, albumArtist, compilation, trackCount, discCount, durationMs, addedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        albumArtist: { type: string }
+        year: { type: integer }
+        compilation: { type: boolean }
+        trackCount: { type: integer }
+        discCount: { type: integer }
+        durationMs: { type: integer, format: int64 }
+        bestFormat: { type: string, examples: ["FLAC 24/96"] }
+        addedAt: { type: integer, format: int64 }
+        artwork: { $ref: "#/components/schemas/Artwork" }
+    Album:
+      allOf:
+        - $ref: "#/components/schemas/AlbumSummary"
+        - type: object
+          required: [artists, genres, discs]
+          properties:
+            originalYear: { type: integer }
+            mbid: { type: string }
+            artists: { type: array, items: { $ref: "#/components/schemas/ArtistRef" } }
+            genres: { type: array, items: { $ref: "#/components/schemas/Genre" } }
+            discs:
+              type: array
+              items:
+                type: object
+                required: [number, tracks]
+                properties:
+                  number: { type: integer }
+                  tracks: { type: array, items: { $ref: "#/components/schemas/Track" } }
+    AlbumPage:
+      type: object
+      required: [items, total, next]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AlbumSummary" } }
+        total: { type: integer }
+        next: { type: [string, "null"] }
+    Track:
+      type: object
+      required: [id, title, artist, album, albumArtist, durationMs, codec, container, mime, lossless, size]
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        artist: { type: string }
+        artists: { type: array, items: { $ref: "#/components/schemas/ArtistRef" } }
+        albumId: { type: integer, format: int64 }
+        album: { type: string }
+        albumArtist: { type: string }
+        trackNo: { type: integer }
+        discNo: { type: integer }
+        year: { type: integer }
+        durationMs: { type: integer, format: int64 }
+        codec: { type: string }
+        container: { type: string }
+        mime: { type: string }
+        sampleRate: { type: integer }
+        bitDepth: { type: integer }
+        channels: { type: integer }
+        bitrate: { type: integer, description: kbps }
+        lossless: { type: boolean }
+        size: { type: integer, format: int64 }
+        artwork: { $ref: "#/components/schemas/Artwork" }
+        rgTrackGain: { type: number }
+        rgAlbumGain: { type: number }
+        mbid: { type: string }
+        relPath: { type: string }
+        genres: { type: array, items: { type: string } }
+    ArtistSummary:
+      type: object
+      required: [id, name, sortName, albumCount, trackCount]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        sortName: { type: string }
+        albumCount: { type: integer }
+        trackCount: { type: integer }
+        artwork: { $ref: "#/components/schemas/Artwork" }
+    Artist:
+      allOf:
+        - $ref: "#/components/schemas/ArtistSummary"
+        - type: object
+          required: [albums, compilations, appearsOn]
+          properties:
+            albums: { type: array, items: { $ref: "#/components/schemas/AlbumSummary" } }
+            compilations: { type: array, items: { $ref: "#/components/schemas/AlbumSummary" } }
+            appearsOn: { type: array, items: { $ref: "#/components/schemas/AlbumSummary" } }
+    ArtistPage:
+      type: object
+      required: [items, total, next]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ArtistSummary" } }
+        total: { type: integer }
+        next: { type: [string, "null"] }
+    Genre:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        albumCount: { type: integer }
+        trackCount: { type: integer }
+    Folder:
+      type: object
+      required: [path, name, parent, folders, tracks]
+      properties:
+        path: { type: string }
+        name: { type: string }
+        parent: { type: [string, "null"] }
+        folders:
+          type: array
+          items:
+            type: object
+            required: [name, path, trackCount]
+            properties:
+              name: { type: string }
+              path: { type: string }
+              trackCount: { type: integer }
+        tracks: { type: array, items: { $ref: "#/components/schemas/Track" } }
+        artwork: { $ref: "#/components/schemas/Artwork" }
+    SearchResult:
+      type: object
+      required: [artists, albums, tracks]
+      properties:
+        artists: { type: array, items: { $ref: "#/components/schemas/ArtistSummary" } }
+        albums: { type: array, items: { $ref: "#/components/schemas/AlbumSummary" } }
+        tracks: { type: array, items: { $ref: "#/components/schemas/Track" } }
+    Stats:
+      type: object
+      required: [tracks, albums, artists, genres, durationMs, sizeBytes, updateId]
+      properties:
+        tracks: { type: integer }
+        albums: { type: integer }
+        artists: { type: integer }
+        genres: { type: integer }
+        durationMs: { type: integer, format: int64 }
+        sizeBytes: { type: integer, format: int64 }
+        updateId: { type: integer, format: int64 }
+        lastScanAt: { type: integer, format: int64 }
+    Capabilities:
+      type: object
+      required: [gapless, volume, seek]
+      properties:
+        formats: { type: array, items: { type: string } }
+        maxSampleRate: { type: integer }
+        maxBitDepth: { type: integer }
+        gapless: { type: boolean }
+        volume: { type: boolean }
+        seek: { type: boolean }
+    Device:
+      type: object
+      required: [id, name, driver, online, lastSeen, capabilities, settings]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        driver: { type: string, enum: [upnp, slimproto, browser] }
+        model: { type: string }
+        manufacturer: { type: string }
+        address: { type: string }
+        online: { type: boolean }
+        lastSeen: { type: integer, format: int64 }
+        capabilities: { $ref: "#/components/schemas/Capabilities" }
+        profile: { type: string }
+        settings:
+          type: object
+          properties:
+            customName: { type: boolean }
+            maxVolume: { type: integer }
+            preferredDriver: { type: string }
+    Session:
+      type: object
+      required: [deviceId, state, index, positionMs, positionAt, durationMs, volume, muted, shuffle, repeat, track,
+        queueLength, queueVersion, online, detached, gapless]
+      properties:
+        deviceId: { type: string }
+        state: { type: string, enum: [stopped, playing, paused, loading] }
+        index: { type: integer, description: "Current queue position, -1 if none" }
+        positionMs: { type: integer, format: int64 }
+        positionAt: { type: integer, format: int64, description: "Unix ms at which positionMs was sampled" }
+        durationMs: { type: integer, format: int64 }
+        volume: { type: integer, description: "0-100, -1 if unknown" }
+        muted: { type: boolean }
+        shuffle: { type: boolean }
+        repeat: { type: string, enum: ["off", one, all] }
+        track: { oneOf: [{ $ref: "#/components/schemas/Track" }, { type: "null" }] }
+        queueLength: { type: integer }
+        queueVersion: { type: integer, format: int64 }
+        online: { type: boolean }
+        detached: { type: boolean, description: "Another source or controller took over the player" }
+        gapless: { type: boolean }
+        error: { type: string }
+    QueuePage:
+      type: object
+      required: [items, total, next, version, index]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [position, track]
+            properties:
+              position: { type: integer }
+              track: { $ref: "#/components/schemas/Track" }
+        total: { type: integer }
+        next: { type: [string, "null"] }
+        version: { type: integer, format: int64 }
+        index: { type: integer }
+    ScanStatus:
+      type: object
+      required: [running, full, scanned, total, current, added, updated, removed, errors]
+      properties:
+        running: { type: boolean }
+        full: { type: boolean }
+        scanned: { type: integer }
+        total: { type: integer }
+        current: { type: string }
+        added: { type: integer }
+        updated: { type: integer }
+        removed: { type: integer }
+        errors:
+          type: [array, "null"]
+          items:
+            type: object
+            required: [path, error]
+            properties: { path: { type: string }, error: { type: string } }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
+    Settings:
+      type: object
+      required: [musicDirs, serverName, upnp, mediaServer, slimproto, subsonic, watch]
+      properties:
+        musicDirs:
+          type: array
+          items:
+            type: object
+            required: [id, path, name, enabled]
+            properties:
+              id: { type: integer, format: int64 }
+              path: { type: string }
+              name: { type: string }
+              enabled: { type: boolean }
+        serverName: { type: string }
+        upnp: { type: boolean }
+        mediaServer: { type: boolean }
+        slimproto: { type: boolean }
+        subsonic: { type: boolean }
+        watch: { type: boolean }
+    SystemInfo:
+      type: object
+      required: [version, commit, startedAt, uptimeSeconds, advertiseAddress, serverName, dataDir]
+      properties:
+        version: { type: string }
+        commit: { type: string }
+        startedAt: { type: integer, format: int64 }
+        uptimeSeconds: { type: integer, format: int64 }
+        ffmpeg: { type: string }
+        advertiseAddress: { type: string }
+        serverName: { type: string }
+        dataDir: { type: string }

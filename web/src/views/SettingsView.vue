@@ -1,0 +1,191 @@
+<script setup lang="ts">
+import { Plus, RefreshCw, Trash2 } from '@lucide/vue';
+import { useQuery, useQueryClient } from '@tanstack/vue-query';
+import { computed, ref } from 'vue';
+import { api } from '@/api/client';
+import { formatBytes, formatLongDuration } from '@/lib/format';
+import { applyTheme, currentTheme, type Theme } from '@/lib/theme';
+import { useScanStore } from '@/stores/scan';
+import { useToastsStore } from '@/stores/toasts';
+
+const qc = useQueryClient();
+const toasts = useToastsStore();
+const scan = useScanStore();
+const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings });
+const system = useQuery({ queryKey: ['system'], queryFn: api.system });
+const stats = useQuery({ queryKey: ['stats'], queryFn: api.stats });
+const scanStatus = useQuery({
+  queryKey: ['scan'],
+  queryFn: api.scanStatus,
+  refetchInterval: () => (scan.progress.running ? 1000 : false),
+});
+const newDir = ref('');
+const theme = ref<Theme>(currentTheme());
+const dirs = computed(() => settings.data.value?.musicDirs ?? []);
+
+async function saveDirs(list: string[]) {
+  try {
+    await api.updateSettings(list);
+    await qc.invalidateQueries({ queryKey: ['settings'] });
+  } catch (e) {
+    toasts.push(e instanceof Error ? e.message : String(e), 'error');
+  }
+}
+async function addDir() {
+  const d = newDir.value.trim();
+  if (!d) return;
+  await saveDirs([...dirs.value.map((x) => x.path), d]);
+  newDir.value = '';
+}
+async function removeDir(path: string) {
+  if (!confirm(`Remove ${path} from the library? Files on disk are not touched.`)) return;
+  await saveDirs(dirs.value.filter((x) => x.path !== path).map((x) => x.path));
+}
+async function rescan(full: boolean) {
+  try {
+    await api.startScan(full);
+    scan.set({ running: true, scanned: 0, total: 0, current: '' });
+    toasts.push(full ? 'Full rescan started' : 'Rescan started');
+  } catch (e) {
+    toasts.push(e instanceof Error ? e.message : String(e), 'error');
+  }
+}
+function setTheme(t: Theme) {
+  theme.value = t;
+  applyTheme(t);
+}
+</script>
+
+<template>
+  <div class="max-w-3xl space-y-10 p-4 md:p-8">
+    <h1 class="text-2xl font-semibold tracking-tight">Settings</h1>
+
+    <section>
+      <h2 class="mb-3 text-lg font-semibold">Music folders</h2>
+      <ul class="space-y-2">
+        <li
+          v-for="d in dirs"
+          :key="d.id"
+          class="flex items-center gap-3 rounded-lg bg-zinc-500/5 px-3 py-2"
+        >
+          <span class="min-w-0 flex-1 truncate font-mono text-sm" :title="d.path">{{
+            d.path
+          }}</span>
+          <button
+            class="inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-zinc-500/15"
+            :aria-label="`Remove ${d.path}`"
+            @click="removeDir(d.path)"
+          >
+            <Trash2 class="h-4 w-4" aria-hidden="true" />
+          </button>
+        </li>
+      </ul>
+      <form class="mt-3 flex gap-2" @submit.prevent="addDir">
+        <input
+          v-model="newDir"
+          placeholder="/path/to/music"
+          aria-label="Folder path"
+          class="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 font-mono text-sm dark:border-zinc-700"
+        />
+        <button
+          class="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-zinc-950"
+        >
+          <Plus class="h-4 w-4" aria-hidden="true" /> Add
+        </button>
+      </form>
+    </section>
+
+    <section>
+      <h2 class="mb-3 text-lg font-semibold">Library</h2>
+      <p v-if="stats.data.value" class="text-sm text-zinc-500">
+        {{ stats.data.value.tracks }} tracks · {{ stats.data.value.albums }} albums ·
+        {{ stats.data.value.artists }} artists ·
+        {{ formatLongDuration(stats.data.value.durationMs) }} ·
+        {{ formatBytes(stats.data.value.sizeBytes) }}
+      </p>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button class="btn" :disabled="scan.progress.running" @click="rescan(false)">
+          <RefreshCw class="h-4 w-4" aria-hidden="true" /> Rescan
+        </button>
+        <button class="btn" :disabled="scan.progress.running" @click="rescan(true)">
+          Full rescan
+        </button>
+      </div>
+      <p v-if="scan.progress.running" class="mt-2 truncate text-sm text-zinc-500" role="status">
+        Scanning: {{ scan.progress.scanned }} files · {{ scan.progress.current }}
+      </p>
+      <details v-if="scanStatus.data.value?.errors?.length" class="mt-2 text-sm">
+        <summary class="cursor-pointer text-amber-600">
+          {{ scanStatus.data.value.errors.length }} files could not be read
+        </summary>
+        <ul class="mt-2 space-y-1 font-mono text-xs">
+          <li v-for="e in scanStatus.data.value.errors" :key="e.path">
+            {{ e.path }}: {{ e.error }}
+          </li>
+        </ul>
+      </details>
+    </section>
+
+    <section>
+      <h2 class="mb-3 text-lg font-semibold">Appearance</h2>
+      <div class="flex gap-2">
+        <button
+          class="btn"
+          :class="{ 'ring-2 ring-accent': theme === 'dark' }"
+          @click="setTheme('dark')"
+        >
+          Dark
+        </button>
+        <button
+          class="btn"
+          :class="{ 'ring-2 ring-accent': theme === 'light' }"
+          @click="setTheme('light')"
+        >
+          Light
+        </button>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="mb-3 text-lg font-semibold">Protocols</h2>
+      <p class="mb-2 text-xs text-zinc-500">
+        Set in config.yaml; changes take effect after a restart.
+      </p>
+      <dl v-if="settings.data.value" class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+        <dt class="text-zinc-500">UPnP control point</dt>
+        <dd>{{ settings.data.value.upnp ? 'on' : 'off' }}</dd>
+        <dt class="text-zinc-500">UPnP media server</dt>
+        <dd>{{ settings.data.value.mediaServer ? 'on (coming in a later release)' : 'off' }}</dd>
+        <dt class="text-zinc-500">Slimproto</dt>
+        <dd>{{ settings.data.value.slimproto ? 'on' : 'off' }}</dd>
+        <dt class="text-zinc-500">OpenSubsonic</dt>
+        <dd>{{ settings.data.value.subsonic ? 'on' : 'off' }}</dd>
+        <dt class="text-zinc-500">Folder watching</dt>
+        <dd>{{ settings.data.value.watch ? 'on' : 'off' }}</dd>
+      </dl>
+    </section>
+
+    <section>
+      <h2 class="mb-3 text-lg font-semibold">About</h2>
+      <dl v-if="system.data.value" class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+        <dt class="text-zinc-500">Version</dt>
+        <dd>{{ system.data.value.version }} ({{ system.data.value.commit }})</dd>
+        <dt class="text-zinc-500">Server name</dt>
+        <dd>{{ system.data.value.serverName }}</dd>
+        <dt class="text-zinc-500">Advertised address</dt>
+        <dd>{{ system.data.value.advertiseAddress || 'none found' }}</dd>
+        <dt class="text-zinc-500">ffmpeg</dt>
+        <dd>{{ system.data.value.ffmpeg || 'not found' }}</dd>
+        <dt class="text-zinc-500">Data directory</dt>
+        <dd class="truncate font-mono text-xs">{{ system.data.value.dataDir }}</dd>
+      </dl>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+@reference '../styles/main.css';
+.btn {
+  @apply inline-flex items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-1.5 text-sm hover:bg-zinc-500/10 disabled:opacity-50 dark:border-zinc-700;
+}
+</style>

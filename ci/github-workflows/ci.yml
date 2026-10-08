@@ -22,6 +22,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm -C web install --frozen-lockfile
+      - run: pnpm -C web exec vp check
       - run: pnpm -C web typecheck
       - run: pnpm -C web test
       - run: pnpm -C web build

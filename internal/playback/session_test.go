@@ -1,0 +1,413 @@
+package playback
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+
+	"github.com/tallica/music-server/internal/events"
+	"github.com/tallica/music-server/internal/library"
+	"github.com/tallica/music-server/internal/store"
+)
+
+// fakePlayer records calls and lets tests push status updates.
+type fakePlayer struct {
+	id      string
+	gapless bool
+	mu      sync.Mutex
+	calls   []string
+	loaded  string
+	next    string
+	status  chan PlayerStatus
+}
+
+func newFake(id string, gapless bool) *fakePlayer {
+	return &fakePlayer{id: id, gapless: gapless, status: make(chan PlayerStatus, 64)}
+}
+
+func (f *fakePlayer) record(c string) {
+	f.mu.Lock()
+	f.calls = append(f.calls, c)
+	f.mu.Unlock()
+}
+
+func (f *fakePlayer) Calls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string{}, f.calls...)
+}
+
+func (f *fakePlayer) URLs() (string, string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.loaded, f.next
+}
+
+func (f *fakePlayer) ID() string { return f.id }
+func (f *fakePlayer) Info() PlayerInfo {
+	return PlayerInfo{ID: f.id, Name: "Fake", Driver: "upnp", Address: "192.168.1.20"}
+}
+func (f *fakePlayer) Capabilities() Capabilities {
+	return Capabilities{Gapless: f.gapless, Volume: true, Seek: true}
+}
+func (f *fakePlayer) Load(_ context.Context, it StreamItem, autoplay bool) error {
+	f.mu.Lock()
+	f.loaded, f.next = it.URL, ""
+	f.mu.Unlock()
+	f.record(fmt.Sprintf("load %d %v", it.TrackID, autoplay))
+	return nil
+}
+func (f *fakePlayer) SetNext(_ context.Context, it *StreamItem) error {
+	f.mu.Lock()
+	if it == nil {
+		f.next = ""
+	} else {
+		f.next = it.URL
+	}
+	f.mu.Unlock()
+	if it == nil {
+		f.record("setnext nil")
+	} else {
+		f.record(fmt.Sprintf("setnext %d", it.TrackID))
+	}
+	return nil
+}
+func (f *fakePlayer) Play(context.Context) error  { f.record("play"); return nil }
+func (f *fakePlayer) Pause(context.Context) error { f.record("pause"); return nil }
+func (f *fakePlayer) Stop(context.Context) error  { f.record("stop"); return nil }
+func (f *fakePlayer) Seek(_ context.Context, p time.Duration) error {
+	f.record(fmt.Sprintf("seek %d", p.Milliseconds()))
+	return nil
+}
+func (f *fakePlayer) SetVolume(_ context.Context, v int) error {
+	f.record(fmt.Sprintf("volume %d", v))
+	return nil
+}
+func (f *fakePlayer) SetMute(_ context.Context, on bool) error {
+	f.record(fmt.Sprintf("mute %v", on))
+	return nil
+}
+func (f *fakePlayer) Status() <-chan PlayerStatus { return f.status }
+func (f *fakePlayer) Close() error                { return nil }
+
+type harness struct {
+	t    *testing.T
+	db   *store.DB
+	svc  *Service
+	reg  *Registry
+	stop context.CancelFunc
+	ids  []int64
+}
+
+func newHarness(t *testing.T, dbPath string, tracks int) *harness {
+	t.Helper()
+	ctx := context.Background()
+	db, err := store.Open(ctx, dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &harness{t: t, db: db}
+	var n int
+	_ = db.R.QueryRow(`SELECT COUNT(*) FROM track`).Scan(&n)
+	if n == 0 {
+		if _, err := db.W.Exec(`INSERT INTO library_root(id, path, name) VALUES (1, '/music', 'music')`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.W.Exec(`INSERT INTO album(id, title, sort_title, album_artist, group_key, added_at, updated_at)
+			VALUES (1, 'Album', 'Album', 'Artist', 'k', 0, 0)`); err != nil {
+			t.Fatal(err)
+		}
+		for i := 1; i <= tracks; i++ {
+			if _, err := db.W.Exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, album_id, title, artist,
+				track_no, duration_ms, codec, container, mime, lossless, added_at, updated_at)
+				VALUES (?, 1, ?, '', 100, 0, 1, ?, 'Artist', ?, 200000, 'flac', 'flac', 'audio/flac', 1, 0, 0)`,
+				i, fmt.Sprintf("/music/%02d.flac", i), fmt.Sprintf("Track %d", i), i); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for i := 1; i <= tracks; i++ {
+		h.ids = append(h.ids, int64(i))
+	}
+	pctx, cancel := context.WithCancel(context.Background())
+	bus := events.New()
+	h.reg = NewRegistry(db, bus, zerolog.Nop())
+	if err := h.reg.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	h.svc = NewService(pctx, db, library.New(db), h.reg, bus, zerolog.Nop(), func(PlayerInfo) string {
+		return "http://192.168.1.10:8080"
+	})
+	h.stop = func() {
+		cancel()
+		h.svc.Wait()
+		db.Close()
+	}
+	return h
+}
+
+func (h *harness) session(p *fakePlayer) *Session {
+	h.t.Helper()
+	h.reg.Online(context.Background(), p)
+	s, err := h.svc.Session(p.id)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return s
+}
+
+// sync waits until the actor has processed everything queued before it.
+func sync_(t *testing.T, s *Session) {
+	t.Helper()
+	if err := s.do(context.Background(), func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestGaplessAdvance(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 3)
+	defer h.stop()
+	p := newFake("uuid:fake", true)
+	s := h.session(p)
+	ctx := context.Background()
+
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	if snap := s.Snapshot(); snap.State != StateLoading || snap.Index != 0 {
+		t.Fatalf("after enqueue: %+v", snap)
+	}
+	cur, _ := p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Volume: 30}
+	waitFor(t, "preload of track 2", func() bool { _, n := p.URLs(); return n != "" })
+	sync_(t, s)
+	if snap := s.Snapshot(); snap.State != StatePlaying || snap.Volume != 30 || !snap.Gapless {
+		t.Fatalf("playing: %+v", snap)
+	}
+
+	// The renderer switches to the preloaded URI at the track boundary.
+	_, next := p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: next, Volume: 30}
+	waitFor(t, "advance", func() bool { return s.Snapshot().Index == 1 })
+	waitFor(t, "preload of track 3", func() bool {
+		c := p.Calls()
+		return c[len(c)-1] == "setnext 3"
+	})
+
+	// Last track: hand off to 3, then STOPPED at the end stops the session.
+	_, next = p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: next, Volume: 30, Duration: 200 * time.Second}
+	waitFor(t, "advance to 3", func() bool { return s.Snapshot().Index == 2 })
+	p.status <- PlayerStatus{State: StatePlaying, URI: next, Position: 199 * time.Second, Duration: 200 * time.Second, Volume: 30}
+	p.status <- PlayerStatus{State: StateStopped, URI: next, Position: 0, Volume: 30}
+	waitFor(t, "stopped at the end", func() bool { return s.Snapshot().State == StateStopped })
+	want := []string{"load 1 true", "setnext 2", "setnext 3"}
+	got := p.Calls()
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("calls = %v, want %v", got, want)
+	}
+}
+
+func TestNonGaplessAdvanceAndRepeat(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 2)
+	defer h.stop()
+	p := newFake("browser:abcd", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 1); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Volume: -1}
+	repeat := RepeatAll
+	if err := s.SetMode(ctx, nil, &repeat); err != nil {
+		t.Fatal(err)
+	}
+	p.status <- PlayerStatus{State: StateStopped, URI: cur, Ended: true, Volume: -1}
+	waitFor(t, "wrap to the first track", func() bool { return s.Snapshot().Index == 0 })
+	if c := p.Calls(); c[len(c)-1] != "load 1 true" {
+		t.Errorf("calls = %v", c)
+	}
+
+	// A user stop is not treated as the track ending.
+	cur, _ = p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Volume: -1}
+	if err := s.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	p.status <- PlayerStatus{State: StateStopped, URI: cur, Volume: -1}
+	sync_(t, s)
+	if snap := s.Snapshot(); snap.State != StateStopped || snap.Index != 0 {
+		t.Errorf("after stop: %+v", snap)
+	}
+}
+
+func TestDetachOnForeignURI(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 2)
+	defer h.stop()
+	p := newFake("uuid:wiim", true)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Volume: 20}
+	waitFor(t, "playing", func() bool { return s.Snapshot().State == StatePlaying })
+	// Another app takes over the renderer.
+	p.status <- PlayerStatus{State: StatePlaying, URI: "spotify:track:xyz", Volume: 25}
+	waitFor(t, "detached", func() bool { return s.Snapshot().Detached })
+	calls := len(p.Calls())
+	p.status <- PlayerStatus{State: StateStopped, URI: "spotify:track:xyz", Volume: 26}
+	sync_(t, s)
+	if len(p.Calls()) != calls {
+		t.Error("a detached session must not drive the player")
+	}
+	if snap := s.Snapshot(); snap.Volume != 26 || snap.State != StateStopped {
+		t.Errorf("detached snapshot: %+v", snap)
+	}
+	// Play re-attaches.
+	if err := s.Play(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if snap := s.Snapshot(); snap.Detached {
+		t.Error("play should re-attach")
+	}
+}
+
+func TestQueueEditing(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 5)
+	defer h.stop()
+	p := newFake("uuid:q", false)
+	s := h.session(p)
+	ctx := context.Background()
+	order := func() []int64 {
+		ids, _, _, _ := s.TrackIDs(ctx)
+		return ids
+	}
+	if err := s.Enqueue(ctx, []int64{1, 2, 3}, ModeReplace, false, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Enqueue(ctx, []int64{4}, ModeAppend, false, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Enqueue(ctx, []int64{5}, ModeNext, false, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(order()); got != "[1 5 2 3 4]" {
+		t.Fatalf("order = %s", got)
+	}
+	if err := s.Move(ctx, 4, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(order()); got != "[4 1 5 2 3]" || s.Snapshot().Index != 1 {
+		t.Fatalf("after move: %s index=%d", got, s.Snapshot().Index)
+	}
+	if err := s.Remove(ctx, []int{0, 1}); err != nil { // removes 4 and the current track 1
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(order()); got != "[5 2 3]" || s.Snapshot().Index != 0 {
+		t.Fatalf("after remove: %s index=%d", got, s.Snapshot().Index)
+	}
+	on, off := true, false
+	if err := s.SetMode(ctx, &on, nil); err != nil {
+		t.Fatal(err)
+	}
+	if ids := order(); ids[0] != 5 || len(ids) != 3 {
+		t.Fatalf("shuffle moved the current track: %v", ids)
+	}
+	if err := s.SetMode(ctx, &off, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(order()); got != "[5 2 3]" {
+		t.Fatalf("unshuffle = %s", got)
+	}
+	page, err := s.Queue(ctx, 1, 10)
+	if err != nil || page.Total != 3 || len(page.Items) != 2 || page.Items[0].Track.Title != "Track 2" {
+		t.Fatalf("page = %+v, %v", page, err)
+	}
+	if err := s.Clear(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if snap := s.Snapshot(); snap.QueueLength != 0 || snap.Index != -1 {
+		t.Fatalf("after clear: %+v", snap)
+	}
+}
+
+func TestPersistAndRestore(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.db")
+	h := newHarness(t, path, 4)
+	p := newFake("uuid:persist", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, []int64{3, 1, 4, 2}, ModeReplace, true, 2); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 42 * time.Second, Volume: -1}
+	waitFor(t, "playing", func() bool { return s.Snapshot().State == StatePlaying })
+	h.stop() // simulates shutdown: actors persist their state
+
+	h2 := newHarness(t, path, 4)
+	defer h2.stop()
+	if err := h2.svc.Restore(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := h2.svc.Session("uuid:persist")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, idx, pos, _ := s2.TrackIDs(ctx)
+	if fmt.Sprint(ids) != "[3 1 4 2]" || idx != 2 || pos < 42*time.Second || pos > 44*time.Second {
+		t.Fatalf("restored queue=%v index=%d pos=%v", ids, idx, pos)
+	}
+	snap := s2.Snapshot()
+	if snap.State != StatePaused || snap.Online || snap.Track == nil || snap.Track.ID != 4 {
+		t.Fatalf("restored snapshot: %+v", snap)
+	}
+	// Resuming on the player reloads the track and seeks to the saved position.
+	p2 := newFake("uuid:persist", false)
+	h2.reg.Online(ctx, p2)
+	waitFor(t, "player attached", func() bool { return s2.Snapshot().Online })
+	if err := s2.Play(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	calls := p2.Calls()
+	var seekMS int
+	if len(calls) != 2 || calls[0] != "load 4 true" {
+		t.Fatalf("resume calls = %v", calls)
+	}
+	if _, err := fmt.Sscanf(calls[1], "seek %d", &seekMS); err != nil || seekMS < 42000 || seekMS > 44000 {
+		t.Errorf("resume seek = %q", calls[1])
+	}
+}
+
+func TestStreamURL(t *testing.T) {
+	u := StreamURL("http://192.168.1.10:8080/", 42, "tok", 7)
+	if u != "http://192.168.1.10:8080/stream/42?s=tok&n=7" {
+		t.Fatal(u)
+	}
+	id, tok, seq, ok := ParseStreamURL(u)
+	if !ok || id != 42 || tok != "tok" || seq != 7 {
+		t.Fatalf("parse: %d %s %d %v", id, tok, seq, ok)
+	}
+	if _, _, _, ok := ParseStreamURL("x-rincon:foo"); ok {
+		t.Error("foreign URI parsed")
+	}
+}

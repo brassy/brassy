@@ -1,19 +1,20 @@
 {
   "name": "musicd-web",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "license": "MIT",
   "type": "module",
-  "packageManager": "pnpm@10.28.0",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "test": "vitest run",
-    "typecheck": "vue-tsc --noEmit -p tsconfig.app.json"
+    "dev": "vp dev",
+    "build": "vp build",
+    "test": "vp test",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.app.json",
+    "gen:api": "openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts"
   },
   "dependencies": {
     "@lucide/vue": "1.53.0",
     "@tanstack/vue-query": "5.104.1",
+    "@tanstack/vue-virtual": "3.13.39",
     "pinia": "4.0.3",
     "vue": "3.5.43",
     "vue-router": "5.4.0"
@@ -24,10 +25,18 @@
     "@vitejs/plugin-vue": "6.0.9",
     "@vue/test-utils": "2.5.1",
     "happy-dom": "20.14.5",
+    "openapi-typescript": "7.13.0",
     "tailwindcss": "4.3.3",
     "typescript": "6.0.3",
-    "vite": "8.3.4",
-    "vitest": "4.1.11",
+    "vite": "npm:@voidzero-dev/vite-plus-core@1.1.0",
+    "vite-plus": "1.1.0",
     "vue-tsc": "3.3.12"
+  },
+  "packageManager": "pnpm@10.28.0",
+  "pnpm": {
+    "overrides": {
+      "vite@*": "npm:@voidzero-dev/vite-plus-core@1.1.0",
+      "vitest@*": "5.0.3"
+    }
   }
 }

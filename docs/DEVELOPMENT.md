@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Go 1.23+
+- Go 1.24+
 - Node.js 22 LTS with pnpm (or npm)
 - Optional: `ffmpeg` and `ffprobe` (needed for transcoding and for generating test fixtures)
 - Optional: `golangci-lint`, `go-licenses`, `goreleaser`, `git-cliff`
@@ -14,14 +14,16 @@ music-server/
 ├── cmd/
 │   └── musicd/              # main: flags, wiring, signal handling
 ├── internal/
+│   ├── app/                 # wiring: starts every component
 │   ├── config/              # koanf loading, defaults, validation
+│   ├── logging/             # zerolog setup
 │   ├── store/               # SQLite open, migrations/, queries
-│   ├── scanner/             # walker, watcher, tag + tech parsers (flac/, mp3/, mp4/, riff/)
+│   ├── scanner/             # walker, watcher, writer; meta/ holds the tag + tech parsers
 │   ├── library/             # read-side queries used by all frontends
 │   ├── artwork/             # extract, resize, cache
 │   ├── stream/              # /stream handler, DLNA headers
 │   ├── transcode/           # ffmpeg detection & pipelines, device profiles
-│   ├── playback/            # sessions (actors), queue, device registry
+│   ├── playback/            # sessions (actors), queue, device registry, Player interface
 │   ├── player/
 │   │   ├── upnp/            # SSDP discovery, AVTransport/RenderingControl, GENA
 │   │   ├── slimproto/       # TCP 3483 server, codec
@@ -30,7 +32,8 @@ music-server/
 │   ├── server/
 │   │   ├── rest/            # /api/v1 handlers, WebSocket
 │   │   ├── upnpcd/          # MediaServer: ContentDirectory, ConnectionManager, DIDL-Lite
-│   │   └── subsonic/        # OpenSubsonic /rest
+│   │   ├── subsonic/        # OpenSubsonic /rest
+│   │   └── spa/             # embedded web UI with index.html fallback
 │   ├── events/              # pub/sub bus
 │   └── netutil/             # advertise address detection, LAN guard
 ├── web/                     # Vue 3 + Vite + Tailwind app (see WEB_UI.md), embed.go
@@ -52,11 +55,11 @@ Dependency direction is `cmd → server/* → playback, library → store`. Driv
 
 | Target | Does |
 |---|---|
-| `make dev` | Runs `vite` (port 5173, with a proxy) and `go run ./cmd/musicd` with `air` reload |
-| `make web` | `pnpm -C web build`, which produces `web/dist` |
+| `make dev` | Runs `vp dev` (port 5173, with a proxy) and `go run ./cmd/musicd`. Pass server flags with `ARGS="--music /path/to/music"` |
+| `make web` | `pnpm -C web build` (`vp build`), which produces `web/dist/app` |
 | `make build` | `make web`, then `go build -o bin/musicd ./cmd/musicd` |
-| `make test` | `go test -race ./...` and `pnpm -C web test` |
-| `make lint` | `golangci-lint run` and `pnpm -C web lint` |
+| `make test` | `go test -race ./...` and `pnpm -C web test` (`vp test`) |
+| `make lint` | `go vet`, `golangci-lint run`, `vp check` (Oxfmt + Oxlint) and `vue-tsc` |
 | `make licenses` | `go-licenses check` and the web license checker |
 | `make check` | lint, test and licenses (what CI runs) |
 | `make fixtures` | Generates short sine-wave test files in every format and rate with ffmpeg, then tags them |

@@ -6,7 +6,7 @@ Each milestone ends in a working, releasable state with a `CHANGELOG.md` entry a
 ## M0: Project skeleton
 
 **Deliverables**
-- `go.mod` (Go 1.23+) and `cmd/musicd/main.go` with flags and config loading (koanf) and zerolog structured logging
+- `go.mod` (Go 1.24+) and `cmd/musicd/main.go` with flags and config loading (koanf) and zerolog structured logging
 - An HTTP server with `/healthz` and graceful shutdown
 - A `web/` Vite + Vue 3 + Tailwind v4 scaffold, embedded via `go:embed`, with an SPA fallback
 - A Makefile (`dev`, `build`, `test`, `lint`, `check`, `web`, `release-snapshot`)

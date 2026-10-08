@@ -1,0 +1,1154 @@
+package playback
+
+import (
+	"context"
+	"fmt"
+	"math/rand/v2"
+	"sort"
+	"sync/atomic"
+	"time"
+
+	"github.com/rs/zerolog"
+
+	"github.com/tallica/music-server/internal/events"
+	"github.com/tallica/music-server/internal/library"
+)
+
+// Repeat modes.
+const (
+	RepeatOff = "off"
+	RepeatOne = "one"
+	RepeatAll = "all"
+)
+
+// Queue insertion modes.
+const (
+	ModeReplace = "replace"
+	ModeAppend  = "append"
+	ModeNext    = "next"
+)
+
+const (
+	playerTimeout = 8 * time.Second
+	loadGrace     = 15 * time.Second
+	// endSlack is how close to the end a STOPPED must arrive to count as the track ending.
+	endSlack = 3 * time.Second
+)
+
+// QueueItem is one queue entry. Orig is its position in unshuffled order.
+type QueueItem struct {
+	TrackID int64
+	Orig    int
+}
+
+// Snapshot is a session's state as seen by clients.
+type Snapshot struct {
+	DeviceID     string         `json:"deviceId"`
+	State        State          `json:"state"`
+	Index        int            `json:"index"`
+	PositionMS   int64          `json:"positionMs"`
+	PositionAt   int64          `json:"positionAt"` // unix ms at which PositionMS was sampled
+	DurationMS   int64          `json:"durationMs"`
+	Volume       int            `json:"volume"`
+	Muted        bool           `json:"muted"`
+	Shuffle      bool           `json:"shuffle"`
+	Repeat       string         `json:"repeat"`
+	Track        *library.Track `json:"track"`
+	QueueLength  int            `json:"queueLength"`
+	QueueVersion int64          `json:"queueVersion"`
+	Online       bool           `json:"online"`
+	Detached     bool           `json:"detached"`
+	Gapless      bool           `json:"gapless"`
+	Error        string         `json:"error,omitempty"`
+}
+
+// Session is the playback state of one player, owned by an actor goroutine.
+// All state below the marker is only touched from that goroutine.
+type Session struct {
+	id   string
+	svc  *Service
+	log  zerolog.Logger
+	cmds chan func()
+	done chan struct{}
+	snap atomic.Pointer[Snapshot]
+
+	// actor-owned
+	player   Player
+	statusCh <-chan PlayerStatus
+	queue    []QueueItem
+	cur      int
+	state    State
+	pos      time.Duration
+	posAt    time.Time
+	dur      time.Duration
+	volume   int
+	muted    bool
+	shuffle  bool
+	repeat   string
+	detached bool
+	lastErr  string
+
+	token       string
+	seq         int
+	curURL      string
+	nextURL     string
+	nextPos     int
+	nextTrack   int64
+	expectStop  bool
+	loadStarted time.Time
+
+	version     int64
+	curTrack    *library.Track
+	scrobbled   bool
+	lastPersist time.Time
+	dirtyQueue  bool
+	dirtyState  bool
+}
+
+func newSession(svc *Service, id string) *Session {
+	s := &Session{
+		id: id, svc: svc, log: svc.log.With().Str("session", id).Logger(),
+		cmds: make(chan func(), 16), done: make(chan struct{}),
+		cur: -1, state: StateStopped, volume: -1, repeat: RepeatOff, token: newToken(), nextPos: -1,
+	}
+	s.publishSnapshot()
+	return s
+}
+
+func (s *Session) run(ctx context.Context) {
+	defer close(s.done)
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			s.persist(true)
+			return
+		case fn := <-s.cmds:
+			fn()
+		case st, ok := <-s.statusCh:
+			if !ok {
+				s.statusCh = nil
+				continue
+			}
+			s.handleStatus(st)
+		case <-ticker.C:
+			s.tick()
+		}
+	}
+}
+
+// do runs fn on the actor goroutine and waits for its result.
+func (s *Session) do(ctx context.Context, fn func() error) error {
+	errc := make(chan error, 1)
+	select {
+	case s.cmds <- func() { errc <- fn() }:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-s.done:
+		return ErrSessionStale
+	}
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-s.done:
+		return ErrSessionStale
+	}
+}
+
+// ID returns the device id.
+func (s *Session) ID() string { return s.id }
+
+// Snapshot returns the latest published state without blocking.
+func (s *Session) Snapshot() Snapshot {
+	snap := *s.snap.Load()
+	if snap.State == StatePlaying && snap.PositionAt > 0 {
+		elapsed := time.Now().UnixMilli() - snap.PositionAt
+		snap.PositionMS += elapsed
+		snap.PositionAt += elapsed
+		if snap.DurationMS > 0 {
+			snap.PositionMS = min(snap.PositionMS, snap.DurationMS)
+		}
+	}
+	return snap
+}
+
+func (s *Session) playerCtx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(s.svc.ctx, playerTimeout)
+}
+
+// position estimates the current playback position.
+func (s *Session) position() time.Duration {
+	if s.state == StatePlaying && !s.posAt.IsZero() {
+		p := s.pos + time.Since(s.posAt)
+		if s.dur > 0 && p > s.dur {
+			p = s.dur
+		}
+		return p
+	}
+	return s.pos
+}
+
+func (s *Session) setPos(p time.Duration) {
+	s.pos = p
+	s.posAt = time.Now()
+}
+
+// --- player attachment -----------------------------------------------------
+
+func (s *Session) attach(p Player) {
+	if s.player == p {
+		return
+	}
+	s.player = p
+	s.statusCh = nil
+	if p != nil {
+		s.statusCh = p.Status()
+		s.detached = false
+		s.lastErr = ""
+	} else {
+		if s.state == StatePlaying || s.state == StateLoading {
+			s.pos = s.position()
+		}
+		s.state = StatePaused
+		if s.cur < 0 || len(s.queue) == 0 {
+			s.state = StateStopped
+		}
+		s.curURL, s.nextURL, s.nextPos = "", "", -1
+	}
+	s.publish()
+}
+
+// --- status handling --------------------------------------------------------
+
+func (s *Session) ourURL(uri string) bool {
+	_, token, _, ok := ParseStreamURL(uri)
+	return ok && token == s.token
+}
+
+func (s *Session) handleStatus(st PlayerStatus) {
+	changed := false
+	if st.Volume >= 0 && st.Volume != s.volume {
+		s.volume, changed = st.Volume, true
+	}
+	if st.Muted != s.muted {
+		s.muted, changed = st.Muted, true
+	}
+	if s.detached {
+		if changed {
+			s.publish()
+		}
+		return
+	}
+	if st.Err != nil {
+		s.lastErr = st.Err.Error()
+	}
+	loading := s.state == StateLoading && time.Since(s.loadStarted) < loadGrace
+
+	// Another controller or input took over the player.
+	foreign := st.URI != "" && !s.ourURL(st.URI) && (st.State == StatePlaying || st.State == StatePaused)
+	if st.Detached || (foreign && !loading && s.curURL != "") {
+		s.log.Info().Str("uri", st.URI).Msg("player taken over by another source; detaching")
+		s.detached = true
+		if s.state == StatePlaying {
+			s.pos = s.position()
+		}
+		s.state = StateStopped
+		s.curURL, s.nextURL, s.nextPos = "", "", -1
+		s.publish()
+		return
+	}
+
+	// Gapless handoff: the renderer moved on to the URI we preloaded.
+	if st.URI != "" && s.nextURL != "" && st.URI == s.nextURL {
+		s.log.Debug().Int("from", s.cur).Int("to", s.nextPos).Msg("gapless advance")
+		s.cur = s.nextPos
+		s.curURL = s.nextURL
+		s.nextURL, s.nextPos, s.nextTrack = "", -1, 0
+		s.scrobbled = false
+		s.dur = 0
+		s.state = st.State
+		if s.state == "" || s.state == StateStopped {
+			s.state = StatePlaying
+		}
+		s.setPos(st.Position)
+		if st.Duration > 0 {
+			s.dur = st.Duration
+		}
+		s.dirtyState = true
+		s.preloadNext()
+		s.publish()
+		return
+	}
+	// Ignore stale reports about a URI we already replaced.
+	if st.URI != "" && s.curURL != "" && st.URI != s.curURL {
+		if loading || s.ourURL(st.URI) {
+			return
+		}
+	}
+
+	if st.Duration > 0 {
+		s.dur = st.Duration
+	}
+	switch st.State {
+	case StatePlaying:
+		if s.state != StatePlaying {
+			changed = true
+		}
+		wasLoading := s.state == StateLoading
+		s.state = StatePlaying
+		s.expectStop = false
+		s.setPos(st.Position)
+		if wasLoading {
+			s.preloadNext()
+		}
+	case StatePaused:
+		if s.state != StatePaused {
+			changed = true
+		}
+		s.state = StatePaused
+		s.setPos(st.Position)
+	case StateStopped:
+		if loading {
+			return
+		}
+		if s.expectStop {
+			s.expectStop = false
+			if s.state != StateStopped {
+				s.state = StateStopped
+				changed = true
+			}
+			break
+		}
+		lastPos := s.position()
+		ended := st.Ended || (s.state == StatePlaying && s.dur > 0 && lastPos >= s.dur-endSlack)
+		if ended && s.cur >= 0 {
+			s.onTrackEnd()
+			return
+		}
+		if s.state != StateStopped {
+			s.state = StateStopped
+			s.pos = 0
+			changed = true
+		}
+	case StateLoading:
+		// Transitioning; keep our own state.
+	default:
+		if st.Position > 0 {
+			s.setPos(st.Position)
+		}
+	}
+	if changed {
+		s.dirtyState = true
+	}
+	s.publish()
+}
+
+func (s *Session) onTrackEnd() {
+	s.recordPlayIfDue(true)
+	np := s.nextPosition(false)
+	if np < 0 {
+		s.state = StateStopped
+		s.pos = 0
+		s.curURL, s.nextURL, s.nextPos = "", "", -1
+		s.dirtyState = true
+		s.publish()
+		return
+	}
+	if err := s.load(np, true); err != nil {
+		s.log.Warn().Err(err).Msg("advance to next track")
+	}
+}
+
+func (s *Session) tick() {
+	if s.state == StatePlaying {
+		s.recordPlayIfDue(false)
+		s.publish()
+	}
+	if s.state == StateLoading && time.Since(s.loadStarted) > loadGrace {
+		s.state = StateStopped
+		s.lastErr = "the player did not start playback"
+		s.publish()
+	}
+	s.persist(false)
+}
+
+// recordPlayIfDue logs a play once 50% of the track or 4 minutes have been heard.
+func (s *Session) recordPlayIfDue(ending bool) {
+	if s.scrobbled || s.cur < 0 || s.cur >= len(s.queue) {
+		return
+	}
+	p := s.position()
+	threshold := 4 * time.Minute
+	if s.dur > 0 && s.dur/2 < threshold {
+		threshold = s.dur / 2
+	}
+	if p >= threshold || (ending && s.dur > 0) {
+		s.scrobbled = true
+		s.svc.recordPlay(s.queue[s.cur].TrackID, s.id)
+	}
+}
+
+// --- loading and gapless --------------------------------------------------------
+
+// nextPosition returns the queue position after the current one, or -1.
+// Automatic advances honour repeat-one; user "next" does not.
+func (s *Session) nextPosition(user bool) int {
+	if len(s.queue) == 0 {
+		return -1
+	}
+	if !user && s.repeat == RepeatOne && s.cur >= 0 {
+		return s.cur
+	}
+	if s.cur+1 < len(s.queue) {
+		return s.cur + 1
+	}
+	if s.repeat == RepeatAll || (user && s.repeat == RepeatOne) {
+		return 0
+	}
+	return -1
+}
+
+func (s *Session) item(pos int) (StreamItem, error) {
+	if pos < 0 || pos >= len(s.queue) {
+		return StreamItem{}, ErrBadIndex
+	}
+	ts, err := s.svc.lib.Tracks(s.svc.ctx, []int64{s.queue[pos].TrackID})
+	if err != nil {
+		return StreamItem{}, err
+	}
+	if len(ts) == 0 {
+		return StreamItem{}, fmt.Errorf("track %d: %w", s.queue[pos].TrackID, library.ErrNotFound)
+	}
+	s.seq++
+	var info PlayerInfo
+	if s.player != nil {
+		info = s.player.Info()
+	}
+	return s.svc.streamItem(info, ts[0], s.token, s.seq), nil
+}
+
+// load starts playing queue position pos.
+func (s *Session) load(pos int, autoplay bool) error {
+	if s.player == nil {
+		return ErrOffline
+	}
+	item, err := s.item(pos)
+	if err != nil {
+		return err
+	}
+	s.recordPlayIfDue(false)
+	s.cur = pos
+	s.curURL = item.URL
+	s.nextURL, s.nextPos, s.nextTrack = "", -1, 0
+	s.dur = item.Duration
+	s.pos, s.posAt = 0, time.Time{}
+	s.scrobbled = false
+	s.detached = false
+	s.lastErr = ""
+	s.expectStop = false
+	s.state = StateLoading
+	s.loadStarted = time.Now()
+	s.dirtyState = true
+	s.publish()
+	ctx, cancel := s.playerCtx()
+	defer cancel()
+	if err := s.player.Load(ctx, item, autoplay); err != nil {
+		s.state = StateStopped
+		s.lastErr = err.Error()
+		s.publish()
+		return &PlayerError{err}
+	}
+	if !autoplay {
+		s.state = StatePaused
+		s.publish()
+	}
+	return nil
+}
+
+// preloadNext hands the following item to gapless-capable players.
+func (s *Session) preloadNext() {
+	if s.player == nil || !s.player.Capabilities().Gapless || s.state == StateStopped {
+		return
+	}
+	np := s.nextPosition(false)
+	if np < 0 {
+		if s.nextURL != "" {
+			ctx, cancel := s.playerCtx()
+			defer cancel()
+			_ = s.player.SetNext(ctx, nil)
+			s.nextURL, s.nextPos, s.nextTrack = "", -1, 0
+		}
+		return
+	}
+	if s.nextURL != "" && s.nextPos == np && s.nextTrack == s.queue[np].TrackID {
+		return
+	}
+	item, err := s.item(np)
+	if err != nil {
+		s.log.Warn().Err(err).Msg("preload next")
+		return
+	}
+	ctx, cancel := s.playerCtx()
+	defer cancel()
+	if err := s.player.SetNext(ctx, &item); err != nil {
+		s.log.Warn().Err(err).Msg("SetNext failed; falling back to non-gapless advance")
+		s.nextURL, s.nextPos, s.nextTrack = "", -1, 0
+		return
+	}
+	s.nextURL, s.nextPos, s.nextTrack = item.URL, np, item.TrackID
+}
+
+// --- commands ----------------------------------------------------------------
+
+func (s *Session) requirePlayer() error {
+	if s.player == nil {
+		return ErrOffline
+	}
+	return nil
+}
+
+// Play starts playback at index, or resumes.
+func (s *Session) Play(ctx context.Context, index *int) error {
+	return s.do(ctx, func() error {
+		if err := s.requirePlayer(); err != nil {
+			return err
+		}
+		if len(s.queue) == 0 {
+			return ErrEmptyQueue
+		}
+		if index != nil {
+			if *index < 0 || *index >= len(s.queue) {
+				return ErrBadIndex
+			}
+			return s.load(*index, true)
+		}
+		if s.state == StatePaused && s.curURL != "" && !s.detached {
+			c, cancel := s.playerCtx()
+			defer cancel()
+			if err := s.player.Play(c); err != nil {
+				return &PlayerError{err}
+			}
+			s.state = StatePlaying
+			s.posAt = time.Now()
+			s.publish()
+			return nil
+		}
+		if s.state == StatePlaying || s.state == StateLoading {
+			return nil
+		}
+		// Stopped, detached or restored after a restart: reload and resume.
+		pos := max(s.cur, 0)
+		resume := s.pos
+		if err := s.load(pos, true); err != nil {
+			return err
+		}
+		if resume > 5*time.Second && s.player.Capabilities().Seek {
+			c, cancel := s.playerCtx()
+			defer cancel()
+			if err := s.player.Seek(c, resume); err == nil {
+				s.setPos(resume)
+			}
+		}
+		return nil
+	})
+}
+
+// Pause pauses playback.
+func (s *Session) Pause(ctx context.Context) error {
+	return s.do(ctx, func() error {
+		if err := s.requirePlayer(); err != nil {
+			return err
+		}
+		if s.state != StatePlaying && s.state != StateLoading {
+			return nil
+		}
+		c, cancel := s.playerCtx()
+		defer cancel()
+		if err := s.player.Pause(c); err != nil {
+			return &PlayerError{err}
+		}
+		s.pos = s.position()
+		s.state = StatePaused
+		s.dirtyState = true
+		s.publish()
+		return nil
+	})
+}
+
+// Stop stops playback and keeps the queue.
+func (s *Session) Stop(ctx context.Context) error {
+	return s.do(ctx, func() error {
+		if err := s.requirePlayer(); err != nil {
+			return err
+		}
+		s.expectStop = true
+		c, cancel := s.playerCtx()
+		defer cancel()
+		if err := s.player.Stop(c); err != nil {
+			return &PlayerError{err}
+		}
+		s.state = StateStopped
+		s.pos = 0
+		s.curURL, s.nextURL, s.nextPos = "", "", -1
+		s.dirtyState = true
+		s.publish()
+		return nil
+	})
+}
+
+// Next skips to the next track.
+func (s *Session) Next(ctx context.Context) error {
+	return s.do(ctx, func() error {
+		np := s.nextPosition(true)
+		if np < 0 {
+			return ErrBadIndex
+		}
+		return s.moveTo(np)
+	})
+}
+
+// Previous restarts the track, or goes to the previous one in its first 3 seconds.
+func (s *Session) Previous(ctx context.Context) error {
+	return s.do(ctx, func() error {
+		if len(s.queue) == 0 {
+			return ErrEmptyQueue
+		}
+		if s.position() > 3*time.Second && s.player != nil && s.curURL != "" && s.player.Capabilities().Seek {
+			c, cancel := s.playerCtx()
+			defer cancel()
+			if err := s.player.Seek(c, 0); err != nil {
+				return &PlayerError{err}
+			}
+			s.setPos(0)
+			s.publish()
+			return nil
+		}
+		pp := s.cur - 1
+		if pp < 0 {
+			if s.repeat != RepeatAll {
+				pp = 0
+			} else {
+				pp = len(s.queue) - 1
+			}
+		}
+		return s.moveTo(pp)
+	})
+}
+
+// moveTo makes pos current, starting it if the session is active.
+func (s *Session) moveTo(pos int) error {
+	active := s.player != nil && !s.detached && (s.state == StatePlaying || s.state == StateLoading || s.state == StatePaused)
+	if active {
+		return s.load(pos, s.state != StatePaused)
+	}
+	s.cur = pos
+	s.pos = 0
+	s.curURL, s.nextURL, s.nextPos = "", "", -1
+	s.dirtyState = true
+	s.publish()
+	return nil
+}
+
+// Seek jumps within the current track.
+func (s *Session) Seek(ctx context.Context, pos time.Duration) error {
+	return s.do(ctx, func() error {
+		if err := s.requirePlayer(); err != nil {
+			return err
+		}
+		if s.curURL == "" {
+			s.pos = pos
+			s.publish()
+			return nil
+		}
+		c, cancel := s.playerCtx()
+		defer cancel()
+		if err := s.player.Seek(c, pos); err != nil {
+			return &PlayerError{err}
+		}
+		s.setPos(pos)
+		s.publish()
+		return nil
+	})
+}
+
+// SetVolume sets the volume (0-100), capped by the device's max volume setting.
+func (s *Session) SetVolume(ctx context.Context, pct int) error {
+	return s.do(ctx, func() error {
+		if err := s.requirePlayer(); err != nil {
+			return err
+		}
+		pct = max(0, min(100, pct))
+		if d, ok := s.svc.reg.Get(s.id); ok && d.Settings.MaxVolume > 0 {
+			pct = min(pct, d.Settings.MaxVolume)
+		}
+		c, cancel := s.playerCtx()
+		defer cancel()
+		if err := s.player.SetVolume(c, pct); err != nil {
+			return &PlayerError{err}
+		}
+		s.volume = pct
+		s.publish()
+		return nil
+	})
+}
+
+// SetMute mutes or unmutes.
+func (s *Session) SetMute(ctx context.Context, on bool) error {
+	return s.do(ctx, func() error {
+		if err := s.requirePlayer(); err != nil {
+			return err
+		}
+		c, cancel := s.playerCtx()
+		defer cancel()
+		if err := s.player.SetMute(c, on); err != nil {
+			return &PlayerError{err}
+		}
+		s.muted = on
+		s.publish()
+		return nil
+	})
+}
+
+// SetMode changes shuffle and/or repeat.
+func (s *Session) SetMode(ctx context.Context, shuffle *bool, repeat *string) error {
+	return s.do(ctx, func() error {
+		if repeat != nil {
+			switch *repeat {
+			case RepeatOff, RepeatOne, RepeatAll:
+				s.repeat = *repeat
+			default:
+				return fmt.Errorf("%w: repeat must be off, one or all", ErrBadIndex)
+			}
+		}
+		if shuffle != nil && *shuffle != s.shuffle {
+			s.shuffle = *shuffle
+			if s.shuffle {
+				s.shuffleUpcoming(s.cur + 1)
+			} else {
+				s.unshuffle()
+			}
+			s.queueChanged()
+		}
+		s.dirtyState = true
+		s.preloadNext()
+		s.publish()
+		return nil
+	})
+}
+
+// shuffleUpcoming shuffles queue[from:].
+func (s *Session) shuffleUpcoming(from int) {
+	from = max(from, 0)
+	up := s.queue[from:]
+	rand.Shuffle(len(up), func(i, j int) { up[i], up[j] = up[j], up[i] })
+}
+
+// unshuffle restores the original order and keeps the current track current.
+func (s *Session) unshuffle() {
+	var curItem *QueueItem
+	if s.cur >= 0 && s.cur < len(s.queue) {
+		it := s.queue[s.cur]
+		curItem = &it
+	}
+	sort.SliceStable(s.queue, func(i, j int) bool { return s.queue[i].Orig < s.queue[j].Orig })
+	if curItem != nil {
+		for i, it := range s.queue {
+			if it == *curItem {
+				s.cur = i
+				break
+			}
+		}
+	}
+	s.renumber()
+}
+
+func (s *Session) renumber() {
+	for i := range s.queue {
+		s.queue[i].Orig = i
+	}
+}
+
+func (s *Session) maxOrig() int {
+	m := -1
+	for _, it := range s.queue {
+		m = max(m, it.Orig)
+	}
+	return m
+}
+
+func (s *Session) queueChanged() {
+	s.version++
+	s.dirtyQueue = true
+	s.dirtyState = true
+	if s.svc.bus != nil {
+		s.svc.bus.Publish(events.Event{Type: events.QueueChanged, Key: events.QueueChanged + ":" + s.id, Device: s.id,
+			Data: map[string]any{"deviceId": s.id, "version": s.version}})
+	}
+}
+
+// Enqueue adds tracks. With play set, playback starts at startIndex (replace) or
+// at the first added track (append, next).
+func (s *Session) Enqueue(ctx context.Context, ids []int64, mode string, play bool, startIndex int) error {
+	return s.do(ctx, func() error {
+		if len(ids) == 0 {
+			return ErrEmptyQueue
+		}
+		var playAt int
+		switch mode {
+		case ModeReplace, "":
+			if startIndex < 0 || startIndex >= len(ids) {
+				startIndex = 0
+			}
+			if s.player != nil && (s.state == StatePlaying || s.state == StatePaused || s.state == StateLoading) && !play {
+				s.expectStop = true
+				c, cancel := s.playerCtx()
+				_ = s.player.Stop(c)
+				cancel()
+				s.state = StateStopped
+			}
+			s.queue = make([]QueueItem, len(ids))
+			for i, id := range ids {
+				s.queue[i] = QueueItem{TrackID: id, Orig: i}
+			}
+			if s.shuffle {
+				s.queue[0], s.queue[startIndex] = s.queue[startIndex], s.queue[0]
+				s.shuffleUpcoming(1)
+				startIndex = 0
+			}
+			s.cur = startIndex
+			s.pos = 0
+			s.curURL, s.nextURL, s.nextPos = "", "", -1
+			playAt = startIndex
+		case ModeAppend:
+			base := s.maxOrig() + 1
+			playAt = len(s.queue)
+			for i, id := range ids {
+				s.queue = append(s.queue, QueueItem{TrackID: id, Orig: base + i})
+			}
+			if s.cur < 0 {
+				s.cur = playAt
+			}
+		case ModeNext:
+			at := s.cur + 1
+			if s.cur < 0 {
+				at = 0
+			}
+			items := make([]QueueItem, len(ids))
+			base := s.maxOrig() + 1
+			for i, id := range ids {
+				items[i] = QueueItem{TrackID: id, Orig: base + i}
+			}
+			s.queue = append(s.queue[:at], append(items, s.queue[at:]...)...)
+			if !s.shuffle {
+				s.renumber()
+			}
+			if s.cur < 0 {
+				s.cur = 0
+			}
+			playAt = at
+		default:
+			return fmt.Errorf("%w: mode must be replace, append or next", ErrBadIndex)
+		}
+		s.queueChanged()
+		if play {
+			if s.player == nil {
+				s.publish()
+				return ErrOffline
+			}
+			return s.load(playAt, true)
+		}
+		s.preloadNext()
+		s.publish()
+		return nil
+	})
+}
+
+// Move moves the item at from to to.
+func (s *Session) Move(ctx context.Context, from, to int) error {
+	return s.do(ctx, func() error {
+		n := len(s.queue)
+		if from < 0 || from >= n || to < 0 || to >= n {
+			return ErrBadIndex
+		}
+		it := s.queue[from]
+		s.queue = append(s.queue[:from], s.queue[from+1:]...)
+		s.queue = append(s.queue[:to], append([]QueueItem{it}, s.queue[to:]...)...)
+		switch {
+		case s.cur == from:
+			s.cur = to
+		case from < s.cur && to >= s.cur:
+			s.cur--
+		case from > s.cur && to <= s.cur:
+			s.cur++
+		}
+		if !s.shuffle {
+			s.renumber()
+		}
+		s.queueChanged()
+		s.preloadNext()
+		s.publish()
+		return nil
+	})
+}
+
+// Remove deletes the items at the given positions.
+func (s *Session) Remove(ctx context.Context, positions []int) error {
+	return s.do(ctx, func() error {
+		drop := map[int]bool{}
+		for _, p := range positions {
+			if p < 0 || p >= len(s.queue) {
+				return ErrBadIndex
+			}
+			drop[p] = true
+		}
+		removedCurrent := drop[s.cur]
+		kept := make([]QueueItem, 0, len(s.queue))
+		newCur := -1
+		for i, it := range s.queue {
+			if drop[i] {
+				continue
+			}
+			if i == s.cur {
+				newCur = len(kept)
+			}
+			kept = append(kept, it)
+		}
+		if removedCurrent {
+			// The track that followed the removed one becomes current.
+			newCur = 0
+			for i := 0; i < s.cur; i++ {
+				if !drop[i] {
+					newCur++
+				}
+			}
+			if newCur >= len(kept) {
+				newCur = len(kept) - 1
+			}
+		}
+		s.queue = kept
+		s.cur = newCur
+		if !s.shuffle {
+			s.renumber()
+		}
+		s.queueChanged()
+		if removedCurrent {
+			active := s.player != nil && (s.state == StatePlaying || s.state == StateLoading)
+			if active && s.cur >= 0 {
+				return s.load(s.cur, true)
+			}
+			if s.player != nil && s.curURL != "" {
+				s.expectStop = true
+				c, cancel := s.playerCtx()
+				_ = s.player.Stop(c)
+				cancel()
+			}
+			s.state = StateStopped
+			s.curURL, s.nextURL, s.nextPos = "", "", -1
+		}
+		s.preloadNext()
+		s.publish()
+		return nil
+	})
+}
+
+// Clear empties the queue and stops playback.
+func (s *Session) Clear(ctx context.Context) error {
+	return s.do(ctx, func() error {
+		if s.player != nil && s.curURL != "" && s.state != StateStopped {
+			s.expectStop = true
+			c, cancel := s.playerCtx()
+			_ = s.player.Stop(c)
+			cancel()
+		}
+		s.queue = nil
+		s.cur = -1
+		s.state = StateStopped
+		s.pos = 0
+		s.curURL, s.nextURL, s.nextPos = "", "", -1
+		s.queueChanged()
+		s.publish()
+		return nil
+	})
+}
+
+// QueuePage is a page of queue items.
+type QueuePage struct {
+	Items   []QueueEntry `json:"items"`
+	Next    *string      `json:"next"`
+	Total   int          `json:"total"`
+	Version int64        `json:"version"`
+	Index   int          `json:"index"`
+}
+
+// QueueEntry is one queue row.
+type QueueEntry struct {
+	Position int           `json:"position"`
+	Track    library.Track `json:"track"`
+}
+
+// Queue returns a page of the queue.
+func (s *Session) Queue(ctx context.Context, offset, limit int) (QueuePage, error) {
+	var ids []int64
+	var total, cur int
+	var version int64
+	err := s.do(ctx, func() error {
+		total = len(s.queue)
+		cur = s.cur
+		version = s.version
+		end := min(offset+limit, total)
+		for i := offset; i < end; i++ {
+			ids = append(ids, s.queue[i].TrackID)
+		}
+		return nil
+	})
+	if err != nil {
+		return QueuePage{}, err
+	}
+	page := QueuePage{Items: []QueueEntry{}, Total: total, Version: version, Index: cur}
+	tracks, err := s.svc.lib.Tracks(ctx, uniqueIDs(ids))
+	if err != nil {
+		return QueuePage{}, err
+	}
+	byID := map[int64]library.Track{}
+	for _, t := range tracks {
+		byID[t.ID] = t
+	}
+	for i, id := range ids {
+		t, ok := byID[id]
+		if !ok {
+			t = library.Track{ID: id, Title: "(missing track)"}
+		}
+		page.Items = append(page.Items, QueueEntry{Position: offset + i, Track: t})
+	}
+	if offset+len(ids) < total {
+		c := library.EncodeCursor(offset + len(ids))
+		page.Next = &c
+	}
+	return page, nil
+}
+
+// TrackIDs returns the whole queue, the current index and position.
+func (s *Session) TrackIDs(ctx context.Context) (ids []int64, cur int, pos time.Duration, err error) {
+	err = s.do(ctx, func() error {
+		for _, it := range s.queue {
+			ids = append(ids, it.TrackID)
+		}
+		cur = s.cur
+		pos = s.position()
+		return nil
+	})
+	return ids, cur, pos, err
+}
+
+func uniqueIDs(ids []int64) []int64 {
+	seen := map[int64]bool{}
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// --- publishing and persistence ------------------------------------------------
+
+func (s *Session) publish() {
+	s.publishSnapshot()
+	if s.svc.bus != nil {
+		snap := s.Snapshot()
+		s.svc.bus.Publish(events.Event{Type: events.PlayerState, Key: events.PlayerState + ":" + s.id, Device: s.id, Data: snap})
+	}
+}
+
+func (s *Session) publishSnapshot() {
+	var trackID int64
+	if s.cur >= 0 && s.cur < len(s.queue) {
+		trackID = s.queue[s.cur].TrackID
+	}
+	if trackID == 0 {
+		s.curTrack = nil
+	} else if s.curTrack == nil || s.curTrack.ID != trackID {
+		if t, err := s.svc.lib.Track(s.svc.ctx, trackID); err == nil {
+			s.curTrack = t
+		} else {
+			s.curTrack = nil
+		}
+	}
+	snap := &Snapshot{
+		DeviceID: s.id, State: s.state, Index: s.cur, PositionMS: s.pos.Milliseconds(),
+		Volume: s.volume, Muted: s.muted, Shuffle: s.shuffle, Repeat: s.repeat, Track: s.curTrack,
+		QueueLength: len(s.queue), QueueVersion: s.version, Online: s.player != nil, Detached: s.detached,
+		Error: s.lastErr,
+	}
+	if s.player != nil {
+		snap.Gapless = s.player.Capabilities().Gapless
+	}
+	if !s.posAt.IsZero() {
+		snap.PositionAt = s.posAt.UnixMilli()
+	}
+	if s.dur > 0 {
+		snap.DurationMS = s.dur.Milliseconds()
+	} else if s.curTrack != nil {
+		snap.DurationMS = s.curTrack.DurationMS
+	}
+	if snap.State == StatePlaying && snap.PositionAt == 0 {
+		snap.PositionAt = time.Now().UnixMilli()
+	}
+	s.snap.Store(snap)
+}
+
+// persist writes dirty state to the database: the queue on every change, the
+// position at most every 10 seconds (or immediately when force is set).
+func (s *Session) persist(force bool) {
+	if !s.dirtyQueue && !s.dirtyState && !force && s.state != StatePlaying {
+		return
+	}
+	if !force && !s.dirtyQueue && !s.dirtyState && time.Since(s.lastPersist) < 10*time.Second {
+		return
+	}
+	if !force && !s.dirtyQueue && time.Since(s.lastPersist) < 2*time.Second {
+		return
+	}
+	var queue []QueueItem
+	if s.dirtyQueue || force {
+		queue = append([]QueueItem{}, s.queue...)
+	}
+	st := persistedState{cur: s.cur, pos: s.position(), shuffle: s.shuffle, repeat: s.repeat}
+	if err := s.svc.saveSession(s.id, st, queue, s.dirtyQueue || force); err != nil {
+		s.log.Warn().Err(err).Msg("persist session")
+		return
+	}
+	s.dirtyQueue, s.dirtyState = false, false
+	s.lastPersist = time.Now()
+}
+
+type persistedState struct {
+	cur     int
+	pos     time.Duration
+	shuffle bool
+	repeat  string
+}
+
+// restore loads persisted state; called before the actor starts.
+func (s *Session) restore(st persistedState, queue []QueueItem) {
+	s.queue = queue
+	s.cur = st.cur
+	if s.cur >= len(queue) {
+		s.cur = len(queue) - 1
+	}
+	s.pos = st.pos
+	s.shuffle = st.shuffle
+	s.repeat = st.repeat
+	if s.repeat == "" {
+		s.repeat = RepeatOff
+	}
+	if len(queue) > 0 && s.cur >= 0 {
+		s.state = StatePaused
+	}
+	s.publishSnapshot()
+}

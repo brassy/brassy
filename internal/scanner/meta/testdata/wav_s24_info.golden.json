@@ -1,0 +1,31 @@
+{
+  "Title": "Tone \u0026 Noise",
+  "Album": "Synthetic Album",
+  "Artists": [
+    "Test Artist"
+  ],
+  "AlbumArtists": null,
+  "Composers": null,
+  "Genres": [
+    "Test Genre"
+  ],
+  "TrackNo": 3,
+  "TrackTotal": 12,
+  "DiscNo": 0,
+  "DiscTotal": 0,
+  "Year": 2021,
+  "MBAlbumID": "",
+  "MBTrackID": "",
+  "RGTrackGain": null,
+  "RGAlbumGain": null,
+  "Codec": "pcm",
+  "Container": "wav",
+  "MIME": "audio/wav",
+  "DurationMS": 2000,
+  "SampleRate": 44100,
+  "BitDepth": 24,
+  "Channels": 2,
+  "Lossless": true,
+  "HasBitrate": true,
+  "PictureMIME": ""
+}

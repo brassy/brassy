@@ -1,0 +1,162 @@
+// Package library is the read side of the music library. It is shared by the
+// REST API, OpenSubsonic and the UPnP ContentDirectory, which only map its
+// results to their own formats.
+package library
+
+import "errors"
+
+// ErrNotFound is returned when an entity does not exist.
+var ErrNotFound = errors.New("not found")
+
+// Page is a cursor-paginated list.
+type Page[T any] struct {
+	Items []T     `json:"items"`
+	Next  *string `json:"next"`
+	Total int     `json:"total"`
+}
+
+// ArtistRef is a minimal artist reference.
+type ArtistRef struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// Artwork describes an image and its accent colour.
+type Artwork struct {
+	ID    int64  `json:"id"`
+	Color string `json:"color,omitempty"`
+}
+
+// AlbumSummary is an album in a list.
+type AlbumSummary struct {
+	ID          int64    `json:"id"`
+	Title       string   `json:"title"`
+	AlbumArtist string   `json:"albumArtist"`
+	Year        int      `json:"year,omitempty"`
+	Compilation bool     `json:"compilation"`
+	TrackCount  int      `json:"trackCount"`
+	DiscCount   int      `json:"discCount"`
+	DurationMS  int64    `json:"durationMs"`
+	BestFormat  string   `json:"bestFormat,omitempty"`
+	AddedAt     int64    `json:"addedAt"`
+	Artwork     *Artwork `json:"artwork,omitempty"`
+}
+
+// Album is an album with its tracks grouped by disc.
+type Album struct {
+	AlbumSummary
+	OriginalYear int         `json:"originalYear,omitempty"`
+	MBID         string      `json:"mbid,omitempty"`
+	Artists      []ArtistRef `json:"artists"`
+	Genres       []Genre     `json:"genres"`
+	Discs        []Disc      `json:"discs"`
+}
+
+// Disc is one disc of an album.
+type Disc struct {
+	Number int     `json:"number"`
+	Tracks []Track `json:"tracks"`
+}
+
+// Track is a track with its technical metadata.
+type Track struct {
+	ID          int64       `json:"id"`
+	Title       string      `json:"title"`
+	Artist      string      `json:"artist"`
+	Artists     []ArtistRef `json:"artists,omitempty"`
+	AlbumID     int64       `json:"albumId,omitempty"`
+	Album       string      `json:"album"`
+	AlbumArtist string      `json:"albumArtist"`
+	TrackNo     int         `json:"trackNo,omitempty"`
+	DiscNo      int         `json:"discNo,omitempty"`
+	Year        int         `json:"year,omitempty"`
+	DurationMS  int64       `json:"durationMs"`
+	Codec       string      `json:"codec"`
+	Container   string      `json:"container"`
+	MIME        string      `json:"mime"`
+	SampleRate  int         `json:"sampleRate,omitempty"`
+	BitDepth    int         `json:"bitDepth,omitempty"`
+	Channels    int         `json:"channels,omitempty"`
+	Bitrate     int         `json:"bitrate,omitempty"`
+	Lossless    bool        `json:"lossless"`
+	Size        int64       `json:"size"`
+	Artwork     *Artwork    `json:"artwork,omitempty"`
+	RGTrackGain *float64    `json:"rgTrackGain,omitempty"`
+	RGAlbumGain *float64    `json:"rgAlbumGain,omitempty"`
+	MBID        string      `json:"mbid,omitempty"`
+	RelPath     string      `json:"relPath,omitempty"`
+	Genres      []string    `json:"genres,omitempty"`
+}
+
+// ArtistSummary is an artist in a list.
+type ArtistSummary struct {
+	ID         int64    `json:"id"`
+	Name       string   `json:"name"`
+	SortName   string   `json:"sortName"`
+	AlbumCount int      `json:"albumCount"`
+	TrackCount int      `json:"trackCount"`
+	Artwork    *Artwork `json:"artwork,omitempty"`
+}
+
+// Artist is an artist with their albums, grouped.
+type Artist struct {
+	ArtistSummary
+	Albums       []AlbumSummary `json:"albums"`
+	Compilations []AlbumSummary `json:"compilations"`
+	AppearsOn    []AlbumSummary `json:"appearsOn"`
+}
+
+// Genre is a genre with counts.
+type Genre struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	AlbumCount int    `json:"albumCount,omitempty"`
+	TrackCount int    `json:"trackCount,omitempty"`
+}
+
+// FolderEntry is a sub-folder in a folder listing.
+type FolderEntry struct {
+	Name       string `json:"name"`
+	Path       string `json:"path"`
+	TrackCount int    `json:"trackCount"`
+}
+
+// Folder is a folder listing. Paths look like "<rootId>/<relative dir>"; the empty path lists the roots.
+type Folder struct {
+	Path    string        `json:"path"`
+	Name    string        `json:"name"`
+	Parent  *string       `json:"parent"`
+	Folders []FolderEntry `json:"folders"`
+	Tracks  []Track       `json:"tracks"`
+	Artwork *Artwork      `json:"artwork,omitempty"`
+}
+
+// SearchResult groups search hits by type.
+type SearchResult struct {
+	Artists []ArtistSummary `json:"artists"`
+	Albums  []AlbumSummary  `json:"albums"`
+	Tracks  []Track         `json:"tracks"`
+}
+
+// Stats summarises the library.
+type Stats struct {
+	Tracks     int   `json:"tracks"`
+	Albums     int   `json:"albums"`
+	Artists    int   `json:"artists"`
+	Genres     int   `json:"genres"`
+	DurationMS int64 `json:"durationMs"`
+	SizeBytes  int64 `json:"sizeBytes"`
+	UpdateID   int64 `json:"updateId"`
+	LastScanAt int64 `json:"lastScanAt,omitempty"`
+}
+
+// TrackFile is what the stream service needs to serve a track.
+type TrackFile struct {
+	ID        int64
+	Path      string
+	MIME      string
+	Size      int64
+	MTime     int64
+	Codec     string
+	Container string
+}

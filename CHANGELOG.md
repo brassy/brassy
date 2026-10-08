@@ -20,5 +20,21 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   `index.html` for client-side routes.
 - Makefile, CI (lint, tests, web build, license checks, commitlint, changelog guard), goreleaser
   configuration for Linux and macOS on amd64 and arm64, and a Docker image.
+- Library scanner for FLAC, MP3, M4A (AAC and ALAC), WAV, AIFF and Ogg (Vorbis, Opus and FLAC):
+  tags, technical information, embedded and folder artwork, ReplayGain and MusicBrainz IDs.
+  Rescans are incremental, and watched folders are rescanned within seconds of a change.
+- Album grouping by MusicBrainz release, or by album artist and title, with multi-disc albums
+  merged and compilations grouped under "Various Artists".
+- Artwork service with resizing, a disk cache and a dominant accent colour per album.
+- REST API for albums, artists, genres, tracks, folders, full-text search, home-screen shelves,
+  library stats, scanning and settings, described in `api/openapi.yaml`.
+- Streaming at `/stream/{id}` with Range and HEAD support, correct MIME types and DLNA headers.
+- Server-side playback sessions per player with a queue, shuffle, repeat and play history. The
+  queue and position survive a restart.
+- WebSocket event stream with device, player, queue, scan and library events.
+- "This browser" player: the web UI can play through its own audio element, driven by the server.
+- Web UI: home shelves, a virtualized album grid with sorting and filters, album, artist, genre,
+  folder and search views, a now-playing bar and view, a drag-to-reorder queue, devices,
+  settings (music folders, rescan, theme), keyboard shortcuts and a mobile layout.
 
 [Unreleased]: https://github.com/OWNER/music-server/commits/main

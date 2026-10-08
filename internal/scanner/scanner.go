@@ -1,0 +1,583 @@
+// Package scanner walks the music folders, parses new and changed files and
+// keeps the library tables in sync with the file system.
+package scanner
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rs/zerolog"
+	"golang.org/x/text/unicode/norm"
+
+	"github.com/tallica/music-server/internal/artwork"
+	"github.com/tallica/music-server/internal/events"
+	"github.com/tallica/music-server/internal/scanner/meta"
+	"github.com/tallica/music-server/internal/store"
+)
+
+// batchSize is the number of tracks written per transaction.
+const batchSize = 500
+
+// Options tune the scanner.
+type Options struct {
+	Workers             int
+	SplitAlbumsByFolder bool
+	// ArtistSeparators split artist tags into several artists, e.g. "; " or " feat. ".
+	ArtistSeparators []string
+}
+
+// Root is a library root folder.
+type Root struct {
+	ID      int64  `json:"id"`
+	Path    string `json:"path"`
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+}
+
+// ScanError records a file that could not be parsed.
+type ScanError struct {
+	Path  string `json:"path"`
+	Error string `json:"error"`
+}
+
+// Status is the scanner's progress, as returned by GET /api/v1/scan.
+type Status struct {
+	Running    bool        `json:"running"`
+	Full       bool        `json:"full"`
+	Scanned    int         `json:"scanned"`
+	Total      int         `json:"total"`
+	Current    string      `json:"current"`
+	Added      int         `json:"added"`
+	Updated    int         `json:"updated"`
+	Removed    int         `json:"removed"`
+	Errors     []ScanError `json:"errors"`
+	StartedAt  *time.Time  `json:"startedAt,omitempty"`
+	FinishedAt *time.Time  `json:"finishedAt,omitempty"`
+}
+
+// Scanner keeps the library in sync with the music folders.
+type Scanner struct {
+	db   *store.DB
+	art  *artwork.Service
+	bus  *events.Bus
+	log  zerolog.Logger
+	opts Options
+
+	scanMu sync.Mutex // one scan at a time
+
+	stMu         sync.RWMutex
+	status       Status
+	lastProgress time.Time
+}
+
+// New creates a scanner.
+func New(db *store.DB, art *artwork.Service, bus *events.Bus, log zerolog.Logger, opts Options) *Scanner {
+	if opts.Workers <= 0 {
+		opts.Workers = runtime.GOMAXPROCS(0)
+	}
+	return &Scanner{db: db, art: art, bus: bus, log: log.With().Str("component", "scanner").Logger(), opts: opts}
+}
+
+// Status returns a copy of the current progress.
+func (s *Scanner) Status() Status {
+	s.stMu.RLock()
+	defer s.stMu.RUnlock()
+	st := s.status
+	st.Errors = append([]ScanError(nil), s.status.Errors...)
+	return st
+}
+
+func (s *Scanner) updateStatus(fn func(st *Status), force bool) {
+	s.stMu.Lock()
+	fn(&s.status)
+	publish := force || time.Since(s.lastProgress) > 250*time.Millisecond
+	if publish {
+		s.lastProgress = time.Now()
+	}
+	st := s.status
+	s.stMu.Unlock()
+	if publish && s.bus != nil {
+		s.bus.Publish(events.Event{Type: events.ScanProgress, Key: events.ScanProgress, Data: map[string]any{
+			"running": st.Running, "scanned": st.Scanned, "total": st.Total, "current": st.Current,
+		}})
+	}
+}
+
+// SyncRoots makes sure every directory in dirs has a library_root row.
+func (s *Scanner) SyncRoots(ctx context.Context, dirs []string) error {
+	for _, d := range dirs {
+		if _, err := s.AddRoot(ctx, d); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// AddRoot registers a music folder. Adding an existing folder returns it unchanged.
+func (s *Scanner) AddRoot(ctx context.Context, dir string) (Root, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return Root{}, err
+	}
+	abs = normPath(filepath.Clean(abs))
+	st, err := os.Stat(abs)
+	if err != nil {
+		return Root{}, fmt.Errorf("music folder %s: %w", abs, err)
+	}
+	if !st.IsDir() {
+		return Root{}, fmt.Errorf("music folder %s is not a directory", abs)
+	}
+	r := Root{Path: abs, Name: filepath.Base(abs), Enabled: true}
+	err = s.db.W.QueryRowContext(ctx, `INSERT INTO library_root(path, name) VALUES(?, ?)
+		ON CONFLICT(path) DO UPDATE SET path = excluded.path RETURNING id, name, enabled`, r.Path, r.Name).
+		Scan(&r.ID, &r.Name, &r.Enabled)
+	return r, err
+}
+
+// RemoveRoot deletes a music folder and all its tracks from the library.
+func (s *Scanner) RemoveRoot(ctx context.Context, id int64) error {
+	s.scanMu.Lock()
+	defer s.scanMu.Unlock()
+	err := s.db.InTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM track_fts WHERE rowid IN (SELECT id FROM track WHERE root_id = ?)`, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM library_root WHERE id = ?`, id); err != nil {
+			return err
+		}
+		return finalize(ctx, tx, nil)
+	})
+	if err == nil {
+		s.publishChanged(ctx)
+	}
+	return err
+}
+
+// Roots lists the library roots.
+func (s *Scanner) Roots(ctx context.Context) ([]Root, error) {
+	rows, err := s.db.R.QueryContext(ctx, `SELECT id, path, name, enabled FROM library_root ORDER BY path`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Root
+	for rows.Next() {
+		var r Root
+		if err := rows.Scan(&r.ID, &r.Path, &r.Name, &r.Enabled); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// ErrBusy is returned by TryScanAll when a scan is already running.
+var ErrBusy = errors.New("a scan is already running")
+
+// TryScanAll starts a scan of every enabled root unless one is already running.
+func (s *Scanner) TryScanAll(ctx context.Context, full bool) error {
+	if !s.scanMu.TryLock() {
+		return ErrBusy
+	}
+	defer s.scanMu.Unlock()
+	return s.scanAllLocked(ctx, full)
+}
+
+// ScanAll scans every enabled root, waiting for a running scan to finish first.
+// With full set, every file is re-parsed even if its size and mtime are unchanged.
+func (s *Scanner) ScanAll(ctx context.Context, full bool) error {
+	s.scanMu.Lock()
+	defer s.scanMu.Unlock()
+	return s.scanAllLocked(ctx, full)
+}
+
+func (s *Scanner) scanAllLocked(ctx context.Context, full bool) error {
+	roots, err := s.Roots(ctx)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	s.updateStatus(func(st *Status) {
+		*st = Status{Running: true, Full: full, StartedAt: &now}
+	}, true)
+	var errs []error
+	changed := false
+	for _, r := range roots {
+		if !r.Enabled {
+			continue
+		}
+		c, err := s.scanRoot(ctx, r, nil, full)
+		changed = changed || c
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", r.Path, err))
+			if ctx.Err() != nil {
+				break
+			}
+		}
+	}
+	s.finish(ctx, changed)
+	st := s.Status()
+	s.log.Info().Int("files", st.Total).Int("added", st.Added).Int("updated", st.Updated).
+		Int("removed", st.Removed).Int("errors", len(st.Errors)).Dur("took", time.Since(now)).Msg("scan finished")
+	return errors.Join(errs...)
+}
+
+// ScanDirs rescans the given directories (recursively) inside root.
+func (s *Scanner) ScanDirs(ctx context.Context, r Root, dirs []string) error {
+	s.scanMu.Lock()
+	defer s.scanMu.Unlock()
+	now := time.Now()
+	s.updateStatus(func(st *Status) { *st = Status{Running: true, StartedAt: &now} }, true)
+	changed, err := s.scanRoot(ctx, r, dirs, false)
+	s.finish(ctx, changed)
+	return err
+}
+
+func (s *Scanner) finish(ctx context.Context, changed bool) {
+	now := time.Now()
+	s.updateStatus(func(st *Status) {
+		st.Running = false
+		st.Current = ""
+		st.FinishedAt = &now
+	}, true)
+	if changed {
+		s.publishChanged(ctx)
+	}
+}
+
+func (s *Scanner) publishChanged(ctx context.Context) {
+	id, err := store.SystemUpdateID(ctx, s.db.R)
+	if err != nil {
+		s.log.Warn().Err(err).Msg("read system update id")
+	}
+	if s.bus != nil {
+		s.bus.Publish(events.Event{Type: events.LibraryChanged, Key: events.LibraryChanged, Data: map[string]any{"updateId": id}})
+	}
+}
+
+type knownFile struct {
+	id    int64
+	size  int64
+	mtime int64
+	seen  bool
+}
+
+type fileJob struct {
+	path   string // normalized path stored in the DB
+	osPath string // path as found on disk
+	relDir string
+	size   int64
+	mtime  int64
+	update bool
+}
+
+type parsed struct {
+	fileJob
+	info      *meta.Info
+	art       *artwork.Image
+	artSource string
+	artPath   string
+	err       error
+}
+
+// scanRoot scans root (or only the given subdirectories) and reports whether anything changed.
+func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full bool) (bool, error) {
+	if len(dirs) == 0 {
+		dirs = []string{root.Path}
+	}
+	known, err := s.loadKnown(ctx, root, dirs)
+	if err != nil {
+		return false, err
+	}
+	var libraryEmpty bool
+	var n int
+	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM track`).Scan(&n); err == nil {
+		libraryEmpty = n == 0
+	}
+
+	jobs := make(chan fileJob, 256)
+	results := make(chan parsed, 256)
+	folderArt := newFolderArtCache(s.art)
+
+	var wg sync.WaitGroup
+	for i := 0; i < s.opts.Workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range jobs {
+				results <- s.parse(j, folderArt)
+			}
+		}()
+	}
+
+	var walkErr error
+	go func() {
+		defer close(jobs)
+		walkErr = s.walk(ctx, root, dirs, known, full, jobs, folderArt)
+	}()
+	go func() {
+		wg.Wait()
+		close(results)
+	}()
+
+	w := newWriter(s, root, libraryEmpty)
+	writeErr := w.consume(ctx, results)
+	if walkErr != nil || writeErr != nil || ctx.Err() != nil {
+		return w.changed, errors.Join(walkErr, writeErr, ctx.Err())
+	}
+
+	var missing []int64
+	for _, k := range known {
+		if !k.seen {
+			missing = append(missing, k.id)
+		}
+	}
+	if err := w.finish(ctx, missing); err != nil {
+		return w.changed, err
+	}
+	return w.changed, nil
+}
+
+func (s *Scanner) loadKnown(ctx context.Context, root Root, dirs []string) (map[string]*knownFile, error) {
+	known := map[string]*knownFile{}
+	for _, d := range dirs {
+		d = normPath(filepath.Clean(d))
+		var rows *sql.Rows
+		var err error
+		if d == root.Path {
+			rows, err = s.db.R.QueryContext(ctx, `SELECT id, path, size, mtime FROM track WHERE root_id = ?`, root.ID)
+		} else {
+			lo := d + string(filepath.Separator)
+			hi := d + string(rune(filepath.Separator+1))
+			rows, err = s.db.R.QueryContext(ctx, `SELECT id, path, size, mtime FROM track
+				WHERE root_id = ? AND path >= ? AND path < ?`, root.ID, lo, hi)
+		}
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			k := &knownFile{}
+			var p string
+			if err := rows.Scan(&k.id, &p, &k.size, &k.mtime); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			known[p] = k
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return known, nil
+}
+
+// skipDir reports directories that never contain music.
+func skipDir(name string) bool {
+	return strings.HasPrefix(name, ".") || name == "@eaDir" || name == "#recycle" || name == "$RECYCLE.BIN"
+}
+
+func skipFile(name string) bool {
+	return strings.HasPrefix(name, ".") // includes AppleDouble "._*" files
+}
+
+func (s *Scanner) walk(ctx context.Context, root Root, dirs []string, known map[string]*knownFile, full bool,
+	jobs chan<- fileJob, folderArt *folderArtCache) error {
+	for _, dir := range dirs {
+		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if err != nil {
+				if errors.Is(err, fs.ErrNotExist) {
+					return nil
+				}
+				s.addError(p, err)
+				if d != nil && d.IsDir() {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if d.IsDir() {
+				if p != dir && skipDir(d.Name()) {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			name := d.Name()
+			if skipFile(name) {
+				return nil
+			}
+			if artwork.FindFolderArt([]string{name}) != "" {
+				folderArt.note(filepath.Dir(p), name)
+				return nil
+			}
+			if !meta.Supported(name) || !d.Type().IsRegular() {
+				return nil
+			}
+			info, err := d.Info()
+			if err != nil {
+				s.addError(p, err)
+				return nil
+			}
+			np := normPath(p)
+			job := fileJob{path: np, osPath: p, size: info.Size(), mtime: info.ModTime().Unix()}
+			rel, _ := filepath.Rel(root.Path, filepath.Dir(np))
+			if rel == "." {
+				rel = ""
+			}
+			job.relDir = filepath.ToSlash(rel)
+			s.updateStatus(func(st *Status) { st.Total++; st.Scanned++; st.Current = np }, false)
+			if k, ok := known[np]; ok {
+				k.seen = true
+				if !full && k.size == job.size && k.mtime == job.mtime {
+					return nil
+				}
+				job.update = true
+			}
+			select {
+			case jobs <- job:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Scanner) addError(path string, err error) {
+	s.log.Debug().Err(err).Str("path", path).Msg("scan error")
+	s.updateStatus(func(st *Status) {
+		if len(st.Errors) < 100 {
+			st.Errors = append(st.Errors, ScanError{Path: path, Error: err.Error()})
+		}
+	}, false)
+}
+
+func (s *Scanner) parse(j fileJob, folderArt *folderArtCache) parsed {
+	res := parsed{fileJob: j}
+	info, err := meta.ReadFile(j.osPath)
+	if err != nil {
+		res.err = err
+		return res
+	}
+	res.info = info
+	if info.Picture != nil {
+		if img := artwork.Prepare(info.Picture.Data, info.Picture.MIME); img != nil {
+			if err := s.art.Save(img); err == nil {
+				res.art, res.artSource, res.artPath = img, "embedded", j.path
+			}
+		}
+		info.Picture = nil // release the bytes early
+	}
+	if res.art == nil {
+		if img, path := folderArt.get(filepath.Dir(j.osPath)); img != nil {
+			res.art, res.artSource, res.artPath = img, "folder", path
+		}
+	}
+	return res
+}
+
+// normPath converts macOS's NFD file names to NFC. Other systems keep names as
+// they are, because their file systems are normalization-sensitive and the
+// stored path must still open the file.
+func normPath(p string) string {
+	if runtime.GOOS == "darwin" {
+		return norm.NFC.String(p)
+	}
+	return p
+}
+
+// folderArtCache resolves and prepares folder images once per directory.
+type folderArtCache struct {
+	art   *artwork.Service
+	mu    sync.Mutex
+	names map[string]string // dir -> image file name noted during the walk
+	done  map[string]*folderArtEntry
+}
+
+type folderArtEntry struct {
+	once sync.Once
+	img  *artwork.Image
+	path string
+}
+
+func newFolderArtCache(art *artwork.Service) *folderArtCache {
+	return &folderArtCache{art: art, names: map[string]string{}, done: map[string]*folderArtEntry{}}
+}
+
+func (c *folderArtCache) note(dir, name string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if cur, ok := c.names[dir]; !ok || artwork.FindFolderArt([]string{cur, name}) == name {
+		c.names[dir] = name
+	}
+}
+
+// get returns the folder image for dir, looking in the parent directory for
+// disc subfolders such as "CD1".
+func (c *folderArtCache) get(dir string) (*artwork.Image, string) {
+	c.mu.Lock()
+	e, ok := c.done[dir]
+	if !ok {
+		e = &folderArtEntry{}
+		c.done[dir] = e
+	}
+	c.mu.Unlock()
+	e.once.Do(func() {
+		path := c.find(dir)
+		if path == "" && discDirRe.MatchString(filepath.Base(dir)) {
+			path = c.find(filepath.Dir(dir))
+		}
+		if path == "" {
+			return
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return
+		}
+		if img := artwork.Prepare(data, ""); img != nil && c.art.Save(img) == nil {
+			e.img, e.path = img, normPath(path)
+		}
+	})
+	return e.img, e.path
+}
+
+func (c *folderArtCache) find(dir string) string {
+	c.mu.Lock()
+	name, ok := c.names[dir]
+	c.mu.Unlock()
+	if ok {
+		return filepath.Join(dir, name)
+	}
+	// Not seen during this walk (partial scan, or a parent directory): list it.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if e.Type().IsRegular() {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+	if n := artwork.FindFolderArt(names); n != "" {
+		return filepath.Join(dir, n)
+	}
+	return ""
+}

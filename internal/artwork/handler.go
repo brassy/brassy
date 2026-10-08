@@ -1,0 +1,61 @@
+package artwork
+
+import (
+	"bytes"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+// ServeHTTP serves GET /art/{id}?size=N. The response is immutable for a given
+// id and size, so it carries an ETag and a one-year Cache-Control.
+func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.Error(w, "bad artwork id", http.StatusBadRequest)
+		return
+	}
+	size := 0
+	if v := r.URL.Query().Get("size"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			http.Error(w, "bad size", http.StatusBadRequest)
+			return
+		}
+		size = SnapSize(n)
+	}
+	rec, err := s.lookup(r.Context(), id)
+	if errors.Is(err, sql.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	etag := fmt.Sprintf(`"%s-%d"`, rec.hash[:16], size)
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	var data []byte
+	mime := rec.mime
+	if size == 0 {
+		data, err = s.original(rec)
+	} else {
+		data, err = s.resized(rec, size)
+		mime = "image/jpeg"
+	}
+	if err != nil {
+		s.log.Warn().Err(err).Int64("artwork", id).Msg("artwork unavailable")
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", mime)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
+}

@@ -9,7 +9,7 @@ LDFLAGS   := -s -w \
 	-X github.com/tallica/music-server/internal/version.Commit=$(COMMIT) \
 	-X github.com/tallica/music-server/internal/version.Date=$(DATE)
 ALLOWED_GO_LICENSES  := MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,MPL-2.0
-ALLOWED_WEB_LICENSES := MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0;0BSD
+ALLOWED_WEB_LICENSES := MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0;0BSD;MPL-2.0
 
 .PHONY: all dev web web-deps build test test-go test-web lint licenses licenses-go licenses-web check fixtures changelog-draft release-snapshot clean
 
@@ -42,6 +42,7 @@ test-web:
 lint:
 	$(GO) vet ./...
 	golangci-lint run
+	$(PNPM) -C web exec vp check
 	$(PNPM) -C web typecheck
 
 GO_LICENSES_VERSION     := v2.0.1

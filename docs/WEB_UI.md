@@ -3,15 +3,18 @@
 ## Stack
 
 - **Vue 3** (Composition API, `<script setup>`, TypeScript)
-- **Vite** for the dev server and build
+- **Vite+** (`vite-plus`, the `vp` CLI): Vite for the dev server and build, Vitest for tests,
+  Oxlint and Oxfmt for `vp check`. All of it is configured in `web/vite.config.ts`
 - **Tailwind CSS v4** (via the `@tailwindcss/vite` plugin), with dark mode as the default and a light theme option
 - **Pinia** for state, **Vue Router** for routing
 - **@tanstack/vue-query** for server-state caching (invalidated by `library.changed`)
 - **openapi-typescript** generates types from `api/openapi.yaml`
 - Icons from `lucide-vue-next` (ISC). Virtual scrolling with `@tanstack/vue-virtual` (MIT), for big lists
-- Tests: **Vitest** with `@vue/test-utils`, and **Playwright** for a few end-to-end smoke tests
+- Tests: **Vitest** (via `vp test`, imported from `vite-plus/test`) with `@vue/test-utils` and happy-dom.
+  `vue-tsc` type-checks the single-file components
 
-The build output goes to `web/dist`, which is embedded in the Go binary with `//go:embed all:dist`.
+The build output goes to `web/dist/app`, which is embedded in the Go binary with `//go:embed all:dist`
+(`web/dist/.gitkeep` keeps the embed pattern valid before the first build).
 In development, Vite proxies `/api`, `/art` and `/stream` to `localhost:8080`.
 
 ## Layout
