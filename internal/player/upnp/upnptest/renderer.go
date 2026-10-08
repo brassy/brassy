@@ -34,6 +34,9 @@ type Options struct {
 	Addr string
 	// AutoAdvance finishes tracks when their duration has elapsed, like a real device.
 	AutoAdvance bool
+	// Lag delays the effect of Play, Pause, Seek, SetVolume and SetMute; until then
+	// polls and events still report the old values, as some real renderers do.
+	Lag time.Duration
 }
 
 // Renderer is a fake MediaRenderer served over HTTP.
@@ -304,22 +307,30 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 			code = 701
 			break
 		}
-		if r.state != "PLAYING" {
-			r.posAt = time.Now()
-		}
-		r.state = "PLAYING"
-		notifyAVT = true
+		r.later(func() bool {
+			if r.state != "PLAYING" {
+				r.posAt = time.Now()
+			}
+			r.state = "PLAYING"
+			return true
+		}, &notifyAVT)
 	case "avt/Pause":
-		r.pos = r.position()
-		r.state = "PAUSED_PLAYBACK"
-		notifyAVT = true
+		r.later(func() bool {
+			r.pos = r.position()
+			r.state = "PAUSED_PLAYBACK"
+			return true
+		}, &notifyAVT)
 	case "avt/Stop":
 		r.pos, r.posAt = 0, time.Time{}
 		r.state = "STOPPED"
 		notifyAVT = true
 	case "avt/Seek":
-		r.pos = parseHMS(a["Target"])
-		r.posAt = time.Now()
+		target := parseHMS(a["Target"])
+		r.later(func() bool {
+			r.pos = target
+			r.posAt = time.Now()
+			return false
+		}, &notifyAVT)
 	case "avt/GetTransportInfo":
 		out = [][2]string{{"CurrentTransportState", r.state}, {"CurrentTransportStatus", "OK"}, {"CurrentSpeed", "1"}}
 	case "avt/GetPositionInfo":
@@ -332,13 +343,13 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 	case "rc/GetVolume":
 		out = [][2]string{{"CurrentVolume", strconv.Itoa(r.volume)}}
 	case "rc/SetVolume":
-		r.volume, _ = strconv.Atoi(a["DesiredVolume"])
-		notifyRC = true
+		v, _ := strconv.Atoi(a["DesiredVolume"])
+		r.later(func() bool { r.volume = v; return true }, &notifyRC)
 	case "rc/GetMute":
 		out = [][2]string{{"CurrentMute", boolStr(r.muted)}}
 	case "rc/SetMute":
-		r.muted = a["DesiredMute"] == "1"
-		notifyRC = true
+		m := a["DesiredMute"] == "1"
+		r.later(func() bool { r.muted = m; return true }, &notifyRC)
 	case "cm/GetProtocolInfo":
 		out = [][2]string{{"Source", ""}, {"Sink", "http-get:*:audio/flac:*,http-get:*:audio/mpeg:*,http-get:*:audio/wav:*"}}
 	default:
@@ -352,6 +363,25 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 		go r.notifyRC()
 	}
 	return out, code
+}
+
+// later applies a state change now, or after Options.Lag. It is called with r.mu
+// held; fn reports whether subscribers should be notified. Delayed changes notify
+// both services, which is harmless for the control point.
+func (r *Renderer) later(fn func() bool, notify *bool) {
+	if r.o.Lag <= 0 {
+		*notify = fn()
+		return
+	}
+	time.AfterFunc(r.o.Lag, func() {
+		r.mu.Lock()
+		n := fn()
+		r.mu.Unlock()
+		if n {
+			r.notifyAVT()
+			r.notifyRC()
+		}
+	})
 }
 
 func (r *Renderer) events(w http.ResponseWriter, req *http.Request) {

@@ -16,6 +16,7 @@ import CoverArt from '@/components/common/CoverArt.vue';
 import FormatBadge from '@/components/common/FormatBadge.vue';
 import IconButton from '@/components/common/IconButton.vue';
 import SliderBar from '@/components/common/SliderBar.vue';
+import { useHeld } from '@/composables/useHeld';
 import { usePlayback } from '@/composables/usePlayback';
 import { formatDuration, formatQuality, isHiRes } from '@/lib/format';
 import { usePlayerStore } from '@/stores/player';
@@ -25,9 +26,46 @@ const pb = usePlayback();
 const s = computed(() => player.session);
 const t = computed(() => player.track);
 const preview = ref<number | null>(null);
-const shownPos = computed(() => preview.value ?? player.positionMs);
 const duration = computed(() => s.value?.durationMs ?? 0);
 const busy = computed(() => s.value?.state === 'loading');
+
+// Hold what the user chose until the player confirms it, so controls don't jump back.
+const clock = computed(() => player.now);
+const same = <T>(a: T, b: T) => a === b;
+const playing = useHeld(
+  () => player.playing,
+  (v) => v,
+  same,
+  clock,
+);
+const volume = useHeld(
+  () => Math.max(0, s.value?.volume ?? 0),
+  (v) => v,
+  same,
+  clock,
+);
+const position = useHeld(
+  () => player.positionMs,
+  // While playing, the target keeps moving forward from the moment of the seek.
+  (target, at, now) =>
+    Math.min(target + (player.playing ? now - at : 0), duration.value || Infinity),
+  (server, expected) => Math.abs(server - expected) < 2000,
+  clock,
+);
+const shownPos = computed(() => preview.value ?? position.value.value);
+
+function toggle() {
+  playing.hold(!player.playing);
+  void pb.toggle();
+}
+function seek(ms: number) {
+  position.hold(ms);
+  void pb.seek(ms);
+}
+function setVolume(v: number) {
+  volume.hold(Math.round(v));
+  void pb.setVolume(v);
+}
 </script>
 
 <template>
@@ -66,14 +104,14 @@ const busy = computed(() => s.value?.state === 'loading');
           <SkipBack class="h-5 w-5 fill-current" aria-hidden="true" />
         </IconButton>
         <IconButton
-          :label="player.playing ? 'Pause' : 'Play'"
+          :label="playing.value.value ? 'Pause' : 'Play'"
           size="lg"
           class="bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
           :class="{ 'animate-pulse': busy }"
-          @click="pb.toggle()"
+          @click="toggle"
         >
           <Pause
-            v-if="player.playing"
+            v-if="playing.value.value"
             class="h-5 w-5 fill-current text-white dark:text-zinc-900"
             aria-hidden="true"
           />
@@ -104,7 +142,7 @@ const busy = computed(() => s.value?.state === 'loading');
           :max="duration"
           label="Seek"
           @preview="preview = $event"
-          @change="pb.seek($event)"
+          @change="seek"
         />
         <span class="w-10">{{ formatDuration(duration) }}</span>
       </div>
@@ -117,11 +155,11 @@ const busy = computed(() => s.value?.state === 'loading');
       </IconButton>
       <div class="w-28">
         <SliderBar
-          :value="Math.max(0, s?.volume ?? 0)"
+          :value="volume.value.value"
           :max="100"
           label="Volume"
           :disabled="!s || s.volume < 0"
-          @change="pb.setVolume($event)"
+          @change="setVolume"
         />
       </div>
       <RouterLink

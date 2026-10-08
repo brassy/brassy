@@ -45,6 +45,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - LinkPlay (WiiM) helper for device information, volume fallback and input detection.
 - `advertise_address` auto-detection, with per-renderer subnet matching.
 - `upnp.renderers` setting for renderers on networks where multicast is blocked.
-- `fakerenderer` development tool that simulates a UPnP renderer.
+- `fakerenderer` development tool that simulates a UPnP renderer, with a `-lag` option that
+  mimics renderers that apply commands late.
+
+### Fixed
+
+- Play/pause, the progress bar and the volume slider no longer flicker or jump back after a click
+  while a UPnP renderer is still catching up, and the progress bar no longer stutters because
+  renderers report positions in whole seconds.
 
 [Unreleased]: https://github.com/OWNER/music-server/commits/main

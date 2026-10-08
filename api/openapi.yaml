@@ -611,7 +611,7 @@ components:
     Session:
       type: object
       required: [deviceId, state, index, positionMs, positionAt, durationMs, volume, muted, shuffle, repeat, track,
-        queueLength, queueVersion, online, detached, gapless]
+        queueLength, queueVersion, online, detached, gapless, rev]
       properties:
         deviceId: { type: string }
         state: { type: string, enum: [stopped, playing, paused, loading] }
@@ -630,6 +630,7 @@ components:
         detached: { type: boolean, description: "Another source or controller took over the player" }
         gapless: { type: boolean }
         error: { type: string }
+        rev: { type: integer, format: int64, description: "Increases with every update; clients drop older revisions" }
     QueuePage:
       type: object
       required: [items, total, next, version, index]

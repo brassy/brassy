@@ -112,6 +112,14 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
 - If a renderer rejects `SetNextAVTransportURI`, or its SCPD doesn't list it, gapless is turned off
   for that renderer and the session falls back to loading the next track when one ends.
 - `Play` is retried for up to about 2 s when a renderer answers `701 Transition not available`.
+- Renderers often report the old state for a moment after a command (a poll or event still saying
+  `PLAYING` right after `Pause`, the old `RelTime` after `Seek`, the old volume after `SetVolume`).
+  For 4 s after a command, the session ignores reports that contradict it, until the renderer
+  confirms. Positions are reported in whole seconds, so a reported position less than 1.5 s behind
+  the session's running estimate does not pull the progress bar back.
+- Session snapshots carry a `rev` that only increases; the web UI drops updates older than the one
+  it has, because REST responses and WebSocket events can arrive out of order. The UI also holds a
+  value the user just chose (play/pause, seek position, volume) until the player confirms it.
 
 **Static renderers.** Networks that block multicast (VLANs, some mesh Wi-Fi) can list description
 URLs in `upnp.renderers`. These are added at start-up and re-checked on every search.

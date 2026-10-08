@@ -212,3 +212,51 @@ func count(list []string, s string) int {
 	}
 	return n
 }
+
+// TestNoFlickerWithSlowRenderer reproduces renderers that keep reporting the old
+// state for a while after a command: the session must not flip back and forth.
+func TestNoFlickerWithSlowRenderer(t *testing.T) {
+	r := newRig(t, upnptest.Options{Lag: 700 * time.Millisecond})
+	ctx := context.Background()
+	s, err := r.svc.Session(r.fake.UDN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Enqueue(ctx, []int64{1, 2}, playback.ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "playing", func() bool { return s.Snapshot().State == playback.StatePlaying })
+	time.Sleep(1200 * time.Millisecond) // let the start-up settle
+
+	// watch samples the session for d and fails on any sample for which ok is false.
+	watch := func(what string, d time.Duration, ok func(playback.Snapshot) bool) {
+		t.Helper()
+		end := time.Now().Add(d)
+		for time.Now().Before(end) {
+			if snap := s.Snapshot(); !ok(snap) {
+				t.Fatalf("%s: unexpected state %s, position %d ms, volume %d", what, snap.State, snap.PositionMS, snap.Volume)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+
+	if err := s.Pause(ctx); err != nil {
+		t.Fatal(err)
+	}
+	watch("after pause", 2*time.Second, func(x playback.Snapshot) bool { return x.State == playback.StatePaused })
+
+	if err := s.Play(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	watch("after play", 2*time.Second, func(x playback.Snapshot) bool { return x.State == playback.StatePlaying })
+
+	if err := s.Seek(ctx, 120*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	watch("after seek", 2*time.Second, func(x playback.Snapshot) bool { return x.PositionMS >= 119000 })
+
+	if err := s.SetVolume(ctx, 70); err != nil {
+		t.Fatal(err)
+	}
+	watch("after volume", 2*time.Second, func(x playback.Snapshot) bool { return x.Volume == 70 })
+}

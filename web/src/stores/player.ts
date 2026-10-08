@@ -23,14 +23,21 @@ export const usePlayerStore = defineStore('player', () => {
     return s.durationMs > 0 ? Math.min(pos, s.durationMs) : pos;
   });
 
-  function set(s: Session) {
+  /**
+   * Stores a session update. REST responses and WebSocket events can arrive out of
+   * order, so updates older than the one we have are dropped unless forced (after a
+   * reconnect the server may have restarted and its revisions start again).
+   */
+  function set(s: Session, force = false) {
+    const cur = sessions.value[s.deviceId];
+    if (!force && cur && s.rev < cur.rev) return;
     // Re-base the sample time on our own clock to avoid server/client clock skew.
     sessions.value[s.deviceId] = { ...s, positionAt: s.positionAt ? Date.now() : 0 };
   }
 
-  function setAll(list: Session[]) {
-    for (const s of list) set(s);
+  function setAll(list: Session[], force = false) {
+    for (const s of list) set(s, force);
   }
 
-  return { sessions, session, track, playing, positionMs, set, setAll };
+  return { sessions, session, track, playing, positionMs, now, set, setAll };
 });

@@ -411,3 +411,96 @@ func TestStreamURL(t *testing.T) {
 		t.Error("foreign URI parsed")
 	}
 }
+
+func TestStaleReportsAfterCommands(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 2)
+	defer h.stop()
+	p := newFake("uuid:stale", true)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 10 * time.Second, Volume: 30}
+	waitFor(t, "playing", func() bool { return s.Snapshot().State == StatePlaying })
+
+	// A poll that still shows the pre-pause state must not flip the UI back to playing.
+	if err := s.Pause(ctx); err != nil {
+		t.Fatal(err)
+	}
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 11 * time.Second, Volume: 30}
+	sync_(t, s)
+	if st := s.Snapshot().State; st != StatePaused {
+		t.Fatalf("stale PLAYING report flipped the state to %s", st)
+	}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 11 * time.Second, Volume: 30}
+	sync_(t, s)
+
+	// After a seek, a report with the old position is ignored; one near the target is accepted.
+	if err := s.Seek(ctx, 120*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 11 * time.Second, Volume: 30}
+	sync_(t, s)
+	if pos := s.Snapshot().PositionMS; pos != 120000 {
+		t.Fatalf("stale position report moved the position to %d ms", pos)
+	}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 121 * time.Second, Volume: 30}
+	sync_(t, s)
+	if pos := s.Snapshot().PositionMS; pos != 121000 {
+		t.Fatalf("confirming report ignored: %d ms", pos)
+	}
+
+	// Volume: the old value echoed back right after SetVolume is ignored.
+	if err := s.SetVolume(ctx, 60); err != nil {
+		t.Fatal(err)
+	}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 121 * time.Second, Volume: 30}
+	sync_(t, s)
+	if v := s.Snapshot().Volume; v != 60 {
+		t.Fatalf("stale volume report: %d", v)
+	}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 121 * time.Second, Volume: 60}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 121 * time.Second, Volume: 45}
+	sync_(t, s)
+	if v := s.Snapshot().Volume; v != 45 {
+		t.Fatalf("volume changed on the device was not adopted: %d", v)
+	}
+
+	// Revisions only increase.
+	a := s.Snapshot().Rev
+	if err := s.Play(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if b := s.Snapshot().Rev; b <= a {
+		t.Fatalf("rev did not increase: %d -> %d", a, b)
+	}
+}
+
+func TestWholeSecondPositionsDoNotJumpBack(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 1)
+	defer h.stop()
+	p := newFake("uuid:jitter", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 10 * time.Second, Volume: -1}
+	sync_(t, s)
+	time.Sleep(700 * time.Millisecond)
+	// Truncated to whole seconds, the renderer still says 10 s although 10.7 s have played.
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 10 * time.Second, Volume: -1}
+	sync_(t, s)
+	if pos := s.Snapshot().PositionMS; pos < 10600 {
+		t.Fatalf("position jumped back to %d ms", pos)
+	}
+	// A large difference (seek from another app) is still adopted.
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 60 * time.Second, Volume: -1}
+	sync_(t, s)
+	if pos := s.Snapshot().PositionMS; pos < 60000 || pos > 61000 {
+		t.Fatalf("resync failed: %d ms", pos)
+	}
+}

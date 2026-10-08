@@ -40,7 +40,7 @@ export function startEventsSocket(queryClient: QueryClient) {
   const handlers: Record<string, (data: never) => void> = {
     hello: (d: { devices?: Device[]; sessions?: Session[] }) => {
       if (d.devices) devices.setAll(d.devices);
-      if (d.sessions) playerStore.setAll(d.sessions);
+      if (d.sessions) playerStore.setAll(d.sessions, true);
     },
     'device.online': (d: Device) => devices.upsert(d),
     'device.updated': (d: Device) => devices.upsert(d),

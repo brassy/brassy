@@ -745,6 +745,11 @@ export interface components {
             detached: boolean;
             gapless: boolean;
             error?: string;
+            /**
+             * Format: int64
+             * @description Increases with every update; clients drop older revisions
+             */
+            rev: number;
         };
         QueuePage: {
             items: {

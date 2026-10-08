@@ -33,6 +33,16 @@ const (
 	loadGrace     = 15 * time.Second
 	// endSlack is how close to the end a STOPPED must arrive to count as the track ending.
 	endSlack = 3 * time.Second
+	// commandGrace is how long reports that contradict a command just sent are
+	// treated as stale. Renderers often answer a poll or send an event with the
+	// old state right after a command, which would make the UI flip back and forth.
+	commandGrace = 4 * time.Second
+	// seekTolerance is how far a reported position may differ from a seek target
+	// and still count as confirming it.
+	seekTolerance = 2 * time.Second
+	// positionJitter is how far behind our estimate a reported position may be
+	// without resyncing: UPnP renderers report whole seconds.
+	positionJitter = 1500 * time.Millisecond
 )
 
 // QueueItem is one queue entry. Orig is its position in unshuffled order.
@@ -60,6 +70,8 @@ type Snapshot struct {
 	Detached     bool           `json:"detached"`
 	Gapless      bool           `json:"gapless"`
 	Error        string         `json:"error,omitempty"`
+	// Rev increases with every published state, so clients can drop updates that arrive out of order.
+	Rev int64 `json:"rev"`
 }
 
 // Session is the playback state of one player, owned by an actor goroutine.
@@ -97,12 +109,22 @@ type Session struct {
 	expectStop  bool
 	loadStarted time.Time
 
-	version     int64
-	curTrack    *library.Track
-	scrobbled   bool
-	lastPersist time.Time
-	dirtyQueue  bool
-	dirtyState  bool
+	version  int64
+	rev      int64
+	curTrack *library.Track
+
+	// Expected results of recent commands; contradicting reports are ignored until they expire.
+	expState      State
+	expStateUntil time.Time
+	expPosUntil   time.Time
+	expVol        int
+	expVolUntil   time.Time
+	expMute       bool
+	expMuteUntil  time.Time
+	scrobbled     bool
+	lastPersist   time.Time
+	dirtyQueue    bool
+	dirtyState    bool
 }
 
 func newSession(svc *Service, id string) *Session {
@@ -230,11 +252,25 @@ func (s *Session) ourURL(uri string) bool {
 
 func (s *Session) handleStatus(st PlayerStatus) {
 	changed := false
-	if st.Volume >= 0 && st.Volume != s.volume {
-		s.volume, changed = st.Volume, true
+	now := time.Now()
+	if st.Volume >= 0 {
+		switch {
+		case now.Before(s.expVolUntil) && st.Volume != s.expVol:
+			// Stale report from before our SetVolume.
+		case st.Volume != s.volume:
+			s.volume, changed = st.Volume, true
+			fallthrough
+		default:
+			s.expVolUntil = time.Time{}
+		}
 	}
-	if st.Muted != s.muted {
+	switch {
+	case now.Before(s.expMuteUntil) && st.Muted != s.expMute:
+	case st.Muted != s.muted:
 		s.muted, changed = st.Muted, true
+		fallthrough
+	default:
+		s.expMuteUntil = time.Time{}
 	}
 	if s.detached {
 		if changed {
@@ -292,6 +328,15 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	if st.Duration > 0 {
 		s.dur = st.Duration
 	}
+	if now.Before(s.expStateUntil) && st.State != s.expState {
+		// The renderer has not caught up with our last command yet.
+		if changed {
+			s.publish()
+		}
+		return
+	}
+	s.expStateUntil = time.Time{}
+	prev := s.state
 	switch st.State {
 	case StatePlaying:
 		if s.state != StatePlaying {
@@ -300,7 +345,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		wasLoading := s.state == StateLoading
 		s.state = StatePlaying
 		s.expectStop = false
-		s.setPos(st.Position)
+		s.syncPos(st.Position, prev == StatePlaying)
 		if wasLoading {
 			s.preloadNext()
 		}
@@ -309,7 +354,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 			changed = true
 		}
 		s.state = StatePaused
-		s.setPos(st.Position)
+		s.syncPos(st.Position, false)
 	case StateStopped:
 		if loading {
 			return
@@ -345,6 +390,38 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		s.dirtyState = true
 	}
 	s.publish()
+}
+
+// syncPos adopts a reported position unless it is a stale pre-seek report, or
+// only slightly behind our running estimate (renderers report whole seconds,
+// and jumping back each poll makes progress bars stutter).
+func (s *Session) syncPos(p time.Duration, wasPlaying bool) {
+	est := s.position()
+	if time.Now().Before(s.expPosUntil) {
+		if absDur(p-est) > seekTolerance {
+			return
+		}
+		s.expPosUntil = time.Time{}
+	}
+	if wasPlaying && !s.posAt.IsZero() {
+		if behind := est - p; behind >= 0 && behind < positionJitter {
+			return
+		}
+	}
+	s.setPos(p)
+}
+
+func absDur(d time.Duration) time.Duration {
+	if d < 0 {
+		return -d
+	}
+	return d
+}
+
+// expect records the result of a command so contradicting reports are ignored for a while.
+func (s *Session) expect(state State) {
+	s.expState = state
+	s.expStateUntil = time.Now().Add(commandGrace)
 }
 
 func (s *Session) onTrackEnd() {
@@ -452,6 +529,7 @@ func (s *Session) load(pos int, autoplay bool) error {
 	s.expectStop = false
 	s.state = StateLoading
 	s.loadStarted = time.Now()
+	s.expStateUntil, s.expPosUntil = time.Time{}, time.Time{}
 	s.dirtyState = true
 	s.publish()
 	ctx, cancel := s.playerCtx()
@@ -534,6 +612,7 @@ func (s *Session) Play(ctx context.Context, index *int) error {
 			}
 			s.state = StatePlaying
 			s.posAt = time.Now()
+			s.expect(StatePlaying)
 			s.publish()
 			return nil
 		}
@@ -551,6 +630,7 @@ func (s *Session) Play(ctx context.Context, index *int) error {
 			defer cancel()
 			if err := s.player.Seek(c, resume); err == nil {
 				s.setPos(resume)
+				s.expPosUntil = time.Now().Add(commandGrace)
 			}
 		}
 		return nil
@@ -573,6 +653,7 @@ func (s *Session) Pause(ctx context.Context) error {
 		}
 		s.pos = s.position()
 		s.state = StatePaused
+		s.expect(StatePaused)
 		s.dirtyState = true
 		s.publish()
 		return nil
@@ -670,6 +751,7 @@ func (s *Session) Seek(ctx context.Context, pos time.Duration) error {
 			return &PlayerError{err}
 		}
 		s.setPos(pos)
+		s.expPosUntil = time.Now().Add(commandGrace)
 		s.publish()
 		return nil
 	})
@@ -691,6 +773,7 @@ func (s *Session) SetVolume(ctx context.Context, pct int) error {
 			return &PlayerError{err}
 		}
 		s.volume = pct
+		s.expVol, s.expVolUntil = pct, time.Now().Add(commandGrace)
 		s.publish()
 		return nil
 	})
@@ -708,6 +791,7 @@ func (s *Session) SetMute(ctx context.Context, on bool) error {
 			return &PlayerError{err}
 		}
 		s.muted = on
+		s.expMute, s.expMuteUntil = on, time.Now().Add(commandGrace)
 		s.publish()
 		return nil
 	})
@@ -1086,6 +1170,8 @@ func (s *Session) publishSnapshot() {
 		QueueLength: len(s.queue), QueueVersion: s.version, Online: s.player != nil, Detached: s.detached,
 		Error: s.lastErr,
 	}
+	s.rev++
+	snap.Rev = s.rev
 	if s.player != nil {
 		snap.Gapless = s.player.Capabilities().Gapless
 	}
