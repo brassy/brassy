@@ -65,6 +65,9 @@ type UPnPConfig struct {
 	Enabled     bool          `koanf:"enabled"`
 	MediaServer bool          `koanf:"mediaserver"`
 	SearchEvery time.Duration `koanf:"search_interval"`
+	// Renderers are device description URLs to use in addition to SSDP discovery,
+	// for networks where multicast does not get through.
+	Renderers []string `koanf:"renderers"`
 }
 
 // ToggleConfig is a feature that can only be switched on or off.
@@ -102,6 +105,7 @@ func Defaults() map[string]any {
 		"upnp.enabled":                true,
 		"upnp.mediaserver":            true,
 		"upnp.search_interval":        "5m",
+		"upnp.renderers":              []string{},
 		"slimproto.enabled":           false,
 		"subsonic.enabled":            false,
 		"auth.enabled":                false,
@@ -165,7 +169,7 @@ func Load(opts Options) (*Config, error) {
 }
 
 // listKeys are config keys whose environment values are comma-separated lists.
-var listKeys = map[string]bool{"music_dirs": true, "scan.artist_separators": true}
+var listKeys = map[string]bool{"music_dirs": true, "scan.artist_separators": true, "upnp.renderers": true}
 
 // envMap converts MUSICD_FOO__BAR=baz into {"foo.bar": "baz"}.
 func envMap(environ []string) map[string]any {

@@ -3,6 +3,15 @@
 Each milestone ends in a working, releasable state with a `CHANGELOG.md` entry and a tag:
 `v0.1.0` after M3, then a minor bump for each later milestone.
 
+## Status
+
+| Milestone | State |
+|---|---|
+| M0 | Implemented |
+| M1 | Implemented. A 10k-track synthetic library scans in about 4 s; an unchanged rescan takes well under 1 s |
+| M2 | Implemented and tested in a headless browser (play, seek, auto-advance, queue restored after restart) |
+| M3 | Implemented and tested against a simulated renderer. **Acceptance on a real WiiM Pro is pending**, so `v0.1.0` is not tagged yet |
+
 ## M0: Project skeleton
 
 **Deliverables**

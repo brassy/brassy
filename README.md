@@ -48,12 +48,17 @@
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Conventional Commits, branching, releases |
 | [CHANGELOG.md](CHANGELOG.md) | Keep a Changelog |
 
-## Quick start (target UX, not implemented yet)
+## Quick start
 
 ```sh
-musicd --music ~/Music --data ~/.local/share/musicd
-# open http://localhost:8080, pick "WiiM Pro" in the device menu, press play
+make build
+./musicd --music ~/Music
+# open http://localhost:8080, pick your player (or "This browser") in the device menu, press play
 ```
+
+Network players are found with SSDP, so musicd must run on the same network as them (on Docker,
+use `--network host`). Playback on a real WiiM Pro is not verified yet: see the capability table in
+[docs/PROTOCOLS.md](docs/PROTOCOLS.md#wiim-pro-capabilities-to-verify-on-real-hardware).
 
 ## License
 

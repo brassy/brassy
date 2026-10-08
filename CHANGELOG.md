@@ -36,5 +36,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - Web UI: home shelves, a virtualized album grid with sorting and filters, album, artist, genre,
   folder and search views, a now-playing bar and view, a drag-to-reorder queue, devices,
   settings (music folders, rescan, theme), keyboard shortcuts and a mobile layout.
+- UPnP control point: SSDP discovery of MediaRenderers, AVTransport and RenderingControl control,
+  GENA event subscriptions with polling as a fallback, and DIDL-Lite metadata with album art.
+- Gapless playback on renderers that support `SetNextAVTransportURI`, with an automatic fallback
+  for those that don't.
+- The session detaches when another app or input takes over a renderer, and resumes on play.
+- Devices page: rename players, see their status, and transfer playback between players.
+- LinkPlay (WiiM) helper for device information, volume fallback and input detection.
+- `advertise_address` auto-detection, with per-renderer subnet matching.
+- `upnp.renderers` setting for renderers on networks where multicast is blocked.
+- `fakerenderer` development tool that simulates a UPnP renderer.
 
 [Unreleased]: https://github.com/OWNER/music-server/commits/main

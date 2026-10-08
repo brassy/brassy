@@ -1,0 +1,214 @@
+package upnp_test
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+
+	"github.com/tallica/music-server/internal/events"
+	"github.com/tallica/music-server/internal/library"
+	"github.com/tallica/music-server/internal/playback"
+	"github.com/tallica/music-server/internal/player/upnp"
+	"github.com/tallica/music-server/internal/player/upnp/upnptest"
+	"github.com/tallica/music-server/internal/store"
+)
+
+type rig struct {
+	fake   *upnptest.Renderer
+	svc    *playback.Service
+	reg    *playback.Registry
+	server *httptest.Server
+}
+
+func newRig(t *testing.T, o upnptest.Options) *rig {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string, args ...any) {
+		if _, err := db.W.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO library_root(id, path, name) VALUES (1, '/music', 'music')`)
+	exec(`INSERT INTO artwork(id, hash, source, mime) VALUES (1, 'abc', 'folder', 'image/jpeg')`)
+	exec(`INSERT INTO album(id, title, sort_title, album_artist, group_key, artwork_id, added_at, updated_at)
+		VALUES (1, 'Live & Loud', 'Live & Loud', 'The Band', 'k', 1, 0, 0)`)
+	for i := 1; i <= 3; i++ {
+		exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, album_id, title, artist, track_no, duration_ms,
+			codec, container, mime, sample_rate, bit_depth, channels, lossless, added_at, updated_at)
+			VALUES (?, 1, ?, '', 1000, 0, 1, ?, 'The Band', ?, 240000, 'flac', 'flac', 'audio/flac', 96000, 24, 2, 1, 0, 0)`,
+			i, fmt.Sprintf("/music/%d.flac", i), fmt.Sprintf("Part <%d>", i), i)
+	}
+
+	mux := http.NewServeMux()
+	server := httptest.NewServer(mux)
+	bus := events.New()
+	reg := playback.NewRegistry(db, bus, zerolog.Nop())
+	svc := playback.NewService(ctx, db, library.New(db), reg, bus, zerolog.Nop(), func(playback.PlayerInfo) string {
+		return server.URL
+	})
+	drv := upnp.NewDriver(upnp.Options{
+		Log: zerolog.Nop(), Registry: reg, Mux: mux, DisableListen: true,
+		CallbackBase: func(netip.Addr) string { return server.URL },
+	})
+	fake := upnptest.New(o)
+	t.Cleanup(func() {
+		cancel()
+		svc.Wait()
+		fake.Close()
+		server.Close()
+		db.Close()
+	})
+	if err := drv.Add(ctx, fake.Location()); err != nil {
+		t.Fatal(err)
+	}
+	return &rig{fake: fake, svc: svc, reg: reg, server: server}
+}
+
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestGaplessPlaybackOnRenderer(t *testing.T) {
+	r := newRig(t, upnptest.Options{Name: "Living Room", Manufacturer: "Linkplay", Model: "WiiM Pro"})
+	ctx := context.Background()
+	dev, ok := r.reg.Get(r.fake.UDN)
+	if !ok || !dev.Online || dev.Name != "Living Room" || !dev.Capabilities.Gapless {
+		t.Fatalf("device = %+v", dev)
+	}
+	if len(dev.Capabilities.Formats) != 3 {
+		t.Errorf("formats from GetProtocolInfo: %v", dev.Capabilities.Formats)
+	}
+	eventually(t, "GENA subscriptions", func() bool { return r.fake.Subscribed("avt") && r.fake.Subscribed("rc") })
+
+	s, err := r.svc.Session(r.fake.UDN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Enqueue(ctx, []int64{1, 2, 3}, playback.ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "playing", func() bool { return s.Snapshot().State == playback.StatePlaying })
+	state, uri, _, _ := r.fake.State()
+	if state != "PLAYING" || !strings.Contains(uri, "/stream/1?") || !strings.HasPrefix(uri, r.server.URL) {
+		t.Fatalf("renderer: %s %s", state, uri)
+	}
+	meta := r.fake.Metadata()
+	for _, want := range []string{"<dc:title>Part &lt;1&gt;</dc:title>", "<upnp:album>Live &amp; Loud</upnp:album>",
+		"/art/1?size=600", `protocolInfo="http-get:*:audio/flac:DLNA.ORG_OP=01`, `sampleFrequency="96000"`,
+		`duration="0:04:00.000"`, "object.item.audioItem.musicTrack"} {
+		if !strings.Contains(meta, want) {
+			t.Errorf("DIDL-Lite is missing %q:\n%s", want, meta)
+		}
+	}
+
+	// The next track is preloaded, and the handoff advances the session.
+	eventually(t, "SetNextAVTransportURI", func() bool { _, _, next, _ := r.fake.State(); return strings.Contains(next, "/stream/2?") })
+	r.fake.FinishTrack()
+	eventually(t, "gapless advance", func() bool { return s.Snapshot().Index == 1 })
+	eventually(t, "preload of track 3", func() bool { _, _, next, _ := r.fake.State(); return strings.Contains(next, "/stream/3?") })
+	if n := count(r.fake.Actions(), "SetAVTransportURI"); n != 1 {
+		t.Errorf("SetAVTransportURI called %d times; a gapless advance must not reload", n)
+	}
+
+	// Last track: no next URI is left, so the renderer stops and so does the session.
+	r.fake.FinishTrack()
+	eventually(t, "advance to 3", func() bool { return s.Snapshot().Index == 2 })
+	r.fake.FinishTrack()
+	eventually(t, "stopped at the end", func() bool { return s.Snapshot().State == playback.StateStopped })
+
+	// Volume both ways.
+	if err := s.SetVolume(ctx, 42); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, v := r.fake.State(); v != 42 {
+		t.Errorf("renderer volume = %d", v)
+	}
+	r.fake.SetVolumeLocally(17)
+	eventually(t, "volume from device", func() bool { return s.Snapshot().Volume == 17 })
+}
+
+func TestNonGaplessFallbackAndPolling(t *testing.T) {
+	r := newRig(t, upnptest.Options{NoGapless: true, NoEvents: true})
+	ctx := context.Background()
+	s, err := r.svc.Session(r.fake.UDN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Snapshot().Gapless {
+		t.Fatal("gapless should be off without SetNextAVTransportURI")
+	}
+	if err := s.Enqueue(ctx, []int64{1, 2}, playback.ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	// Without GENA the control point polls once per second while playing.
+	eventually(t, "playing (polled)", func() bool { return s.Snapshot().State == playback.StatePlaying })
+	r.fake.FinishTrack()
+	eventually(t, "advance by reloading", func() bool { return s.Snapshot().Index == 1 })
+	if n := count(r.fake.Actions(), "SetAVTransportURI"); n != 2 {
+		t.Errorf("SetAVTransportURI called %d times", n)
+	}
+	if count(r.fake.Actions(), "SetNextAVTransportURI") != 0 {
+		t.Error("SetNextAVTransportURI must not be used")
+	}
+}
+
+func TestDetachWhenAnotherAppTakesOver(t *testing.T) {
+	r := newRig(t, upnptest.Options{})
+	ctx := context.Background()
+	s, err := r.svc.Session(r.fake.UDN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Enqueue(ctx, []int64{1, 2}, playback.ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "playing", func() bool { return s.Snapshot().State == playback.StatePlaying })
+	before := len(r.fake.Actions())
+	r.fake.TakeOver("x-spotify:track:example")
+	eventually(t, "detached", func() bool { return s.Snapshot().Detached })
+	time.Sleep(1500 * time.Millisecond) // a few poll cycles
+	for _, a := range r.fake.Actions()[before:] {
+		switch a {
+		case "GetTransportInfo", "GetPositionInfo", "GetVolume", "GetMute":
+		default:
+			t.Errorf("a detached session sent %s", a)
+		}
+	}
+	// Pressing play again reclaims the renderer.
+	if err := s.Play(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "reattached", func() bool {
+		_, uri, _, _ := r.fake.State()
+		return !s.Snapshot().Detached && strings.Contains(uri, "/stream/1?")
+	})
+}
+
+func count(list []string, s string) int {
+	n := 0
+	for _, x := range list {
+		if x == s {
+			n++
+		}
+	}
+	return n
+}

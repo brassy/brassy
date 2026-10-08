@@ -24,18 +24,29 @@ A DLNA setup normally has a "3-box" model: server, renderer and a separate contr
 - Gapless playback works because we push the next track early with `SetNextAVTransportURI`.
 - The server is the brain and players are thin, so switching controllers never loses state.
 
-## WiiM Pro capabilities (to verify on real hardware in M3)
+## WiiM Pro capabilities (to verify on real hardware)
 
-| Item | Expected | Verify how |
-|---|---|---|
-| UPnP MediaRenderer | Yes (AVTransport:1, RenderingControl:1, ConnectionManager:1) | Device Spy or `gssdp-discover` |
-| `SetNextAVTransportURI` | Expected to work, but gapless behaviour varies by firmware | Play a gapless album and listen at the track boundaries |
-| FLAC | Up to 24-bit/192 kHz | `GetProtocolInfo` sink list, then play test files |
-| WAV / AIFF / ALAC / AAC / MP3 / OGG | Most of these are expected to work | `GetProtocolInfo` plus test files |
-| DSD (DSF/DFF), APE, WavPack, Opus | Uncertain or unlikely | Transcode to FLAC if they aren't in the sink list |
-| Max sample rate | 192 kHz | Test files at 352.8/384 kHz should be downsampled |
-| Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 |
-| LinkPlay HTTP API | `https://<ip>/httpapi.asp?command=getStatusEx` | `curl -k` |
+The control point is implemented and tested in CI against a fake renderer (`internal/player/upnp/upnptest`).
+**None of the rows below has been verified on a WiiM Pro yet.** Fill in the "Result" column, with the
+firmware version, from the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
+Until then, every entry is an expectation, not a fact.
+
+| Item | Expected | Verify how | Result |
+|---|---|---|---|
+| UPnP MediaRenderer | Yes (AVTransport:1, RenderingControl:1, ConnectionManager:1) | Device Spy or `gssdp-discover` | to verify |
+| Appears in the device picker within 5 s | Yes (M-SEARCH is sent 3 times at start-up) | Start musicd, open the device menu | to verify |
+| `SetNextAVTransportURI` | Expected to work, but gapless behaviour varies by firmware | Play a gapless album and listen at the track boundaries | to verify |
+| GENA `LastChange` events | Expected for AVTransport and RenderingControl | Debug log shows no "polling only" message | to verify |
+| FLAC | Up to 24-bit/192 kHz | `GetProtocolInfo` sink list (shown on the Devices page), then play test files | to verify |
+| WAV / AIFF / ALAC / AAC / MP3 / OGG | Most of these are expected to work | `GetProtocolInfo` plus test files | to verify |
+| DSD (DSF/DFF), APE, WavPack, Opus | Uncertain or unlikely | Transcode to FLAC if they aren't in the sink list | to verify |
+| Max sample rate | 192 kHz | Test files at 352.8/384 kHz should be downsampled | to verify |
+| Volume range | 0–100 on RenderingControl `Master` | Compare UI and WiiM Home app | to verify |
+| Switching to Spotify detaches the session | `CurrentTrackURI` changes to a foreign URI | Start Spotify Connect while musicd plays | to verify |
+| Now-playing metadata and art in the WiiM Home app | From the DIDL-Lite sent with each URI | Check the app while musicd plays | to verify |
+| Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 | to verify |
+| LinkPlay HTTP API | `https://<ip>/httpapi.asp?command=getStatusEx` | `curl -k` | to verify |
+| LinkPlay `getPlayerStatus` `mode` values | 31 = Spotify Connect, 40 = line in, 43 = optical (community docs) | Switch inputs and compare | to verify |
 
 These findings feed a **device profile** (see Transcoding below). We never hardcode assumptions:
 the renderer's `GetProtocolInfo` sink list is the primary source of truth, and the profile adds
@@ -72,8 +83,12 @@ AVTransport:1/2, RenderingControl:1 and ConnectionManager:1. The specs are publi
 - `SUBSCRIBE` to AVTransport and RenderingControl, with a callback URL on our HTTP server
   (`/upnp/event/{deviceUDN}/{service}`) and a 300 s timeout. Renew at about 80% of the timeout.
 - Parse the `LastChange` XML (TransportState, CurrentTrackURI, AVTransportURI, Volume and so on).
-- Some renderers drop subscriptions. As a backstop, **always poll** `GetPositionInfo` every 1 s
-  while playing and every 5 s while idle.
+- Some renderers drop subscriptions. As a backstop, **always poll** `GetTransportInfo` and
+  `GetPositionInfo` every 1 s while playing and every 5 s while idle. Volume and mute are polled
+  every poll cycle when RenderingControl has no live subscription, and every 10th cycle otherwise.
+- Unknown subscriptions get `412 Precondition Failed`, so stale renderers stop sending events.
+- Six consecutive failed polls take the renderer offline. An `ssdp:byebye`, or an expired
+  announcement whose description can no longer be fetched, does the same.
 
 **Gapless and queue advancement state machine**
 
@@ -84,10 +99,22 @@ Playing(i) ── CurrentTrackURI == url(q[i+1]) ──► Playing(i+1)   (gaple
 Playing(i) ── TransportState=STOPPED and position≈duration ──► play(q[i+1])   (no-gapless fallback)
 Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
 ```
-- Track URLs include the track ID and a session nonce, so `CurrentTrackURI` maps back to queue items
-  without ambiguity.
-- If the WiiM's input is switched to another source (Spotify, TIDAL, optical), the `AVTransportURI`
-  no longer matches ours. We mark the session as "detached" and stop driving it.
+- Track URLs include the track ID, a session token (`s=`) and a per-load sequence number (`n=`), for
+  example `/stream/1234?s=3f2a…&n=7`, so `CurrentTrackURI` maps back to queue items without ambiguity,
+  even when the same track is queued twice.
+- "Ended" means the renderer reported `STOPPED` while we were playing, with either our own estimate or
+  the reported position within 3 s of the track's duration. Any other `STOPPED` is a user or
+  third-party stop and leaves the session idle.
+- If the WiiM's input is switched to another source (Spotify, TIDAL, optical), `CurrentTrackURI`
+  no longer carries our session token. We mark the session as "detached" and stop driving it. Volume
+  changes are still shown. Pressing play again in musicd reclaims the renderer. For LinkPlay devices,
+  `getPlayerStatus` reporting a non-network input mode also detaches (mode values to verify).
+- If a renderer rejects `SetNextAVTransportURI`, or its SCPD doesn't list it, gapless is turned off
+  for that renderer and the session falls back to loading the next track when one ends.
+- `Play` is retried for up to about 2 s when a renderer answers `701 Transition not available`.
+
+**Static renderers.** Networks that block multicast (VLANs, some mesh Wi-Fi) can list description
+URLs in `upnp.renderers`. These are added at start-up and re-checked on every search.
 
 **DIDL-Lite metadata sent with each URI**
 

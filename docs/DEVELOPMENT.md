@@ -12,7 +12,8 @@
 ```
 music-server/
 ├── cmd/
-│   └── musicd/              # main: flags, wiring, signal handling
+│   ├── musicd/              # main: flags, signal handling
+│   └── fakerenderer/        # simulated UPnP renderer for development
 ├── internal/
 │   ├── app/                 # wiring: starts every component
 │   ├── config/              # koanf loading, defaults, validation
@@ -25,7 +26,8 @@ music-server/
 │   ├── transcode/           # ffmpeg detection & pipelines, device profiles
 │   ├── playback/            # sessions (actors), queue, device registry, Player interface
 │   ├── player/
-│   │   ├── upnp/            # SSDP discovery, AVTransport/RenderingControl, GENA
+│   │   ├── upnp/            # SSDP discovery, SOAP, AVTransport/RenderingControl, GENA, DIDL-Lite
+│   │   │   └── upnptest/    # fake MediaRenderer for tests
 │   │   ├── slimproto/       # TCP 3483 server, codec
 │   │   ├── linkplay/        # WiiM HTTP API helper
 │   │   └── browser/         # virtual player bridged over WebSocket
@@ -97,9 +99,13 @@ auth:
 - **Unit tests:** tag and tech parsers (golden fixtures), album grouping, DIDL-Lite rendering
   (golden XML), the Slimproto codec (byte-level golden tests), the queue and session state machine
   (table-driven, with a fake `Player`), and Range handling.
-- **Integration tests:** a fake UPnP renderer in Go. It is a small test server that implements
-  AVTransport and GENA, records the actions it receives, and simulates track end and gapless handoff.
-  It runs in CI without real hardware.
+- **Integration tests:** a fake UPnP renderer in Go (`internal/player/upnp/upnptest`). It is a
+  small test server that implements AVTransport, RenderingControl, ConnectionManager and GENA,
+  records the actions it receives, and simulates track end, gapless handoff, volume changes on the
+  device and another app taking over. It runs in CI without real hardware.
+- **Manual testing without a WiiM:** `go run ./cmd/fakerenderer -listen 127.0.0.1:49200` runs the
+  same fake as a standalone renderer that advances tracks in real time. Point musicd at it with
+  `MUSICD_UPNP__RENDERERS=http://127.0.0.1:49200/desc.xml musicd --advertise 127.0.0.1 --music /path/to/music`.
 - **Hardware tests (manual, checklist per release):** run against a real WiiM Pro.
   1. Discovery. 2. Play, pause, seek, next. 3. Gapless album. 4. Hi-res 24/192 FLAC.
   5. Volume and mute sync both ways (change volume in the WiiM app and check that the UI updates).

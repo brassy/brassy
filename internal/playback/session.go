@@ -322,7 +322,8 @@ func (s *Session) handleStatus(st PlayerStatus) {
 			}
 			break
 		}
-		lastPos := s.position()
+		// Some renderers report the final position when they stop, others reset it to 0.
+		lastPos := max(s.position(), st.Position)
 		ended := st.Ended || (s.state == StatePlaying && s.dur > 0 && lastPos >= s.dur-endSlack)
 		if ended && s.cur >= 0 {
 			s.onTrackEnd()

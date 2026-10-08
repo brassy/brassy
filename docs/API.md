@@ -66,6 +66,12 @@ OpenSubsonic (`/rest/*`) and UPnP are separate and are documented in [PROTOCOLS.
 `GET/POST /playlists`, `GET/PATCH/DELETE /playlists/{id}`,
 `POST /playlists/{id}/items` `{ trackIds, position? }`, and `GET /playlists/{id}/export.m3u8`.
 
+## UPnP callbacks (outside `/api/v1`)
+
+| Method | Path | Notes |
+|---|---|---|
+| NOTIFY | `/upnp/event/{deviceUDN}/{service}` | GENA events from renderers (`service` is `AVTransport` or `RenderingControl`) |
+
 ## Admin
 
 | Method | Path | Notes |
