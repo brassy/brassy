@@ -1,0 +1,278 @@
+# Architecture
+
+## Principles
+
+1. **Single static binary.** It is pure Go with no CGO, and the web UI is embedded with `go:embed`.
+   `GOOS=linux GOARCH=arm64 go build` works out of the box.
+2. **Protocol-agnostic core.** Library, playback and streaming know nothing about UPnP or Slimproto.
+   Protocols are *adapters* at the edges.
+3. **The server owns playback state.** Players are thin, and every UI or app sees the same queue.
+4. **Bit-perfect by default.** We stream the original file bytes unless the device can't play them.
+5. **SQLite is the only state store.** There is one file, which makes backups trivial. WAL mode allows concurrent reads.
+6. **Clean-room.** See [LICENSING.md](LICENSING.md).
+
+## Component diagram
+
+```mermaid
+flowchart TB
+  subgraph Clients
+    WEB[Web UI<br/>Vue 3 + Tailwind]
+    APPS[Subsonic apps]
+    UPNPAPP[UPnP control apps<br/>WiiM Home / BubbleUPnP]
+  end
+
+  subgraph musicd
+    subgraph Frontends["Frontends (inbound)"]
+      REST[REST /api/v1<br/>+ WebSocket events]
+      SUB[OpenSubsonic /rest]
+      CDS[UPnP MediaServer<br/>ContentDirectory]
+    end
+
+    subgraph Core
+      LIB[Library service<br/>query · search · browse]
+      PB[Playback service<br/>sessions · queue · state machine]
+      DEV[Device registry]
+      STR[Stream service<br/>direct · range · transcode]
+      ART[Artwork service<br/>extract · resize · cache]
+      BUS[(Event bus)]
+      SCAN[Scanner<br/>walk · tags · fsnotify]
+    end
+
+    subgraph Drivers["Player drivers (outbound)"]
+      UPCP[UPnP control point<br/>AVTransport · RenderingControl]
+      SLIM[Slimproto server]
+      LP[LinkPlay HTTP helper]
+      BRW[Browser player<br/>HTML5 audio]
+    end
+
+    DB[(SQLite<br/>WAL + FTS5)]
+    CACHE[(Artwork cache<br/>on disk)]
+  end
+
+  FS[(Music folders)]
+  FF[[ffmpeg<br/>optional subprocess]]
+  WIIM[WiiM Pro]
+
+  WEB --> REST
+  APPS --> SUB
+  UPNPAPP --> CDS
+  REST & SUB & CDS --> LIB
+  REST & SUB --> PB
+  PB --> DEV
+  DEV --> UPCP & SLIM & LP & BRW
+  UPCP <-->|SOAP + GENA| WIIM
+  SLIM <-->|TCP 3483| WIIM
+  LP -->|HTTPS| WIIM
+  WIIM -->|HTTP GET /stream| STR
+  STR --> FS
+  STR --> FF
+  SCAN --> FS
+  SCAN --> DB
+  LIB --> DB
+  PB --> DB
+  ART --> CACHE
+  PB & SCAN & DEV --> BUS
+  BUS --> REST
+```
+
+## Components
+
+### Config (`internal/config`)
+- Sources are read in this order: defaults, then `config.yaml`, then env vars (`MUSICD_*`), then flags.
+- Key settings: `music_dirs[]`, `data_dir`, `http.listen`, `advertise_address`, `server_name`,
+  `scan.watch`, `scan.interval`, `ffmpeg.path`, `upnp.enabled`, `upnp.mediaserver`,
+  `slimproto.enabled`, `subsonic.enabled`, `auth.*`, `profiles.*`.
+- Data dir defaults are `~/Library/Application Support/musicd` on macOS and
+  `$XDG_DATA_HOME/musicd` on Linux.
+
+### Scanner (`internal/scanner`)
+- Walks the music dirs with `filepath.WalkDir` and a worker pool of size `GOMAXPROCS` for tag parsing.
+- **Incremental:** it compares `(path, size, mtime)` with the DB and only parses new or changed
+  files. Deleted files are pruned, and orphaned albums and artists are garbage-collected.
+- **Watch mode:** fsnotify watches every directory. Events are debounced (about 2 s) and rescan only
+  the affected directories. If fsnotify isn't reliable (NFS/SMB), it falls back to a periodic full scan.
+- Reads tags, technical info (codec, sample rate, bit depth, channels, duration, bitrate),
+  embedded art and folder art (`cover.jpg|folder.jpg|front.*`), ReplayGain and MusicBrainz IDs.
+- Writes in batched transactions of 500 tracks, and emits `scan.progress` and `library.changed` events.
+- Details are in [DATA_MODEL.md](DATA_MODEL.md#scan-algorithm).
+
+### Store (`internal/store`)
+- `modernc.org/sqlite` with WAL, `busy_timeout`, and `foreign_keys=ON`. One writer
+  connection and a pool of reader connections.
+- Migrations are embedded with goose. Queries are hand-written SQL. `sqlc` can be adopted later; it is MIT.
+
+### Library service (`internal/library`)
+- Read API: albums (sort and filter), artists, genres, years, folders, tracks, search (FTS5),
+  "recently added" and "random".
+- It is shared by REST, OpenSubsonic and ContentDirectory, so each adapter only maps the results to its own format.
+
+### Artwork service (`internal/artwork`)
+- Extracts embedded or folder art, keys it by content hash, and resizes it on demand (to 64, 300, 600
+  or original size). Results are cached on disk under `data_dir/art/`.
+- Served at `GET /art/{id}?size=N` with `ETag` and long cache headers.
+
+### Stream service (`internal/stream`, `internal/transcode`)
+- `GET|HEAD /stream/{trackID}` serves the original bytes through `http.ServeContent`, which gives
+  Range support for free. It also sets the MIME type and the DLNA headers.
+- When the device profile says to transcode, it runs an ffmpeg subprocess and pipes its output into
+  the response with chunked encoding. ffmpeg is killed when the client disconnects (via the request context).
+- Stream URLs carry a short session token (`?s=`) so the playback service can tell which queue item a
+  renderer is fetching. The URLs remain unauthenticated on the LAN, because renderers can't send
+  auth headers.
+
+### Device registry (`internal/playback/devices`)
+- Aggregates discovered players from all drivers into one list. Each player has an ID,
+  name, driver, capabilities, online state and last-seen time.
+- A WiiM can appear through UPnP and through Slimproto. These are linked as one *physical device* with
+  several *endpoints*, matched by MAC or IP. The user picks a preferred driver, and the default is UPnP.
+
+### Playback service (`internal/playback`)
+- One **session** per target player. It holds the queue, current index, shuffle order, repeat mode,
+  position and state.
+- Each session runs in its own goroutine, an actor that reads from a command channel. This means
+  there are no locks around queue state. Commands come from REST, Subsonic `jukeboxControl` and the
+  drivers' status callbacks.
+- The queue is persisted to SQLite on each change, so it survives a restart and playback can be resumed.
+- Play history and scrobble hooks fire at 50% of the track or 4 minutes, whichever comes first.
+
+### Player drivers (`internal/player/...`)
+
+```go
+// Player is implemented by every output driver (UPnP, Slimproto, browser, ...).
+type Player interface {
+    ID() string
+    Info() PlayerInfo                    // name, model, driver, capabilities
+    Capabilities() Capabilities          // formats, max rate/depth, gapless, volume range
+    Load(ctx context.Context, item StreamItem, autoplay bool) error
+    SetNext(ctx context.Context, item *StreamItem) error // nil clears; no-op if !Capabilities().Gapless
+    Play(ctx context.Context) error
+    Pause(ctx context.Context) error
+    Stop(ctx context.Context) error
+    Seek(ctx context.Context, pos time.Duration) error
+    SetVolume(ctx context.Context, pct int) error
+    SetMute(ctx context.Context, on bool) error
+    Status() <-chan PlayerStatus         // state, current URI, position, volume — pushed by driver
+    Close() error
+}
+
+type StreamItem struct {
+    TrackID  int64
+    URL      string     // absolute http://<advertise_ip>:<port>/stream/<id>?s=<token>
+    MIME     string
+    Meta     TrackMeta  // for DIDL-Lite / Slimproto META
+    Duration time.Duration
+}
+```
+
+- **upnp**: SSDP discovery, SOAP client (goupnp), GENA subscriptions with a callback HTTP
+  handler, and polling as a fallback. See [PROTOCOLS.md](PROTOCOLS.md#1-upnp-av--dlna).
+- **slimproto**: a TCP server on port 3483, one goroutine per connection, and a binary codec.
+- **linkplay**: not a `Player`. It is a decorator that adds WiiM-specific info and volume to a UPnP player.
+- **browser**: a "virtual player" for the web UI's own `<audio>` element. Its state arrives over WebSocket.
+
+### Frontends (`internal/server/...`)
+- **rest**: JSON API and WebSocket for the Vue app. See [API.md](API.md).
+- **upnpcd**: the MediaServer device description, ContentDirectory and ConnectionManager SOAP
+  handlers, SSDP advertisement, and DIDL-Lite rendering.
+- **subsonic**: the OpenSubsonic handlers under `/rest/*`.
+- **web**: the embedded SPA, with a fallback to `index.html` for client-side routes.
+
+### Event bus (`internal/events`)
+- An in-process pub/sub with typed events (`player.state`, `queue.changed`, `device.online`,
+  `scan.progress`, `library.changed`).
+- Subscribers have bounded buffers. Slow WebSocket clients lose old events but always receive the
+  latest state snapshot (coalescing).
+
+## Key flows
+
+### Startup
+1. Load config, open the DB and run migrations.
+2. Start the HTTP server, the event bus and the stream service.
+3. Start the scanner: a quick incremental pass in the background, and watching if enabled.
+4. Start the drivers: SSDP search for renderers, and the Slimproto listener if enabled.
+5. Start SSDP advertising for the MediaServer if enabled.
+6. Restore persisted sessions. They stay paused and are not auto-played.
+
+### Play an album on the WiiM from the web UI
+
+```mermaid
+sequenceDiagram
+  participant UI as Web UI
+  participant API as REST
+  participant PB as Playback session (WiiM)
+  participant CP as UPnP control point
+  participant W as WiiM Pro
+  participant S as Stream service
+
+  UI->>API: POST /api/v1/sessions/{wiim}/queue {albumId, mode:"replace", play:true}
+  API->>PB: cmd ReplaceQueue + Play(0)
+  PB->>CP: Load(item0, autoplay)
+  CP->>W: SetAVTransportURI(url0, DIDL0)
+  CP->>W: Play
+  W->>S: GET /stream/101?s=tok (Range: bytes=0-)
+  S-->>W: 200/206 audio/flac (original bytes)
+  W-->>CP: GENA LastChange TransportState=PLAYING
+  CP-->>PB: status PLAYING uri0
+  PB->>CP: SetNext(item1)
+  CP->>W: SetNextAVTransportURI(url1, DIDL1)
+  PB-->>UI: WS player.state / queue.changed
+  Note over W: end of track 0, gapless switch
+  W->>S: GET /stream/102?s=tok
+  W-->>CP: LastChange CurrentTrackURI=url1
+  CP-->>PB: status uri1
+  PB->>PB: index = 1
+  PB->>CP: SetNext(item2)
+```
+
+### Scan
+
+```mermaid
+sequenceDiagram
+  participant W as Walker
+  participant P as Parser pool
+  participant DB as Store
+  W->>DB: load (path,size,mtime) index
+  loop each file
+    W->>W: unchanged? skip
+    W->>P: changed/new path
+  end
+  P->>P: read tags + tech info + art hash
+  P->>DB: batch upsert tracks (tx per 500)
+  W->>DB: delete missing paths
+  DB->>DB: rebuild album/artist aggregates, GC orphans, FTS refresh
+  DB-->>W: emit library.changed (bump SystemUpdateID)
+```
+
+## Concurrency model
+
+| Goroutine(s) | Owns |
+|---|---|
+| HTTP server (stdlib, one per request) | Nothing. Only calls services |
+| Scanner coordinator plus N parser workers | Scan state. Writes go through a single DB writer |
+| One actor per playback session | That session's queue and state |
+| One per UPnP device (subscription renewal and polling) | Device connection state |
+| One per Slimproto connection | Socket |
+| Event bus dispatcher | Subscriber list |
+
+Cancellation uses `context.Context` throughout, and shutdown is graceful on SIGINT and SIGTERM:
+stop accepting connections, unsubscribe GENA, send `BYE` to players, and checkpoint the WAL.
+
+## Networking notes
+
+- `advertise_address` is auto-detected as the first private IPv4 address on an up, non-loopback
+  interface. It can be overridden in config. It is used in every URL we hand to a device.
+- Multicast needs the host network. Docker must run with `--network host`, and VMs need bridged networking.
+- On macOS, the first run prompts for "Local Network" permission. The docs and the launchd plist
+  mention this.
+
+## Security
+
+- The web UI and API use optional auth: local users with argon2id password hashes, session cookies
+  and API tokens. It can be disabled for trusted LANs, which is the default for MVP.
+- `/stream` and `/art` must stay reachable by renderers without auth. Unguessable session tokens and
+  a "LAN-only" option (by default, reject requests from non-RFC1918 source IPs) limit exposure.
+- Never serve paths outside `music_dirs`. Tracks are always resolved by ID, never by a client-supplied path.
+
+## Repository layout
+
+See [DEVELOPMENT.md](DEVELOPMENT.md#repository-layout).

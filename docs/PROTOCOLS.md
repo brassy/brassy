@@ -1,0 +1,232 @@
+# Protocols
+
+This document answers two questions: *which protocols should the server speak*, and *how is each one implemented*.
+
+## TL;DR
+
+**Yes, support several protocols, behind a protocol-agnostic core.** The plan is:
+
+| Priority | Protocol | Server role | Why |
+|---|---|---|---|
+| **1 (MVP)** | **UPnP AV / DLNA**: AVTransport and RenderingControl | **Control point** that drives the WiiM's MediaRenderer | This is the most reliable way to get bit-perfect, gapless, server-controlled playback on a WiiM Pro. The queue lives in our server and the web UI is the remote. |
+| **1b** | **UPnP AV / DLNA**: ContentDirectory and ConnectionManager | **MediaServer** | The WiiM Home app, BubbleUPnP, mconnect and similar apps can browse the library directly. |
+| **2** | **Slimproto** (Squeezebox protocol) | **Server** for Squeezebox-protocol players | The server owns the queue and players stay thin. WiiM firmware has reportedly added a Squeezebox-protocol client (*check that your device and firmware version have it*). Slimproto gives a richer control channel than UPnP, plus multi-room sync. It also works with piCorePlayer, Squeezelite and old Squeezebox hardware. |
+| **3** | **OpenSubsonic** REST API | **Server** | Mobile and desktop apps such as Symfonium, Substreamer, Feishin and Supersonic. Symfonium can also send audio to the WiiM over UPnP. |
+| helper | **LinkPlay HTTP API** | Client | WiiM-specific extras: device info, precise volume, presets, input source. This is unofficial, so it is only used as an add-on to UPnP. |
+| later / maybe | Chromecast, AirPlay 2 | Sender | Not needed for a WiiM. AirPlay 2 is limited to 16/44.1 ALAC, and Cast sender support in Go is immature. |
+
+### Why the server owns the queue (control-point model)
+
+A DLNA setup normally has a "3-box" model: server, renderer and a separate control app. If we embed the
+**control point in the server**, we get the following:
+- The queue, shuffle, repeat, history and "now playing" live in one place, so they survive when the
+  phone sleeps and every browser tab shows the same state.
+- Gapless playback works because we push the next track early with `SetNextAVTransportURI`.
+- The server is the brain and players are thin, so switching controllers never loses state.
+
+## WiiM Pro capabilities (to verify on real hardware in M3)
+
+| Item | Expected | Verify how |
+|---|---|---|
+| UPnP MediaRenderer | Yes (AVTransport:1, RenderingControl:1, ConnectionManager:1) | Device Spy or `gssdp-discover` |
+| `SetNextAVTransportURI` | Expected to work, but gapless behaviour varies by firmware | Play a gapless album and listen at the track boundaries |
+| FLAC | Up to 24-bit/192 kHz | `GetProtocolInfo` sink list, then play test files |
+| WAV / AIFF / ALAC / AAC / MP3 / OGG | Most of these are expected to work | `GetProtocolInfo` plus test files |
+| DSD (DSF/DFF), APE, WavPack, Opus | Uncertain or unlikely | Transcode to FLAC if they aren't in the sink list |
+| Max sample rate | 192 kHz | Test files at 352.8/384 kHz should be downsampled |
+| Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 |
+| LinkPlay HTTP API | `https://<ip>/httpapi.asp?command=getStatusEx` | `curl -k` |
+
+These findings feed a **device profile** (see Transcoding below). We never hardcode assumptions:
+the renderer's `GetProtocolInfo` sink list is the primary source of truth, and the profile adds
+overrides where a device under-reports or over-reports what it can play.
+
+---
+
+## 1. UPnP AV / DLNA
+
+Specs: UPnP Device Architecture 1.1, plus UPnP AV Architecture with ContentDirectory:1/2/4,
+AVTransport:1/2, RenderingControl:1 and ConnectionManager:1. The specs are public at openconnectivity.org.
+
+### 1a. Control point (driving the WiiM)
+
+**Discovery (SSDP)**
+- M-SEARCH for `urn:schemas-upnp-org:device:MediaRenderer:1` on `239.255.255.250:1900`.
+  Also listen for `NOTIFY ssdp:alive` and `ssdp:byebye` messages.
+- Fetch the device description XML and record the friendly name, UDN, manufacturer
+  (`Linkplay`/`WiiM`), the service control URLs and the event-sub URLs.
+- Re-search every 5 minutes, and expire devices when the max-age runs out.
+
+**Actions we use**
+
+| Service | Action | Purpose |
+|---|---|---|
+| ConnectionManager | `GetProtocolInfo` | Find out which formats the renderer accepts (the sink list) |
+| AVTransport | `SetAVTransportURI(InstanceID=0, CurrentURI, CurrentURIMetaData)` | Load a track |
+| AVTransport | `SetNextAVTransportURI` | Pre-load the next track for gapless playback |
+| AVTransport | `Play(Speed=1)`, `Pause`, `Stop`, `Seek(Unit=REL_TIME)` | Transport |
+| AVTransport | `GetTransportInfo`, `GetPositionInfo`, `GetMediaInfo` | Polling fallback |
+| RenderingControl | `GetVolume`/`SetVolume(Channel=Master)`, `GetMute`/`SetMute` | Volume |
+
+**Eventing (GENA)**
+- `SUBSCRIBE` to AVTransport and RenderingControl, with a callback URL on our HTTP server
+  (`/upnp/event/{deviceUDN}/{service}`) and a 300 s timeout. Renew at about 80% of the timeout.
+- Parse the `LastChange` XML (TransportState, CurrentTrackURI, AVTransportURI, Volume and so on).
+- Some renderers drop subscriptions. As a backstop, **always poll** `GetPositionInfo` every 1 s
+  while playing and every 5 s while idle.
+
+**Gapless and queue advancement state machine**
+
+```
+Idle ──play(q[i])──► Loading ──TransportState=PLAYING──► Playing(i)
+Playing(i) ── after start, if q[i+1] exists ──► SetNextAVTransportURI(q[i+1])
+Playing(i) ── CurrentTrackURI == url(q[i+1]) ──► Playing(i+1)   (gapless handoff happened)
+Playing(i) ── TransportState=STOPPED and position≈duration ──► play(q[i+1])   (no-gapless fallback)
+Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
+```
+- Track URLs include the track ID and a session nonce, so `CurrentTrackURI` maps back to queue items
+  without ambiguity.
+- If the WiiM's input is switched to another source (Spotify, TIDAL, optical), the `AVTransportURI`
+  no longer matches ours. We mark the session as "detached" and stop driving it.
+
+**DIDL-Lite metadata sent with each URI**
+
+```xml
+<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/"
+           xmlns:dc="http://purl.org/dc/elements/1.1/"
+           xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">
+  <item id="t:1234" parentID="a:56" restricted="1">
+    <dc:title>Track title</dc:title>
+    <upnp:artist>Artist</upnp:artist>
+    <upnp:album>Album</upnp:album>
+    <upnp:originalTrackNumber>3</upnp:originalTrackNumber>
+    <upnp:albumArtURI>http://192.168.1.10:8080/art/a:56?size=600</upnp:albumArtURI>
+    <upnp:class>object.item.audioItem.musicTrack</upnp:class>
+    <res protocolInfo="http-get:*:audio/flac:DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+         duration="0:04:12.000" size="41234567" bitsPerSample="24" sampleFrequency="96000"
+         nrAudioChannels="2">http://192.168.1.10:8080/stream/1234?s=abcd</res>
+  </item>
+</DIDL-Lite>
+```
+- XML-escape everything. The metadata is itself XML-escaped once more inside the SOAP body.
+- Always use an **IP address, not a hostname**, in URLs. Choose the interface on the same subnet as the
+  renderer, and make it configurable with `advertise_address`.
+
+### 1b. MediaServer (being browsed by apps)
+
+- Advertise `urn:schemas-upnp-org:device:MediaServer:1` with ContentDirectory:1 and
+  ConnectionManager:1. Add `X_MS_MediaReceiverRegistrar` only if some client needs it.
+- **Browse tree:**
+  ```
+  0 (root)
+  ├── Albums            (A–Z, Recently added)
+  ├── Artists           → albums → tracks
+  ├── Album Artists     → albums → tracks
+  ├── Genres            → albums
+  ├── Years / Decades   → albums
+  ├── Folders           (filesystem view)
+  ├── Playlists
+  └── Recently Played
+  ```
+- Implement `Browse` (both BrowseMetadata and BrowseDirectChildren, with StartingIndex and
+  RequestedCount paging, TotalMatches and a SortCriteria subset) and `Search` (a subset of the
+  `dc:title`, `upnp:artist` and `upnp:album` `contains` criteria, mapped to SQLite FTS).
+- Return `GetSystemUpdateID` and bump it after each scan.
+- Object IDs are stable and namespaced, for example `al:123`, `ar:45`, `t:6789`, `f:<hash>`, `pl:3`.
+
+### HTTP stream requirements (shared by all protocols)
+
+- `GET`/`HEAD /stream/{trackID}` handles `Range` requests and returns `206`, `Accept-Ranges: bytes`
+  and the exact `Content-Length`.
+- Use a correct `Content-Type`: `audio/flac`, `audio/mpeg`, `audio/mp4`, `audio/wav`, `audio/x-aiff`, `audio/ogg`.
+- DLNA headers when the request asks for them:
+  - `transferMode.dlna.org: Streaming`
+  - `contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=0170000000000000…`
+    (`OP=01` means byte seek is supported. For transcoded streams use `OP=00` and `CI=1`.)
+- Transcoded streams have an unknown length. Use chunked encoding, or estimate the length for
+  renderers that need `Content-Length` (configured per device profile).
+
+---
+
+## 2. Slimproto (Squeezebox protocol), milestone M6
+
+This is the protocol Squeezebox-compatible players speak to their server. The binary protocol is
+documented publicly on the community wiki ("SlimProto TCP protocol"). **Implement it from that
+documentation and from observed wire traffic only. Don't read any GPL implementation (server or
+player) while doing so.**
+
+- **Discovery:** players broadcast on UDP 3483 and the server answers. Players can also be pointed
+  at the server IP manually.
+- **Control:** a TCP connection on port 3483 that the player opens.
+  - Player → server: `HELO` (device ID, MAC, capabilities such as `Model=…,MaxSampleRate=…,flc,pcm,mp3…`),
+    `STAT` (heartbeat and stream events: `STMs` start, `STMd` decoder ready meaning "send next",
+    `STMu` underrun or end, `STMt` timer), `BYE!`, `META` and `RESP`.
+  - Server → player: `strm` (start, pause, unpause, stop, flush, skip, and status requests;
+    carries the format, the HTTP request line and the server IP and port), `audg` (volume gain),
+    `aude` (outputs enable), `setd` (player name), `vers`.
+- **Audio:** the player makes an HTTP GET to our `/stream/{id}` endpoint, which is the same stream service.
+- **Gapless:** when the player sends `STMd`, the decoder is ready, so we send `strm` for the next track.
+- **Sync (multi-room):** this comes later. It uses the jiffies and timestamps in `STAT` and timed
+  `strm` unpause. We start with single-player playback only.
+
+## 3. OpenSubsonic API, milestone M7
+
+Spec: https://opensubsonic.netlify.app (an open spec). Implement the read and stream subset first:
+
+`ping`, `getLicense`, `getOpenSubsonicExtensions`, `getMusicFolders`, `getIndexes`/`getArtists`,
+`getArtist`, `getAlbum`, `getAlbumList2`, `getSong`, `search3`, `getCoverArt`, `stream`
+(with `format=raw`), `download`, `getPlaylists`/`getPlaylist`, `scrobble`, `star`/`unstar`,
+`getStarred2`, `getRandomSongs`.
+
+- Auth: token plus salt (`t`, `s`) and API keys (the OpenSubsonic extension), mapped to local users.
+- Responses: support both XML and JSON (`f=json`).
+- Optional, later: `jukeboxControl` mapped onto our playback service, so a Subsonic app can drive the WiiM through our queue.
+
+## 4. LinkPlay HTTP API (WiiM helper)
+
+This API is unofficial and undocumented by the vendor, though partially documented by the community. It runs over HTTPS with a self-signed certificate.
+
+| Command | Use |
+|---|---|
+| `getStatusEx` | Device name, firmware, UUID, network info |
+| `getPlayerStatus` | Mode or source, status, volume, current position |
+| `setPlayerCmd:vol:<0-100>` | Volume, as a fallback when RenderingControl misbehaves |
+| `setPlayerCmd:switchmode:<source>` | Switch the input back to network or wifi before playing |
+
+It is used only to enrich UPnP devices that we detect as WiiM or LinkPlay (by manufacturer string or
+model name). Every call must fail gracefully.
+
+---
+
+## Transcoding and device profiles
+
+```yaml
+# built-in profile, overridable in config
+profiles:
+  wiim-pro:
+    match: { manufacturer: "Linkplay|WiiM", model: "WiiM Pro" }
+    direct: [flac, mp3, aac, alac, wav, aiff, ogg]   # intersected with GetProtocolInfo sink list
+    max_sample_rate: 192000
+    max_bit_depth: 24
+    transcode:
+      default: { codec: flac, compression: 0 }        # lossless, low CPU
+    needs_content_length: false
+```
+
+The decision for each track is:
+1. If the codec is in `direct` (and in the sink list) and the sample rate and bit depth are within
+   limits, **stream the original bytes**. This is the bit-perfect path.
+2. Otherwise run `ffmpeg -i <file> -map 0:a -c:a flac -compression_level 0 [-ar 192000|176400] -f flac -`.
+   Resample to a rate that is an integer multiple of the source family: 44.1k-family sources go to
+   176.4k, and 48k-family sources go to 192k.
+3. ffmpeg is optional. Without it, unsupported files are flagged in the UI and skipped in queues.
+
+## Ports summary
+
+| Port | Proto | Purpose |
+|---|---|---|
+| 8080/tcp (configurable) | HTTP | Web UI, REST, WebSocket, `/stream`, `/art`, UPnP descriptions, control and events, OpenSubsonic at `/rest` |
+| 1900/udp | SSDP | Discovery (multicast) |
+| 3483/tcp + udp | Slimproto | Squeezebox players (M6) |
+
+On Docker this needs `network_mode: host`, because SSDP and Slimproto discovery require multicast and broadcast.

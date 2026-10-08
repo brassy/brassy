@@ -1,0 +1,45 @@
+# Build output
+/bin/
+/dist/
+web/dist/
+web/node_modules/
+node_modules/
+
+# Local runtime data (DB, artwork cache, logs)
+/data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# Local config and secrets
+config.yaml
+.env
+.env.*
+!.env.example
+
+# Generated test media (never commit real audio)
+testdata/
+!testdata/README.md
+!testdata/gen/
+*.flac
+*.mp3
+*.m4a
+*.wav
+*.aif
+*.aiff
+*.dsf
+*.dff
+*.ape
+*.wv
+*.ogg
+*.opus
+*.pcap
+*.pcapng
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+.claude/settings.local.json

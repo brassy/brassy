@@ -1,0 +1,103 @@
+# Web UI
+
+## Stack
+
+- **Vue 3** (Composition API, `<script setup>`, TypeScript)
+- **Vite** for the dev server and build
+- **Tailwind CSS v4** (via the `@tailwindcss/vite` plugin), with dark mode as the default and a light theme option
+- **Pinia** for state, **Vue Router** for routing
+- **@tanstack/vue-query** for server-state caching (invalidated by `library.changed`)
+- **openapi-typescript** generates types from `api/openapi.yaml`
+- Icons from `lucide-vue-next` (ISC). Virtual scrolling with `@tanstack/vue-virtual` (MIT), for big lists
+- Tests: **Vitest** with `@vue/test-utils`, and **Playwright** for a few end-to-end smoke tests
+
+The build output goes to `web/dist`, which is embedded in the Go binary with `//go:embed all:dist`.
+In development, Vite proxies `/api`, `/art` and `/stream` to `localhost:8080`.
+
+## Layout
+
+```
+┌───────────────────────────────────────────────────────────────────────┐
+│ ☰  Search…                                   [🔊 WiiM Pro ▾]  ⚙       │  top bar + device picker
+├──────────┬────────────────────────────────────────────────────────────┤
+│ Home     │                                                            │
+│ Albums   │                 main view (router-view)                    │
+│ Artists  │                                                            │
+│ Genres   │                                                            │
+│ Folders  │                                                            │
+│ Playlists│                                                            │
+├──────────┴────────────────────────────────────────────────────────────┤
+│ ▣ Title — Artist · FLAC 24/96     ⏮ ⏯ ⏭   ━━━━●──── 2:13/4:12   🔈━━ ☰ │  now-playing bar
+└───────────────────────────────────────────────────────────────────────┘
+```
+
+On mobile (under 768 px), the sidebar becomes a bottom tab bar, and the now-playing bar expands into a full-screen player.
+
+## Views and routes
+
+| Route | View | Notes |
+|---|---|---|
+| `/` | Home | Shelves: recently added, recently played, random albums |
+| `/albums` | Album grid | Virtualized grid. Sort and filter (genre, decade, hi-res). A–Z jump |
+| `/albums/:id` | Album detail | Cover, metadata, format badges, disc/track list. Play, shuffle, add to queue and play next actions |
+| `/artists`, `/artists/:id` | Artists | List, then a detail page with sections (albums, compilations, appears on) |
+| `/genres/:id` | Genre | Albums in the genre |
+| `/folders/*path` | Folder browser | Filesystem view for folder-organized libraries |
+| `/playlists`, `/playlists/:id` | Playlists | Create, reorder with drag and drop, delete |
+| `/search?q=` | Search | Grouped results (artists, albums, tracks). Instant search with a 150 ms debounce |
+| `/now-playing` | Now playing | Large art, technical info (codec, rate, depth, bitrate, "bit-perfect" or "transcoded" badge) |
+| `/queue` | Queue | Drag-to-reorder, remove, clear, save as playlist |
+| `/devices` | Devices | Discovered players with status, driver, profile and rename. "Transfer playback here" |
+| `/settings` | Settings | Music folders, rescan, protocol toggles, users, about |
+
+## State (Pinia stores)
+
+- `useDevicesStore`: the device list and the **active device ID**, which is persisted in `localStorage` per browser.
+- `usePlayerStore`: the active session's state, kept up to date from WebSocket `player.state`.
+  Progress is interpolated client-side between ticks.
+- `useQueueStore`: the queue for the active device. It refetches on `queue.changed`.
+- `useEventsSocket`: a composable that manages the WebSocket with reconnect and exponential
+  backoff, and fans out events to the stores.
+- `useBrowserPlayer`: wraps the `<audio>` element when "This browser" is the active device, and reports status back.
+
+## UX principles
+
+- **The server is the brain.** Switching the device in the top bar shows *that player's* queue and state.
+- "Play next", "Add to end" and "Play now (replace queue)" are always available on any album,
+  artist, track or folder.
+- **Transfer and sync.** Move playback from one player to another while keeping the position.
+  Multi-room sync comes later with Slimproto.
+- Show technical quality prominently: `FLAC 24/192` badges, plus a "bit-perfect" indicator.
+- The folder view is a first-class citizen for people with well-organized folder trees.
+
+## Design notes
+
+- The visual direction is dark and artwork-forward. Accent color comes from the album art: a
+  dominant color is extracted on the server and returned with the album as `artwork.color`.
+- Keyboard shortcuts: `space` play/pause, `←`/`→` seek, `shift+←`/`shift+→` previous and next
+  track, `/` focus search, `q` open the queue.
+- Accessibility: every control has a label, focus rings are visible, and `prefers-reduced-motion` is respected.
+- Performance budget: under 200 KB JS gzipped for the initial load, and smooth scrolling for 10k albums (virtualized).
+
+## Directory structure
+
+```
+web/
+├── index.html
+├── vite.config.ts
+├── package.json
+├── src/
+│   ├── main.ts
+│   ├── App.vue
+│   ├── router/index.ts
+│   ├── api/            # generated types + thin fetch client
+│   ├── stores/         # devices, player, queue, settings
+│   ├── composables/    # useEventsSocket, useBrowserPlayer, useKeyboard
+│   ├── components/
+│   │   ├── layout/     # TopBar, Sidebar, NowPlayingBar, DevicePicker
+│   │   ├── library/    # AlbumCard, AlbumGrid, TrackRow, ArtistCard
+│   │   └── common/     # Button, Menu, Dialog, Slider, FormatBadge
+│   ├── views/          # one per route
+│   └── styles/main.css # @import "tailwindcss"; theme tokens
+└── embed.go            # package web; //go:embed all:dist
+```

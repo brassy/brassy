@@ -1,0 +1,255 @@
+# Data model
+
+The store is SQLite (via `modernc.org/sqlite`) with `PRAGMA journal_mode=WAL; foreign_keys=ON; busy_timeout=5000`.
+Migrations live in `internal/store/migrations/*.sql` (goose) and are embedded in the binary.
+
+## Entities
+
+```mermaid
+erDiagram
+  library_root ||--o{ track : contains
+  album ||--o{ track : has
+  artist ||--o{ album_artist : ""
+  album ||--o{ album_artist : ""
+  artist ||--o{ track_artist : ""
+  track ||--o{ track_artist : ""
+  genre ||--o{ track_genre : ""
+  track ||--o{ track_genre : ""
+  artwork ||--o{ album : cover
+  playlist ||--o{ playlist_item : ""
+  track ||--o{ playlist_item : ""
+  track ||--o{ play_history : ""
+  device ||--o{ session : ""
+  session ||--o{ queue_item : ""
+```
+
+## Schema (initial migration)
+
+```sql
+CREATE TABLE library_root (
+  id          INTEGER PRIMARY KEY,
+  path        TEXT NOT NULL UNIQUE,
+  name        TEXT NOT NULL,
+  enabled     INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE artwork (
+  id          INTEGER PRIMARY KEY,
+  hash        TEXT NOT NULL UNIQUE,      -- sha256 of image bytes
+  source      TEXT NOT NULL,             -- 'embedded' | 'folder'
+  path        TEXT,                      -- folder image path or track path (embedded)
+  mime        TEXT NOT NULL,
+  width       INTEGER, height INTEGER,
+  color       TEXT                       -- dominant color (#rrggbb) for UI accents
+);
+
+CREATE TABLE artist (
+  id          INTEGER PRIMARY KEY,
+  name        TEXT NOT NULL,
+  sort_name   TEXT NOT NULL,
+  mbid        TEXT
+);
+-- NULL mbids would never collide in a plain UNIQUE constraint, so dedupe on an expression index
+CREATE UNIQUE INDEX artist_identity ON artist(name COLLATE NOCASE, IFNULL(mbid, ''));
+
+CREATE TABLE album (
+  id            INTEGER PRIMARY KEY,
+  title         TEXT NOT NULL,
+  sort_title    TEXT NOT NULL,
+  album_artist  TEXT NOT NULL,           -- display string, e.g. "Various Artists"
+  year          INTEGER,
+  original_year INTEGER,
+  mbid          TEXT,                    -- MusicBrainz release id
+  release_group_mbid TEXT,
+  compilation   INTEGER NOT NULL DEFAULT 0,
+  artwork_id    INTEGER REFERENCES artwork(id),
+  group_key     TEXT NOT NULL UNIQUE,    -- see "Album grouping"
+  track_count   INTEGER NOT NULL DEFAULT 0,
+  disc_count    INTEGER NOT NULL DEFAULT 1,
+  duration_ms   INTEGER NOT NULL DEFAULT 0,
+  best_format   TEXT,                    -- e.g. "FLAC 24/96" for badges
+  added_at      INTEGER NOT NULL,        -- unix seconds, min(track.added_at)
+  updated_at    INTEGER NOT NULL
+);
+
+CREATE TABLE album_artist (
+  album_id  INTEGER NOT NULL REFERENCES album(id) ON DELETE CASCADE,
+  artist_id INTEGER NOT NULL REFERENCES artist(id) ON DELETE CASCADE,
+  position  INTEGER NOT NULL,
+  PRIMARY KEY (album_id, artist_id)
+);
+
+CREATE TABLE track (
+  id            INTEGER PRIMARY KEY,
+  root_id       INTEGER NOT NULL REFERENCES library_root(id) ON DELETE CASCADE,
+  path          TEXT NOT NULL UNIQUE,    -- absolute, normalized (NFC)
+  rel_dir       TEXT NOT NULL,           -- relative directory, for folder browsing
+  size          INTEGER NOT NULL,
+  mtime         INTEGER NOT NULL,
+  album_id      INTEGER REFERENCES album(id) ON DELETE SET NULL,
+  title         TEXT NOT NULL,
+  artist        TEXT NOT NULL,           -- display string as tagged
+  track_no      INTEGER, disc_no INTEGER,
+  year          INTEGER,
+  duration_ms   INTEGER NOT NULL,
+  codec         TEXT NOT NULL,           -- flac, mp3, aac, alac, wav, aiff, ogg, opus, dsf, ape, wv
+  container     TEXT NOT NULL,
+  mime          TEXT NOT NULL,
+  sample_rate   INTEGER, bit_depth INTEGER, channels INTEGER,
+  bitrate       INTEGER,                 -- kbps
+  lossless      INTEGER NOT NULL,
+  rg_track_gain REAL, rg_track_peak REAL, rg_album_gain REAL, rg_album_peak REAL,
+  mbid          TEXT,                    -- recording id
+  artwork_id    INTEGER REFERENCES artwork(id),
+  lyrics        TEXT,
+  added_at      INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL
+);
+CREATE INDEX track_album ON track(album_id, disc_no, track_no);
+CREATE INDEX track_dir   ON track(root_id, rel_dir);
+
+CREATE TABLE track_artist (
+  track_id  INTEGER NOT NULL REFERENCES track(id) ON DELETE CASCADE,
+  artist_id INTEGER NOT NULL REFERENCES artist(id) ON DELETE CASCADE,
+  role      TEXT NOT NULL DEFAULT 'artist', -- artist | composer | conductor | performer
+  position  INTEGER NOT NULL,
+  PRIMARY KEY (track_id, artist_id, role)
+);
+
+CREATE TABLE genre (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE);
+CREATE TABLE track_genre (
+  track_id INTEGER NOT NULL REFERENCES track(id) ON DELETE CASCADE,
+  genre_id INTEGER NOT NULL REFERENCES genre(id) ON DELETE CASCADE,
+  PRIMARY KEY (track_id, genre_id)
+);
+
+-- Full-text search: contentless tables (rowid = entity id), only the index is stored.
+-- contentless_delete=1 (SQLite >= 3.43) allows plain DELETE/REPLACE when rows change.
+CREATE VIRTUAL TABLE track_fts  USING fts5(title, artist, album, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2');
+CREATE VIRTUAL TABLE album_fts  USING fts5(title, album_artist, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2');
+CREATE VIRTUAL TABLE artist_fts USING fts5(name, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2');
+
+CREATE TABLE playlist (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, comment TEXT,
+  source_path TEXT,                       -- imported .m3u/.m3u8, NULL for user-created
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE playlist_item (
+  playlist_id INTEGER NOT NULL REFERENCES playlist(id) ON DELETE CASCADE,
+  position    INTEGER NOT NULL,
+  track_id    INTEGER NOT NULL REFERENCES track(id) ON DELETE CASCADE,
+  PRIMARY KEY (playlist_id, position)
+);
+
+CREATE TABLE play_history (
+  id INTEGER PRIMARY KEY, track_id INTEGER NOT NULL REFERENCES track(id) ON DELETE CASCADE,
+  device_id TEXT, played_at INTEGER NOT NULL
+);
+CREATE TABLE track_stats (
+  track_id INTEGER PRIMARY KEY REFERENCES track(id) ON DELETE CASCADE,
+  play_count INTEGER NOT NULL DEFAULT 0, last_played INTEGER, starred_at INTEGER, rating INTEGER
+);
+
+CREATE TABLE device (
+  id         TEXT PRIMARY KEY,          -- stable: UPnP UDN or Slimproto MAC
+  name       TEXT NOT NULL,
+  driver     TEXT NOT NULL,             -- upnp | slimproto | browser
+  model      TEXT, manufacturer TEXT,
+  profile    TEXT,                      -- device profile name
+  last_seen  INTEGER NOT NULL,
+  settings   TEXT                       -- JSON (preferred driver, volume limits, ...)
+);
+
+CREATE TABLE session (
+  device_id     TEXT PRIMARY KEY REFERENCES device(id) ON DELETE CASCADE,
+  current_index INTEGER NOT NULL DEFAULT 0,
+  position_ms   INTEGER NOT NULL DEFAULT 0,
+  shuffle       INTEGER NOT NULL DEFAULT 0,
+  repeat        TEXT NOT NULL DEFAULT 'off', -- off | one | all
+  updated_at    INTEGER NOT NULL
+);
+CREATE TABLE queue_item (
+  device_id  TEXT NOT NULL REFERENCES session(device_id) ON DELETE CASCADE,
+  position   INTEGER NOT NULL,
+  track_id   INTEGER NOT NULL REFERENCES track(id) ON DELETE CASCADE,
+  shuffle_pos INTEGER,
+  PRIMARY KEY (device_id, position)
+);
+
+CREATE TABLE user (
+  id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+  is_admin INTEGER NOT NULL DEFAULT 0, subsonic_api_key TEXT UNIQUE, created_at INTEGER NOT NULL
+);
+
+CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL); -- system_update_id, schema info, etc.
+```
+
+## Tag mapping
+
+| Field | Vorbis (FLAC/OGG/Opus) | ID3v2 (MP3/AIFF/WAV/DSF) | MP4 (AAC/ALAC) |
+|---|---|---|---|
+| title | `TITLE` | `TIT2` | `©nam` |
+| artist | `ARTIST` (multi-valued) | `TPE1` (null- or `/`-separated) | `©ART` |
+| album artist | `ALBUMARTIST` | `TPE2` | `aART` |
+| album | `ALBUM` | `TALB` | `©alb` |
+| track/disc | `TRACKNUMBER`, `DISCNUMBER` | `TRCK`, `TPOS` | `trkn`, `disk` |
+| year | `DATE`, `ORIGINALDATE` | `TDRC`, `TDOR` | `©day` |
+| genre | `GENRE` | `TCON` | `©gen` |
+| compilation | `COMPILATION` | `TCMP` | `cpil` |
+| MusicBrainz | `MUSICBRAINZ_ALBUMID`, `MUSICBRAINZ_TRACKID` | `TXXX:MusicBrainz Album Id`, `UFID` | `----:com.apple.iTunes:MusicBrainz Album Id` |
+| ReplayGain | `REPLAYGAIN_*` | `TXXX:REPLAYGAIN_*` | `----:…:replaygain_*` |
+
+Multiple artists are split on configurable separators (`;`, ` feat. `, ` & `). Splitting is off by
+default except for true multi-value fields.
+
+Technical info (duration, sample rate, bit depth) comes from the format headers, not from tags:
+- FLAC: the `STREAMINFO` block
+- MP3: the Xing/Info/VBRI header, or the frame count as a fallback
+- MP4: `mvhd`/`mdhd` plus `stsd` (`alac`/`mp4a`)
+- WAV/AIFF: the `fmt `/`COMM` chunks
+- DSF: the `fmt ` chunk
+- Anything else: `ffprobe`, if it is available
+
+## Album grouping
+
+The `group_key` is computed as follows, in order:
+1. If `MUSICBRAINZ_ALBUMID` is present: `mb:<release-mbid>`.
+2. Otherwise: `tag:<norm(album_artist or "Various Artists" if compilation, else artist)>|<norm(album)>`.
+3. Folder guard: if tracks with the same tag key come from **different top-level folders** and
+   have no MBID, they are still grouped. The exception is when the `scan.split_albums_by_folder`
+   setting is on, in which case `|<rel_dir>` is appended.
+
+`norm()` lowercases, applies Unicode NFKC, trims whitespace and collapses internal whitespace.
+
+Multi-disc albums are one album whether they sit in one folder or in `CD1/`, `CD2/` subfolders. Disc
+numbers come from tags. If tags don't provide them, the folder name pattern
+`(?i)^(cd|disc|disk)\s*\d+` is used.
+
+## Scan algorithm
+
+```
+scan(root):
+  known := SELECT path, size, mtime, id FROM track WHERE root_id = ?
+  seen  := set()
+  for each file in WalkDir(root) where ext ∈ supported:
+      seen.add(path)
+      if known[path] matches (size, mtime): continue
+      jobs <- path
+  workers: parse(path) -> TrackInfo   (tags + tech + art hash; errors logged, file skipped)
+  writer:  batch upsert 500/tx (resolve artist/genre ids, compute group_key, upsert album)
+  delete tracks where path ∈ known − seen
+  recompute album aggregates for touched albums; GC albums/artists/genres/artwork with no refs
+  refresh FTS for touched rows; bump kv.system_update_id; emit library.changed
+```
+
+- Supported extensions: `flac mp3 m4a mp4 aac alac wav aiff aif ogg oga opus dsf dff wv ape`.
+- Skip hidden files and folders, `@eaDir` and `.AppleDouble` directories, and AppleDouble `._*` files.
+- Paths are normalized to NFC, because macOS file names are NFD.
+- Target performance: 50k FLAC files on an SSD in under 3 minutes on a cold scan, and under
+  10 seconds for a no-change rescan.
+
+## Playlists
+
+- `.m3u`/`.m3u8` files found in the music dirs are imported read-only. Relative paths are resolved
+  against the playlist's folder.
+- User playlists are stored in the DB and can be exported as `.m3u8`.

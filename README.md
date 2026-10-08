@@ -1,0 +1,60 @@
+# music-server
+
+> Working title. A self-hosted, MIT-licensed music server written in Go. It turns a folder of
+> FLAC/MP3/etc. into a browsable library and plays it on network streamers. The first target is the **WiiM Pro**.
+
+## What it is
+
+- **One binary** (`musicd`) for macOS and Linux, amd64 and arm64. Raspberry Pi works too.
+- You point it at one or more music folders. It scans them, reads tags and artwork, and builds a
+  searchable library in SQLite.
+- It comes with a **web UI** (Vue 3 + Tailwind) for browsing the library and running playback.
+- It **drives the WiiM Pro**. The queue lives on the server, playback is gapless and bit-perfect,
+  and volume and transport control work from the web UI.
+- It **serves several protocols** so other apps and devices can use the same library (see
+  [docs/PROTOCOLS.md](docs/PROTOCOLS.md)):
+  - UPnP AV / DLNA: a MediaServer, plus a control point that drives renderers (MVP)
+  - Slimproto (Squeezebox protocol), for players with a built-in Squeezebox client (planned)
+  - OpenSubsonic API, for mobile apps such as Symfonium or Substreamer (planned)
+
+## Goals
+
+1. Bit-perfect playback of local lossless files on a WiiM Pro, with gapless playback.
+2. Zero-config start: `musicd --music ~/Music` and it works.
+3. A fast library for 100k+ tracks, with incremental rescans and folder watching.
+4. Clean architecture: protocol-agnostic core, with protocols as plug-ins.
+5. MIT licensed and built clean-room: protocols are implemented from public specifications only.
+   See [docs/LICENSING.md](docs/LICENSING.md).
+
+## Non-goals (for now)
+
+- Streaming services (Spotify, TIDAL, Qobuz). The WiiM already handles these natively.
+- Internet radio, podcasts and a plugin ecosystem.
+- DSP and room correction. Leave that to the device.
+- Windows support. It will probably work, but it isn't tested.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, data flow, sequence diagrams, concurrency model |
+| [docs/PROTOCOLS.md](docs/PROTOCOLS.md) | Which protocols, why, and the implementation details |
+| [docs/DATA_MODEL.md](docs/DATA_MODEL.md) | SQLite schema, scanner algorithm, album grouping rules |
+| [docs/API.md](docs/API.md) | REST + WebSocket API used by the web UI |
+| [docs/WEB_UI.md](docs/WEB_UI.md) | Frontend structure, views, UX |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Milestones M0–M8 with acceptance criteria |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Repo layout, tooling, testing against a real WiiM |
+| [docs/LICENSING.md](docs/LICENSING.md) | Clean-room policy, dependency license allowlist |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Conventional Commits, branching, releases |
+| [CHANGELOG.md](CHANGELOG.md) | Keep a Changelog |
+
+## Quick start (target UX, not implemented yet)
+
+```sh
+musicd --music ~/Music --data ~/.local/share/musicd
+# open http://localhost:8080, pick "WiiM Pro" in the device menu, press play
+```
+
+## License
+
+[MIT](LICENSE)

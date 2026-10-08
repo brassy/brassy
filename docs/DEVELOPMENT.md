@@ -1,0 +1,119 @@
+# Development
+
+## Prerequisites
+
+- Go 1.23+
+- Node.js 22 LTS with pnpm (or npm)
+- Optional: `ffmpeg` and `ffprobe` (needed for transcoding and for generating test fixtures)
+- Optional: `golangci-lint`, `go-licenses`, `goreleaser`, `git-cliff`
+
+## Repository layout
+
+```
+music-server/
+├── cmd/
+│   └── musicd/              # main: flags, wiring, signal handling
+├── internal/
+│   ├── config/              # koanf loading, defaults, validation
+│   ├── store/               # SQLite open, migrations/, queries
+│   ├── scanner/             # walker, watcher, tag + tech parsers (flac/, mp3/, mp4/, riff/)
+│   ├── library/             # read-side queries used by all frontends
+│   ├── artwork/             # extract, resize, cache
+│   ├── stream/              # /stream handler, DLNA headers
+│   ├── transcode/           # ffmpeg detection & pipelines, device profiles
+│   ├── playback/            # sessions (actors), queue, device registry
+│   ├── player/
+│   │   ├── upnp/            # SSDP discovery, AVTransport/RenderingControl, GENA
+│   │   ├── slimproto/       # TCP 3483 server, codec
+│   │   ├── linkplay/        # WiiM HTTP API helper
+│   │   └── browser/         # virtual player bridged over WebSocket
+│   ├── server/
+│   │   ├── rest/            # /api/v1 handlers, WebSocket
+│   │   ├── upnpcd/          # MediaServer: ContentDirectory, ConnectionManager, DIDL-Lite
+│   │   └── subsonic/        # OpenSubsonic /rest
+│   ├── events/              # pub/sub bus
+│   └── netutil/             # advertise address detection, LAN guard
+├── web/                     # Vue 3 + Vite + Tailwind app (see WEB_UI.md), embed.go
+├── api/openapi.yaml
+├── deploy/                  # Dockerfile, launchd plist, systemd unit, sample config.yaml
+├── testdata/                # generated fixtures (gitignored) + fixture generator script
+├── docs/
+├── Makefile
+├── .goreleaser.yaml
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+└── LICENSE
+```
+
+Dependency direction is `cmd → server/* → playback, library → store`. Drivers implement
+`playback.Player`. Nothing in `internal/library` or `internal/playback` imports a protocol package.
+
+## Make targets
+
+| Target | Does |
+|---|---|
+| `make dev` | Runs `vite` (port 5173, with a proxy) and `go run ./cmd/musicd` with `air` reload |
+| `make web` | `pnpm -C web build`, which produces `web/dist` |
+| `make build` | `make web`, then `go build -o bin/musicd ./cmd/musicd` |
+| `make test` | `go test -race ./...` and `pnpm -C web test` |
+| `make lint` | `golangci-lint run` and `pnpm -C web lint` |
+| `make licenses` | `go-licenses check` and the web license checker |
+| `make check` | lint, test and licenses (what CI runs) |
+| `make fixtures` | Generates short sine-wave test files in every format and rate with ffmpeg, then tags them |
+| `make changelog-draft` | `git cliff --unreleased`. Paste the edited output into CHANGELOG.md |
+| `make release-snapshot` | `goreleaser release --snapshot --clean` |
+
+## Sample config (`deploy/config.example.yaml`)
+
+```yaml
+server_name: "Home Music"
+music_dirs:
+  - /Volumes/Music
+data_dir: ~/.local/share/musicd
+http:
+  listen: ":8080"
+advertise_address: ""        # auto
+scan:
+  watch: true
+  interval: 6h               # periodic full rescan (fallback for network shares)
+upnp:
+  enabled: true              # control point
+  mediaserver: true          # advertise ContentDirectory
+slimproto:
+  enabled: false
+subsonic:
+  enabled: false
+ffmpeg:
+  path: ""                   # auto-detect in PATH
+auth:
+  enabled: false
+```
+
+## Testing strategy
+
+- **Unit tests:** tag and tech parsers (golden fixtures), album grouping, DIDL-Lite rendering
+  (golden XML), the Slimproto codec (byte-level golden tests), the queue and session state machine
+  (table-driven, with a fake `Player`), and Range handling.
+- **Integration tests:** a fake UPnP renderer in Go. It is a small test server that implements
+  AVTransport and GENA, records the actions it receives, and simulates track end and gapless handoff.
+  It runs in CI without real hardware.
+- **Hardware tests (manual, checklist per release):** run against a real WiiM Pro.
+  1. Discovery. 2. Play, pause, seek, next. 3. Gapless album. 4. Hi-res 24/192 FLAC.
+  5. Volume and mute sync both ways (change volume in the WiiM app and check that the UI updates).
+  6. Detach when switching to Spotify. 7. Browse from the WiiM Home app. 8. Transcoded DSD.
+- **Tools:** BubbleUPnP (Android) as a reference control point, Device Spy (UPnP Developer Tools) or
+  `gupnp-universal-cp`, Wireshark (with the `ssdp` and `http` filters), `curl -k
+  https://<wiim-ip>/httpapi.asp?command=getStatusEx`, and `ffprobe` for checking streams.
+
+## Running on a server
+
+- **Linux:** run the systemd unit in `deploy/musicd.service` as user `musicd` with
+  `AmbientCapabilities=` empty. No root is needed, because every port used (8080, 1900, 3483)
+  is above 1024.
+- **macOS:** use `deploy/com.musicd.plist` in `~/Library/LaunchAgents`. Allow "Local Network" access on first run.
+- **Docker:** run `docker run --network host -v /music:/music:ro -v musicd:/data ghcr.io/OWNER/musicd`.
+
+## Commit and changelog workflow
+
+See [CONTRIBUTING.md](../CONTRIBUTING.md). In short, commits follow Conventional Commits, and
+user-visible changes add an entry under `[Unreleased]` in CHANGELOG.md.
