@@ -56,7 +56,12 @@ type entry struct {
 // NewDriver creates a driver and registers its GENA callback handler on o.Mux.
 func NewDriver(o Options) *Driver {
 	if o.Client == nil {
-		o.Client = &http.Client{Timeout: 10 * time.Second}
+		// Embedded UPnP stacks often close idle connections abruptly, so each
+		// request uses a fresh connection.
+		o.Client = &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
+			DisableKeepAlives: true,
+			Proxy:             nil,
+		}}
 	}
 	if o.SearchInterval <= 0 {
 		o.SearchInterval = 5 * time.Minute

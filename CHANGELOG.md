@@ -62,6 +62,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - The start of the track is no longer heard briefly when playback resumes at a position. The
   browser player starts at the position directly. UPnP renderers are first asked to seek before
   playing, and otherwise stay muted until the seek has happened.
+- Moving playback to a UPnP renderer no longer sometimes skips to the next track. Renderers can
+  report the previous item's duration and a brief STOPPED while seeking, which looked like the end
+  of the track. musicd now trusts the scanned duration and ignores state blips during seeks.
+- Commands to UPnP renderers no longer fail with `EOF` when a device closes an idle connection:
+  each request uses a fresh connection and is retried once if the connection drops.
 - "Move playback here" no longer shows on the device that is already playing, or because of paused
   sessions left over from closed browser tabs.
 

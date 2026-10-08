@@ -33,6 +33,11 @@ type Options struct {
 	// SeekWhenStopped accepts Seek on a loaded but stopped transport, so playback
 	// can start at the sought position. Otherwise Seek needs PLAYING or PAUSED.
 	SeekWhenStopped bool
+	// StaleDuration keeps reporting the previous item's duration after
+	// SetAVTransportURI until 1.5 s after the new item starts playing.
+	StaleDuration bool
+	// SeekGlitch reports STOPPED for a moment while seeking during playback.
+	SeekGlitch bool
 	// UDN overrides the device's unique name (default: a fixed placeholder).
 	UDN string
 	// Addr is the listen address (default: a random port on 127.0.0.1).
@@ -66,6 +71,7 @@ type Renderer struct {
 	seq      map[string]int
 	closed   bool
 	audible  []time.Duration // positions at which sound started (playing and not muted)
+	newDur   time.Duration   // duration that StaleDuration has not reported yet
 }
 
 // New starts a fake renderer.
@@ -207,9 +213,13 @@ func (r *Renderer) FinishTrack() {
 }
 
 // TakeOver simulates another app (or input) taking over the renderer.
-func (r *Renderer) TakeOver(uri string) {
+func (r *Renderer) TakeOver(uri string) { r.TakeOverFor(uri, 0) }
+
+// TakeOverFor is TakeOver with an item of the given duration.
+func (r *Renderer) TakeOverFor(uri string, d time.Duration) {
 	r.mu.Lock()
 	r.uri, r.meta, r.nextURI = uri, "", ""
+	r.duration = d
 	r.state = "PLAYING"
 	r.pos, r.posAt = 0, time.Now()
 	r.mu.Unlock()
@@ -323,7 +333,11 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 	case "avt/SetAVTransportURI":
 		r.uri, r.meta = a["CurrentURI"], a["CurrentURIMetaData"]
 		r.nextURI, r.nextMeta = "", ""
-		r.duration = didlDuration(r.meta)
+		if r.o.StaleDuration {
+			r.newDur = didlDuration(r.meta)
+		} else {
+			r.duration = didlDuration(r.meta)
+		}
 		r.pos, r.posAt = 0, time.Time{}
 		r.state = "STOPPED"
 		notifyAVT = true
@@ -344,6 +358,16 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 			notifyAVT = true
 		}
 		r.later(func() bool {
+			if r.newDur > 0 {
+				d := r.newDur
+				r.newDur = 0
+				time.AfterFunc(1500*time.Millisecond, func() {
+					r.mu.Lock()
+					r.duration = d
+					r.mu.Unlock()
+					r.notifyAVT()
+				})
+			}
 			if r.state != "PLAYING" {
 				r.posAt = time.Now()
 				if !r.muted {
@@ -373,6 +397,17 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 			break
 		}
 		target := parseHMS(a["Target"])
+		if r.o.SeekGlitch && r.state == "PLAYING" {
+			r.state = "STOPPED"
+			go r.notifyAVT()
+			time.AfterFunc(300*time.Millisecond, func() {
+				r.mu.Lock()
+				r.pos, r.posAt, r.state = target, time.Now(), "PLAYING"
+				r.mu.Unlock()
+				r.notifyAVT()
+			})
+			break
+		}
 		r.later(func() bool {
 			r.pos = target
 			r.posAt = time.Now()

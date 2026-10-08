@@ -106,6 +106,7 @@ type Session struct {
 	nextURL     string
 	nextPos     int
 	nextTrack   int64
+	nextDur     time.Duration
 	expectStop  bool
 	loadStarted time.Time
 
@@ -310,13 +311,13 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		s.curURL = s.nextURL
 		s.nextURL, s.nextPos, s.nextTrack = "", -1, 0
 		s.scrobbled = false
-		s.dur = 0
+		s.dur = s.nextDur
 		s.state = st.State
 		if s.state == "" || s.state == StateStopped {
 			s.state = StatePlaying
 		}
 		s.setPos(st.Position)
-		if st.Duration > 0 {
+		if s.dur == 0 {
 			s.dur = st.Duration
 		}
 		s.dirtyState = true
@@ -331,7 +332,9 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		}
 	}
 
-	if st.Duration > 0 {
+	// The scanned duration is authoritative; renderers can report the previous
+	// item's duration for a while after switching. Use theirs only as a fallback.
+	if s.dur == 0 && st.Duration > 0 && (st.URI == "" || st.URI == s.curURL) {
 		s.dur = st.Duration
 	}
 	if now.Before(s.expStateUntil) && st.State != s.expState {
@@ -378,8 +381,13 @@ func (s *Session) handleStatus(st PlayerStatus) {
 			}
 			break
 		}
-		// Some renderers report the final position when they stop, others reset it to 0.
-		lastPos := max(s.position(), st.Position)
+		// Some renderers report the final position when they stop, others reset it
+		// to 0. Their position only counts when it is about our track and not a
+		// leftover from before a seek that is still being confirmed.
+		lastPos := s.position()
+		if (st.URI == "" || st.URI == s.curURL) && !now.Before(s.expPosUntil) {
+			lastPos = max(lastPos, st.Position)
+		}
 		ended := st.Ended || (s.state == StatePlaying && s.dur > 0 && lastPos >= s.dur-endSlack)
 		if ended && s.cur >= 0 {
 			s.onTrackEnd()
@@ -629,6 +637,7 @@ func (s *Session) seekToStart(reported time.Duration) {
 		if err == nil {
 			s.setPos(target)
 			s.expPosUntil = time.Now().Add(commandGrace)
+			s.expect(StatePlaying) // ignore STOPPED/TRANSITIONING blips while seeking
 			return
 		}
 		time.Sleep(300 * time.Millisecond)
@@ -698,7 +707,7 @@ func (s *Session) preloadNext() {
 		s.nextURL, s.nextPos, s.nextTrack = "", -1, 0
 		return
 	}
-	s.nextURL, s.nextPos, s.nextTrack = item.URL, np, item.TrackID
+	s.nextURL, s.nextPos, s.nextTrack, s.nextDur = item.URL, np, item.TrackID, item.Duration
 }
 
 // --- commands ----------------------------------------------------------------
@@ -860,6 +869,10 @@ func (s *Session) Seek(ctx context.Context, pos time.Duration) error {
 		}
 		s.setPos(pos)
 		s.expPosUntil = time.Now().Add(commandGrace)
+		// Renderers may report STOPPED or TRANSITIONING for a moment while seeking.
+		if s.state == StatePlaying || s.state == StatePaused {
+			s.expect(s.state)
+		}
 		s.publish()
 		return nil
 	})

@@ -332,3 +332,47 @@ func TestTransferKeepsPosition(t *testing.T) {
 		})
 	}
 }
+
+// TestTransferToRendererWithStaleState reproduces a renderer that, while
+// switching to our track, still reports the duration of what it played before
+// and briefly reports STOPPED while seeking. The session must not mistake that
+// for the end of the track and skip to the next one.
+func TestTransferToRendererWithStaleState(t *testing.T) {
+	r := newRig(t, upnptest.Options{Lag: 400 * time.Millisecond, StaleDuration: true, SeekGlitch: true})
+	ctx := context.Background()
+	// Another app played a short item on the renderer before.
+	r.fake.TakeOverFor("x-other-app:item", 20*time.Second)
+	r.fake.FinishTrack()
+
+	src := upnptest.New(upnptest.Options{Name: "Source", UDN: "uuid:00000000-0000-0000-0000-0000000000a2"})
+	defer src.Close()
+	if err := r.drv.Add(ctx, src.Location()); err != nil {
+		t.Fatal(err)
+	}
+	from, _ := r.svc.Session(src.UDN)
+	if err := from.Enqueue(ctx, []int64{1, 2}, playback.ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "source playing", func() bool { return from.Snapshot().State == playback.StatePlaying })
+	if err := from.Seek(ctx, 90*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.svc.Transfer(ctx, src.UDN, r.fake.UDN); err != nil {
+		t.Fatal(err)
+	}
+	to, _ := r.svc.Session(r.fake.UDN)
+	end := time.Now().Add(4 * time.Second)
+	for time.Now().Before(end) {
+		if snap := to.Snapshot(); snap.Index != 0 {
+			t.Fatalf("skipped to queue index %d instead of resuming track 1", snap.Index)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	_, uri, _, _ := r.fake.State()
+	if !strings.Contains(uri, "/stream/1?") || r.fake.Position() < 89*time.Second {
+		t.Fatalf("renderer at %s, %v", uri, r.fake.Position())
+	}
+	if snap := to.Snapshot(); snap.State != playback.StatePlaying {
+		t.Fatalf("session state %s", snap.State)
+	}
+}

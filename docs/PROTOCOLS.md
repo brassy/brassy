@@ -112,6 +112,12 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
 - If a renderer rejects `SetNextAVTransportURI`, or its SCPD doesn't list it, gapless is turned off
   for that renderer and the session falls back to loading the next track when one ends.
 - `Play` is retried for up to about 2 s when a renderer answers `701 Transition not available`.
+- The track duration from the scan is authoritative. A renderer's `TrackDuration` is used only when
+  the library has none, because renderers can keep reporting the previous item's duration after
+  switching. A renderer's position counts towards "ended" only for our current URI, and not while
+  a seek is being confirmed. `STOPPED` or `TRANSITIONING` reports right after a `Seek` are ignored.
+- SOAP, GENA and description requests use a fresh connection each time (embedded UPnP stacks close
+  idle connections abruptly), and a SOAP call is retried once if the connection drops.
 - Resuming at a position (transfer between players, resume after a restart) mutes the renderer,
   loads the track and sends `Seek` before `Play`; many renderers accept that on a stopped transport
   and start at the right place. If the first `PLAYING` report is not near the position, `Seek` is

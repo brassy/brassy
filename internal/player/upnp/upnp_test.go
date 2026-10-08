@@ -150,3 +150,25 @@ func TestDurations(t *testing.T) {
 		t.Errorf("sinkMIMEs = %v", got)
 	}
 }
+
+func TestSOAPRetriesDroppedConnection(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			// Close the connection without a response, like a device dropping it.
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			conn.Close()
+			return
+		}
+		_, _ = w.Write([]byte(`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>` +
+			`<u:PlayResponse xmlns:u="urn:schemas-upnp-org:service:AVTransport:1"></u:PlayResponse></s:Body></s:Envelope>`))
+	}))
+	defer srv.Close()
+	if _, err := Call(context.Background(), srv.Client(), srv.URL, AVTransport1, "Play", Arg{"InstanceID", "0"}); err != nil {
+		t.Fatalf("Play after a dropped connection: %v", err)
+	}
+	if calls != 2 {
+		t.Errorf("calls = %d", calls)
+	}
+}

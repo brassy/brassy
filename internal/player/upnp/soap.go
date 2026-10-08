@@ -15,6 +15,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"syscall"
 )
 
 // Service types used by the control point.
@@ -66,13 +67,22 @@ func Call(ctx context.Context, client *http.Client, controlURL, serviceType, act
 	}
 	fmt.Fprintf(&body, `</u:%s></s:Body></s:Envelope>`, action)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, controlURL, &body)
-	if err != nil {
-		return nil, err
+	payload := body.Bytes()
+	send := func() (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, controlURL, bytes.NewReader(payload))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", `text/xml; charset="utf-8"`)
+		req.Header.Set("SOAPACTION", fmt.Sprintf(`"%s#%s"`, serviceType, action))
+		return client.Do(req)
 	}
-	req.Header.Set("Content-Type", `text/xml; charset="utf-8"`)
-	req.Header.Set("SOAPACTION", fmt.Sprintf(`"%s#%s"`, serviceType, action))
-	resp, err := client.Do(req)
+	resp, err := send()
+	if err != nil && connectionDropped(err) && ctx.Err() == nil {
+		// Devices close idle connections without warning; POSTs are not retried
+		// by net/http, so retry once on a fresh connection.
+		resp, err = send()
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", action, err)
 	}
@@ -91,6 +101,12 @@ func Call(ctx context.Context, client *http.Client, controlURL, serviceType, act
 		return nil, fmt.Errorf("%s: %w", action, err)
 	}
 	return out, nil
+}
+
+// connectionDropped reports errors caused by the device closing the connection.
+func connectionDropped(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
 }
 
 // parseResponse extracts the children of <ActionResponse> as name -> text.
