@@ -252,7 +252,9 @@ func (s *Service) streamItem(info PlayerInfo, t library.Track, token string, seq
 	}
 }
 
-// Transfer moves the queue and position from one player to another and starts playback there.
+// Transfer moves the queue and position from one player to another and starts
+// playback there if that player is online, whether or not the source was playing
+// at that moment (it may have paused because its browser tab reloaded).
 func (s *Service) Transfer(ctx context.Context, from, to string) error {
 	if from == to {
 		return nil
@@ -270,13 +272,11 @@ func (s *Service) Transfer(ctx context.Context, from, to string) error {
 	var pos time.Duration
 	var shuffle bool
 	var repeat string
-	var wasPlaying bool
 	err = src.do(ctx, func() error {
 		for _, it := range src.queue {
 			ids = append(ids, it.TrackID)
 		}
 		cur, pos, shuffle, repeat = src.cur, src.position(), src.shuffle, src.repeat
-		wasPlaying = src.state == StatePlaying || src.state == StateLoading
 		if src.player != nil && src.curURL != "" && src.state != StateStopped {
 			src.expectStop = true
 			c, cancel := src.playerCtx()
@@ -304,12 +304,9 @@ func (s *Service) Transfer(ctx context.Context, from, to string) error {
 		dst.cur = max(cur, 0)
 		dst.pos = pos
 		dst.queueChanged()
-		if dst.player == nil || !wasPlaying {
+		if dst.player == nil {
 			dst.state = StatePaused
 			dst.publish()
-			if dst.player == nil {
-				return nil
-			}
 			return nil
 		}
 		if err := dst.load(dst.cur, true); err != nil {

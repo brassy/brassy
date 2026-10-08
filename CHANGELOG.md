@@ -53,5 +53,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - Play/pause, the progress bar and the volume slider no longer flicker or jump back after a click
   while a UPnP renderer is still catching up, and the progress bar no longer stutters because
   renderers report positions in whole seconds.
+- "Move playback here" (formerly "Transfer here") on the Devices page now moves whatever is
+  playing, even after the device picker was already switched to the target. It always starts
+  playback on the target player.
 
 [Unreleased]: https://github.com/OWNER/music-server/commits/main

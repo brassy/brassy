@@ -39,5 +39,24 @@ export const usePlayerStore = defineStore('player', () => {
     for (const s of list) set(s, force);
   }
 
-  return { sessions, session, track, playing, positionMs, now, set, setAll };
+  /**
+   * The session to move when playback is transferred to `target`: the active device's
+   * session if it has something loaded, otherwise whichever other player is playing.
+   * The active device is not always the source, because the picker can be switched to
+   * the target before transferring.
+   */
+  function transferSource(target: string): string | null {
+    const active = (id: string) => {
+      const s = sessions.value[id];
+      return !!s && s.queueLength > 0 && s.index >= 0 && s.state !== 'stopped';
+    };
+    if (devices.activeId !== target && active(devices.activeId)) return devices.activeId;
+    const others = Object.values(sessions.value).filter(
+      (s) => s.deviceId !== target && active(s.deviceId),
+    );
+    const playingNow = others.find((s) => s.state === 'playing' || s.state === 'loading');
+    return (playingNow ?? others[0])?.deviceId ?? null;
+  }
+
+  return { sessions, session, track, playing, positionMs, now, set, setAll, transferSource };
 });

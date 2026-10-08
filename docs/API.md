@@ -59,7 +59,7 @@ OpenSubsonic (`/rest/*`) and UPnP are separate and are documented in [PROTOCOLS.
 | POST | `/sessions/{deviceId}/seek` | `{ positionMs }` |
 | PUT | `/sessions/{deviceId}/volume` | `{ volume: 0-100 }` or `{ muted: bool }` |
 | PUT | `/sessions/{deviceId}/mode` | `{ shuffle: bool, repeat: "off"\|"one"\|"all" }` |
-| POST | `/sessions/{deviceId}/transfer` | `{ toDeviceId }`: move the queue and position to another player |
+| POST | `/sessions/{deviceId}/transfer` | `{ toDeviceId }`: move the queue and position to another player, stop the source and start playing on the target if it is online |
 
 ## Playlists
 

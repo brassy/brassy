@@ -58,9 +58,15 @@ export function usePlayback() {
         const cur = player.session?.repeat ?? 'off';
         return api.setMode(id, { repeat: order[(order.indexOf(cur) + 1) % order.length] });
       }),
+    /** Moves whatever is playing (see transferSource) to target and selects target. */
     transferTo: (target: string) =>
-      run(async (id) => {
-        const s = await api.transfer(id, target);
+      run(async () => {
+        const source = player.transferSource(target);
+        if (!source) {
+          toasts.push('Nothing is playing that could be moved here.', 'error');
+          return;
+        }
+        const s = await api.transfer(source, target);
         devices.select(target);
         return s;
       }),

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -502,5 +503,60 @@ func TestWholeSecondPositionsDoNotJumpBack(t *testing.T) {
 	sync_(t, s)
 	if pos := s.Snapshot().PositionMS; pos < 60000 || pos > 61000 {
 		t.Fatalf("resync failed: %d ms", pos)
+	}
+}
+
+func TestTransferMovesPlayback(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 3)
+	defer h.stop()
+	ctx := context.Background()
+	from := newFake("browser:abcd", false)
+	to := newFake("uuid:target", true)
+	src := h.session(from)
+	dst := h.session(to)
+	if err := src.Enqueue(ctx, h.ids, ModeReplace, true, 1); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := from.URLs()
+	from.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 30 * time.Second, Volume: -1}
+	waitFor(t, "source playing", func() bool { return src.Snapshot().State == StatePlaying })
+
+	if err := h.svc.Transfer(ctx, from.id, to.id); err != nil {
+		t.Fatal(err)
+	}
+	if c := from.Calls(); c[len(c)-1] != "stop" {
+		t.Errorf("source not stopped: %v", c)
+	}
+	calls := to.Calls()
+	if len(calls) < 2 || calls[0] != "load 2 true" || !strings.HasPrefix(calls[1], "seek 3") {
+		t.Errorf("target calls = %v", calls)
+	}
+	if snap := dst.Snapshot(); snap.QueueLength != 3 || snap.Index != 1 {
+		t.Errorf("target session: %+v", snap)
+	}
+}
+
+func TestTransferFromPausedStartsPlayback(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 2)
+	defer h.stop()
+	ctx := context.Background()
+	from := newFake("browser:paused", false)
+	to := newFake("uuid:target2", false)
+	src := h.session(from)
+	h.session(to)
+	if err := src.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := from.URLs()
+	from.status <- PlayerStatus{State: StatePlaying, URI: cur, Volume: -1}
+	waitFor(t, "playing", func() bool { return src.Snapshot().State == StatePlaying })
+	if err := src.Pause(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.svc.Transfer(ctx, from.id, to.id); err != nil {
+		t.Fatal(err)
+	}
+	if c := to.Calls(); len(c) == 0 || c[0] != "load 1 true" {
+		t.Errorf("target calls = %v", c)
 	}
 }
