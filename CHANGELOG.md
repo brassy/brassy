@@ -67,7 +67,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   of the track. musicd now trusts the scanned duration and ignores state blips during seeks.
 - Commands to UPnP renderers no longer fail with `EOF` when a device closes an idle connection:
   each request uses a fresh connection and is retried once if the connection drops.
-- "Move playback here" no longer shows on the device that is already playing, or because of paused
-  sessions left over from closed browser tabs.
+- "Move playback here" no longer offers to move a player's music onto itself, ignores paused
+  sessions left over from closed browser tabs, and works when two players are playing different
+  music (the target's queue is replaced).
 
 [Unreleased]: https://github.com/OWNER/music-server/commits/main

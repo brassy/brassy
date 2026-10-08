@@ -41,19 +41,20 @@ export const usePlayerStore = defineStore('player', () => {
 
   /**
    * The session to move when playback is transferred to `target`, or null if
-   * there is nothing to move. The target itself must not already be playing.
-   * The source is the selected device's session if it has something loaded
-   * (the picker can be switched to the target before transferring); otherwise
-   * another online player that is actually playing. Paused sessions of other
-   * players don't count: they are often left over from closed tabs.
+   * there is nothing to move. The source is never the target itself:
+   * - the selected device's session, if it has something loaded (the picker can
+   *   be switched to the target before transferring, or both players can be
+   *   playing different things);
+   * - otherwise another online player that is actually playing. Paused sessions
+   *   of other players don't count: they are often left over from closed tabs.
+   * The target may be playing; its queue is replaced.
    */
   function transferSource(target: string): string | null {
     const isPlaying = (s?: Session) => !!s && (s.state === 'playing' || s.state === 'loading');
-    if (isPlaying(sessions.value[target])) return null;
     const sel = sessions.value[devices.activeId];
     if (
-      devices.activeId !== target &&
       sel &&
+      sel.deviceId !== target &&
       sel.queueLength > 0 &&
       sel.index >= 0 &&
       sel.state !== 'stopped' &&

@@ -64,4 +64,15 @@ describe('transferSource', () => {
     ]);
     expect(player.transferSource('uuid:wiim')).toBe(devices.browserId);
   });
+
+  it('can move between two players that are both playing', () => {
+    const devices = useDevicesStore();
+    const player = usePlayerStore();
+    devices.select('uuid:wiim');
+    player.setAll([session('uuid:wiim', 'playing'), session(devices.browserId, 'playing')]);
+    // From the selected WiiM to the browser, replacing what the browser plays...
+    expect(player.transferSource(devices.browserId)).toBe('uuid:wiim');
+    // ...and the browser's music onto the WiiM.
+    expect(player.transferSource('uuid:wiim')).toBe(devices.browserId);
+  });
 });
