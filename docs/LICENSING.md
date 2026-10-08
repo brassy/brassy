@@ -50,6 +50,7 @@ and `npx license-checker --onlyAllow "MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2
 | `github.com/fsnotify/fsnotify` | File watching | BSD-3-Clause |
 | `github.com/coder/websocket` | WebSocket | ISC |
 | `github.com/knadh/koanf/v2` | Config | MIT |
+| `github.com/rs/zerolog` | Structured logging | MIT |
 | `github.com/disintegration/imaging` | Image resize | MIT |
 | `golang.org/x/text` | Unicode normalization | BSD-3-Clause |
 | `golang.org/x/crypto/argon2` | Password hashing | BSD-3-Clause |

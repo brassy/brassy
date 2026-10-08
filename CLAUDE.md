@@ -37,7 +37,7 @@ gets staged first.
 
 ## Conventions
 
-- Go: stdlib-first, no CGO (`modernc.org/sqlite`), `log/slog`, and `context.Context` everywhere.
+- Go: stdlib-first, no CGO (`modernc.org/sqlite`), zerolog (`github.com/rs/zerolog`) for logging, and `context.Context` everywhere.
   Protocol packages depend on the core, never the other way round.
 - Stated device capabilities (WiiM formats, gapless, Slimproto support) must be verified on hardware
   before docs present them as facts. Until then, mark them "to verify".

@@ -1,7 +1,9 @@
 # Build output
 /bin/
+/musicd
 /dist/
-web/dist/
+web/dist/*
+!web/dist/.gitkeep
 web/node_modules/
 node_modules/
 
@@ -19,9 +21,9 @@ config.yaml
 !.env.example
 
 # Generated test media (never commit real audio)
-testdata/
-!testdata/README.md
-!testdata/gen/
+/testdata/*
+!/testdata/README.md
+!/testdata/gen/
 *.flac
 *.mp3
 *.m4a
