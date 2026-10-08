@@ -40,22 +40,31 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   /**
-   * The session to move when playback is transferred to `target`: the active device's
-   * session if it has something loaded, otherwise whichever other player is playing.
-   * The active device is not always the source, because the picker can be switched to
-   * the target before transferring.
+   * The session to move when playback is transferred to `target`, or null if
+   * there is nothing to move. The target itself must not already be playing.
+   * The source is the selected device's session if it has something loaded
+   * (the picker can be switched to the target before transferring); otherwise
+   * another online player that is actually playing. Paused sessions of other
+   * players don't count: they are often left over from closed tabs.
    */
   function transferSource(target: string): string | null {
-    const active = (id: string) => {
-      const s = sessions.value[id];
-      return !!s && s.queueLength > 0 && s.index >= 0 && s.state !== 'stopped';
-    };
-    if (devices.activeId !== target && active(devices.activeId)) return devices.activeId;
-    const others = Object.values(sessions.value).filter(
-      (s) => s.deviceId !== target && active(s.deviceId),
+    const isPlaying = (s?: Session) => !!s && (s.state === 'playing' || s.state === 'loading');
+    if (isPlaying(sessions.value[target])) return null;
+    const sel = sessions.value[devices.activeId];
+    if (
+      devices.activeId !== target &&
+      sel &&
+      sel.queueLength > 0 &&
+      sel.index >= 0 &&
+      sel.state !== 'stopped' &&
+      (sel.online || isPlaying(sel))
+    ) {
+      return sel.deviceId;
+    }
+    const playingElsewhere = Object.values(sessions.value).find(
+      (s) => s.deviceId !== target && s.online && !s.detached && isPlaying(s),
     );
-    const playingNow = others.find((s) => s.state === 'playing' || s.state === 'loading');
-    return (playingNow ?? others[0])?.deviceId ?? null;
+    return playingElsewhere?.deviceId ?? null;
   }
 
   return { sessions, session, track, playing, positionMs, now, set, setAll, transferSource };
