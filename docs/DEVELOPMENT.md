@@ -123,7 +123,7 @@ auth:
   `AmbientCapabilities=` empty. No root is needed, because every port used (8080, 1900, 3483)
   is above 1024.
 - **macOS:** use `deploy/com.musicd.plist` in `~/Library/LaunchAgents`. Allow "Local Network" access on first run.
-- **Docker:** run `docker run --network host -v /music:/music:ro -v musicd:/data ghcr.io/OWNER/musicd`.
+- **Docker:** run `docker run --network host -v /music:/music:ro -v musicd:/data ghcr.io/tallica/musicd`.
 
 ## Commit and changelog workflow
 

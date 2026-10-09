@@ -104,4 +104,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - `log.level` accepts `trace`, which logs every status report from the players.
 - `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.
 
-[Unreleased]: https://github.com/OWNER/music-server/commits/main
+[Unreleased]: https://github.com/tallica/music-server/commits/master
