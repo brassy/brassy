@@ -46,6 +46,7 @@
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Milestones M0–M8 with acceptance criteria |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Repo layout, tooling, testing against a real WiiM |
 | [docs/LICENSING.md](docs/LICENSING.md) | Clean-room policy, dependency license allowlist |
+| [docs/FLAC_TIPS.md](docs/FLAC_TIPS.md) | Inspecting and fixing FLAC tags with `metaflac` |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Conventional Commits, branching, releases |
 | [CHANGELOG.md](CHANGELOG.md) | Keep a Changelog |
 
