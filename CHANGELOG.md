@@ -9,6 +9,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Fixed
+
+- Artists, albums and genres whose tags differ only in Unicode normalization (for example "Dżem"
+  with a precomposed or a decomposed "ż") are no longer listed twice. Tag values are stored in NFC,
+  and the first scan after upgrading re-reads every file to merge existing duplicates.
+
 ## [0.1.0] - 2026-10-09
 
 ### Added

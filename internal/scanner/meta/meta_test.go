@@ -220,6 +220,20 @@ func TestHelpers(t *testing.T) {
 	}
 }
 
+func TestTagValuesAreNFC(t *testing.T) {
+	tags := tagSet{}
+	tags.add("ARTIST", "Dz\u0307em")     // "z" + combining dot above (NFD)
+	tags.add("ALBUMARTIST", "D\u017cem") // precomposed "ż" (NFC)
+	var info Info
+	tags.apply(&info)
+	if len(info.Artists) != 1 || len(info.AlbumArtists) != 1 || info.Artists[0] != info.AlbumArtists[0] {
+		t.Fatalf("artists %q and album artists %q differ", info.Artists, info.AlbumArtists)
+	}
+	if info.Artists[0] != "D\u017cem" {
+		t.Errorf("artist = %q, want NFC", info.Artists[0])
+	}
+}
+
 func TestReadGarbage(t *testing.T) {
 	if _, err := Read(bytes.NewReader([]byte("not audio at all")), 16); err == nil {
 		t.Error("expected an error")

@@ -247,6 +247,8 @@ scan(root):
 - On macOS, paths are normalized to NFC, because macOS file names are NFD and its file systems are
   normalization-insensitive. Other systems store paths as found, because their file systems are
   normalization-sensitive and the stored path must still open the file.
+- Tag values are normalized to NFC when read, on every platform, so the same name written precomposed
+  (`ż`) or decomposed (`z` + combining dot) maps to one artist, album and genre.
 - Files without an album tag are grouped one album per folder (`dir:<rootId>/<rel_dir>`), named after the folder.
 - On the very first scan, `added_at` is the file's modification time, so "recently added" is meaningful
   straight away. Later scans use the time the file was found.

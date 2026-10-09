@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // ErrUnsupported is returned for files whose format is not recognised.
@@ -141,9 +143,11 @@ func hasPrefix(b []byte, s string) bool { return len(b) >= len(s) && string(b[:l
 // tagSet is a case-insensitive multimap of tag names (Vorbis comment style) to values.
 type tagSet map[string][]string
 
+// add stores a tag value in NFC, so that "ż" written precomposed and as "z" plus a
+// combining dot (common from macOS taggers) compare equal everywhere downstream.
 func (t tagSet) add(key, value string) {
 	value = strings.TrimRight(value, "\x00")
-	value = strings.TrimSpace(value)
+	value = norm.NFC.String(strings.TrimSpace(value))
 	if value == "" {
 		return
 	}
