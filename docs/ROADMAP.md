@@ -119,6 +119,8 @@ migrations. No known data-loss bugs.
 
 ## Later or maybe
 
+- Release Spotify Connect when musicd takes a WiiM back from Spotify (it currently stays listed as
+  connected); an untested idea is in [PROTOCOLS.md](PROTOCOLS.md#known-limitation-spotify-connect-stays-connected-after-musicd-takes-the-wiim-back)
 - Multi-room sync over Slimproto
 - OpenHome (Playlist/Info/Time services), for renderers that support it
 - A Chromecast sender

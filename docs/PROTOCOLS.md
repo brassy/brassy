@@ -307,10 +307,23 @@ This API is unofficial and undocumented by the vendor, though partially document
 | `getStatusEx` | Device name, firmware, UUID, network info |
 | `getPlayerStatus` | Mode or source, status, volume, current position |
 | `setPlayerCmd:vol:<0-100>` | Volume, as a fallback when RenderingControl misbehaves |
-| `setPlayerCmd:switchmode:<source>` | Switch the input back to network or wifi before playing |
+| `setPlayerCmd:switchmode:<source>` | Not used yet; a candidate for releasing Spotify Connect (see below) |
 
 It is used only to enrich UPnP devices that we detect as WiiM or LinkPlay (by manufacturer string or
 model name). Every call must fail gracefully.
+
+### Known limitation: Spotify Connect stays connected after musicd takes the WiiM back
+
+Observed on a WiiM Pro Plus (firmware 4.8.827634): after Spotify took over the WiiM and musicd took it
+back (pressing play in musicd loads our stream over UPnP and the session re-attaches), our stream plays,
+but the Spotify app still shows "Playing on WiiM Pro Plus", paused. The WiiM switches to the DLNA
+stream without telling Spotify Connect that it left, so Spotify keeps it as its active device.
+
+An idea to try later, **not verified**: when musicd takes the player back from another input, send
+`setPlayerCmd:switchmode:wifi` before `SetAVTransportURI`, in case switching the LinkPlay input mode
+makes the WiiM end the Spotify Connect session. The command comes from community documentation of the
+LinkPlay API. Before adopting it, check on hardware that it releases Spotify, that it does not
+interrupt or delay our stream, and that it is harmless when the WiiM is already in network mode.
 
 ---
 
