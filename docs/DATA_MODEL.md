@@ -47,10 +47,12 @@ CREATE TABLE artist (
   id          INTEGER PRIMARY KEY,
   name        TEXT NOT NULL,
   sort_name   TEXT NOT NULL,
-  mbid        TEXT
+  mbid        TEXT,
+  name_key    TEXT NOT NULL              -- norm(name), see "Album grouping"
 );
--- NULL mbids would never collide in a plain UNIQUE constraint, so dedupe on an expression index
-CREATE UNIQUE INDEX artist_identity ON artist(name COLLATE NOCASE, IFNULL(mbid, ''));
+-- NULL mbids would never collide in a plain UNIQUE constraint, so dedupe on an expression index.
+-- The key is computed in Go: COLLATE NOCASE only folds ASCII, so "DŻEM" and "Dżem" would differ.
+CREATE UNIQUE INDEX artist_identity ON artist(name_key, IFNULL(mbid, ''));
 
 CREATE TABLE album (
   id            INTEGER PRIMARY KEY,
@@ -116,7 +118,12 @@ CREATE TABLE track_artist (
   PRIMARY KEY (track_id, artist_id, role)
 );
 
-CREATE TABLE genre (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE);
+CREATE TABLE genre (
+  id       INTEGER PRIMARY KEY,
+  name     TEXT NOT NULL UNIQUE COLLATE NOCASE, -- kept from the first schema; implied by name_key
+  name_key TEXT NOT NULL                        -- norm(name)
+);
+CREATE UNIQUE INDEX genre_key ON genre(name_key);
 CREATE TABLE track_genre (
   track_id INTEGER NOT NULL REFERENCES track(id) ON DELETE CASCADE,
   genre_id INTEGER NOT NULL REFERENCES genre(id) ON DELETE CASCADE,
@@ -249,6 +256,8 @@ scan(root):
   normalization-sensitive and the stored path must still open the file.
 - Tag values are normalized to NFC when read, on every platform, so the same name written precomposed
   (`ż`) or decomposed (`z` + combining dot) maps to one artist, album and genre.
+- Artists and genres are matched on `name_key = norm(name)`, so names that differ only in case
+  (including non-ASCII letters) or in spacing map to one row. The first spelling seen is displayed.
 - Files without an album tag are grouped one album per folder (`dir:<rootId>/<rel_dir>`), named after the folder.
 - On the very first scan, `added_at` is the file's modification time, so "recently added" is meaningful
   straight away. Later scans use the time the file was found.

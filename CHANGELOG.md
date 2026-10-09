@@ -14,6 +14,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - Artists, albums and genres whose tags differ only in Unicode normalization (for example "Dżem"
   with a precomposed or a decomposed "ż") are no longer listed twice. Tag values are stored in NFC,
   and the first scan after upgrading re-reads every file to merge existing duplicates.
+- Artists and genres whose names differ only in the case of non-ASCII letters ("DŻEM" and "Dżem")
+  or in spacing are merged. They are now matched on a normalized key instead of SQLite's
+  ASCII-only `NOCASE` collation.
 
 ## [0.1.0] - 2026-10-09
 

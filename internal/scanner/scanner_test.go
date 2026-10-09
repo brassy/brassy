@@ -212,6 +212,45 @@ func TestScanLibrary(t *testing.T) {
 	}
 }
 
+func TestNameKeys(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	// A genre row left by migration 00003, whose interim key differs from the scanner's.
+	if _, err := e.db.W.Exec(`INSERT INTO genre(name, name_key) VALUES ('Hip  Hop', 'hip  hop')`); err != nil {
+		t.Fatal(err)
+	}
+	makeTrack(t, filepath.Join(e.dir, "A", "01.flac"), map[string]string{
+		"title": "One", "artist": "Dżem", "album": "A", "genre": "HIP  HOP",
+	})
+	if err := e.sc.ScanAll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	// A later scan meets the same names with different non-ASCII case and spacing.
+	makeTrack(t, filepath.Join(e.dir, "B", "01.flac"), map[string]string{
+		"title": "Two", "artist": "DŻEM", "album": "B", "genre": "hip hop",
+	})
+	if err := e.sc.ScanAll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, "artist"); n != 1 {
+		t.Errorf("artists = %d, want 1", n)
+	}
+	var genres []string
+	rows, err := e.db.R.Query(`SELECT name || '|' || name_key FROM genre`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var g string
+		_ = rows.Scan(&g)
+		genres = append(genres, g)
+	}
+	if len(genres) != 1 || genres[0] != "Hip  Hop|hip hop" {
+		t.Errorf("genres = %q, want the adopted row with the scanner key", genres)
+	}
+}
+
 func TestWatch(t *testing.T) {
 	e := newEnv(t)
 	ctx, cancel := context.WithCancel(context.Background())

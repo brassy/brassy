@@ -11,10 +11,9 @@ rewriting tags in bulk.
 
 - Artists come from `ARTIST`, and album artists from `ALBUMARTIST` (`ALBUM ARTIST` and
   `ALBUM_ARTIST` are read as aliases). Without an album artist, the track artists are used.
-- Names are normalized to Unicode NFC, then compared ignoring the case of ASCII letters, so `dżem`
-  and `Dżem` match. Spelling differences such as `Dzem` and `Dżem` never match, and they become
-  separate artists. Case differences in non-ASCII letters (`DŻEM` and `Dżem`) are not reliably merged
-  either, so keep the spelling consistent.
+- Names are compared ignoring case, Unicode normalization and repeated spaces, so `DŻEM`, `dżem` and
+  `Dżem` are one artist, shown with the first spelling musicd found. Spelling differences such as
+  `Dzem` and `Dżem` never match, and they become separate artists.
 - An incremental scan only re-reads files whose size or modification time changed. If you keep
   modification times (`--preserve-modtime`), start a full rescan from the settings page afterwards.
 

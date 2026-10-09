@@ -34,8 +34,8 @@ type writer struct {
 	pending int
 	changed bool
 
-	artists       map[string]int64 // lower(name) -> id
-	genres        map[string]int64
+	artists       map[string]int64 // Norm(name) -> id
+	genres        map[string]int64 // Norm(name) -> id
 	albums        map[string]int64 // group_key -> id
 	artworks      map[string]int64 // hash -> id
 	albumArtists  map[int64]bool   // albums whose artist links were refreshed in this scan
@@ -466,16 +466,16 @@ func (w *writer) album(ctx context.Context, key, title, artistDisplay string, ar
 }
 
 func (w *writer) artist(ctx context.Context, name string) (int64, error) {
-	key := strings.ToLower(name)
+	key := Norm(name)
 	if id, ok := w.artists[key]; ok {
 		return id, nil
 	}
-	if _, err := w.tx.ExecContext(ctx, `INSERT INTO artist(name, sort_name) VALUES (?, ?) ON CONFLICT DO NOTHING`,
-		name, SortName(name)); err != nil {
+	if _, err := w.tx.ExecContext(ctx, `INSERT INTO artist(name, sort_name, name_key) VALUES (?, ?, ?)
+		ON CONFLICT DO NOTHING`, name, SortName(name), key); err != nil {
 		return 0, err
 	}
 	var id int64
-	err := w.tx.QueryRowContext(ctx, `SELECT id FROM artist WHERE name = ? COLLATE NOCASE AND mbid IS NULL`, name).Scan(&id)
+	err := w.tx.QueryRowContext(ctx, `SELECT id FROM artist WHERE name_key = ? AND mbid IS NULL`, key).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -484,13 +484,17 @@ func (w *writer) artist(ctx context.Context, name string) (int64, error) {
 }
 
 func (w *writer) genre(ctx context.Context, name string) (int64, error) {
-	key := strings.ToLower(name)
+	key := Norm(name)
 	if id, ok := w.genres[key]; ok {
 		return id, nil
 	}
+	// The second clause adopts a row whose name matches under NOCASE but whose key
+	// predates the scanner's (see migration 00003).
 	var id int64
-	err := w.tx.QueryRowContext(ctx, `INSERT INTO genre(name) VALUES (?)
-		ON CONFLICT(name) DO UPDATE SET name = genre.name RETURNING id`, name).Scan(&id)
+	err := w.tx.QueryRowContext(ctx, `INSERT INTO genre(name, name_key) VALUES (?, ?)
+		ON CONFLICT(name_key) DO UPDATE SET name = genre.name
+		ON CONFLICT(name) DO UPDATE SET name_key = excluded.name_key
+		RETURNING id`, name, key).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -503,8 +507,8 @@ func (w *writer) splitArtists(names []string) []string {
 	seen := map[string]bool{}
 	add := func(n string) {
 		n = strings.TrimSpace(n)
-		if n != "" && !seen[strings.ToLower(n)] {
-			seen[strings.ToLower(n)] = true
+		if n != "" && !seen[Norm(n)] {
+			seen[Norm(n)] = true
 			out = append(out, n)
 		}
 	}
