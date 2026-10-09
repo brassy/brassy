@@ -118,6 +118,30 @@ func ffmpegOrSkip(t *testing.T) string {
 	return path
 }
 
+// requireEncoder skips the test when ffmpeg lacks the fixture's audio encoder (Homebrew's
+// ffmpeg ships without libvorbis, for example). On CI a missing encoder is a failure,
+// so coverage is never lost silently there.
+func requireEncoder(t *testing.T, ffmpeg string, fx fixture) {
+	t.Helper()
+	var enc string
+	for i, a := range fx.args {
+		if a == "-c:a" && i+1 < len(fx.args) {
+			enc = fx.args[i+1]
+		}
+	}
+	if enc == "" {
+		return
+	}
+	out, err := exec.Command(ffmpeg, "-hide_banner", "-h", "encoder="+enc).CombinedOutput()
+	if err == nil && !bytes.Contains(out, []byte("is not recognized")) {
+		return
+	}
+	if os.Getenv("CI") != "" {
+		t.Fatalf("ffmpeg has no %s encoder", enc)
+	}
+	t.Skipf("ffmpeg has no %s encoder", enc)
+}
+
 func generate(t *testing.T, ffmpeg, dir string, fx fixture) string {
 	t.Helper()
 	rate := "44100"
@@ -156,6 +180,7 @@ func TestGolden(t *testing.T) {
 	dir := t.TempDir()
 	for _, fx := range fixtures {
 		t.Run(fx.name, func(t *testing.T) {
+			requireEncoder(t, ffmpeg, fx)
 			path := generate(t, ffmpeg, dir, fx)
 			info, err := ReadFile(path)
 			if err != nil {
