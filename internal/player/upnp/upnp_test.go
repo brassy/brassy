@@ -172,3 +172,15 @@ func TestSOAPRetriesDroppedConnection(t *testing.T) {
 		t.Errorf("calls = %d", calls)
 	}
 }
+
+func TestPickURI(t *testing.T) {
+	if got := pickURI("THIRD-DLNA", "http://192.168.1.10:8080/stream/1?s=a&n=1"); got != "http://192.168.1.10:8080/stream/1?s=a&n=1" {
+		t.Errorf("pickURI = %q", got)
+	}
+	if got := pickURI("spotify:track:x", "http://x/"); got != "spotify:track:x" {
+		t.Errorf("pickURI = %q", got)
+	}
+	if pickURI("THIRD-DLNA", "") != "" || IsURI("") || IsURI("1:00") {
+		t.Error("placeholders and times must not count as URIs")
+	}
+}

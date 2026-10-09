@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -56,7 +57,7 @@ func newRig(t *testing.T, o upnptest.Options) *rig {
 	server := httptest.NewServer(mux)
 	bus := events.New()
 	reg := playback.NewRegistry(db, bus, zerolog.Nop())
-	svc := playback.NewService(ctx, db, library.New(db), reg, bus, zerolog.Nop(), func(playback.PlayerInfo) string {
+	svc := playback.NewService(ctx, db, library.New(db), reg, bus, testLog(t), func(playback.PlayerInfo) string {
 		return server.URL
 	})
 	drv := upnp.NewDriver(upnp.Options{
@@ -375,4 +376,75 @@ func TestTransferToRendererWithStaleState(t *testing.T) {
 	if snap := to.Snapshot(); snap.State != playback.StatePlaying {
 		t.Fatalf("session state %s", snap.State)
 	}
+}
+
+// TestPlaceholderTrackURI reproduces a WiiM Pro Plus, which reports
+// CurrentTrackURI/TrackURI as "THIRD-DLNA" while playing our stream. That must not
+// detach the session, and gapless advances must still be followed.
+func TestPlaceholderTrackURI(t *testing.T) {
+	for _, events := range []bool{true, false} {
+		t.Run(fmt.Sprintf("events=%v", events), func(t *testing.T) {
+			r := newRig(t, upnptest.Options{TrackURIPlaceholder: "THIRD-DLNA", NoEvents: !events})
+			ctx := context.Background()
+			s, _ := r.svc.Session(r.fake.UDN)
+			if err := s.Enqueue(ctx, []int64{1, 2, 3}, playback.ModeReplace, true, 0); err != nil {
+				t.Fatal(err)
+			}
+			eventually(t, "playing", func() bool { return s.Snapshot().State == playback.StatePlaying })
+			time.Sleep(1500 * time.Millisecond) // several polls and events with the placeholder
+			if snap := s.Snapshot(); snap.Detached || snap.State != playback.StatePlaying {
+				t.Fatalf("placeholder URI broke the session: %+v", snap)
+			}
+			eventually(t, "preload", func() bool { _, _, next, _ := r.fake.State(); return next != "" })
+			r.fake.FinishTrack()
+			eventually(t, "gapless advance", func() bool { return s.Snapshot().Index == 1 })
+			if err := s.Pause(ctx); err != nil {
+				t.Fatal(err)
+			}
+			eventually(t, "paused", func() bool { st, _, _, _ := r.fake.State(); return st == "PAUSED_PLAYBACK" })
+			if err := s.Play(ctx, nil); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(1500 * time.Millisecond)
+			if snap := s.Snapshot(); snap.Detached || snap.State != playback.StatePlaying || snap.Index != 1 {
+				t.Fatalf("after resume: %+v", snap)
+			}
+		})
+	}
+}
+
+// TestNewTrackStartsAtZero checks that the position never shows the previous
+// track's position (which overshoots to 100 %) when the next track starts.
+func TestNewTrackStartsAtZero(t *testing.T) {
+	for _, gapless := range []bool{true, false} {
+		t.Run(fmt.Sprintf("gapless=%v", gapless), func(t *testing.T) {
+			r := newRig(t, upnptest.Options{NoGapless: !gapless, TrackURIPlaceholder: "THIRD-DLNA"})
+			ctx := context.Background()
+			s, _ := r.svc.Session(r.fake.UDN)
+			if err := s.Enqueue(ctx, []int64{1, 2}, playback.ModeReplace, true, 0); err != nil {
+				t.Fatal(err)
+			}
+			eventually(t, "playing", func() bool { return s.Snapshot().State == playback.StatePlaying })
+			if err := s.Seek(ctx, 3*time.Minute+50*time.Second); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(1500 * time.Millisecond) // a poll reports the late position
+			r.fake.FinishTrack()
+			eventually(t, "next track", func() bool { return s.Snapshot().Index == 1 })
+			end := time.Now().Add(2500 * time.Millisecond)
+			for time.Now().Before(end) {
+				if snap := s.Snapshot(); snap.Index == 1 && snap.PositionMS > 10000 {
+					t.Fatalf("new track shown at %d ms of %d ms", snap.PositionMS, snap.DurationMS)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		})
+	}
+}
+
+func testLog(t *testing.T) zerolog.Logger {
+	if os.Getenv("MUSICD_TEST_LOG") == "" {
+		return zerolog.Nop()
+	}
+	return zerolog.New(zerolog.ConsoleWriter{Out: os.Stderr}).Level(zerolog.TraceLevel).With().Timestamp().Logger()
 }

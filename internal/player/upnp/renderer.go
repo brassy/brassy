@@ -44,6 +44,7 @@ type Renderer struct {
 	subs      map[string]*subscription
 	evented   map[string]bool // services with a live subscription
 	wake      chan struct{}
+	wakeNow   chan struct{}
 	cancel    context.CancelFunc
 	done      chan struct{}
 }
@@ -67,7 +68,7 @@ func newRenderer(ctx context.Context, desc *Description, o rendererOptions) *Ren
 		desc: desc, client: o.Client, hub: o.Hub, callback: strings.TrimSuffix(o.Callback, "/"), onGone: o.OnGone,
 		log:    o.Log.With().Str("renderer", desc.FriendlyName).Str("udn", desc.UDN).Logger(),
 		status: make(chan playback.PlayerStatus, 16),
-		subs:   map[string]*subscription{}, evented: map[string]bool{}, wake: make(chan struct{}, 1),
+		subs:   map[string]*subscription{}, evented: map[string]bool{}, wake: make(chan struct{}, 1), wakeNow: make(chan struct{}, 1),
 		done: make(chan struct{}),
 	}
 	r.info = playback.PlayerInfo{
@@ -290,6 +291,14 @@ func (r *Renderer) Close() error {
 	return nil
 }
 
+// pokeNow asks the poll loop to run immediately.
+func (r *Renderer) pokeNow() {
+	select {
+	case r.wakeNow <- struct{}{}:
+	default:
+	}
+}
+
 func (r *Renderer) poke() {
 	select {
 	case r.wake <- struct{}{}:
@@ -326,13 +335,9 @@ func (r *Renderer) loop(ctx context.Context) {
 			r.subscribeAll(ctx)
 			renew.Reset(r.nextRenewal())
 		case <-r.wake:
-			if !poll.Stop() {
-				select {
-				case <-poll.C:
-				default:
-				}
-			}
-			poll.Reset(150 * time.Millisecond)
+			resetTimer(poll, 150*time.Millisecond)
+		case <-r.wakeNow:
+			resetTimer(poll, 0)
 		case <-poll.C:
 			tick++
 			if err := r.pollOnce(ctx, tick); err != nil {
@@ -347,6 +352,16 @@ func (r *Renderer) loop(ctx context.Context) {
 			poll.Reset(r.pollInterval())
 		}
 	}
+}
+
+func resetTimer(t *time.Timer, d time.Duration) {
+	if !t.Stop() {
+		select {
+		case <-t.C:
+		default:
+		}
+	}
+	t.Reset(d)
 }
 
 func (r *Renderer) pollInterval() time.Duration {
@@ -430,12 +445,23 @@ func (r *Renderer) onEvent(service string, props map[string]string) {
 	switch service {
 	case "AVTransport":
 		if v, ok := vals["TransportState"]; ok {
-			r.cur.State = mapState(v)
+			st := mapState(v)
+			if st == playback.StateStopped && r.cur.State != playback.StateStopped {
+				// Events carry no position, and whether a stop is the end of the
+				// track depends on it: let an immediate poll report the stop with a
+				// fresh position instead of the one from the last poll.
+				r.mu.Unlock()
+				r.pokeNow()
+				return
+			}
+			r.cur.State = st
 		}
-		if v, ok := vals["CurrentTrackURI"]; ok && v != "" {
-			r.cur.URI = v
-		} else if v, ok := vals["AVTransportURI"]; ok && v != "" && vals["CurrentTrackURI"] == "" {
-			r.cur.URI = v
+		if uri := pickURI(vals["CurrentTrackURI"], vals["AVTransportURI"]); uri != "" {
+			if uri != r.cur.URI {
+				// A new item starts; the last polled position belongs to the old one.
+				r.cur.Position = 0
+			}
+			r.cur.URI = uri
 		}
 		if v, ok := vals["CurrentTrackDuration"]; ok {
 			if d := parseUPnPDuration(v); d > 0 {
@@ -469,9 +495,16 @@ func (r *Renderer) pollOnce(ctx context.Context, tick int) error {
 	if err != nil {
 		return err
 	}
+	uri := pickURI(pi["TrackURI"])
+	if uri == "" && pi["TrackURI"] != "" {
+		// A placeholder such as "THIRD-DLNA": ask for the transport URI instead.
+		if mi, err := r.avt(c, "GetMediaInfo"); err == nil {
+			uri = pickURI(mi["CurrentURI"])
+		}
+	}
 	r.mu.Lock()
 	r.cur.State = mapState(ti["CurrentTransportState"])
-	if uri := pi["TrackURI"]; uri != "" {
+	if uri != "" {
 		r.cur.URI = uri
 	}
 	r.cur.Position = parseUPnPDuration(pi["RelTime"])
@@ -504,6 +537,36 @@ func (r *Renderer) pollOnce(ctx context.Context, tick int) error {
 	}
 	r.publish()
 	return nil
+}
+
+// pickURI returns the first candidate that is a real URI. Some renderers report a
+// placeholder instead of the track URI while playing a DLNA stream (a WiiM Pro Plus
+// reports "THIRD-DLNA"); such values must not be mistaken for another source.
+func pickURI(candidates ...string) string {
+	for _, c := range candidates {
+		if IsURI(c) {
+			return strings.TrimSpace(c)
+		}
+	}
+	return ""
+}
+
+// IsURI reports whether s has a URI scheme ("http://…", "spotify:track:…").
+func IsURI(s string) bool {
+	s = strings.TrimSpace(s)
+	i := strings.IndexByte(s, ':')
+	if i <= 0 {
+		return false
+	}
+	// RFC 3986: scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )
+	for j, c := range s[:i] {
+		letter := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+		other := c >= '0' && c <= '9' || c == '+' || c == '-' || c == '.'
+		if !letter && (j == 0 || !other) {
+			return false
+		}
+	}
+	return true
 }
 
 func mapState(s string) playback.State {

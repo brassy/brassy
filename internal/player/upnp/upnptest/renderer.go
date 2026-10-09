@@ -38,6 +38,10 @@ type Options struct {
 	StaleDuration bool
 	// SeekGlitch reports STOPPED for a moment while seeking during playback.
 	SeekGlitch bool
+	// TrackURIPlaceholder is reported as CurrentTrackURI and TrackURI instead of
+	// the real URI, as a WiiM Pro Plus does ("THIRD-DLNA") while playing a DLNA
+	// stream. AVTransportURI and GetMediaInfo's CurrentURI stay real.
+	TrackURIPlaceholder string
 	// UDN overrides the device's unique name (default: a fixed placeholder).
 	UDN string
 	// Addr is the listen address (default: a random port on 127.0.0.1).
@@ -417,7 +421,7 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 		out = [][2]string{{"CurrentTransportState", r.state}, {"CurrentTransportStatus", "OK"}, {"CurrentSpeed", "1"}}
 	case "avt/GetPositionInfo":
 		out = [][2]string{{"Track", "1"}, {"TrackDuration", hms(r.duration)}, {"TrackMetaData", r.meta},
-			{"TrackURI", r.uri}, {"RelTime", hms(r.position())}, {"AbsTime", "NOT_IMPLEMENTED"},
+			{"TrackURI", r.trackURI()}, {"RelTime", hms(r.position())}, {"AbsTime", "NOT_IMPLEMENTED"},
 			{"RelCount", "2147483647"}, {"AbsCount", "2147483647"}}
 	case "avt/GetMediaInfo":
 		out = [][2]string{{"NrTracks", "1"}, {"CurrentURI", r.uri}, {"CurrentURIMetaData", r.meta},
@@ -510,12 +514,20 @@ func (r *Renderer) events(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
+// trackURI is the URI reported as the current track (called with r.mu held).
+func (r *Renderer) trackURI() string {
+	if r.o.TrackURIPlaceholder != "" && strings.Contains(r.uri, "/stream/") {
+		return r.o.TrackURIPlaceholder
+	}
+	return r.uri
+}
+
 func (r *Renderer) notifyAVT() {
 	r.mu.Lock()
 	lc := fmt.Sprintf(`<Event xmlns="urn:schemas-upnp-org:metadata-1-0/AVT/"><InstanceID val="0">`+
 		`<TransportState val="%s"/><CurrentTrackURI val="%s"/><AVTransportURI val="%s"/>`+
 		`<CurrentTrackDuration val="%s"/><NextAVTransportURI val="%s"/></InstanceID></Event>`,
-		r.state, html.EscapeString(r.uri), html.EscapeString(r.uri), hms(r.duration), html.EscapeString(r.nextURI))
+		r.state, html.EscapeString(r.trackURI()), html.EscapeString(r.uri), hms(r.duration), html.EscapeString(r.nextURI))
 	r.mu.Unlock()
 	r.notify("avt", lc)
 }

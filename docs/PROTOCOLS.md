@@ -128,7 +128,15 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
   `PLAYING` right after `Pause`, the old `RelTime` after `Seek`, the old volume after `SetVolume`).
   For 4 s after a command, the session ignores reports that contradict it, until the renderer
   confirms. Positions are reported in whole seconds, so a reported position less than 1.5 s behind
-  the session's running estimate does not pull the progress bar back.
+  the session's running estimate does not pull the progress bar back. This also applies to the
+  position reported with `PAUSED`, so pausing does not jump back.
+- A renderer may report a placeholder instead of the track URI: a WiiM Pro Plus has been seen
+  reporting `THIRD-DLNA` as `CurrentTrackURI` and `TrackURI` while playing our stream. Only values
+  that are URIs (RFC 3986 scheme) count; otherwise `AVTransportURI` (from events, or
+  `GetMediaInfo` when polling) is used, and a report without a URI never detaches the session.
+  Stream URLs are compared by track ID, token and sequence number, not byte for byte.
+- When the reported URI changes, the previous track's position is dropped, and a `STOPPED` event
+  triggers an immediate poll, so a new track never starts at the old track's position.
 - Session snapshots carry a `rev` that only increases; the web UI drops updates older than the one
   it has, because REST responses and WebSocket events can arrive out of order. The UI also holds a
   value the user just chose (play/pause, seek position, volume) until the player confirms it.

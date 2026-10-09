@@ -163,10 +163,18 @@ func (h *harness) session(p *fakePlayer) *Session {
 }
 
 // sync waits until the actor has processed everything queued before it.
+// sync_ waits until the session has handled every status report sent so far. The
+// fake's status channel is buffered, so a command can otherwise overtake reports.
 func sync_(t *testing.T, s *Session) {
 	t.Helper()
-	if err := s.do(context.Background(), func() error { return nil }); err != nil {
-		t.Fatal(err)
+	for {
+		queued := 0
+		if err := s.do(context.Background(), func() error { queued = len(s.statusCh); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if queued == 0 {
+			return
+		}
 	}
 }
 
@@ -241,10 +249,10 @@ func TestNonGaplessAdvanceAndRepeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.status <- PlayerStatus{State: StateStopped, URI: cur, Ended: true, Volume: -1}
-	waitFor(t, "wrap to the first track", func() bool { return s.Snapshot().Index == 0 })
-	if c := p.Calls(); c[len(c)-1] != "load 1 true" {
-		t.Errorf("calls = %v", c)
-	}
+	waitFor(t, "wrap to the first track", func() bool {
+		c := p.Calls()
+		return s.Snapshot().Index == 0 && c[len(c)-1] == "load 1 true"
+	})
 
 	// A user stop is not treated as the track ending.
 	cur, _ = p.URLs()
@@ -581,5 +589,72 @@ func TestTransferFromPausedStartsPlayback(t *testing.T) {
 	}
 	if c := to.Calls(); len(c) == 0 || c[0] != "load 1 true" {
 		t.Errorf("target calls = %v", c)
+	}
+}
+
+func TestSameStream(t *testing.T) {
+	a := "http://192.168.1.10:8080/stream/5?s=tok&n=3"
+	for b, want := range map[string]bool{
+		a: true,
+		"http://192.168.1.10:8080/stream/5?s=tok&amp;n=3": true, // XML entity left in
+		"http://192.168.1.10:8080/stream/5?n=3&s=tok":     true, // parameter order
+		"http://192.168.1.10:8080/stream/5?s=tok&n=4":     false,
+		"THIRD-DLNA": false,
+	} {
+		if got := SameStream(a, b); got != want {
+			t.Errorf("SameStream(%q) = %v, want %v", b, got, want)
+		}
+	}
+	if hasScheme("THIRD-DLNA") || !hasScheme("spotify:track:x") || !hasScheme(a) {
+		t.Error("hasScheme")
+	}
+}
+
+func TestPlaceholderURIDoesNotDetach(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 2)
+	defer h.stop()
+	p := newFake("uuid:placeholder", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Volume: -1}
+	p.status <- PlayerStatus{State: StatePlaying, URI: "THIRD-DLNA", Volume: -1}
+	sync_(t, s)
+	if snap := s.Snapshot(); snap.Detached || snap.State != StatePlaying {
+		t.Fatalf("placeholder detached the session: %+v", snap)
+	}
+}
+
+func TestPauseDoesNotJumpBack(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 1)
+	defer h.stop()
+	p := newFake("uuid:pause", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 10 * time.Second, Volume: -1}
+	sync_(t, s)
+	time.Sleep(700 * time.Millisecond)
+	if err := s.Pause(ctx); err != nil {
+		t.Fatal(err)
+	}
+	paused := s.Snapshot().PositionMS
+	// The renderer reports the whole second it paused in.
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 10 * time.Second, Volume: -1}
+	sync_(t, s)
+	if pos := s.Snapshot().PositionMS; pos != paused || pos < 10600 {
+		t.Fatalf("pause jumped from %d ms to %d ms", paused, pos)
+	}
+	// A real move while paused (seek from another app) is still adopted.
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 30 * time.Second, Volume: -1}
+	sync_(t, s)
+	if pos := s.Snapshot().PositionMS; pos != 30000 {
+		t.Fatalf("position after a move while paused = %d ms", pos)
 	}
 }

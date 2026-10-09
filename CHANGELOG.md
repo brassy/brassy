@@ -70,5 +70,16 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - "Move playback here" no longer offers to move a player's music onto itself, ignores paused
   sessions left over from closed browser tabs, and works when two players are playing different
   music (the target's queue is replaced).
+- The web UI no longer loses track of a WiiM that is playing musicd's queue. The WiiM reports the
+  placeholder `THIRD-DLNA` instead of the track URI, which musicd mistook for another app taking
+  over. Stream URLs are now compared by track, session and sequence number, and non-URI values
+  are ignored.
+- The progress bar no longer jumps to 100% and back to 0% when a new track starts. A renderer's
+  position from the previous track is no longer applied to the new one.
+- Pausing no longer pulls the progress bar back slightly before it stops.
+
+### Changed
+
+- `log.level` accepts `trace`, which logs every status report from the players.
 
 [Unreleased]: https://github.com/OWNER/music-server/commits/main

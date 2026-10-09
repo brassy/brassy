@@ -230,7 +230,7 @@ func (c *Config) Validate() error {
 		errs = append(errs, errors.New("http.listen must not be empty"))
 	}
 	switch c.Log.Level {
-	case "debug", "info", "warn", "error":
+	case "trace", "debug", "info", "warn", "error":
 	default:
 		errs = append(errs, fmt.Errorf("log.level %q: want debug, info, warn or error", c.Log.Level))
 	}

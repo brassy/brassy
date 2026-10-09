@@ -258,6 +258,9 @@ func (s *Session) ourURL(uri string) bool {
 }
 
 func (s *Session) handleStatus(st PlayerStatus) {
+	s.log.Trace().Str("state", string(st.State)).Str("uri", st.URI).Dur("pos", st.Position).
+		Dur("dur", st.Duration).Int("vol", st.Volume).Bool("muted", st.Muted).Str("ours", string(s.state)).
+		Int("index", s.cur).Msg("player status")
 	changed := false
 	now := time.Now()
 	if st.Volume >= 0 {
@@ -272,6 +275,9 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		}
 	}
 	switch {
+	case s.startMuted:
+		// We muted the player to hide the start of a track; that is not the
+		// user's setting, so mute reports are ignored until we unmute.
 	case now.Before(s.expMuteUntil) && st.Muted != s.expMute:
 	case st.Muted != s.muted:
 		s.muted, changed = st.Muted, true
@@ -291,7 +297,8 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	loading := s.state == StateLoading && time.Since(s.loadStarted) < loadGrace
 
 	// Another controller or input took over the player.
-	foreign := st.URI != "" && !s.ourURL(st.URI) && (st.State == StatePlaying || st.State == StatePaused)
+	// Only real URIs count: renderers report placeholders like "THIRD-DLNA" too.
+	foreign := hasScheme(st.URI) && !s.ourURL(st.URI) && (st.State == StatePlaying || st.State == StatePaused)
 	if st.Detached || (foreign && !loading && s.curURL != "") {
 		s.log.Info().Str("uri", st.URI).Msg("player taken over by another source; detaching")
 		s.detached = true
@@ -305,7 +312,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	}
 
 	// Gapless handoff: the renderer moved on to the URI we preloaded.
-	if st.URI != "" && s.nextURL != "" && st.URI == s.nextURL {
+	if st.URI != "" && s.nextURL != "" && SameStream(st.URI, s.nextURL) {
 		s.log.Debug().Int("from", s.cur).Int("to", s.nextPos).Msg("gapless advance")
 		s.cur = s.nextPos
 		s.curURL = s.nextURL
@@ -316,7 +323,14 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		if s.state == "" || s.state == StateStopped {
 			s.state = StatePlaying
 		}
-		s.setPos(st.Position)
+		// The new track has only just started; a larger reported position is
+		// left over from the previous track and would show the bar at 100 %.
+		pos := st.Position
+		if pos > endSlack {
+			pos = 0
+		}
+		s.setPos(pos)
+		s.expPosUntil = time.Now().Add(loadGrace)
 		if s.dur == 0 {
 			s.dur = st.Duration
 		}
@@ -325,19 +339,25 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		s.publish()
 		return
 	}
-	// Ignore stale reports about a URI we already replaced.
-	if st.URI != "" && s.curURL != "" && st.URI != s.curURL {
-		if loading || s.ourURL(st.URI) {
+	// Reports about another of our own streams: during a load they are stale
+	// (the renderer has not switched yet). Otherwise the renderer really plays
+	// that entry (for example after a failed load), so adopt it rather than
+	// ignoring the player forever.
+	if st.URI != "" && s.curURL != "" && !SameStream(st.URI, s.curURL) && s.ourURL(st.URI) {
+		if loading || !s.adopt(st.URI) {
+			s.log.Debug().Str("uri", st.URI).Str("expected", s.curURL).Msg("ignoring report about another stream")
 			return
 		}
 	}
 
 	// The scanned duration is authoritative; renderers can report the previous
 	// item's duration for a while after switching. Use theirs only as a fallback.
-	if s.dur == 0 && st.Duration > 0 && (st.URI == "" || st.URI == s.curURL) {
+	if s.dur == 0 && st.Duration > 0 && (st.URI == "" || SameStream(st.URI, s.curURL)) {
 		s.dur = st.Duration
 	}
-	if now.Before(s.expStateUntil) && st.State != s.expState {
+	atEnd := st.State == StateStopped && s.dur > 0 && st.Position >= s.dur-endSlack &&
+		(st.URI == "" || SameStream(st.URI, s.curURL))
+	if now.Before(s.expStateUntil) && st.State != s.expState && !atEnd {
 		// The renderer has not caught up with our last command yet.
 		if changed {
 			s.publish()
@@ -368,7 +388,9 @@ func (s *Session) handleStatus(st PlayerStatus) {
 			changed = true
 		}
 		s.state = StatePaused
-		s.syncPos(st.Position, false)
+		// After a pause the renderer reports the whole second it stopped in;
+		// keep our finer estimate rather than jumping back to it.
+		s.syncPos(st.Position, prev == StatePlaying || prev == StatePaused)
 	case StateStopped:
 		if loading {
 			return
@@ -385,7 +407,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		// to 0. Their position only counts when it is about our track and not a
 		// leftover from before a seek that is still being confirmed.
 		lastPos := s.position()
-		if (st.URI == "" || st.URI == s.curURL) && !now.Before(s.expPosUntil) {
+		if (st.URI == "" || SameStream(st.URI, s.curURL)) && !now.Before(s.expPosUntil) {
 			lastPos = max(lastPos, st.Position)
 		}
 		ended := st.Ended || (s.state == StatePlaying && s.dur > 0 && lastPos >= s.dur-endSlack)
@@ -414,7 +436,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 // syncPos adopts a reported position unless it is a stale pre-seek report, or
 // only slightly behind our running estimate (renderers report whole seconds,
 // and jumping back each poll makes progress bars stutter).
-func (s *Session) syncPos(p time.Duration, wasPlaying bool) {
+func (s *Session) syncPos(p time.Duration, smooth bool) {
 	est := s.position()
 	if time.Now().Before(s.expPosUntil) {
 		if absDur(p-est) > seekTolerance {
@@ -422,7 +444,7 @@ func (s *Session) syncPos(p time.Duration, wasPlaying bool) {
 		}
 		s.expPosUntil = time.Time{}
 	}
-	if wasPlaying && !s.posAt.IsZero() {
+	if smooth && !s.posAt.IsZero() {
 		if behind := est - p; behind >= 0 && behind < positionJitter {
 			return
 		}
@@ -441,6 +463,45 @@ func absDur(d time.Duration) time.Duration {
 func (s *Session) expect(state State) {
 	s.expState = state
 	s.expStateUntil = time.Now().Add(commandGrace)
+}
+
+// adopt makes the queue entry the renderer reports current: the entry at the
+// current position if it is the same track, otherwise the nearest queue entry
+// with that track. It reports false if the track is not in the queue.
+func (s *Session) adopt(uri string) bool {
+	trackID, _, _, ok := ParseStreamURL(uri)
+	if !ok {
+		return false
+	}
+	best := -1
+	for i, it := range s.queue {
+		if it.TrackID != trackID {
+			continue
+		}
+		if best < 0 || absInt(i-s.cur) < absInt(best-s.cur) {
+			best = i
+		}
+	}
+	if best < 0 {
+		return false
+	}
+	s.log.Info().Str("uri", uri).Int("index", best).Msg("renderer plays another of our queue entries; following it")
+	if best != s.cur {
+		s.cur = best
+		s.dur = 0
+		s.scrobbled = false
+		s.dirtyState = true
+	}
+	s.curURL = uri
+	s.nextURL, s.nextPos, s.nextTrack = "", -1, 0
+	return true
+}
+
+func absInt(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
 }
 
 func (s *Session) onTrackEnd() {
@@ -560,7 +621,8 @@ func (s *Session) loadAt(pos int, autoplay bool, startAt time.Duration) error {
 	s.expectStop = false
 	s.state = StateLoading
 	s.loadStarted = time.Now()
-	s.expStateUntil, s.expPosUntil = time.Time{}, time.Time{}
+	s.expStateUntil = time.Time{}
+	s.expPosUntil = time.Time{}
 	s.startAt = 0
 	s.dirtyState = true
 	s.publish()
@@ -598,9 +660,7 @@ func (s *Session) loadFrom(pos int, startAt time.Duration) error {
 		err := s.player.SetMute(c, true)
 		cancel()
 		if err == nil {
-			s.startMuted = true
-			// The mute is internal: keep showing the user's setting.
-			s.expMute, s.expMuteUntil = false, time.Now().Add(loadGrace)
+			s.startMuted = true // internal: the UI keeps showing the user's setting
 		}
 	}
 	if err := s.loadAt(pos, true, startAt); err != nil {
@@ -912,6 +972,7 @@ func (s *Session) SetMute(ctx context.Context, on bool) error {
 			return &PlayerError{err}
 		}
 		s.muted = on
+		s.startMuted = false // the user's choice wins over a start mute
 		s.expMute, s.expMuteUntil = on, time.Now().Add(commandGrace)
 		s.publish()
 		return nil
