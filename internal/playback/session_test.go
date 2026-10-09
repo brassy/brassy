@@ -955,3 +955,57 @@ func TestSeekWhilePausedStaysPaused(t *testing.T) {
 		t.Fatalf("after play: %s at %d ms, want the renderer's 177 s", snap.State, snap.PositionMS)
 	}
 }
+
+// TestSeekAfterRestartWhilePaused replays a WiiM Pro Plus log: after musicd
+// restarts, the renderer still holds our stream, paused, and keeps reporting its
+// old position. A seek made in the restored session must not be undone by those
+// reports, and Play must start at the sought position.
+func TestSeekAfterRestartWhilePaused(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.db")
+	h := newHarness(t, path, 2)
+	p := newFake("uuid:restartseek", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	old, _ := p.URLs()
+	started(t, s, p, old)
+	p.status <- PlayerStatus{State: StatePlaying, URI: old, Position: 100 * time.Second, Volume: -1}
+	sync_(t, s)
+	if err := s.Pause(ctx); err != nil {
+		t.Fatal(err)
+	}
+	h.stop()
+
+	h2 := newHarness(t, path, 2)
+	defer h2.stop()
+	if err := h2.svc.Restore(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s2, _ := h2.svc.Session("uuid:restartseek")
+	p2 := newFake("uuid:restartseek", false)
+	h2.reg.Online(ctx, p2)
+	waitFor(t, "player attached", func() bool { return s2.Snapshot().Online })
+	p2.status <- PlayerStatus{State: StatePaused, URI: old, Position: 100 * time.Second, Volume: -1}
+	sync_(t, s2)
+
+	if err := s2.Seek(ctx, 150*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	p2.status <- PlayerStatus{State: StatePaused, URI: old, Position: 100 * time.Second, Volume: -1}
+	sync_(t, s2)
+	if snap := s2.Snapshot(); snap.State != StatePaused || snap.PositionMS != 150000 {
+		t.Fatalf("after the seek: %s at %d ms", snap.State, snap.PositionMS)
+	}
+
+	if err := s2.Play(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	loaded, _ := p2.URLs()
+	p2.status <- PlayerStatus{State: StatePlaying, URI: loaded, Volume: -1}
+	sync_(t, s2)
+	if !strings.Contains(strings.Join(p2.Calls(), ","), "seek 150000") {
+		t.Fatalf("calls = %v", p2.Calls())
+	}
+}

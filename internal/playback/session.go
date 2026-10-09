@@ -1053,7 +1053,12 @@ func (s *Session) Seek(ctx context.Context, pos time.Duration) error {
 			return err
 		}
 		if s.curURL == "" {
-			s.pos = pos
+			// Nothing loaded (stopped, or restored after a restart): the next
+			// Play loads the track at pos. The renderer may still hold our
+			// stream from before and report its old position; ignore that.
+			s.setPos(pos)
+			s.pendingSeek = true
+			s.dirtyState = true
 			s.publish()
 			return nil
 		}

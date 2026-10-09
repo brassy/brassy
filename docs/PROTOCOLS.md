@@ -155,7 +155,10 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
   `StartAt` support (UPnP), a seek while paused only moves the session's position, and the
   renderer's reports of its old position are ignored until `Play`. `Seek` right before `Play` is
   unreliable there (the `Play` can resume the old position), so `Play` then works like resuming
-  after a move: mute, `Play`, `Seek` once the renderer reports `PLAYING`, unmute. If playback is resumed from
+  after a move: mute, `Play`, `Seek` once the renderer reports `PLAYING`, unmute. The same
+  applies when nothing is loaded, for example right after musicd restarts while the renderer
+  still holds our stream paused: its old position is ignored and `Play` loads the track at the
+  sought position. If playback is resumed from
   elsewhere (the device's own app), the session follows the renderer's position instead.
 - For 5 s after any command, the control point polls every second even when the renderer is not
   playing, so state changes the renderer makes on its own are noticed without events.
