@@ -52,6 +52,9 @@ const (
 	// confirmed it: a poll that started before the change can still answer with
 	// the old state or position afterwards.
 	settleGrace = time.Second
+	// holdGrace is how long a held position waits for the player to confirm or
+	// catch up with it once playing.
+	holdGrace = commandGrace + seekTolerance
 )
 
 // QueueItem is one queue entry. Orig is its position in unshuffled order.
@@ -144,6 +147,9 @@ type Session struct {
 	// renderers (a WiiM Pro Plus) start playing when they seek, so the seek is
 	// sent together with Play instead.
 	pendingSeek bool
+	// holdUntil bounds how long a held position (see holdPos) waits for the
+	// player to confirm it before the estimate runs anyway.
+	holdUntil   time.Time
 	scrobbled   bool
 	lastPersist time.Time
 	dirtyQueue  bool
@@ -246,6 +252,7 @@ func (s *Session) setPos(p time.Duration) {
 // there (see syncPos).
 func (s *Session) holdPos(p time.Duration) {
 	s.pos, s.posAt = p, time.Time{}
+	s.holdUntil = time.Now().Add(holdGrace)
 }
 
 // --- player attachment -----------------------------------------------------
@@ -409,6 +416,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		s.expectStop = false
 		s.pendingSeek = false // resumed elsewhere (the device's own app): follow it
 		if wasLoading {
+			s.holdUntil = now.Add(holdGrace)
 			// Playback has started; far-off reports are only distrusted for a
 			// little longer. Our estimate runs once a report confirms the start
 			// position (until then the UI shows the player as loading).
@@ -504,11 +512,17 @@ func (s *Session) syncPos(p time.Duration, smooth bool) {
 	if s.state == StatePlaying && s.posAt.IsZero() {
 		// Playback (re)started where we expected: run the estimate from our
 		// finer position rather than the whole second reported.
-		if absDur(p-est) < positionJitter {
+		switch behind := est - p; {
+		case absDur(behind) < positionJitter:
 			s.posAt, s.starting = time.Now(), false
-			return
+		case behind > 0 && behind <= seekTolerance:
+			// The player landed a little before the target (a WiiM seeks by
+			// byte offset): it is playing, so stop showing it as loading, but
+			// hold the bar until it catches up instead of jumping back.
+			s.starting = false
+		default:
+			s.setPos(p)
 		}
-		s.setPos(p)
 		return
 	}
 	if smooth && !s.posAt.IsZero() {
@@ -607,7 +621,7 @@ func (s *Session) tick() {
 	if s.startMuted && time.Since(s.loadStarted) > loadGrace {
 		s.unmuteAfterStart() // never leave the player muted
 	}
-	if s.state == StatePlaying && s.posAt.IsZero() && !time.Now().Before(s.expPosUntil) {
+	if s.state == StatePlaying && s.posAt.IsZero() && !time.Now().Before(s.holdUntil) {
 		s.posAt, s.starting = time.Now(), false // no confirming report came; estimate from here
 		s.publish()
 	}

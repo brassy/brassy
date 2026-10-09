@@ -89,7 +89,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - Seeking while paused on a WiiM no longer plays a moment of audio, and play then starts at the
   sought position instead of the old one: the WiiM starts playing when it seeks, so the seek is
   kept until Play and performed once the WiiM is playing, muted until then. This also works right
-  after musicd restarts, when the progress bar used to jump back to the WiiM's old position. After a seek or resume, the progress bar waits for the WiiM's actual
+  after musicd restarts, when the progress bar used to jump back to the WiiM's old position.
+  When the WiiM lands a little before the sought position, the progress bar now waits for it
+  instead of stepping back. After a seek or resume, the progress bar waits for the WiiM's actual
   position, which can be a second or two off the target.
 - Stopping a WiiM mid-track from another app no longer skips to the next track. The WiiM reports
   the full track duration as its position when stopped, which looked like the end of the track.

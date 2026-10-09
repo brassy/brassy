@@ -150,7 +150,9 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
   not loading) until the renderer reports a position within 3 s of it: a WiiM Pro Plus seeks by
   byte offset and has been seen landing up to about 2.5 s from the target, and reporting the old
   position, 0:00 or the track's duration first. A confirming report less than 1.5 s off starts the
-  estimate from our own, finer position; otherwise the renderer's position is adopted.
+  estimate from our own, finer position. A report up to 3 s behind it (the renderer landed
+  early) keeps the bar held, shown as playing, until the renderer catches up, so the bar never
+  steps back; anything further off is adopted.
 - A WiiM Pro Plus starts playing when it is sent `Seek` while paused. So on renderers without
   `StartAt` support (UPnP), a seek while paused only moves the session's position, and the
   renderer's reports of its old position are ignored until `Play`. `Seek` right before `Play` is

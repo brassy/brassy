@@ -931,8 +931,7 @@ func TestSeekWhilePausedStaysPaused(t *testing.T) {
 	}
 
 	// Play mutes, plays and seeks once the renderer reports playing (at the old
-	// position), like resuming after a move. The renderer lands a second or two
-	// off; its actual position is adopted.
+	// position), like resuming after a move.
 	if err := s.Play(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -949,10 +948,22 @@ func TestSeekWhilePausedStaysPaused(t *testing.T) {
 		t.Fatalf("old position shown after play: %d ms", snap.PositionMS)
 	}
 	waitFor(t, "unmute", func() bool { c := p.Calls(); return c[len(c)-1] == "mute false" })
+	// The renderer lands 2.5 s early: shown playing, held at the target until it
+	// catches up, never jumping back.
 	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 177 * time.Second, Volume: -1}
 	sync_(t, s)
-	if snap := s.Snapshot(); snap.State != StatePlaying || snap.PositionMS < 177000 || snap.PositionMS > 177500 {
-		t.Fatalf("after play: %s at %d ms, want the renderer's 177 s", snap.State, snap.PositionMS)
+	if snap := s.Snapshot(); snap.State != StatePlaying || snap.PositionMS != 179500 || snap.PositionAt != 0 {
+		t.Fatalf("landed early: %s at %d ms (sampled at %d), want held at 179.5 s", snap.State, snap.PositionMS, snap.PositionAt)
+	}
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 178 * time.Second, Volume: -1}
+	sync_(t, s)
+	if snap := s.Snapshot(); snap.PositionMS != 179500 || snap.PositionAt != 0 {
+		t.Fatalf("still catching up: %d ms (sampled at %d)", snap.PositionMS, snap.PositionAt)
+	}
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 179 * time.Second, Volume: -1}
+	sync_(t, s)
+	if snap := s.Snapshot(); snap.PositionMS < 179500 || snap.PositionAt == 0 {
+		t.Fatalf("caught up: %d ms (sampled at %d), want running from 179.5 s", snap.PositionMS, snap.PositionAt)
 	}
 }
 
