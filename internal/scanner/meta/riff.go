@@ -88,13 +88,13 @@ var riffInfoKeys = map[string]string{
 
 func parseRIFFInfo(b []byte, tags tagSet) {
 	for len(b) >= 8 {
-		id := string(b[:4])
+		id := b[:4]
 		n := int(binary.LittleEndian.Uint32(b[4:8]))
 		b = b[8:]
 		if n > len(b) {
 			return
 		}
-		if key, ok := riffInfoKeys[id]; ok && len(tags[key]) == 0 {
+		if key, ok := riffInfoKeys[string(id)]; ok && len(tags[key]) == 0 {
 			tags.add(key, strings.TrimRight(string(b[:n]), "\x00"))
 		}
 		b = b[n+n%2:]

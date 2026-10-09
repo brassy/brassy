@@ -50,7 +50,7 @@ jobs:
       - run: go vet ./...
       - uses: golangci/golangci-lint-action@v8
         with:
-          version: v2.5.0
+          version: v2.14.0
       - run: go test -race ./...
       - run: CGO_ENABLED=0 go build -o bin/musicd ./cmd/musicd
       - name: Go dependency licenses
