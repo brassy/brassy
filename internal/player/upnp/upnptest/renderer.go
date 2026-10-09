@@ -87,6 +87,16 @@ type Renderer struct {
 	audible  []time.Duration // positions at which sound started (playing and not muted)
 	newDur   time.Duration   // duration that StaleDuration has not reported yet
 	stalePos bool            // StalePosition: still playing the previous item
+	lagged   []laggedChange  // changes waiting for Options.Lag, in command order
+	wake     chan struct{}   // signals the lag worker that lagged has grown
+	stop     chan struct{}   // closed by Close
+}
+
+// laggedChange is a state change that takes effect at due; fn reports whether
+// subscribers should be notified.
+type laggedChange struct {
+	due time.Time
+	fn  func() bool
 }
 
 // New starts a fake renderer.
@@ -104,7 +114,11 @@ func New(o Options) *Renderer {
 		o.UDN = "uuid:00000000-0000-0000-0000-00000000fa4e"
 	}
 	r := &Renderer{UDN: o.UDN, o: o, state: "NO_MEDIA_PRESENT", volume: 30,
-		subs: map[string]string{}, seq: map[string]int{}}
+		subs: map[string]string{}, seq: map[string]int{},
+		wake: make(chan struct{}, 1), stop: make(chan struct{})}
+	if o.Lag > 0 {
+		go r.applyLagged()
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /desc.xml", r.description)
 	mux.HandleFunc("GET /avt.xml", r.avtSCPD)
@@ -151,6 +165,9 @@ func (r *Renderer) autoAdvance() {
 // Close stops the server.
 func (r *Renderer) Close() {
 	r.mu.Lock()
+	if !r.closed {
+		close(r.stop)
+	}
 	r.closed = true
 	r.mu.Unlock()
 	r.Server.Close()
@@ -494,20 +511,53 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 // later applies a state change now, or after Options.Lag. It is called with r.mu
 // held; fn reports whether subscribers should be notified. Delayed changes notify
 // both services, which is harmless for the control point.
+//
+// Delayed changes take effect in the order the commands arrived, as on a real
+// renderer. (Separate timers with the same delay may fire in any order, which once
+// let an unmute overtake the seek before it.)
 func (r *Renderer) later(fn func() bool, notify *bool) {
 	if r.o.Lag <= 0 {
 		*notify = fn()
 		return
 	}
-	time.AfterFunc(r.o.Lag, func() {
-		r.mu.Lock()
-		n := fn()
-		r.mu.Unlock()
-		if n {
-			r.notifyAVT()
-			r.notifyRC()
+	r.lagged = append(r.lagged, laggedChange{due: time.Now().Add(r.o.Lag), fn: fn})
+	select {
+	case r.wake <- struct{}{}:
+	default:
+	}
+}
+
+// applyLagged applies delayed changes one at a time, in order, each when it is due.
+func (r *Renderer) applyLagged() {
+	for {
+		select {
+		case <-r.stop:
+			return
+		case <-r.wake:
 		}
-	})
+		for {
+			r.mu.Lock()
+			if len(r.lagged) == 0 {
+				r.mu.Unlock()
+				break
+			}
+			c := r.lagged[0]
+			r.mu.Unlock()
+			select {
+			case <-r.stop:
+				return
+			case <-time.After(time.Until(c.due)):
+			}
+			r.mu.Lock()
+			r.lagged = r.lagged[1:]
+			n := c.fn()
+			r.mu.Unlock()
+			if n {
+				r.notifyAVT()
+				r.notifyRC()
+			}
+		}
+	}
 }
 
 func (r *Renderer) events(w http.ResponseWriter, req *http.Request) {
