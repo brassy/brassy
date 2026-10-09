@@ -159,9 +159,12 @@ func (a *API) resolveTracks(r *http.Request, q queueRequest) ([]int64, error) {
 	case q.Folder != nil:
 		tracks, err = a.Library.FolderTracks(ctx, *q.Folder)
 	case q.PlaylistID > 0:
-		return nil, errBadRequest("playlists are not supported yet")
+		if _, err := a.Library.Playlist(ctx, q.PlaylistID); err != nil {
+			return nil, err
+		}
+		tracks, err = a.Library.PlaylistTracks(ctx, q.PlaylistID)
 	default:
-		return nil, errBadRequest("one of trackIds, albumId, artistId or folder is required")
+		return nil, errBadRequest("one of trackIds, albumId, artistId, playlistId or folder is required")
 	}
 	if err != nil {
 		return nil, err

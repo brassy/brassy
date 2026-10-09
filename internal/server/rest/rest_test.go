@@ -250,4 +250,83 @@ func TestBrowserPlayback(t *testing.T) {
 	if snap := s.do(t, "GET", dev, nil, 200); snap["queueLength"].(float64) != 0 {
 		t.Fatalf("after clear: %v", snap)
 	}
+
+	// A playlist can be queued.
+	pl := s.do(t, "POST", "/playlists", map[string]any{"name": "Mix", "trackIds": []int64{22, 11, 22}}, 201)
+	s.do(t, "POST", dev+"/queue", map[string]any{"playlistId": pl["id"], "mode": "replace"}, 200)
+	if snap := s.do(t, "GET", dev, nil, 200); snap["queueLength"].(float64) != 3 {
+		t.Fatalf("queued playlist: %v", snap)
+	}
+	s.do(t, "POST", dev+"/queue", map[string]any{"playlistId": 999, "mode": "append"}, 404)
+}
+
+func TestPlaylistEndpoints(t *testing.T) {
+	s := newTestServer(t)
+	ids := func(p map[string]any) string {
+		var out []string
+		for _, tr := range p["tracks"].([]any) {
+			out = append(out, fmt.Sprint(tr.(map[string]any)["id"]))
+		}
+		return strings.Join(out, " ")
+	}
+	p := s.do(t, "POST", "/playlists", map[string]any{"name": "Road trip", "trackIds": []int64{11, 12}}, 201)
+	path := fmt.Sprintf("/playlists/%v", p["id"])
+	if p["trackCount"].(float64) != 2 || p["durationMs"].(float64) != 360000 || p["readOnly"] != false {
+		t.Fatalf("created: %v", p)
+	}
+	p = s.do(t, "POST", path+"/items", map[string]any{"trackIds": []int64{21}, "position": 1}, 200)
+	if ids(p) != "11 21 12" {
+		t.Fatalf("after insert: %s", ids(p))
+	}
+	s.do(t, "POST", path+"/items", map[string]any{"trackIds": []int64{13}}, 200)
+	p = s.do(t, "PATCH", path+"/items", map[string]any{"move": map[string]int{"from": 3, "to": 0}}, 200)
+	if ids(p) != "13 11 21 12" {
+		t.Fatalf("after move: %s", ids(p))
+	}
+	p = s.do(t, "PATCH", path+"/items", map[string]any{"remove": []int{1, 2}}, 200)
+	if ids(p) != "13 12" {
+		t.Fatalf("after remove: %s", ids(p))
+	}
+	if p = s.do(t, "PATCH", path, map[string]any{"name": "Night drive"}, 200); p["name"] != "Night drive" {
+		t.Fatalf("rename: %v", p)
+	}
+	list := s.do(t, "GET", "/playlists", nil, 200)["items"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["name"] != "Night drive" {
+		t.Fatalf("list: %v", list)
+	}
+
+	resp, err := http.Get(s.URL + Prefix + path + "/export.m3u8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.Header.Get("Content-Type") != "audio/x-mpegurl; charset=utf-8" ||
+		!strings.Contains(resp.Header.Get("Content-Disposition"), "Night%20drive.m3u8") ||
+		!strings.HasPrefix(string(body), "#EXTM3U\n#PLAYLIST:Night drive\n#EXTINF:180,The Testers - Song 1.3\n") {
+		t.Errorf("export: %s %s\n%s", resp.Header.Get("Content-Type"), resp.Header.Get("Content-Disposition"), body)
+	}
+
+	for _, c := range []struct {
+		method, path string
+		body         any
+		want         int
+	}{
+		{"POST", "/playlists", map[string]any{"name": " "}, 400},
+		{"POST", path + "/items", map[string]any{"trackIds": []int64{999}}, 400},
+		{"PATCH", path + "/items", map[string]any{}, 400},
+		{"PATCH", path + "/items", map[string]any{"remove": []int{9}}, 400},
+		{"GET", "/playlists/999", nil, 404},
+	} {
+		s.do(t, c.method, c.path, c.body, c.want)
+	}
+	if _, err := s.db.W.Exec(`INSERT INTO playlist(id, name, source_path, created_at, updated_at)
+		VALUES (50, 'Imported', '/music/list.m3u', 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if e := s.do(t, "DELETE", "/playlists/50", nil, 403); e["error"].(map[string]any)["code"] != "read_only" {
+		t.Errorf("read-only error: %v", e)
+	}
+	s.do(t, "DELETE", path, nil, 204)
+	s.do(t, "GET", path, nil, 404)
 }

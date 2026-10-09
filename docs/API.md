@@ -51,7 +51,7 @@ OpenSubsonic (`/rest/*`) and UPnP are separate and are documented in [PROTOCOLS.
 |---|---|---|
 | GET | `/sessions/{deviceId}` | `{ state, index, positionMs, durationMs, volume, muted, shuffle, repeat, track }` |
 | GET | `/sessions/{deviceId}/queue` | Paginated queue items |
-| POST | `/sessions/{deviceId}/queue` | `{ trackIds?, albumId?, artistId?, folder?, mode: "replace"\|"append"\|"next", play: bool, startIndex? }` (`playlistId` arrives with playlists in M8) |
+| POST | `/sessions/{deviceId}/queue` | `{ trackIds?, albumId?, artistId?, folder?, mode: "replace"\|"append"\|"next", play: bool, startIndex? }` (`playlistId` queues a playlist) |
 | PATCH | `/sessions/{deviceId}/queue` | `{ move: {from, to} }` or `{ remove: [positions] }` |
 | DELETE | `/sessions/{deviceId}/queue` | Clear |
 | POST | `/sessions/{deviceId}/play` | `{ index? }` |
@@ -63,8 +63,21 @@ OpenSubsonic (`/rest/*`) and UPnP are separate and are documented in [PROTOCOLS.
 
 ## Playlists
 
-`GET/POST /playlists`, `GET/PATCH/DELETE /playlists/{id}`,
-`POST /playlists/{id}/items` `{ trackIds, position? }`, and `GET /playlists/{id}/export.m3u8`.
+| Method | Path | Body / notes |
+|---|---|---|
+| GET | `/playlists` | `{ items: PlaylistSummary[] }`, by name |
+| POST | `/playlists` | `{ name, comment?, trackIds? }` → `201` with the playlist |
+| GET | `/playlists/{id}` | The playlist with its tracks in order (a track can appear more than once) |
+| PATCH | `/playlists/{id}` | `{ name?, comment? }` |
+| DELETE | `/playlists/{id}` | `204` |
+| POST | `/playlists/{id}/items` | `{ trackIds, position? }`: insert before `position`, or append |
+| PATCH | `/playlists/{id}/items` | `{ move: {from, to} }` or `{ remove: [positions] }` |
+| GET | `/playlists/{id}/export.m3u8` | Extended M3U with absolute file paths, as a download |
+
+Changes return the updated playlist. Unknown tracks or positions and an empty name are `400`.
+Playlists imported from m3u files in the music folders (`readOnly: true`) cannot be changed or
+deleted through the API (`403`, code `read_only`). A playlist holds at most 10,000 tracks.
+Play one with `POST /sessions/{deviceId}/queue` `{ playlistId }`.
 
 ## UPnP callbacks (outside `/api/v1`)
 

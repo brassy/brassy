@@ -1,0 +1,155 @@
+package library
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/tallica/music-server/internal/store"
+)
+
+// newTestLibrary returns a library with tracks 1..n of 60 s each.
+func newTestLibrary(t *testing.T, n int) (*Service, *store.DB) {
+	t.Helper()
+	ctx := context.Background()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.W.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO library_root(id, path, name) VALUES (1, '/music', 'Music')`)
+	exec(`INSERT INTO artwork(id, hash, source, mime) VALUES (7, 'h', 'folder', 'image/jpeg')`)
+	exec(`INSERT INTO album(id, title, sort_title, album_artist, group_key, artwork_id, added_at, updated_at)
+		VALUES (1, 'Album', 'Album', 'Artist', 'k', 7, 0, 0)`)
+	for i := 1; i <= n; i++ {
+		exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, album_id, title, artist, track_no, duration_ms,
+			codec, container, mime, lossless, added_at, updated_at)
+			VALUES (?, 1, ?, 'Album', 100, 0, 1, ?, 'Artist', ?, 60000, 'flac', 'flac', 'audio/flac', 1, 0, 0)`,
+			i, fmt.Sprintf("/music/Album/%02d.flac", i), fmt.Sprintf("Song %d", i), i)
+	}
+	return New(db), db
+}
+
+func trackIDs(p *Playlist) string {
+	ids := make([]string, len(p.Tracks))
+	for i, t := range p.Tracks {
+		ids[i] = fmt.Sprint(t.ID)
+	}
+	return strings.Join(ids, " ")
+}
+
+func TestPlaylistLifecycle(t *testing.T) {
+	lib, db := newTestLibrary(t, 5)
+	ctx := context.Background()
+	before, _ := store.SystemUpdateID(ctx, db.R)
+
+	p, err := lib.CreatePlaylist(ctx, "  Road trip ", "", []int64{3, 1, 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Name != "Road trip" || trackIDs(p) != "3 1 3" || p.TrackCount != 3 || p.DurationMS != 180000 ||
+		p.ReadOnly || p.Artwork == nil || p.Artwork.ID != 7 {
+		t.Fatalf("created %+v (tracks %s)", p.PlaylistSummary, trackIDs(p))
+	}
+
+	steps := []struct {
+		name string
+		do   func() (*Playlist, error)
+		want string
+	}{
+		{"insert at 1", func() (*Playlist, error) { return lib.AddPlaylistTracks(ctx, p.ID, []int64{5, 4}, 1) }, "3 5 4 1 3"},
+		{"append", func() (*Playlist, error) { return lib.AddPlaylistTracks(ctx, p.ID, []int64{2}, -1) }, "3 5 4 1 3 2"},
+		{"move first to last", func() (*Playlist, error) { return lib.MovePlaylistItem(ctx, p.ID, 0, 5) }, "5 4 1 3 2 3"},
+		{"move last to second", func() (*Playlist, error) { return lib.MovePlaylistItem(ctx, p.ID, 5, 1) }, "5 3 4 1 3 2"},
+		{"remove duplicates by position", func() (*Playlist, error) { return lib.RemovePlaylistItems(ctx, p.ID, []int{1, 4}) }, "5 4 1 2"},
+	}
+	for _, s := range steps {
+		got, err := s.do()
+		if err != nil {
+			t.Fatalf("%s: %v", s.name, err)
+		}
+		if trackIDs(got) != s.want {
+			t.Fatalf("%s: %s, want %s", s.name, trackIDs(got), s.want)
+		}
+	}
+
+	name, comment := "Night drive", "for later"
+	p, err = lib.UpdatePlaylist(ctx, p.ID, PlaylistPatch{Name: &name, Comment: &comment})
+	if err != nil || p.Name != name || p.Comment != comment || trackIDs(p) != "5 4 1 2" {
+		t.Fatalf("update: %+v, %v", p, err)
+	}
+	if after, _ := store.SystemUpdateID(ctx, db.R); after <= before {
+		t.Error("playlist changes must bump the system update ID")
+	}
+
+	list, err := lib.Playlists(ctx)
+	if err != nil || len(list) != 1 || list[0].TrackCount != 4 {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	_, m3u, err := lib.PlaylistM3U8(ctx, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "#EXTM3U\n#PLAYLIST:Night drive\n#EXTINF:60,Artist - Song 5\n/music/Album/05.flac\n"
+	if !strings.HasPrefix(string(m3u), want) || strings.Count(string(m3u), "#EXTINF") != 4 {
+		t.Errorf("m3u8 =\n%s", m3u)
+	}
+
+	if err := lib.DeletePlaylist(ctx, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.Playlist(ctx, p.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("after delete: %v", err)
+	}
+}
+
+func TestPlaylistErrors(t *testing.T) {
+	lib, db := newTestLibrary(t, 2)
+	ctx := context.Background()
+	p, err := lib.CreatePlaylist(ctx, "Mine", "", []int64{1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := " "
+	for name, err := range map[string]error{
+		"empty name":       func() error { _, err := lib.CreatePlaylist(ctx, " ", "", nil); return err }(),
+		"rename to empty":  func() error { _, err := lib.UpdatePlaylist(ctx, p.ID, PlaylistPatch{Name: &empty}); return err }(),
+		"unknown track":    func() error { _, err := lib.AddPlaylistTracks(ctx, p.ID, []int64{99}, -1); return err }(),
+		"nothing to add":   func() error { _, err := lib.AddPlaylistTracks(ctx, p.ID, nil, -1); return err }(),
+		"bad position":     func() error { _, err := lib.RemovePlaylistItems(ctx, p.ID, []int{1}); return err }(),
+		"bad move":         func() error { _, err := lib.MovePlaylistItem(ctx, p.ID, 0, 3); return err }(),
+		"unknown playlist": func() error { _, err := lib.AddPlaylistTracks(ctx, 99, []int64{1}, -1); return err }(),
+	} {
+		want := ErrInvalid
+		if name == "unknown playlist" {
+			want = ErrNotFound
+		}
+		if !errors.Is(err, want) {
+			t.Errorf("%s: %v, want %v", name, err, want)
+		}
+	}
+
+	// Playlists imported from m3u files cannot be changed through the API.
+	if _, err := db.W.Exec(`INSERT INTO playlist(id, name, source_path, created_at, updated_at)
+		VALUES (50, 'Imported', '/music/list.m3u', 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.AddPlaylistTracks(ctx, 50, []int64{1}, -1); !errors.Is(err, ErrReadOnly) {
+		t.Errorf("add to imported: %v", err)
+	}
+	if err := lib.DeletePlaylist(ctx, 50); !errors.Is(err, ErrReadOnly) {
+		t.Errorf("delete imported: %v", err)
+	}
+	if got, err := lib.Playlist(ctx, 50); err != nil || !got.ReadOnly {
+		t.Errorf("imported playlist = %+v, %v", got, err)
+	}
+}
