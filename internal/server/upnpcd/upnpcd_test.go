@@ -202,3 +202,5 @@ func TestSearchReplies(t *testing.T) {
 		t.Errorf("a NOTIFY got %d replies", len(r))
 	}
 }
+
+func mustAddr(s string) netip.Addr { return netip.MustParseAddr(s) }

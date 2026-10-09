@@ -286,6 +286,13 @@ URLs in `upnp.renderers`. These are added at start-up and re-checked on every se
   - Track resources link to `/stream/{id}` and album art to `/art/{id}?size=600` (JPEG, so
     `JPEG_SM`), on the address and port the client connected to. MIME parameters (such as
     `codecs=opus`) are dropped from `protocolInfo`.
+  - Eventing (GENA): `SUBSCRIBE` (new, or a renewal by `SID`) and `UNSUBSCRIBE` on both services,
+    with timeouts capped at 30 minutes and at most 64 subscriptions. The initial event carries
+    every evented variable (`SystemUpdateID` and an empty `ContainerUpdateIDs`; `SourceProtocolInfo`,
+    `SinkProtocolInfo` and `CurrentConnectionIDs`). `SystemUpdateID` is checked every 2 s, which
+    also keeps its events within the spec's 0.5 Hz limit, and subscribers are notified when a scan
+    changes it. Callback URLs must be HTTP URLs on the subscriber's own IP address, so a
+    subscription cannot aim event messages at another host.
   - Tested with VLC (browse, artwork, playback) and the WiiM Home app (lists the server and
     browses it; playback through it to verify). The WiiM Home app appears to list a server only
     once it has content.

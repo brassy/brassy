@@ -10,16 +10,21 @@ import (
 // sourceMIMEs are the content types the scanner records for audio files.
 var sourceMIMEs = []string{"audio/flac", "audio/mpeg", "audio/mp4", "audio/wav", "audio/aiff", "audio/ogg"}
 
+// sourceProtocolInfo lists what the server can send, one protocolInfo per format.
+func sourceProtocolInfo() string {
+	infos := make([]string, len(sourceMIMEs))
+	for i, m := range sourceMIMEs {
+		infos[i] = stream.ProtocolInfo(m, false)
+	}
+	return strings.Join(infos, ",")
+}
+
 // cmHandlers implements ConnectionManager:1. The server only serves HTTP GET, so
 // there is a single, implicit connection 0 (ConnectionManager:1, section 2.4).
 func (s *Server) cmHandlers() map[string]handler {
 	return map[string]handler{
 		"GetProtocolInfo": func(context.Context, map[string]string) (map[string]string, error) {
-			infos := make([]string, len(sourceMIMEs))
-			for i, m := range sourceMIMEs {
-				infos[i] = stream.ProtocolInfo(m, false)
-			}
-			return map[string]string{"Source": strings.Join(infos, ","), "Sink": ""}, nil
+			return map[string]string{"Source": sourceProtocolInfo(), "Sink": ""}, nil
 		},
 		"GetCurrentConnectionIDs": func(context.Context, map[string]string) (map[string]string, error) {
 			return map[string]string{"ConnectionIDs": "0"}, nil

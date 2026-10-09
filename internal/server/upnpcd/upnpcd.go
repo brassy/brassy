@@ -43,9 +43,10 @@ type Options struct {
 
 // Server is the MediaServer device.
 type Server struct {
-	o   Options
-	log zerolog.Logger
-	udn string
+	o      Options
+	log    zerolog.Logger
+	udn    string
+	events *events
 }
 
 // New loads (or creates) the device's UDN, which stays the same across restarts so
@@ -61,7 +62,7 @@ func New(ctx context.Context, o Options) (*Server, error) {
 			return nil, err
 		}
 	}
-	return &Server{o: o, log: o.Log.With().Str("component", "mediaserver").Logger(), udn: udn}, nil
+	return &Server{o: o, log: o.Log.With().Str("component", "mediaserver").Logger(), udn: udn, events: newEvents()}, nil
 }
 
 // UDN returns the device's unique device name ("uuid:…").
@@ -74,6 +75,8 @@ func (s *Server) Register(mux *http.ServeMux) {
 	for _, svc := range services {
 		mux.Handle("GET "+svc.scpdPath(), h(func(w http.ResponseWriter, r *http.Request) { serveSCPD(w, svc) }))
 		mux.Handle("POST "+svc.controlPath(), h(func(w http.ResponseWriter, r *http.Request) { s.serveControl(w, r, svc) }))
+		mux.Handle("SUBSCRIBE "+svc.eventPath(), h(func(w http.ResponseWriter, r *http.Request) { s.serveSubscribe(w, r, svc) }))
+		mux.Handle("UNSUBSCRIBE "+svc.eventPath(), h(func(w http.ResponseWriter, r *http.Request) { s.serveUnsubscribe(w, r, svc) }))
 	}
 	// Anything else under the device's path is answered here, so unexpected requests
 	// from clients are logged instead of falling through to the web UI.
@@ -105,6 +108,7 @@ func (r *statusRecorder) WriteHeader(code int) {
 // Run advertises the device over SSDP until ctx is done.
 func (s *Server) Run(ctx context.Context) error {
 	s.log.Info().Str("name", s.o.Name).Str("udn", s.udn).Msg("UPnP media server started")
+	go s.watchUpdates(ctx)
 	return s.advertise(ctx)
 }
 
