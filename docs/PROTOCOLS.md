@@ -43,7 +43,7 @@ the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
 | DSD (DSF/DFF), APE, WavPack, Opus | Uncertain or unlikely | Transcode to FLAC if they aren't in the sink list | WiiM Pro Plus sink list has APE, not DSD, WavPack or Opus; playback to verify |
 | Max sample rate | 192 kHz | Test files at 352.8/384 kHz should be downsampled | to verify |
 | Volume range | 0–100 on RenderingControl `Master` | Compare UI and WiiM Home app | WiiM Pro Plus: reported and set over RenderingControl; comparison with the WiiM Home app to verify |
-| Switching to Spotify detaches the session | `CurrentTrackURI` changes to a foreign URI | Start Spotify Connect while musicd plays | to verify |
+| Switching to Spotify detaches the session | `CurrentTrackURI` changes to a foreign URI | Start Spotify Connect while musicd plays | WiiM Pro Plus: yes. It pauses, stops, reports a `spotify:track:…` URI, and the session detaches once that plays |
 | Now-playing metadata and art in the WiiM Home app | From the DIDL-Lite sent with each URI | Check the app while musicd plays | to verify |
 | Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 | to verify |
 | LinkPlay HTTP API | `https://<ip>/httpapi.asp?command=getStatusEx` | `curl -k` | to verify |
