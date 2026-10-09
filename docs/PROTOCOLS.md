@@ -273,6 +273,22 @@ URLs in `upnp.renderers`. These are added at start-up and re-checked on every se
     uses the local address on the searcher's subnet.
   - ConnectionManager serves HTTP GET only, so it reports a single implicit connection `0`, and
     `GetProtocolInfo` lists the source formats the scanner records.
+  - The browse tree as built: `0` holds `albums` (A–Z), `recent` (recently added, 100 at most),
+    `artists` (track artists → every album they appear on), `albumartists` (→ their own albums and
+    compilations), `genres` → albums, `decades` (`d:1990`, decades without albums are left out) →
+    albums, `folders` (`f:<rootId>/<dir>` → sub-folders, then tracks) and `played` (recently
+    played albums, 100 at most). Albums (`al:`) hold tracks (`t:`). Playlists are left out until
+    musicd has them. An album's parent is always `albums` and a track's is its album (or its
+    folder when listed there), whichever path led to it.
+  - Children come in a fixed order; `SortCriteria` is ignored and `SortCaps` is empty. A response
+    holds at most 500 objects, with `TotalMatches` giving the full count, so clients page with
+    `StartingIndex`. `Filter` is ignored and all properties are returned.
+  - Track resources link to `/stream/{id}` and album art to `/art/{id}?size=600` (JPEG, so
+    `JPEG_SM`), on the address and port the client connected to. MIME parameters (such as
+    `codecs=opus`) are dropped from `protocolInfo`.
+  - Tested with VLC (browse, artwork, playback) and the WiiM Home app (lists the server and
+    browses it; playback through it to verify). The WiiM Home app appears to list a server only
+    once it has content.
 
 ### HTTP stream requirements (shared by all protocols)
 

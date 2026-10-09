@@ -114,6 +114,12 @@ type Genre struct {
 	TrackCount int    `json:"trackCount,omitempty"`
 }
 
+// Decade is a decade with the number of albums from it.
+type Decade struct {
+	Year       int `json:"year"` // first year of the decade, e.g. 1990
+	AlbumCount int `json:"albumCount"`
+}
+
 // FolderEntry is a sub-folder in a folder listing.
 type FolderEntry struct {
 	Name       string `json:"name"`

@@ -51,7 +51,7 @@ func (s *Server) serveControl(w http.ResponseWriter, r *http.Request, svc *servi
 			return
 		}
 	}
-	out, err := h(r.Context(), in)
+	out, err := h(withBaseURL(r.Context(), r), in)
 	if err != nil {
 		var ue *upnpError
 		if !errors.As(err, &ue) {
