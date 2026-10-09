@@ -24,29 +24,49 @@ A DLNA setup normally has a "3-box" model: server, renderer and a separate contr
 - Gapless playback works because we push the next track early with `SetNextAVTransportURI`.
 - The server is the brain and players are thin, so switching controllers never loses state.
 
-## WiiM Pro capabilities (to verify on real hardware)
+## WiiM capabilities (partly verified on hardware)
 
-The control point is implemented and tested in CI against a fake renderer (`internal/player/upnp/upnptest`).
-**None of the rows below has been verified on a WiiM Pro yet.** Fill in the "Result" column, with the
-firmware version, from the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
-Until then, every entry is an expectation, not a fact.
+The control point is tested in CI against a fake renderer (`internal/player/upnp/upnptest`) and has
+been used on a **WiiM Pro Plus** (firmware version not recorded). The "Result" column records what
+those sessions showed; everything still marked "to verify" is an expectation, not a fact. **Nothing
+has been verified on a WiiM Pro yet.** Fill in the remaining rows, with the firmware version, from
+the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
 
 | Item | Expected | Verify how | Result |
 |---|---|---|---|
-| UPnP MediaRenderer | Yes (AVTransport:1, RenderingControl:1, ConnectionManager:1) | Device Spy or `gssdp-discover` | to verify |
-| Appears in the device picker within 5 s | Yes (M-SEARCH is sent 3 times at start-up) | Start musicd, open the device menu | to verify |
-| `SetNextAVTransportURI` | Expected to work, but gapless behaviour varies by firmware | Play a gapless album and listen at the track boundaries | to verify |
+| UPnP MediaRenderer | Yes (AVTransport:1, RenderingControl:1, ConnectionManager:1) | Device Spy or `gssdp-discover` | WiiM Pro Plus: yes, discovered and driven over AVTransport and RenderingControl |
+| Appears in the device picker within 5 s | Yes (M-SEARCH is sent 3 times at start-up) | Start musicd, open the device menu | WiiM Pro Plus: yes, found 0.4–2 s after start-up |
+| `SetNextAVTransportURI` | Expected to work, but gapless behaviour varies by firmware | Play a gapless album and listen at the track boundaries | WiiM Pro Plus: listed in the SCPD and tracks advance; gapless listening test to verify |
 | GENA `LastChange` events | Expected for AVTransport and RenderingControl | Debug log shows no "polling only" message | to verify |
-| FLAC | Up to 24-bit/192 kHz | `GetProtocolInfo` sink list (shown on the Devices page), then play test files | to verify |
-| WAV / AIFF / ALAC / AAC / MP3 / OGG | Most of these are expected to work | `GetProtocolInfo` plus test files | to verify |
-| DSD (DSF/DFF), APE, WavPack, Opus | Uncertain or unlikely | Transcode to FLAC if they aren't in the sink list | to verify |
+| FLAC | Up to 24-bit/192 kHz | `GetProtocolInfo` sink list (shown on the Devices page), then play test files | WiiM Pro Plus: 16-bit/44.1 kHz plays; hi-res to verify |
+| WAV / AIFF / ALAC / AAC / MP3 / OGG | Most of these are expected to work | `GetProtocolInfo` plus test files | WiiM Pro Plus sink list: WAV, MP3, WMA, AAC (ADTS, M4A), AC3, Ogg, APE, FLAC (no AIFF); playback to verify |
+| DSD (DSF/DFF), APE, WavPack, Opus | Uncertain or unlikely | Transcode to FLAC if they aren't in the sink list | WiiM Pro Plus sink list has APE, not DSD, WavPack or Opus; playback to verify |
 | Max sample rate | 192 kHz | Test files at 352.8/384 kHz should be downsampled | to verify |
-| Volume range | 0–100 on RenderingControl `Master` | Compare UI and WiiM Home app | to verify |
+| Volume range | 0–100 on RenderingControl `Master` | Compare UI and WiiM Home app | WiiM Pro Plus: reported and set over RenderingControl; comparison with the WiiM Home app to verify |
 | Switching to Spotify detaches the session | `CurrentTrackURI` changes to a foreign URI | Start Spotify Connect while musicd plays | to verify |
 | Now-playing metadata and art in the WiiM Home app | From the DIDL-Lite sent with each URI | Check the app while musicd plays | to verify |
 | Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 | to verify |
 | LinkPlay HTTP API | `https://<ip>/httpapi.asp?command=getStatusEx` | `curl -k` | to verify |
 | LinkPlay `getPlayerStatus` `mode` values | 31 = Spotify Connect, 40 = line in, 43 = optical (community docs) | Switch inputs and compare | to verify |
+
+### Observed WiiM Pro Plus behaviour
+
+Seen in trace logs (`--log-level trace`) while testing musicd on a WiiM Pro Plus. Each is handled
+by the session or the UPnP driver, and reproduced by `fakerenderer -wiim` and the integration tests.
+
+| Behaviour | How musicd handles it |
+|---|---|
+| Reports `THIRD-DLNA` as `CurrentTrackURI` and `TrackURI` while playing our stream | Non-URI values are ignored; `AVTransportURI` or `GetMediaInfo` gives the real URI |
+| Reports the track's full duration as `RelTime` whenever stopped, even mid-track | End of track is judged from musicd's own position estimate |
+| Reports `STOPPED` for a moment while seeking, and the old position, 0:00 or the duration first | Contradicting reports are ignored until a position near the target arrives |
+| Right after a track switch, reports the new URI with the previous track's position | After every load, far-off positions are ignored until the start position is confirmed |
+| Ignores `Seek` sent while stopped before `Play` | The resume position is sought again once it reports `PLAYING`, muted until then |
+| Starts playing when sent `Seek` while paused; a `Play` right after it can resume the old position | A seek while paused is kept until Play, then performed once playing, muted |
+| Seeks by byte offset and lands up to about 2.5 s before the target | Positions within 3 s confirm a seek; the bar waits for it to catch up |
+| Keeps reporting the same second for a moment while it rebuffers after a seek | The bar starts only once the reported position advances |
+| The first `PAUSED` report can carry a position up to 2 s old; the accurate one follows | While paused, reports less than 2.5 s off are ignored |
+| Can still answer `PLAYING` from a poll that started before a pause | Expectations stay in force for a second after the player confirms a command |
+| Closes idle HTTP connections abruptly (`EOF`) | Each SOAP request uses a fresh connection and is retried once |
 
 These findings feed a **device profile** (see Transcoding below). We never hardcode assumptions:
 the renderer's `GetProtocolInfo` sink list is the primary source of truth, and the profile adds

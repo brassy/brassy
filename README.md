@@ -57,8 +57,8 @@ make build
 ```
 
 Network players are found with SSDP, so musicd must run on the same network as them (on Docker,
-use `--network host`). Playback on a real WiiM Pro is not verified yet: see the capability table in
-[docs/PROTOCOLS.md](docs/PROTOCOLS.md#wiim-pro-capabilities-to-verify-on-real-hardware).
+use `--network host`). Playback has been tested on a WiiM Pro Plus, but not yet on a WiiM Pro: see
+the capability table in [docs/PROTOCOLS.md](docs/PROTOCOLS.md#wiim-capabilities-partly-verified-on-hardware).
 
 ## License
 

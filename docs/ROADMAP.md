@@ -10,7 +10,7 @@ Each milestone ends in a working, releasable state with a `CHANGELOG.md` entry a
 | M0 | Implemented |
 | M1 | Implemented. A 10k-track synthetic library scans in about 4 s; an unchanged rescan takes well under 1 s |
 | M2 | Implemented and tested in a headless browser (play, seek, auto-advance, queue restored after restart) |
-| M3 | Implemented and tested against a simulated renderer. **Acceptance on a real WiiM Pro is pending**, so `v0.1.0` is not tagged yet |
+| M3 | Implemented and tested against a simulated renderer. On a WiiM Pro Plus: discovery, play, pause, seek, next, previous, volume and moving playback between players work. **Still pending:** a gapless listening test, Spotify takeover, WiiM Home app metadata, and acceptance on a WiiM Pro, so `v0.1.0` is not tagged yet |
 
 ## M0: Project skeleton
 
