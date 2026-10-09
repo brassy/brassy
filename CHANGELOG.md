@@ -9,6 +9,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-10-09
+
 ### Added
 
 - Architecture and planning documentation: README, architecture, protocols, data model, API,
@@ -108,4 +110,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - `log.level` accepts `trace`, which logs every status report from the players.
 - `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.
 
-[Unreleased]: https://github.com/tallica/music-server/commits/master
+[Unreleased]: https://github.com/tallica/music-server/compare/v0.1.0...master
+[0.1.0]: https://github.com/tallica/music-server/releases/tag/v0.1.0
