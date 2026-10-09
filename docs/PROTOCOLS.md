@@ -142,10 +142,19 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
   when the renderer answers. Once the
   player confirms a command, the expectation stays in force for another second, because a poll
   that started before the command can still answer with the old state or position.
-- After every load, reports more than 2 s from the start position are ignored until one is near
+- After every load, reports more than 3 s from the start position are ignored until one is near
   it (for at most 4 s after the player starts): a WiiM Pro Plus reports the new URI with the
   previous track's position for a moment. Until the player confirms the start position, the
   session is published as `loading` and its position does not advance; the UI shows a spinner.
+  Resuming from pause and seeking while playing hold the position the same way (shown as playing,
+  not loading) until the renderer reports a position within 3 s of it: a WiiM Pro Plus seeks by
+  byte offset and has been seen landing up to about 2.5 s from the target, and reporting the old
+  position, 0:00 or the track's duration first. A confirming report less than 1.5 s off starts the
+  estimate from our own, finer position; otherwise the renderer's position is adopted.
+- A WiiM Pro Plus starts playing when it is sent `Seek` while paused. If a renderer reports
+  `PLAYING` within 4 s of a seek made while paused, the session sends `Pause` again.
+- For 5 s after any command, the control point polls every second even when the renderer is not
+  playing, so state changes the renderer makes on its own are noticed without events.
 - A renderer may report a placeholder instead of the track URI: a WiiM Pro Plus has been seen
   reporting `THIRD-DLNA` as `CurrentTrackURI` and `TrackURI` while playing our stream. Only values
   that are URIs (RFC 3986 scheme) count; otherwise `AVTransportURI` (from events, or

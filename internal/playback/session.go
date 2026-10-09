@@ -38,8 +38,9 @@ const (
 	// old state right after a command, which would make the UI flip back and forth.
 	commandGrace = 4 * time.Second
 	// seekTolerance is how far a reported position may differ from a seek target
-	// and still count as confirming it.
-	seekTolerance = 2 * time.Second
+	// and still count as confirming it. A WiiM Pro Plus seeks by byte offset and
+	// lands up to about 2.5 s from the target.
+	seekTolerance = 3 * time.Second
 	// positionJitter is how far behind our estimate a reported position may be
 	// without resyncing: UPnP renderers report whole seconds.
 	positionJitter = 1500 * time.Millisecond
@@ -135,11 +136,17 @@ type Session struct {
 	startAt time.Duration
 	// startMuted is set while the player is muted to hide the start of a track
 	// that is about to be sought to startAt.
-	startMuted  bool
-	scrobbled   bool
-	lastPersist time.Time
-	dirtyQueue  bool
-	dirtyState  bool
+	startMuted bool
+	// starting is set from a load until the player confirms the start position;
+	// meanwhile the session is shown as loading.
+	starting bool
+	// repauseUntil is set after a seek while paused: some renderers (a WiiM Pro
+	// Plus) start playing when they seek, so they are paused again.
+	repauseUntil time.Time
+	scrobbled    bool
+	lastPersist  time.Time
+	dirtyQueue   bool
+	dirtyState   bool
 }
 
 func newSession(svc *Service, id string) *Session {
@@ -231,6 +238,13 @@ func (s *Session) position() time.Duration {
 func (s *Session) setPos(p time.Duration) {
 	s.pos = p
 	s.posAt = time.Now()
+	s.starting = false
+}
+
+// holdPos shows p without advancing it until the player confirms it is playing
+// there (see syncPos).
+func (s *Session) holdPos(p time.Duration) {
+	s.pos, s.posAt = p, time.Time{}
 }
 
 // --- player attachment -----------------------------------------------------
@@ -369,6 +383,22 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	if s.dur == 0 && st.Duration > 0 && (st.URI == "" || SameStream(st.URI, s.curURL)) {
 		s.dur = st.Duration
 	}
+	if st.State == StatePlaying && s.state == StatePaused && now.Before(s.repauseUntil) {
+		// The renderer started playing because we sought while paused.
+		s.repauseUntil = time.Time{}
+		s.log.Debug().Msg("renderer started playing after a seek while paused; pausing it again")
+		c, cancel := s.playerCtx()
+		err := s.player.Pause(c)
+		cancel()
+		if err != nil {
+			s.log.Warn().Err(err).Msg("could not pause again after seeking")
+		}
+		s.expect(StatePaused)
+		if changed {
+			s.publish()
+		}
+		return
+	}
 	atEnd := st.State == StateStopped && s.dur > 0 && s.stopPos(st) >= s.dur-endSlack
 	if now.Before(s.expStateUntil) && st.State != s.expState && !atEnd {
 		// The renderer has not caught up with our last command yet.
@@ -482,6 +512,16 @@ func (s *Session) syncPos(p time.Duration, smooth bool) {
 		}
 		settle(&s.expPosUntil)
 	}
+	if s.state == StatePlaying && s.posAt.IsZero() {
+		// Playback (re)started where we expected: run the estimate from our
+		// finer position rather than the whole second reported.
+		if absDur(p-est) < positionJitter {
+			s.posAt, s.starting = time.Now(), false
+			return
+		}
+		s.setPos(p)
+		return
+	}
 	if smooth && !s.posAt.IsZero() {
 		diff, jitter := est-p, positionJitter
 		if s.state != StatePlaying {
@@ -579,7 +619,7 @@ func (s *Session) tick() {
 		s.unmuteAfterStart() // never leave the player muted
 	}
 	if s.state == StatePlaying && s.posAt.IsZero() && !time.Now().Before(s.expPosUntil) {
-		s.posAt = time.Now() // no confirming report came; estimate from here
+		s.posAt, s.starting = time.Now(), false // no confirming report came; estimate from here
 		s.publish()
 	}
 	if s.state == StateLoading && time.Since(s.loadStarted) > loadGrace {
@@ -670,7 +710,9 @@ func (s *Session) loadAt(pos int, autoplay bool, startAt time.Duration) error {
 	s.dur = item.Duration
 	// Show the resume position straight away; until the player reaches it, its
 	// reports (0:00, or the previous item's position) are ignored.
-	s.pos, s.posAt = startAt, time.Time{}
+	s.holdPos(startAt)
+	s.starting = true
+	s.repauseUntil = time.Time{}
 	s.scrobbled = false
 	s.detached = false
 	s.lastErr = ""
@@ -752,7 +794,7 @@ func (s *Session) seekToStart(reported time.Duration) {
 			s.log.Debug().Dur("position", target).Dur("reported", reported).Msg("resuming at the saved position")
 			// Hold the position until the renderer reports it got there; it
 			// may take a moment to rebuffer.
-			s.pos, s.posAt = target, time.Time{}
+			s.holdPos(target)
 			s.expPosUntil = time.Now().Add(commandGrace)
 			s.expect(StatePlaying) // ignore STOPPED/TRANSITIONING blips while seeking
 			return
@@ -858,7 +900,14 @@ func (s *Session) Play(ctx context.Context, index *int) error {
 				return &PlayerError{err}
 			}
 			s.state = StatePlaying
-			s.posAt = time.Now()
+			// Hold the position until the renderer reports playing near it: after
+			// a seek while paused, a WiiM first reports the old position, 0:00 or
+			// the track's duration.
+			s.holdPos(s.pos)
+			s.repauseUntil = time.Time{}
+			if limit := time.Now().Add(commandGrace); limit.After(s.expPosUntil) {
+				s.expPosUntil = limit
+			}
 			s.expect(StatePlaying)
 			s.publish()
 			return nil
@@ -889,6 +938,7 @@ func (s *Session) Pause(ctx context.Context) error {
 			return &PlayerError{err}
 		}
 		s.pos = pos
+		s.repauseUntil = time.Time{}
 		s.state = StatePaused
 		s.expect(StatePaused)
 		s.dirtyState = true
@@ -987,11 +1037,20 @@ func (s *Session) Seek(ctx context.Context, pos time.Duration) error {
 		if err := s.player.Seek(c, pos); err != nil {
 			return &PlayerError{err}
 		}
-		s.setPos(pos)
+		// While playing, hold the position until the renderer reports it;
+		// renderers take a moment to rebuffer and may land a little off the target.
+		if s.state == StatePlaying {
+			s.holdPos(pos)
+		} else {
+			s.setPos(pos)
+		}
 		s.expPosUntil = time.Now().Add(commandGrace)
 		// Renderers may report STOPPED or TRANSITIONING for a moment while seeking.
 		if s.state == StatePlaying || s.state == StatePaused {
 			s.expect(s.state)
+		}
+		if s.state == StatePaused {
+			s.repauseUntil = time.Now().Add(commandGrace)
 		}
 		s.publish()
 		return nil
@@ -1407,7 +1466,7 @@ func (s *Session) publishSnapshot() {
 		}
 	}
 	state := s.state
-	if state == StatePlaying && s.posAt.IsZero() {
+	if state == StatePlaying && s.posAt.IsZero() && s.starting {
 		state = StateLoading // started, but not yet confirmed at the right position
 	}
 	snap := &Snapshot{
@@ -1429,9 +1488,8 @@ func (s *Session) publishSnapshot() {
 	} else if s.curTrack != nil {
 		snap.DurationMS = s.curTrack.DurationMS
 	}
-	if snap.State == StatePlaying && snap.PositionAt == 0 {
-		snap.PositionAt = time.Now().UnixMilli()
-	}
+	// A playing session without a sample time is held at its position until
+	// the player confirms it (see holdPos); clients must not advance it.
 	s.snap.Store(snap)
 }
 

@@ -49,6 +49,9 @@ type Options struct {
 	// Play takes effect, so polls report the new URI with the old item's state and
 	// position, as a WiiM Pro Plus does.
 	StalePosition bool
+	// SeekPlays starts playback when seeking while paused, landing a second before
+	// the target, as a WiiM Pro Plus does.
+	SeekPlays bool
 	// UDN overrides the device's unique name (default: a fixed placeholder).
 	UDN string
 	// Addr is the listen address (default: a random port on 127.0.0.1).
@@ -425,6 +428,13 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 			break
 		}
 		target := parseHMS(a["Target"])
+		if r.o.SeekPlays && r.state == "PAUSED_PLAYBACK" {
+			r.later(func() bool {
+				r.pos, r.posAt, r.state = max(target-time.Second, 0), time.Now(), "PLAYING"
+				return true
+			}, &notifyAVT)
+			break
+		}
 		if r.o.SeekGlitch && r.state == "PLAYING" {
 			r.state = "STOPPED"
 			go r.notifyAVT()

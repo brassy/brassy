@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -20,6 +21,10 @@ const (
 	pollPlaying = time.Second
 	pollIdle    = 5 * time.Second
 	callTimeout = 5 * time.Second
+	// pollFastFor is how long after a command the renderer is polled as often as
+	// while playing: renderers change state then, sometimes on their own (a WiiM
+	// Pro Plus starts playing when it seeks while paused).
+	pollFastFor = 5 * time.Second
 	// maxFailures consecutive failed polls mark the renderer as gone.
 	maxFailures = 6
 )
@@ -45,6 +50,7 @@ type Renderer struct {
 	evented   map[string]bool // services with a live subscription
 	wake      chan struct{}
 	wakeNow   chan struct{}
+	fastUntil atomic.Int64 // unix nanoseconds; see pollFastFor
 	cancel    context.CancelFunc
 	done      chan struct{}
 }
@@ -300,6 +306,7 @@ func (r *Renderer) pokeNow() {
 }
 
 func (r *Renderer) poke() {
+	r.fastUntil.Store(time.Now().Add(pollFastFor).UnixNano())
 	select {
 	case r.wake <- struct{}{}:
 	default:
@@ -367,7 +374,8 @@ func resetTimer(t *time.Timer, d time.Duration) {
 func (r *Renderer) pollInterval() time.Duration {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.cur.State == playback.StatePlaying || r.cur.State == playback.StateLoading {
+	if r.cur.State == playback.StatePlaying || r.cur.State == playback.StateLoading ||
+		time.Now().UnixNano() < r.fastUntil.Load() {
 		return pollPlaying
 	}
 	return pollIdle

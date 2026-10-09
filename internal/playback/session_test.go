@@ -738,7 +738,7 @@ func TestResumeIgnoresPreviousItem(t *testing.T) {
 	}
 	to.status <- PlayerStatus{State: StatePlaying, URI: loaded, Position: 61 * time.Second, Volume: -1}
 	sync_(t, dst)
-	if snap := dst.Snapshot(); snap.State != StatePlaying || snap.PositionMS < 61000 || snap.PositionMS > 63000 {
+	if snap := dst.Snapshot(); snap.State != StatePlaying || snap.PositionMS < 60000 || snap.PositionMS > 63000 {
 		t.Fatalf("after the seek: state %s at %d ms", snap.State, snap.PositionMS)
 	}
 }
@@ -849,5 +849,104 @@ func TestPauseIgnoresStaleFirstReport(t *testing.T) {
 	sync_(t, s)
 	if pos := s.Snapshot().PositionMS; pos != paused {
 		t.Fatalf("paused at %d ms, then shown at %d ms", paused, pos)
+	}
+}
+
+// TestPlayAfterSeekWhilePaused: after seeking while paused, a WiiM's first reports
+// once playing again carry the old position, 0:00 or the track's duration. The
+// bar must stay at the sought position until the renderer reports playing
+// there, then run on from it without jumping.
+func TestPlayAfterSeekWhilePaused(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 1)
+	defer h.stop()
+	p := newFake("uuid:pauseseek", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	started(t, s, p, cur)
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 10 * time.Second, Volume: -1}
+	sync_(t, s)
+	if err := s.Pause(ctx); err != nil {
+		t.Fatal(err)
+	}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 10 * time.Second, Volume: -1}
+	if err := s.Seek(ctx, 90*time.Second+400*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 90 * time.Second, Volume: -1}
+	sync_(t, s)
+
+	if err := s.Play(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, pos := range []time.Duration{10 * time.Second, 0, 200 * time.Second} {
+		p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: pos, Volume: -1}
+	}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 90 * time.Second, Volume: -1}
+	p.status <- PlayerStatus{State: StateStopped, URI: cur, Position: 200 * time.Second, Volume: -1}
+	sync_(t, s)
+	// Shown playing (no spinner for a plain resume), with the bar held still.
+	if snap := s.Snapshot(); snap.State != StatePlaying || snap.PositionMS != 90400 || snap.PositionAt != 0 {
+		t.Fatalf("before the renderer confirmed: %s at %d ms (sampled at %d)", snap.State, snap.PositionMS, snap.PositionAt)
+	}
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 90 * time.Second, Volume: -1}
+	sync_(t, s)
+	if snap := s.Snapshot(); snap.State != StatePlaying || snap.PositionMS < 90400 || snap.PositionMS > 91000 {
+		t.Fatalf("after the renderer confirmed: %s at %d ms", snap.State, snap.PositionMS)
+	}
+}
+
+// TestSeekWhilePausedStaysPaused replays a WiiM Pro Plus log: seeking while paused
+// makes it start playing (first still reporting the old position), and it lands
+// about a second off the target. The session pauses it again and stays paused at
+// the target; after Play, the renderer's actual position is adopted.
+func TestSeekWhilePausedStaysPaused(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 1)
+	defer h.stop()
+	p := newFake("uuid:seekpaused", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	started(t, s, p, cur)
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 95 * time.Second, Volume: -1}
+	sync_(t, s)
+	if err := s.Pause(ctx); err != nil {
+		t.Fatal(err)
+	}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 95 * time.Second, Volume: -1}
+	sync_(t, s)
+
+	if err := s.Seek(ctx, 179500*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	p.status <- PlayerStatus{State: StateLoading, URI: cur, Position: 95 * time.Second, Volume: -1}
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 95 * time.Second, Volume: -1}
+	sync_(t, s)
+	if c := p.Calls(); c[len(c)-1] != "pause" {
+		t.Fatalf("renderer that started playing after the seek was not paused again: %v", c)
+	}
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 179 * time.Second, Volume: -1}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 178 * time.Second, Volume: -1}
+	sync_(t, s)
+	if snap := s.Snapshot(); snap.State != StatePaused || snap.PositionMS != 179500 {
+		t.Fatalf("after the seek: %s at %d ms", snap.State, snap.PositionMS)
+	}
+	if n := strings.Count(strings.Join(p.Calls(), ","), "pause"); n != 2 {
+		t.Errorf("pause sent %d times: %v", n, p.Calls())
+	}
+
+	if err := s.Play(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 177 * time.Second, Volume: -1}
+	sync_(t, s)
+	if snap := s.Snapshot(); snap.State != StatePlaying || snap.PositionMS < 177000 || snap.PositionMS > 177500 {
+		t.Fatalf("after play: %s at %d ms, want the renderer's 177 s", snap.State, snap.PositionMS)
 	}
 }

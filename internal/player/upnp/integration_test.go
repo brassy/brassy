@@ -502,7 +502,7 @@ func TestWiiMLikeNextAndPause(t *testing.T) {
 	for _, events := range []bool{true, false} {
 		t.Run(fmt.Sprintf("events=%v", events), func(t *testing.T) {
 			r := newRig(t, upnptest.Options{Lag: 300 * time.Millisecond, TrackURIPlaceholder: "THIRD-DLNA",
-				StoppedAtDuration: true, SeekGlitch: true, StalePosition: true, NoEvents: !events})
+				StoppedAtDuration: true, SeekGlitch: true, StalePosition: true, SeekPlays: true, NoEvents: !events})
 			ctx := context.Background()
 			s, _ := r.svc.Session(r.fake.UDN)
 			if err := s.Enqueue(ctx, []int64{1, 2}, playback.ModeReplace, true, 0); err != nil {
@@ -536,6 +536,36 @@ func TestWiiMLikeNextAndPause(t *testing.T) {
 				if snap.State != playback.StatePaused || snap.PositionMS != paused {
 					t.Fatalf("after pause at %d ms: %s at %d ms", paused, snap.State, snap.PositionMS)
 				}
+				time.Sleep(10 * time.Millisecond)
+			}
+
+			// Seeking while paused: the renderer starts playing by itself, so it must
+			// be paused again; then play must run on from the sought position.
+			if err := s.Seek(ctx, 30*time.Second); err != nil {
+				t.Fatal(err)
+			}
+			end = time.Now().Add(3 * time.Second)
+			for time.Now().Before(end) {
+				if snap := s.Snapshot(); snap.State != playback.StatePaused || snap.PositionMS != 30000 {
+					t.Fatalf("after a seek while paused: %s at %d ms", snap.State, snap.PositionMS)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			if st, _, _, _ := r.fake.State(); st != "PAUSED_PLAYBACK" {
+				t.Fatalf("renderer %s after a seek while paused", st)
+			}
+			if err := s.Play(ctx, nil); err != nil {
+				t.Fatal(err)
+			}
+			last := int64(0)
+			end = time.Now().Add(3 * time.Second)
+			for time.Now().Before(end) {
+				snap := s.Snapshot()
+				if snap.State == playback.StateStopped || snap.PositionMS < 28000 || snap.PositionMS > 34000 ||
+					snap.PositionMS < last-1000 {
+					t.Fatalf("after play: %s at %d ms (before: %d ms)", snap.State, snap.PositionMS, last)
+				}
+				last = max(last, snap.PositionMS)
 				time.Sleep(10 * time.Millisecond)
 			}
 		})
