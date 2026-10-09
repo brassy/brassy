@@ -46,6 +46,7 @@ the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
 | Volume range | 0–100 on RenderingControl `Master` | Compare UI and WiiM Home app | WiiM Pro Plus: reported and set over RenderingControl; comparison with the WiiM Home app to verify |
 | Switching to Spotify detaches the session | `CurrentTrackURI` changes to a foreign URI | Start Spotify Connect while musicd plays | WiiM Pro Plus: yes. It pauses, stops, reports a `spotify:track:…` URI, and the session detaches once that plays |
 | Now-playing metadata and art in the WiiM Home app | From the DIDL-Lite sent with each URI | Check the app while musicd plays | WiiM Pro Plus: yes, track info and album art shown correctly |
+| Browse and play from musicd's MediaServer in the WiiM Home app | Lists UPnP media servers and plays from them | Open the app's media server list, browse, play | WiiM Pro Plus with the iOS app: yes; the server is listed once it has content, browsing and art work, and the WiiM streams from musicd |
 | Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 | to verify |
 | LinkPlay HTTP API | `https://<ip>/httpapi.asp?command=getStatusEx` | `curl -k` | to verify |
 | LinkPlay `getPlayerStatus` `mode` values | 31 = Spotify Connect, 40 = line in, 43 = optical (community docs) | Switch inputs and compare | to verify |
@@ -302,9 +303,10 @@ URLs in `upnp.renderers`. These are added at start-up and re-checked on every se
     also keeps its events within the spec's 0.5 Hz limit, and subscribers are notified when a scan
     changes it. Callback URLs must be HTTP URLs on the subscriber's own IP address, so a
     subscription cannot aim event messages at another host.
-  - Tested with VLC (browse, artwork, playback) and the WiiM Home app (lists the server and
-    browses it; playback through it to verify). The WiiM Home app appears to list a server only
-    once it has content.
+  - Tested with the WiiM Home app (iOS), VLC on iOS and VLC on macOS: all three find the server,
+    browse it, show album art and play from it (the WiiM Home app plays on the WiiM, which
+    streams from musicd). The WiiM Home app appears to list a server only once it has content.
+    None of them used `Search` or subscribed to events; both are covered by tests only.
 
 ### HTTP stream requirements (shared by all protocols)
 
