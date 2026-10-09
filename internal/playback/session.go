@@ -424,6 +424,11 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		s.state = StatePlaying
 		s.expectStop = false
 		s.pendingSeek = false // resumed elsewhere (the device's own app): follow it
+		// A player we did not start cannot be playing at the very end of the
+		// track: a WiiM Pro Plus reports the duration as its position for a
+		// moment while another app takes over.
+		bogusEnd := prev == StateStopped || prev == StatePaused
+		bogusEnd = bogusEnd && s.dur > 0 && st.Position >= s.dur-endSlack
 		if wasLoading {
 			s.holdUntil = now.Add(holdGrace)
 			// Playback has started; far-off reports are only distrusted for a
@@ -433,7 +438,11 @@ func (s *Session) handleStatus(st PlayerStatus) {
 				s.expPosUntil = limit
 			}
 		}
-		s.syncPos(st.Position, prev == StatePlaying)
+		if bogusEnd {
+			s.holdPos(s.pos)
+		} else {
+			s.syncPos(st.Position, prev == StatePlaying)
+		}
 		if wasLoading {
 			if s.startAt > 0 {
 				s.seekToStart(st.Position)
@@ -471,8 +480,10 @@ func (s *Session) handleStatus(st PlayerStatus) {
 			return
 		}
 		if s.state != StateStopped {
+			// Stopped by another app or the device: keep where it stopped, so
+			// the bar shows it and play resumes there.
+			s.pos = s.position()
 			s.state = StateStopped
-			s.pos = 0
 			changed = true
 		}
 	case StateLoading:

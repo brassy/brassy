@@ -95,6 +95,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   position, which can be a second or two off the target.
 - Pressing play after Spotify (or another app) took over a WiiM now takes it back: the UI no
   longer stays on "another app took over this player" while musicd's music plays.
+- When Spotify (or another app) takes over a WiiM, the progress bar no longer jumps to the end of
+  the track: it stays where playback stopped, and pressing play resumes from there.
 - Stopping a WiiM mid-track from another app no longer skips to the next track. The WiiM reports
   the full track duration as its position when stopped, which looked like the end of the track.
 

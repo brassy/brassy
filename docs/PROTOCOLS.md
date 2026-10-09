@@ -59,7 +59,7 @@ by the session or the UPnP driver, and reproduced by `fakerenderer -wiim` and th
 | Behaviour | How musicd handles it |
 |---|---|
 | Reports `THIRD-DLNA` as `CurrentTrackURI` and `TrackURI` while playing our stream | Non-URI values are ignored; `AVTransportURI` or `GetMediaInfo` gives the real URI |
-| Reports the track's full duration as `RelTime` whenever stopped, even mid-track | End of track is judged from musicd's own position estimate |
+| Reports the track's full duration as `RelTime` whenever stopped, even mid-track, and briefly as `PLAYING` at that position while another app takes over | End of track is judged from musicd's own position estimate; a `PLAYING` report at the very end that musicd did not start is ignored |
 | Reports `STOPPED` for a moment while seeking, and the old position, 0:00 or the duration first | Contradicting reports are ignored until a position near the target arrives |
 | Right after a track switch, reports the new URI with the previous track's position | After every load, far-off positions are ignored until the start position is confirmed |
 | Ignores `Seek` sent while stopped before `Play` | The resume position is sought again once it reports `PLAYING`, muted until then |
@@ -128,7 +128,7 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
   within 3 s of the track's duration. The renderer's reported position only counts when it is at
   most 3 s ahead of the estimate: a WiiM Pro Plus has been seen reporting the full track duration
   as `RelTime` whenever it is stopped, even mid-track. Any other `STOPPED` is a user or third-party
-  stop and leaves the session idle.
+  stop and leaves the session idle at the position where it stopped, so play resumes there.
 - If the WiiM's input is switched to another source (Spotify, TIDAL, optical), `CurrentTrackURI`
   no longer carries our session token. We mark the session as "detached" and stop driving it. Volume
   changes are still shown. Pressing play again in musicd reclaims the renderer. For LinkPlay devices,

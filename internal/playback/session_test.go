@@ -1107,3 +1107,41 @@ func TestReclaimAfterSpotify(t *testing.T) {
 		t.Fatalf("after taking the player back: detached %v, state %s", snap.Detached, snap.State)
 	}
 }
+
+// TestHandoverToSpotifyKeepsPosition replays a WiiM Pro Plus log: while Spotify
+// takes over, the WiiM stops, then briefly reports our stream as playing at the
+// track's full duration before Spotify's URI arrives. The detached session must
+// keep the position where it stopped, not show the bar at 100 %, and play must
+// resume there.
+func TestHandoverToSpotifyKeepsPosition(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 2)
+	defer h.stop()
+	p := newFake("uuid:handover", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	started(t, s, p, cur)
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 8 * time.Second, Volume: -1}
+	sync_(t, s)
+	p.status <- PlayerStatus{State: StateStopped, URI: cur, Position: 200 * time.Second, Volume: -1}
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 200 * time.Second, Duration: 450 * time.Second, Volume: -1}
+	p.status <- PlayerStatus{State: StatePlaying, URI: "spotify:track:0000000000000000000000", Volume: -1}
+	sync_(t, s)
+	snap := s.Snapshot()
+	if !snap.Detached || snap.PositionMS < 8000 || snap.PositionMS > 9000 {
+		t.Fatalf("after the handover: detached %v at %d ms, want about 8 s", snap.Detached, snap.PositionMS)
+	}
+
+	if err := s.Play(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	loaded, _ := p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: loaded, Volume: -1}
+	sync_(t, s)
+	if !strings.Contains(strings.Join(p.Calls(), ","), "seek 8") {
+		t.Fatalf("play did not resume where it stopped: %v", p.Calls())
+	}
+}
