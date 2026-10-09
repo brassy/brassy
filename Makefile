@@ -50,8 +50,10 @@ LICENSE_CHECKER_VERSION := 5.0.1
 
 licenses: licenses-go licenses-web
 
+# go-licenses is run with the go binary of the toolchain go.mod selects: when the go command
+# switches toolchains itself, go-licenses fails to recognise standard library packages.
 licenses-go:
-	$(GO) run github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION) check ./... --allowed_licenses=$(ALLOWED_GO_LICENSES)
+	GOTOOLCHAIN=local "$$($(GO) env GOROOT)/bin/go" run github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION) check ./... --allowed_licenses=$(ALLOWED_GO_LICENSES)
 
 licenses-web:
 	cd web && $(PNPM) dlx license-checker-rseidelsohn@$(LICENSE_CHECKER_VERSION) --production --excludePrivatePackages --onlyAllow "$(ALLOWED_WEB_LICENSES)"
