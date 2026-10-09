@@ -25,6 +25,9 @@ type Options struct {
 	CallbackBase func(remote netip.Addr) string
 	// SearchInterval is how often to re-send M-SEARCH (default 5 minutes).
 	SearchInterval time.Duration
+	// StartupRetries are the gaps between extra searches after start-up, sent only while a
+	// renderer seen in an earlier run is still offline (default 10 s, 20 s, 30 s).
+	StartupRetries []time.Duration
 	// Interfaces are the local IPv4 addresses to search from (default: all).
 	Interfaces []net.IP
 	// Client is the HTTP client for SOAP, GENA and descriptions.
@@ -44,6 +47,7 @@ type Driver struct {
 	mu        sync.Mutex
 	renderers map[string]*entry // keyed by UDN
 	pending   map[string]bool   // UDNs whose description is being fetched
+	failing   map[string]bool   // locations whose last description fetch failed
 	searchNow chan struct{}
 }
 
@@ -66,9 +70,12 @@ func NewDriver(o Options) *Driver {
 	if o.SearchInterval <= 0 {
 		o.SearchInterval = 5 * time.Minute
 	}
+	if o.StartupRetries == nil {
+		o.StartupRetries = []time.Duration{10 * time.Second, 20 * time.Second, 30 * time.Second}
+	}
 	d := &Driver{
 		o: o, log: o.Log.With().Str("component", "upnp").Logger(), hub: newEventHub(),
-		renderers: map[string]*entry{}, pending: map[string]bool{}, searchNow: make(chan struct{}, 1),
+		renderers: map[string]*entry{}, pending: map[string]bool{}, failing: map[string]bool{}, searchNow: make(chan struct{}, 1),
 	}
 	if o.Mux != nil {
 		o.Mux.Handle("NOTIFY "+EventPath+"{udn}/{service}", d.hub)
@@ -101,11 +108,27 @@ func (d *Driver) Run(ctx context.Context) error {
 	defer searchTick.Stop()
 	expiry := time.NewTicker(30 * time.Second)
 	defer expiry.Stop()
+	// A single search can miss a renderer that is busy or drops the UDP reply, and the
+	// next one is minutes away, so search again soon while a known renderer is missing.
+	retries := d.o.StartupRetries
+	var retry <-chan time.Time
+	if len(retries) > 0 {
+		retry = time.After(retries[0])
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			d.closeAll()
 			return nil
+		case <-retry:
+			retry, retries = nil, retries[1:]
+			if missing := d.missingKnown(); len(missing) > 0 {
+				d.log.Info().Strs("devices", missing).Msg("known renderers still offline; searching again")
+				d.search(ctx)
+				if len(retries) > 0 {
+					retry = time.After(retries[0])
+				}
+			}
 		case <-searchTick.C:
 			d.search(ctx)
 		case <-d.searchNow:
@@ -117,6 +140,7 @@ func (d *Driver) Run(ctx context.Context) error {
 }
 
 func (d *Driver) search(ctx context.Context) {
+	d.log.Debug().Msg("searching for renderers")
 	for _, loc := range d.o.Static {
 		d.announce(ctx, Announcement{Location: loc, Type: MediaRenderer1, USN: "static:" + loc, MaxAge: 30 * time.Minute})
 	}
@@ -182,10 +206,43 @@ func (d *Driver) announce(ctx context.Context, a Announcement) {
 			delete(d.pending, udn)
 			d.mu.Unlock()
 		}()
-		if err := d.add(ctx, a); err != nil {
-			d.log.Debug().Err(err).Str("location", a.Location).Msg("ignoring device")
-		}
+		d.addLogged(ctx, a)
 	}()
+}
+
+// addLogged adds a renderer and reports a failure once per location until it succeeds,
+// so a device that answers searches but never serves its description doesn't flood the log.
+func (d *Driver) addLogged(ctx context.Context, a Announcement) {
+	err := d.add(ctx, a)
+	d.mu.Lock()
+	warned := d.failing[a.Location]
+	if err != nil {
+		d.failing[a.Location] = true
+	} else {
+		delete(d.failing, a.Location)
+	}
+	d.mu.Unlock()
+	switch {
+	case err == nil:
+	case warned:
+		d.log.Debug().Err(err).Str("location", a.Location).Msg("renderer description still unavailable")
+	default:
+		d.log.Warn().Err(err).Str("location", a.Location).Str("usn", a.USN).Msg("cannot read renderer description")
+	}
+}
+
+// missingKnown returns the UPnP devices seen in an earlier run that are not online now.
+func (d *Driver) missingKnown() []string {
+	if d.o.Registry == nil {
+		return nil
+	}
+	var out []string
+	for _, dev := range d.o.Registry.List() {
+		if dev.Driver == "upnp" && !dev.Online {
+			out = append(out, dev.Name)
+		}
+	}
+	return out
 }
 
 // Add registers the renderer described at location; it is used by discovery

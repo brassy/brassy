@@ -16,6 +16,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- A known renderer that missed the start-up search no longer stays offline for up to 5 minutes.
+  musicd searches again after 10, 30 and 60 s while a previously seen renderer is missing, and logs
+  a warning when a renderer answers but its description cannot be read.
 - Artists, albums and genres whose tags differ only in Unicode normalization (for example "Dżem"
   with a precomposed or a decomposed "ż") are no longer listed twice. Tag values are stored in NFC,
   and the first scan after upgrading re-reads every file to merge existing duplicates.

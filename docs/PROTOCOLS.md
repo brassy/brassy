@@ -36,7 +36,7 @@ the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
 | Item | Expected | Verify how | Result |
 |---|---|---|---|
 | UPnP MediaRenderer | Yes (AVTransport:1, RenderingControl:1, ConnectionManager:1) | Device Spy or `gssdp-discover` | WiiM Pro Plus: yes, discovered and driven over AVTransport and RenderingControl |
-| Appears in the device picker within 5 s | Yes (M-SEARCH is sent 3 times at start-up) | Start musicd, open the device menu | WiiM Pro Plus: yes, found 0.4–2 s after start-up |
+| Appears in the device picker within 5 s | Yes (M-SEARCH is sent 3 times at start-up, then again after 10, 30 and 60 s while a known renderer is missing) | Start musicd, open the device menu | WiiM Pro Plus: usually found 0.2–2 s after start-up. It occasionally ignores the whole start-up burst; the 10 s retry then gets a reply |
 | `SetNextAVTransportURI` | Expected to work, but gapless behaviour varies by firmware | Play a gapless album and listen at the track boundaries | WiiM Pro Plus: yes, no audible gap between tracks |
 | GENA `LastChange` events | Expected for AVTransport and RenderingControl | Debug log shows no "polling only" message | to verify |
 | FLAC | Up to 24-bit/192 kHz | `GetProtocolInfo` sink list (shown on the Devices page), then play test files | WiiM Pro Plus: 16-bit/44.1 kHz plays; hi-res to verify |
@@ -89,6 +89,10 @@ AVTransport:1/2, RenderingControl:1 and ConnectionManager:1. The specs are publi
 - Fetch the device description XML and record the friendly name, UDN, manufacturer
   (`Linkplay`/`WiiM`), the service control URLs and the event-sub URLs.
 - Re-search every 5 minutes, and expire devices when the max-age runs out.
+- After start-up, search again after 10, 30 and 60 s while a renderer seen in an earlier run is
+  still offline. A renderer can miss the first burst, and the next regular search is minutes away.
+- A renderer that answers but whose description cannot be fetched is logged as a warning, once per
+  location until a fetch succeeds.
 
 **Actions we use**
 
