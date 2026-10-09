@@ -382,8 +382,8 @@ func TestPersistAndRestore(t *testing.T) {
 	cur, _ := p.URLs()
 	started(t, s, p, cur)
 	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 42 * time.Second, Volume: -1}
-	waitFor(t, "playing", func() bool { return s.Snapshot().State == StatePlaying })
-	h.stop() // simulates shutdown: actors persist their state
+	sync_(t, s) // started() already shows playing; wait for this report
+	h.stop()    // simulates shutdown: actors persist their state
 
 	h2 := newHarness(t, path, 4)
 	defer h2.stop()
@@ -454,7 +454,7 @@ func TestStaleReportsAfterCommands(t *testing.T) {
 	cur, _ := p.URLs()
 	started(t, s, p, cur)
 	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 10 * time.Second, Volume: 30}
-	waitFor(t, "playing", func() bool { return s.Snapshot().State == StatePlaying })
+	sync_(t, s) // started() already shows playing; wait for this report
 
 	// A poll that still shows the pre-pause state must not flip the UI back to playing.
 	if err := s.Pause(ctx); err != nil {
@@ -552,7 +552,7 @@ func TestTransferMovesPlayback(t *testing.T) {
 	cur, _ := from.URLs()
 	started(t, src, from, cur)
 	from.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 30 * time.Second, Volume: -1}
-	waitFor(t, "source playing", func() bool { return src.Snapshot().State == StatePlaying })
+	sync_(t, src) // started() already shows playing; wait for this report
 
 	if err := h.svc.Transfer(ctx, from.id, to.id); err != nil {
 		t.Fatal(err)
@@ -695,7 +695,7 @@ func TestResumeIgnoresPreviousItem(t *testing.T) {
 	cur, _ := from.URLs()
 	started(t, src, from, cur)
 	from.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 60 * time.Second, Volume: -1}
-	waitFor(t, "source playing", func() bool { return src.Snapshot().State == StatePlaying })
+	sync_(t, src) // started() already shows playing; wait for this report
 
 	if err := h.svc.Transfer(ctx, from.id, to.id); err != nil {
 		t.Fatal(err)
