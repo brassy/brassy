@@ -132,7 +132,10 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
 - If the WiiM's input is switched to another source (Spotify, TIDAL, optical), `CurrentTrackURI`
   no longer carries our session token. We mark the session as "detached" and stop driving it. Volume
   changes are still shown. Pressing play again in musicd reclaims the renderer. For LinkPlay devices,
-  `getPlayerStatus` reporting a non-network input mode also detaches (mode values to verify).
+  `getPlayerStatus` reporting a non-network input mode also detaches (mode values to verify). That
+  mode is polled less often and lags behind: after musicd takes a WiiM Pro Plus back from Spotify,
+  it can still report Spotify while our stream plays. So it is ignored while a load is in progress
+  or when the renderer reports one of our stream URIs, and a new load clears it.
 - If a renderer rejects `SetNextAVTransportURI`, or its SCPD doesn't list it, gapless is turned off
   for that renderer and the session falls back to loading the next track when one ends.
 - `Play` is retried for up to about 2 s when a renderer answers `701 Transition not available`.

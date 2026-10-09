@@ -334,7 +334,11 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	// Another controller or input took over the player.
 	// Only real URIs count: renderers report placeholders like "THIRD-DLNA" too.
 	foreign := hasScheme(st.URI) && !s.ourURL(st.URI) && (st.State == StatePlaying || st.State == StatePaused)
-	if st.Detached || (foreign && !loading && s.curURL != "") {
+	// A driver's input-mode flag (LinkPlay) is read less often than the transport
+	// state and lags behind: after we take the player back, it can still say
+	// Spotify while our stream plays. Our own URI, or a load in progress, wins.
+	otherInput := st.Detached && !loading && !s.ourURL(st.URI)
+	if otherInput || (foreign && !loading && s.curURL != "") {
 		s.log.Info().Str("uri", st.URI).Msg("player taken over by another source; detaching")
 		s.detached = true
 		if s.state == StatePlaying {

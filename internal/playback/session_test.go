@@ -1070,3 +1070,40 @@ func TestResumeWaitsForPlaybackToMove(t *testing.T) {
 		t.Fatalf("positions shown: %v", shown)
 	}
 }
+
+// TestReclaimAfterSpotify replays a WiiM Pro Plus log: Spotify took over (the
+// LinkPlay input mode marks the status Detached), then play was pressed in
+// musicd. The first report after the load is still Spotify's, and the input
+// mode keeps saying Spotify for a while after our stream plays. The session
+// must take the player back instead of detaching again.
+func TestReclaimAfterSpotify(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 2)
+	defer h.stop()
+	p := newFake("uuid:reclaim", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	started(t, s, p, cur)
+	spotify := "spotify:track:0000000000000000000000"
+	p.status <- PlayerStatus{State: StatePlaying, URI: spotify, Position: 336 * time.Second, Volume: -1, Detached: true}
+	sync_(t, s)
+	if snap := s.Snapshot(); !snap.Detached {
+		t.Fatalf("not detached when Spotify took over: %+v", snap)
+	}
+
+	if err := s.Play(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	loaded, _ := p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: spotify, Position: 353 * time.Second, Volume: -1, Detached: true}
+	p.status <- PlayerStatus{State: StateStopped, URI: loaded, Position: 200 * time.Second, Volume: -1, Detached: true}
+	p.status <- PlayerStatus{State: StatePlaying, URI: loaded, Volume: -1, Detached: true}
+	p.status <- PlayerStatus{State: StatePlaying, URI: loaded, Position: time.Second, Volume: -1, Detached: true}
+	sync_(t, s)
+	if snap := s.Snapshot(); snap.Detached || snap.State != StatePlaying {
+		t.Fatalf("after taking the player back: detached %v, state %s", snap.Detached, snap.State)
+	}
+}

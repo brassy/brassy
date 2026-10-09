@@ -178,6 +178,7 @@ func (r *Renderer) Load(ctx context.Context, item playback.StreamItem, autoplay 
 	r.cur.URI = item.URL
 	r.cur.Position = 0
 	r.cur.Duration = item.Duration
+	r.cur.Detached = false // the input mode is re-read on a later poll
 	r.mu.Unlock()
 	if item.StartAt > 0 && r.caps.Seek {
 		// Many renderers accept Seek on a loaded, stopped transport, so playback

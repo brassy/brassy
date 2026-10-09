@@ -93,6 +93,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   When the WiiM lands a little before the sought position, or takes a moment to start moving
   after a seek or resume, the progress bar now waits for it instead of stepping back. After a seek or resume, the progress bar waits for the WiiM's actual
   position, which can be a second or two off the target.
+- Pressing play after Spotify (or another app) took over a WiiM now takes it back: the UI no
+  longer stays on "another app took over this player" while musicd's music plays.
 - Stopping a WiiM mid-track from another app no longer skips to the next track. The WiiM reports
   the full track duration as its position when stopped, which looked like the end of the track.
 
