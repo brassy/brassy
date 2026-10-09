@@ -468,26 +468,20 @@ func TestStaleReportsAfterCommands(t *testing.T) {
 	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 11 * time.Second, Volume: 30}
 	sync_(t, s)
 
-	// After a seek, a report with the old position is ignored; one near the target is accepted.
+	// A seek while paused is kept until Play; the renderer still reports the old
+	// position meanwhile, which must not move the bar.
 	if err := s.Seek(ctx, 120*time.Second); err != nil {
 		t.Fatal(err)
 	}
 	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 11 * time.Second, Volume: 30}
 	sync_(t, s)
 	if pos := s.Snapshot().PositionMS; pos != 120000 {
-		t.Fatalf("stale position report moved the position to %d ms", pos)
+		t.Fatalf("old position report moved the position to %d ms", pos)
 	}
-	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 121 * time.Second, Volume: 30}
-	sync_(t, s)
-	if pos := s.Snapshot().PositionMS; pos != 120000 {
-		t.Fatalf("paused at 120 s, a report within a second moved it to %d ms", pos)
-	}
-	// Once confirmed (and settled), a real change on the device is followed.
-	time.Sleep(settleGrace + 100*time.Millisecond)
-	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 130 * time.Second, Volume: 30}
-	sync_(t, s)
-	if pos := s.Snapshot().PositionMS; pos != 130000 {
-		t.Fatalf("seek on the device ignored: %d ms", pos)
+	for _, c := range p.Calls() {
+		if strings.HasPrefix(c, "seek") {
+			t.Fatalf("seek sent while paused: %v", p.Calls())
+		}
 	}
 
 	// Volume: the old value echoed back right after SetVolume is ignored.
@@ -899,10 +893,8 @@ func TestPlayAfterSeekWhilePaused(t *testing.T) {
 	}
 }
 
-// TestSeekWhilePausedStaysPaused replays a WiiM Pro Plus log: seeking while paused
-// makes it start playing (first still reporting the old position), and it lands
-// about a second off the target. The session pauses it again and stays paused at
-// the target; after Play, the renderer's actual position is adopted.
+// TestSeekWhilePausedStaysPaused: a WiiM Pro Plus starts playing when it seeks
+// while paused, so a seek while paused is kept until Play and sent with it.
 func TestSeekWhilePausedStaysPaused(t *testing.T) {
 	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 1)
 	defer h.stop()
@@ -925,24 +917,27 @@ func TestSeekWhilePausedStaysPaused(t *testing.T) {
 	if err := s.Seek(ctx, 179500*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
-	p.status <- PlayerStatus{State: StateLoading, URI: cur, Position: 95 * time.Second, Volume: -1}
-	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 95 * time.Second, Volume: -1}
-	sync_(t, s)
-	if c := p.Calls(); c[len(c)-1] != "pause" {
-		t.Fatalf("renderer that started playing after the seek was not paused again: %v", c)
-	}
-	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 179 * time.Second, Volume: -1}
-	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 178 * time.Second, Volume: -1}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 95 * time.Second, Volume: -1}
 	sync_(t, s)
 	if snap := s.Snapshot(); snap.State != StatePaused || snap.PositionMS != 179500 {
 		t.Fatalf("after the seek: %s at %d ms", snap.State, snap.PositionMS)
 	}
-	if n := strings.Count(strings.Join(p.Calls(), ","), "pause"); n != 2 {
-		t.Errorf("pause sent %d times: %v", n, p.Calls())
+	if c := p.Calls(); c[len(c)-1] != "pause" {
+		t.Fatalf("a seek while paused must not reach the renderer before Play: %v", c)
 	}
 
+	// Play sends the seek first, so playback starts at the new position. The
+	// renderer lands a second or two off; its actual position is adopted.
 	if err := s.Play(ctx, nil); err != nil {
 		t.Fatal(err)
+	}
+	if c := p.Calls(); len(c) < 2 || c[len(c)-2] != "seek 179500" || c[len(c)-1] != "play" {
+		t.Fatalf("calls on play = %v", c)
+	}
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 95 * time.Second, Volume: -1}
+	sync_(t, s)
+	if snap := s.Snapshot(); snap.PositionMS != 179500 {
+		t.Fatalf("old position shown after play: %d ms", snap.PositionMS)
 	}
 	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 177 * time.Second, Volume: -1}
 	sync_(t, s)

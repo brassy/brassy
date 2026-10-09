@@ -140,13 +140,14 @@ type Session struct {
 	// starting is set from a load until the player confirms the start position;
 	// meanwhile the session is shown as loading.
 	starting bool
-	// repauseUntil is set after a seek while paused: some renderers (a WiiM Pro
-	// Plus) start playing when they seek, so they are paused again.
-	repauseUntil time.Time
-	scrobbled    bool
-	lastPersist  time.Time
-	dirtyQueue   bool
-	dirtyState   bool
+	// pendingSeek is set when a seek while paused is kept until Play: some
+	// renderers (a WiiM Pro Plus) start playing when they seek, so the seek is
+	// sent together with Play instead.
+	pendingSeek bool
+	scrobbled   bool
+	lastPersist time.Time
+	dirtyQueue  bool
+	dirtyState  bool
 }
 
 func newSession(svc *Service, id string) *Session {
@@ -383,22 +384,6 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	if s.dur == 0 && st.Duration > 0 && (st.URI == "" || SameStream(st.URI, s.curURL)) {
 		s.dur = st.Duration
 	}
-	if st.State == StatePlaying && s.state == StatePaused && now.Before(s.repauseUntil) {
-		// The renderer started playing because we sought while paused.
-		s.repauseUntil = time.Time{}
-		s.log.Debug().Msg("renderer started playing after a seek while paused; pausing it again")
-		c, cancel := s.playerCtx()
-		err := s.player.Pause(c)
-		cancel()
-		if err != nil {
-			s.log.Warn().Err(err).Msg("could not pause again after seeking")
-		}
-		s.expect(StatePaused)
-		if changed {
-			s.publish()
-		}
-		return
-	}
 	atEnd := st.State == StateStopped && s.dur > 0 && s.stopPos(st) >= s.dur-endSlack
 	if now.Before(s.expStateUntil) && st.State != s.expState && !atEnd {
 		// The renderer has not caught up with our last command yet.
@@ -422,6 +407,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		wasLoading := s.state == StateLoading
 		s.state = StatePlaying
 		s.expectStop = false
+		s.pendingSeek = false // resumed elsewhere (the device's own app): follow it
 		if wasLoading {
 			// Playback has started; far-off reports are only distrusted for a
 			// little longer. Our estimate runs once a report confirms the start
@@ -505,6 +491,9 @@ func (s *Session) stopPos(st PlayerStatus) time.Duration {
 // only reports behind the estimate are smoothed; while paused, both directions,
 // with a wider margin.
 func (s *Session) syncPos(p time.Duration, smooth bool) {
+	if s.pendingSeek {
+		return // the renderer is still at the old position until Play
+	}
 	est := s.position()
 	if time.Now().Before(s.expPosUntil) {
 		if absDur(p-est) > seekTolerance {
@@ -712,7 +701,7 @@ func (s *Session) loadAt(pos int, autoplay bool, startAt time.Duration) error {
 	// reports (0:00, or the previous item's position) are ignored.
 	s.holdPos(startAt)
 	s.starting = true
-	s.repauseUntil = time.Time{}
+	s.pendingSeek = false
 	s.scrobbled = false
 	s.detached = false
 	s.lastErr = ""
@@ -896,15 +885,26 @@ func (s *Session) Play(ctx context.Context, index *int) error {
 		if s.state == StatePaused && s.curURL != "" && !s.detached {
 			c, cancel := s.playerCtx()
 			defer cancel()
+			var seekErr error
+			if s.pendingSeek {
+				// Seek first, so playback starts at the new position.
+				seekErr = s.player.Seek(c, s.pos)
+			}
 			if err := s.player.Play(c); err != nil {
 				return &PlayerError{err}
 			}
+			if s.pendingSeek && seekErr != nil {
+				// Some renderers only seek while playing.
+				if err := s.player.Seek(c, s.pos); err != nil {
+					s.log.Warn().Err(err).Dur("position", s.pos).Msg("could not seek on resume")
+				}
+			}
+			s.pendingSeek = false
 			s.state = StatePlaying
 			// Hold the position until the renderer reports playing near it: after
 			// a seek while paused, a WiiM first reports the old position, 0:00 or
 			// the track's duration.
 			s.holdPos(s.pos)
-			s.repauseUntil = time.Time{}
 			if limit := time.Now().Add(commandGrace); limit.After(s.expPosUntil) {
 				s.expPosUntil = limit
 			}
@@ -938,7 +938,6 @@ func (s *Session) Pause(ctx context.Context) error {
 			return &PlayerError{err}
 		}
 		s.pos = pos
-		s.repauseUntil = time.Time{}
 		s.state = StatePaused
 		s.expect(StatePaused)
 		s.dirtyState = true
@@ -1032,6 +1031,15 @@ func (s *Session) Seek(ctx context.Context, pos time.Duration) error {
 			s.publish()
 			return nil
 		}
+		if s.state == StatePaused && !s.player.Capabilities().StartAt {
+			// Renderers can start playing when they seek (a WiiM Pro Plus does),
+			// so the seek is sent with the next Play.
+			s.setPos(pos)
+			s.pendingSeek = true
+			s.dirtyState = true
+			s.publish()
+			return nil
+		}
 		c, cancel := s.playerCtx()
 		defer cancel()
 		if err := s.player.Seek(c, pos); err != nil {
@@ -1048,9 +1056,6 @@ func (s *Session) Seek(ctx context.Context, pos time.Duration) error {
 		// Renderers may report STOPPED or TRANSITIONING for a moment while seeking.
 		if s.state == StatePlaying || s.state == StatePaused {
 			s.expect(s.state)
-		}
-		if s.state == StatePaused {
-			s.repauseUntil = time.Now().Add(commandGrace)
 		}
 		s.publish()
 		return nil
