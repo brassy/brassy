@@ -152,9 +152,10 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
   position, 0:00 or the track's duration first. A confirming report less than 1.5 s off starts the
   estimate from our own, finer position; otherwise the renderer's position is adopted.
 - A WiiM Pro Plus starts playing when it is sent `Seek` while paused. So on renderers without
-  `StartAt` support (UPnP), a seek while paused only moves the session's position; `Seek` is
-  sent right before the next `Play` (and again after it if the renderer rejected it), and the
-  renderer's reports of its old position are ignored until then. If playback is resumed from
+  `StartAt` support (UPnP), a seek while paused only moves the session's position, and the
+  renderer's reports of its old position are ignored until `Play`. `Seek` right before `Play` is
+  unreliable there (the `Play` can resume the old position), so `Play` then works like resuming
+  after a move: mute, `Play`, `Seek` once the renderer reports `PLAYING`, unmute. If playback is resumed from
   elsewhere (the device's own app), the session follows the renderer's position instead.
 - For 5 s after any command, the control point polls every second even when the renderer is not
   playing, so state changes the renderer makes on its own are noticed without events.

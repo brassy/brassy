@@ -544,7 +544,7 @@ func TestWiiMLikeNextAndPause(t *testing.T) {
 			if err := s.Seek(ctx, 30*time.Second); err != nil {
 				t.Fatal(err)
 			}
-			end = time.Now().Add(3 * time.Second)
+			end = time.Now().Add(7 * time.Second) // past the next idle poll
 			for time.Now().Before(end) {
 				if snap := s.Snapshot(); snap.State != playback.StatePaused || snap.PositionMS != 30000 {
 					t.Fatalf("after a seek while paused: %s at %d ms", snap.State, snap.PositionMS)

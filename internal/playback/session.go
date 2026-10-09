@@ -763,6 +763,41 @@ func (s *Session) loadFrom(pos int, startAt time.Duration) error {
 	return nil
 }
 
+// resumeAt resumes a paused player at target, after a seek made while paused.
+// Seeking right before Play is unreliable (a WiiM Pro Plus starts playing on the
+// seek, and the following Play can resume the old position), so this works like
+// loadFrom: mute, play, seek once the player reports playing, then unmute.
+func (s *Session) resumeAt(target time.Duration) error {
+	s.pendingSeek = false
+	if !s.player.Capabilities().StartAt && s.player.Capabilities().Volume && !s.muted {
+		c, cancel := s.playerCtx()
+		err := s.player.SetMute(c, true)
+		cancel()
+		if err == nil {
+			s.startMuted = true
+		}
+	}
+	c, cancel := s.playerCtx()
+	err := s.player.Play(c)
+	cancel()
+	if err != nil {
+		if s.startMuted {
+			s.unmuteAfterStart()
+		}
+		return &PlayerError{err}
+	}
+	s.log.Debug().Dur("position", target).Msg("resuming at the position sought while paused")
+	s.state = StateLoading
+	s.loadStarted = time.Now()
+	s.startAt = target
+	s.holdPos(target)
+	s.starting = true
+	s.expPosUntil = s.loadStarted.Add(loadGrace)
+	s.expect(StatePlaying) // the player still reports PAUSED for a moment
+	s.publish()
+	return nil
+}
+
 // seekToStart performs the deferred seek recorded by loadFrom, unless the player
 // already started at the right position (reported is its first PLAYING position).
 func (s *Session) seekToStart(reported time.Duration) {
@@ -882,24 +917,15 @@ func (s *Session) Play(ctx context.Context, index *int) error {
 			}
 			return s.load(*index, true)
 		}
+		if s.state == StatePaused && s.curURL != "" && !s.detached && s.pendingSeek {
+			return s.resumeAt(s.pos)
+		}
 		if s.state == StatePaused && s.curURL != "" && !s.detached {
 			c, cancel := s.playerCtx()
 			defer cancel()
-			var seekErr error
-			if s.pendingSeek {
-				// Seek first, so playback starts at the new position.
-				seekErr = s.player.Seek(c, s.pos)
-			}
 			if err := s.player.Play(c); err != nil {
 				return &PlayerError{err}
 			}
-			if s.pendingSeek && seekErr != nil {
-				// Some renderers only seek while playing.
-				if err := s.player.Seek(c, s.pos); err != nil {
-					s.log.Warn().Err(err).Dur("position", s.pos).Msg("could not seek on resume")
-				}
-			}
-			s.pendingSeek = false
 			s.state = StatePlaying
 			// Hold the position until the renderer reports playing near it: after
 			// a seek while paused, a WiiM first reports the old position, 0:00 or
