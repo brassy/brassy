@@ -9,6 +9,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Changed
+
+- The album sort and filter controls are pill-shaped menus with icons, a checkmark on the current
+  choice, keyboard navigation and typeahead. An active filter is highlighted and has a clear button.
+
 ### Fixed
 
 - Artists, albums and genres whose tags differ only in Unicode normalization (for example "Dżem"

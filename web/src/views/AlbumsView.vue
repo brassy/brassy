@@ -1,8 +1,20 @@
 <script setup lang="ts">
+import {
+  ArrowDownAZ,
+  ArrowUpDown,
+  AudioLines,
+  Calendar,
+  CalendarRange,
+  Clock,
+  Shuffle,
+  Tags,
+  User,
+} from '@lucide/vue';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/api/client';
+import SelectMenu, { type SelectOption } from '@/components/common/SelectMenu.vue';
 import VirtualAlbumGrid from '@/components/library/VirtualAlbumGrid.vue';
 
 const route = useRoute();
@@ -35,7 +47,31 @@ const params = computed(() => ({
   seed: sort.value === 'random' ? seed : undefined,
 }));
 const genres = useQuery({ queryKey: ['genres'], queryFn: api.genres });
-const decades = Array.from({ length: 8 }, (_, i) => 2020 - i * 10);
+
+const all: SelectOption = { value: '', label: 'All' };
+const sortOptions: SelectOption[] = [
+  { value: 'title', label: 'Title', icon: ArrowDownAZ },
+  { value: 'artist', label: 'Artist', icon: User },
+  { value: 'year', label: 'Year', icon: Calendar },
+  { value: 'added', label: 'Recently added', icon: Clock },
+  { value: 'random', label: 'Random', icon: Shuffle },
+];
+const genreOptions = computed<SelectOption[]>(() => [
+  all,
+  ...(genres.data.value?.items ?? []).map((g) => ({ value: String(g.id), label: g.name })),
+]);
+const decadeOptions: SelectOption[] = [
+  all,
+  ...Array.from({ length: 8 }, (_, i) => 2020 - i * 10).map((d) => ({
+    value: String(d),
+    label: `${d}s`,
+  })),
+];
+const formatOptions: SelectOption[] = [
+  all,
+  { value: 'lossless', label: 'Lossless' },
+  { value: 'hires', label: 'Hi-res' },
+];
 const grid = ref<{ total: number }>();
 </script>
 
@@ -46,51 +82,31 @@ const grid = ref<{ total: number }>();
         <h1 class="text-2xl font-semibold tracking-tight">Albums</h1>
         <p class="text-sm text-zinc-500">{{ grid?.total ?? 0 }} albums</p>
       </div>
-      <label class="filter">
-        <span>Sort</span>
-        <select v-model="sort">
-          <option value="title">Title</option>
-          <option value="artist">Artist</option>
-          <option value="year">Year</option>
-          <option value="added">Recently added</option>
-          <option value="random">Random</option>
-        </select>
-      </label>
-      <label class="filter">
-        <span>Genre</span>
-        <select v-model="genreId">
-          <option value="">All</option>
-          <option v-for="g in genres.data.value?.items ?? []" :key="g.id" :value="String(g.id)">
-            {{ g.name }}
-          </option>
-        </select>
-      </label>
-      <label class="filter">
-        <span>Decade</span>
-        <select v-model="decade">
-          <option value="">All</option>
-          <option v-for="d in decades" :key="d" :value="String(d)">{{ d }}s</option>
-        </select>
-      </label>
-      <label class="filter">
-        <span>Quality</span>
-        <select v-model="format">
-          <option value="">All</option>
-          <option value="lossless">Lossless</option>
-          <option value="hires">Hi-res</option>
-        </select>
-      </label>
+      <div class="flex flex-wrap gap-2">
+        <SelectMenu v-model="sort" label="Sort" :icon="ArrowUpDown" :options="sortOptions" />
+        <SelectMenu
+          v-model="genreId"
+          label="Genre"
+          :icon="Tags"
+          :options="genreOptions"
+          clearable
+        />
+        <SelectMenu
+          v-model="decade"
+          label="Decade"
+          :icon="CalendarRange"
+          :options="decadeOptions"
+          clearable
+        />
+        <SelectMenu
+          v-model="format"
+          label="Quality"
+          :icon="AudioLines"
+          :options="formatOptions"
+          clearable
+        />
+      </div>
     </header>
     <VirtualAlbumGrid ref="grid" :params="params" />
   </div>
 </template>
-
-<style scoped>
-@reference '../styles/main.css';
-.filter {
-  @apply flex flex-col gap-1 text-xs text-zinc-500;
-}
-.filter select {
-  @apply rounded-md border border-zinc-300 bg-transparent px-2 py-1.5 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100;
-}
-</style>
