@@ -46,6 +46,7 @@ the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
 | Volume range | 0–100 on RenderingControl `Master` | Compare UI and WiiM Home app | WiiM Pro Plus: reported and set over RenderingControl; comparison with the WiiM Home app to verify |
 | Switching to Spotify detaches the session | `CurrentTrackURI` changes to a foreign URI | Start Spotify Connect while musicd plays | WiiM Pro Plus: yes. It pauses, stops, reports a `spotify:track:…` URI, and the session detaches once that plays |
 | Now-playing metadata and art in the WiiM Home app | From the DIDL-Lite sent with each URI | Check the app while musicd plays | WiiM Pro Plus: yes, track info and album art shown correctly |
+| Browse and play from musicd's MediaServer in the WiiM Home app | Lists UPnP media servers and plays from them | Open the app's media server list, browse, play | WiiM Pro Plus with the iOS app: yes; the server is listed once it has content, browsing and art work, and the WiiM streams from musicd |
 | Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 | to verify |
 | LinkPlay HTTP API | `https://<ip>/httpapi.asp?command=getStatusEx` | `curl -k` | to verify |
 | LinkPlay `getPlayerStatus` `mode` values | 31 = Spotify Connect, 40 = line in, 43 = optical (community docs) | Switch inputs and compare | to verify |
@@ -140,7 +141,10 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
   as `RelTime` whenever it is stopped, even mid-track. Any other `STOPPED` is a user or third-party
   stop and leaves the session idle at the position where it stopped, so play resumes there.
 - If the WiiM's input is switched to another source (Spotify, TIDAL, optical), `CurrentTrackURI`
-  no longer carries our session token. We mark the session as "detached" and stop driving it. Volume
+  no longer carries our session token. We mark the session as "detached" and stop driving it.
+  This applies to an idle session too, so another app playing on the renderer (including the
+  WiiM Home app playing from musicd's own MediaServer, whose URLs carry no session token) is
+  never shown as the session playing its own current entry. Volume
   changes are still shown. Pressing play again in musicd reclaims the renderer. For LinkPlay devices,
   `getPlayerStatus` reporting a non-network input mode also detaches (mode values to verify). That
   mode is polled less often and lags behind: after musicd takes a WiiM Pro Plus back from Spotify,
@@ -259,6 +263,53 @@ URLs in `upnp.renderers`. These are added at start-up and re-checked on every se
   `dc:title`, `upnp:artist` and `upnp:album` `contains` criteria, mapped to SQLite FTS).
 - Return `GetSystemUpdateID` and bump it after each scan.
 - Object IDs are stable and namespaced, for example `al:123`, `ar:45`, `t:6789`, `f:<hash>`, `pl:3`.
+- Implementation (`internal/server/upnpcd`), enabled by `upnp.mediaserver`:
+  - The device description is at `/upnp/ms/desc.xml`, with service descriptions at
+    `/upnp/ms/{cds,cm}.xml`, control at `/upnp/ms/ctl/{cds,cm}` and events at `/upnp/ms/evt/{cds,cm}`.
+    All of them are LAN-only when `lan_only` is set. The friendly name is `server_name`.
+  - The UDN is a random UUID created on first start and kept in the `kv` table
+    (`mediaserver_udn`), so apps keep recognizing the server across restarts.
+  - SSDP: `ssdp:alive` for the root device, the UDN, the device type and both service types,
+    sent twice at start-up and again every 14 minutes (max-age 30 minutes), and `ssdp:byebye`
+    on shutdown. M-SEARCH requests for `ssdp:all` or one of those targets are answered after a
+    random delay within MX (capped at 5 s), from a unicast socket: the listening socket is bound
+    to the multicast group address, which cannot be a source address. The `LOCATION` in a reply
+    uses the local address on the searcher's subnet.
+  - ConnectionManager serves HTTP GET only, so it reports a single implicit connection `0`, and
+    `GetProtocolInfo` lists the source formats the scanner records.
+  - The browse tree as built: `0` holds `albums` (A–Z), `recent` (recently added, 100 at most),
+    `artists` (track artists → every album they appear on), `albumartists` (→ their own albums and
+    compilations), `genres` → albums, `decades` (`d:1990`, decades without albums are left out) →
+    albums, `folders` (`f:<rootId>/<dir>` → sub-folders, then tracks) and `played` (recently
+    played albums, 100 at most). Albums (`al:`) hold tracks (`t:`). Playlists are left out until
+    musicd has them. An album's parent is always `albums` and a track's is its album (or its
+    folder when listed there), whichever path led to it.
+  - Children come in a fixed order; `SortCriteria` is ignored and `SortCaps` is empty. A response
+    holds at most 500 objects, with `TotalMatches` giving the full count, so clients page with
+    `StartingIndex`. `Filter` is ignored and all properties are returned.
+  - Track resources link to `/stream/{id}` and album art to `/art/{id}?size=600` (JPEG, so
+    `JPEG_SM`), on the address and port the client connected to. MIME parameters (such as
+    `codecs=opus`) are dropped from `protocolInfo`.
+  - `Search` parses the full SearchCriteria grammar (`and` binds tighter than `or`; malformed
+    criteria get 708) and supports `dc:title`, `dc:creator`, `upnp:artist`, `upnp:album` and
+    `upnp:class`, which is what `GetSearchCapabilities` reports. Candidates come from the
+    full-text index, looked up with each value the criteria compare with `contains` or `=`; every
+    candidate is then checked against the whole expression, ignoring case and diacritics. Criteria
+    with no such value (for example "every album") match nothing, since clients list everything
+    by browsing, and the search always covers the whole library, whatever the `ContainerID`
+    (an unknown one gets 710). Results list artists, then albums, then tracks, each in relevance
+    order.
+  - Eventing (GENA): `SUBSCRIBE` (new, or a renewal by `SID`) and `UNSUBSCRIBE` on both services,
+    with timeouts capped at 30 minutes and at most 64 subscriptions. The initial event carries
+    every evented variable (`SystemUpdateID` and an empty `ContainerUpdateIDs`; `SourceProtocolInfo`,
+    `SinkProtocolInfo` and `CurrentConnectionIDs`). `SystemUpdateID` is checked every 2 s, which
+    also keeps its events within the spec's 0.5 Hz limit, and subscribers are notified when a scan
+    changes it. Callback URLs must be HTTP URLs on the subscriber's own IP address, so a
+    subscription cannot aim event messages at another host.
+  - Tested with the WiiM Home app (iOS), VLC on iOS and VLC on macOS: all three find the server,
+    browse it, show album art and play from it (the WiiM Home app plays on the WiiM, which
+    streams from musicd). The WiiM Home app appears to list a server only once it has content.
+    None of them used `Search` or subscribed to events; both are covered by tests only.
 
 ### HTTP stream requirements (shared by all protocols)
 

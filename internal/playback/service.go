@@ -134,6 +134,7 @@ func (s *Service) Restore(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		r.st.pos = s.validPosition(ctx, r.st, queue)
 		s.mu.Lock()
 		if _, exists := s.sessions[r.id]; exists {
 			s.mu.Unlock()
@@ -150,6 +151,23 @@ func (s *Service) Restore(ctx context.Context) error {
 		s.log.Debug().Str("device", r.id).Int("queue", len(queue)).Msg("restored session")
 	}
 	return nil
+}
+
+// validPosition returns the saved position, or 0 when it is at or past the end of
+// the current track: such a position cannot be resumed (it was left by a bug that
+// copied another track's position), and would show the track as finished.
+func (s *Service) validPosition(ctx context.Context, st persistedState, queue []QueueItem) time.Duration {
+	if st.pos <= 0 || st.cur < 0 || st.cur >= len(queue) {
+		return st.pos
+	}
+	t, err := s.lib.Track(ctx, queue[st.cur].TrackID)
+	if err != nil || t.DurationMS <= 0 {
+		return st.pos
+	}
+	if st.pos >= time.Duration(t.DurationMS)*time.Millisecond {
+		return 0
+	}
+	return st.pos
 }
 
 func (s *Service) loadQueue(ctx context.Context, id string) ([]QueueItem, error) {

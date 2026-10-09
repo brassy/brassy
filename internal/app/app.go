@@ -148,7 +148,8 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 		}()
 	}
 
-	env := driverEnv{cfg: cfg, log: log, reg: reg, mux: srv.Mux, port: port, advertise: advertise, baseURL: baseURL}
+	env := driverEnv{cfg: cfg, log: log, reg: reg, mux: srv.Mux, port: port, advertise: advertise, baseURL: baseURL,
+		db: db, lib: lib}
 	for _, d := range drivers {
 		wg.Add(1)
 		go func(d driver) {
@@ -177,10 +178,12 @@ type driverEnv struct {
 	port      int
 	advertise netip.Addr
 	baseURL   func(playback.PlayerInfo) string
+	db        *store.DB
+	lib       *library.Service
 }
 
 // driver runs a player driver until ctx is cancelled.
 type driver func(ctx context.Context, env driverEnv) error
 
-// drivers are the player drivers started with the server.
+// drivers are the player drivers and protocol servers started with the server.
 var drivers []driver

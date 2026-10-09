@@ -523,6 +523,25 @@ func (s *Service) Genre(ctx context.Context, id int64) (*Genre, error) {
 	return &gs[0], nil
 }
 
+// Decades lists the decades that have albums, newest first. Albums without a year are left out.
+func (s *Service) Decades(ctx context.Context) ([]Decade, error) {
+	rows, err := s.db.R.QueryContext(ctx, `SELECT (year / 10) * 10 AS d, COUNT(*) FROM album
+		WHERE year > 0 GROUP BY d ORDER BY d DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Decade{}
+	for rows.Next() {
+		var d Decade
+		if err := rows.Scan(&d.Year, &d.AlbumCount); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
 // Search runs a prefix search over artists, albums and tracks.
 func (s *Service) Search(ctx context.Context, q string, types []string, limit int) (*SearchResult, error) {
 	res := &SearchResult{Artists: []ArtistSummary{}, Albums: []AlbumSummary{}, Tracks: []Track{}}

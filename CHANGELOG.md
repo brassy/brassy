@@ -9,6 +9,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Added
+
+- UPnP MediaServer: musicd announces itself on the network as a media server, so UPnP apps such
+  as the WiiM Home app and VLC can browse the library by album, artist, album artist, genre,
+  decade and folder, with recently added and recently played albums, search by title, artist
+  or album, and play from it, with album art. Apps that subscribe to changes are told when a scan changes the library. It is on
+  by default and can be turned off with `upnp.mediaserver: false`.
+
 ### Changed
 
 - The album sort and filter controls are pill-shaped menus with icons, a checkmark on the current
@@ -16,6 +24,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- When another app started playing on a renderer whose musicd session was idle (for example the
+  WiiM Home app playing from musicd's MediaServer), the web UI showed the session's own track
+  with the other track's progress. The session now shows that another app took over the player,
+  at the position where its own playback stopped. A saved position past the end of a track (left
+  by this bug) is reset to 0:00 when musicd starts.
 - After a restart, a renderer that had moved on to the next track by itself while musicd was down
   showed the previous track with a stuck progress bar. Sessions now keep their stream token, follow
   the renderer to the track it is playing, and resume a paused renderer in place instead of

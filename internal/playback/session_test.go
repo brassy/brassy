@@ -278,6 +278,81 @@ func TestNonGaplessAdvanceAndRepeat(t *testing.T) {
 	}
 }
 
+// An idle session must not take over what another app plays on its player: the
+// WiiM Home app playing from musicd's MediaServer (a stream URL without a session
+// token) once showed up as the session playing its own current entry, with the
+// other track's position.
+func TestIdleSessionDetachesWhenAnotherAppPlays(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.db")
+	h := newHarness(t, path, 3)
+	p := newFake("uuid:idle", true)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, false, 0); err != nil {
+		t.Fatal(err)
+	}
+	h.stop()
+
+	h2 := newHarness(t, path, 3)
+	defer h2.stop()
+	if err := h2.svc.Restore(ctx); err != nil {
+		t.Fatal(err)
+	}
+	p2 := newFake("uuid:idle", true)
+	s2 := h2.session(p2)
+	before := s2.Snapshot()
+	if before.State != StatePaused || before.Detached {
+		t.Fatalf("restored: %+v", before)
+	}
+	p2.status <- PlayerStatus{State: StatePlaying, URI: "http://192.168.1.10:8080/stream/3",
+		Position: 92 * time.Second, Duration: 200 * time.Second, Volume: -1}
+	waitFor(t, "detached", func() bool { return s2.Snapshot().Detached })
+	snap := s2.Snapshot()
+	if snap.State == StatePlaying || snap.PositionMS != before.PositionMS || snap.Index != before.Index {
+		t.Errorf("idle session followed another app: state %s, index %d, position %d ms (was %d)",
+			snap.State, snap.Index, snap.PositionMS, before.PositionMS)
+	}
+	if calls := p2.Calls(); len(calls) != 0 {
+		t.Errorf("a detached session must not drive the player: %v", calls)
+	}
+}
+
+// A saved position at or past the end of the current track (left by an older bug
+// that copied another track's position) restores as 0:00, not as a finished track.
+func TestRestoreDropsPositionPastTheEnd(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.db")
+	h := newHarness(t, path, 2)
+	p := newFake("uuid:pastend", true)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, false, 1); err != nil {
+		t.Fatal(err)
+	}
+	h.stop()
+	db, err := store.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The tracks are 200 s long.
+	if _, err := db.W.Exec(`UPDATE session SET position_ms = 250000 WHERE device_id = 'uuid:pastend'`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	h2 := newHarness(t, path, 2)
+	defer h2.stop()
+	if err := h2.svc.Restore(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := h2.svc.Session("uuid:pastend")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, idx, pos, _ := s2.TrackIDs(ctx); idx != 1 || pos != 0 {
+		t.Errorf("restored index %d at %v, want index 1 at 0", idx, pos)
+	}
+}
+
 func TestDetachOnForeignURI(t *testing.T) {
 	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 2)
 	defer h.stop()
