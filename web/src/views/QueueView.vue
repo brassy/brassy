@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { AudioLines, GripVertical, Trash2, X } from '@lucide/vue';
+import { AudioLines, GripVertical, ListPlus, Trash2, X } from '@lucide/vue';
 import { useInfiniteQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { api } from '@/api/client';
 import CoverArt from '@/components/common/CoverArt.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
+import PlaylistNameDialog from '@/components/playlists/PlaylistNameDialog.vue';
 import { usePlayback } from '@/composables/usePlayback';
+import { usePlaylists } from '@/composables/usePlaylists';
 import { formatDuration } from '@/lib/format';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
@@ -40,6 +42,26 @@ async function guard(fn: () => Promise<unknown>) {
 const clearAll = () => guard(() => api.clearQueue(devices.activeId));
 const remove = (pos: number) => guard(() => api.removeFromQueue(devices.activeId, [pos]));
 
+// Saves the whole queue, not only the pages loaded so far.
+const playlists = usePlaylists();
+const saving = ref(false);
+async function saveAsPlaylist(name: string) {
+  saving.value = false;
+  const ids: number[] = [];
+  let cursor: string | undefined;
+  try {
+    do {
+      const page = await api.queue(devices.activeId, { limit: 500, cursor });
+      ids.push(...page.items.map((it) => it.track.id));
+      cursor = page.next ?? undefined;
+    } while (cursor);
+  } catch (e) {
+    toasts.push(e instanceof Error ? e.message : String(e), 'error');
+    return;
+  }
+  await playlists.create(name, { trackIds: ids });
+}
+
 function drop(to: number) {
   const from = dragFrom.value;
   dragFrom.value = dragOver.value = null;
@@ -55,6 +77,14 @@ function drop(to: number) {
         <h1 class="text-2xl font-semibold tracking-tight">Queue</h1>
         <p class="text-sm text-zinc-500">{{ total }} tracks</p>
       </div>
+      <button
+        v-if="total"
+        type="button"
+        class="inline-flex items-center gap-2 rounded-full border border-zinc-300 px-4 py-1.5 text-sm hover:bg-zinc-500/10 dark:border-zinc-700"
+        @click="saving = true"
+      >
+        <ListPlus class="h-4 w-4" aria-hidden="true" /> Save as playlist
+      </button>
       <button
         v-if="total"
         type="button"
@@ -120,6 +150,13 @@ function drop(to: number) {
         </button>
       </li>
     </ol>
+    <PlaylistNameDialog
+      v-if="saving"
+      title="Save queue as playlist"
+      confirm="Save"
+      @submit="saveAsPlaylist"
+      @close="saving = false"
+    />
     <div v-if="q.hasNextPage.value" class="mt-4 flex justify-center">
       <button
         class="rounded-full border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"

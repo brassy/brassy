@@ -31,6 +31,13 @@ export const router = createRouter({
       name: 'folders',
       component: () => import('@/views/FoldersView.vue'),
     },
+    { path: '/playlists', name: 'playlists', component: () => import('@/views/PlaylistsView.vue') },
+    {
+      path: '/playlists/:id',
+      name: 'playlist',
+      component: () => import('@/views/PlaylistView.vue'),
+      props: true,
+    },
     { path: '/search', name: 'search', component: () => import('@/views/SearchView.vue') },
     {
       path: '/now-playing',

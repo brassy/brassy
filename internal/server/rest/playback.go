@@ -134,18 +134,27 @@ func (a *API) getQueue(w http.ResponseWriter, r *http.Request) error {
 	return ok(w, page)
 }
 
-type queueRequest struct {
+// trackSource names a set of tracks: exactly one field is set.
+type trackSource struct {
 	TrackIDs   []int64 `json:"trackIds"`
 	AlbumID    int64   `json:"albumId"`
 	ArtistID   int64   `json:"artistId"`
 	PlaylistID int64   `json:"playlistId"`
 	Folder     *string `json:"folder"`
-	Mode       string  `json:"mode"`
-	Play       bool    `json:"play"`
-	StartIndex int     `json:"startIndex"`
 }
 
-func (a *API) resolveTracks(r *http.Request, q queueRequest) ([]int64, error) {
+func (q trackSource) empty() bool {
+	return len(q.TrackIDs) == 0 && q.AlbumID == 0 && q.ArtistID == 0 && q.PlaylistID == 0 && q.Folder == nil
+}
+
+type queueRequest struct {
+	trackSource
+	Mode       string `json:"mode"`
+	Play       bool   `json:"play"`
+	StartIndex int    `json:"startIndex"`
+}
+
+func (a *API) resolveTracks(r *http.Request, q trackSource) ([]int64, error) {
 	ctx := r.Context()
 	var tracks []library.Track
 	var err error
@@ -193,7 +202,7 @@ func (a *API) addToQueue(w http.ResponseWriter, r *http.Request) error {
 	default:
 		return errBadRequest("mode must be replace, append or next")
 	}
-	ids, err := a.resolveTracks(r, q)
+	ids, err := a.resolveTracks(r, q.trackSource)
 	if err != nil {
 		return err
 	}

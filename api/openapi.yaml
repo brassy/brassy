@@ -137,10 +137,15 @@ paths:
             schema:
               type: object
               required: [name]
+              description: Optionally one of trackIds, albumId, artistId, playlistId or folder, for the first tracks.
               properties:
                 name: { type: string }
                 comment: { type: string }
                 trackIds: { type: array, items: { type: integer, format: int64 } }
+                albumId: { type: integer, format: int64 }
+                artistId: { type: integer, format: int64 }
+                playlistId: { type: integer, format: int64 }
+                folder: { type: string }
       responses:
         "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Playlist" } } } }
         "400": { $ref: "#/components/responses/Error" }
@@ -185,9 +190,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [trackIds]
+              description: Exactly one of trackIds, albumId, artistId, playlistId or folder.
               properties:
                 trackIds: { type: array, items: { type: integer, format: int64 } }
+                albumId: { type: integer, format: int64 }
+                artistId: { type: integer, format: int64 }
+                playlistId: { type: integer, format: int64 }
+                folder: { type: string }
                 position: { type: integer, description: "Insert before this position; appends when absent" }
       responses:
         "200": { $ref: "#/components/responses/Playlist" }

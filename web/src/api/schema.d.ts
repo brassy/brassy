@@ -1221,6 +1221,13 @@ export interface operations {
                     name: string;
                     comment?: string;
                     trackIds?: number[];
+                    /** Format: int64 */
+                    albumId?: number;
+                    /** Format: int64 */
+                    artistId?: number;
+                    /** Format: int64 */
+                    playlistId?: number;
+                    folder?: string;
                 };
             };
         };
@@ -1310,7 +1317,14 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    trackIds: number[];
+                    trackIds?: number[];
+                    /** Format: int64 */
+                    albumId?: number;
+                    /** Format: int64 */
+                    artistId?: number;
+                    /** Format: int64 */
+                    playlistId?: number;
+                    folder?: string;
                     /** @description Insert before this position; appends when absent */
                     position?: number;
                 };

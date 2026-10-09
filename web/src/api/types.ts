@@ -14,6 +14,8 @@ export type Stats = S['Stats'];
 export type Device = S['Device'];
 export type Session = S['Session'];
 export type QueuePage = S['QueuePage'];
+export type PlaylistSummary = S['PlaylistSummary'];
+export type Playlist = S['Playlist'];
 export type ScanStatus = S['ScanStatus'];
 export type Settings = S['Settings'];
 export type SystemInfo = S['SystemInfo'];
@@ -24,4 +26,5 @@ export type QueueSource =
   | { trackIds: number[] }
   | { albumId: number }
   | { artistId: number }
+  | { playlistId: number }
   | { folder: string };

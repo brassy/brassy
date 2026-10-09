@@ -30,14 +30,21 @@ func (a *API) listPlaylists(w http.ResponseWriter, r *http.Request) error {
 
 func (a *API) createPlaylist(w http.ResponseWriter, r *http.Request) error {
 	var body struct {
-		Name     string  `json:"name"`
-		Comment  string  `json:"comment"`
-		TrackIDs []int64 `json:"trackIds"`
+		Name    string `json:"name"`
+		Comment string `json:"comment"`
+		trackSource
 	}
 	if err := decode(r, &body); err != nil {
 		return err
 	}
-	p, err := a.Library.CreatePlaylist(r.Context(), body.Name, body.Comment, body.TrackIDs)
+	var ids []int64
+	if !body.empty() {
+		var err error
+		if ids, err = a.resolveTracks(r, body.trackSource); err != nil {
+			return err
+		}
+	}
+	p, err := a.Library.CreatePlaylist(r.Context(), body.Name, body.Comment, ids)
 	if err != nil {
 		return err
 	}
@@ -94,8 +101,8 @@ func (a *API) addPlaylistItems(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var body struct {
-		TrackIDs []int64 `json:"trackIds"`
-		Position *int    `json:"position"` // absent: append
+		trackSource
+		Position *int `json:"position"` // absent: append
 	}
 	if err := decode(r, &body); err != nil {
 		return err
@@ -104,7 +111,11 @@ func (a *API) addPlaylistItems(w http.ResponseWriter, r *http.Request) error {
 	if body.Position != nil {
 		pos = *body.Position
 	}
-	p, err := a.Library.AddPlaylistTracks(r.Context(), id, body.TrackIDs, pos)
+	ids, err := a.resolveTracks(r, body.trackSource)
+	if err != nil {
+		return err
+	}
+	p, err := a.Library.AddPlaylistTracks(r.Context(), id, ids, pos)
 	if err != nil {
 		return err
 	}

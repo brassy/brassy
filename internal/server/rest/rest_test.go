@@ -313,7 +313,8 @@ func TestPlaylistEndpoints(t *testing.T) {
 		want         int
 	}{
 		{"POST", "/playlists", map[string]any{"name": " "}, 400},
-		{"POST", path + "/items", map[string]any{"trackIds": []int64{999}}, 400},
+		{"POST", path + "/items", map[string]any{"trackIds": []int64{999}}, 404},
+		{"POST", path + "/items", map[string]any{}, 400},
 		{"PATCH", path + "/items", map[string]any{}, 400},
 		{"PATCH", path + "/items", map[string]any{"remove": []int{9}}, 400},
 		{"GET", "/playlists/999", nil, 404},
@@ -329,4 +330,17 @@ func TestPlaylistEndpoints(t *testing.T) {
 	}
 	s.do(t, "DELETE", path, nil, 204)
 	s.do(t, "GET", path, nil, 404)
+
+	// Playlists take the same sources as the queue.
+	p = s.do(t, "POST", "/playlists", map[string]any{"name": "Album 2", "albumId": 2}, 201)
+	if ids(p) != "21 22 23" {
+		t.Fatalf("created from an album: %s", ids(p))
+	}
+	p = s.do(t, "POST", fmt.Sprintf("/playlists/%v/items", p["id"]), map[string]any{"albumId": 1, "position": 0}, 200)
+	if ids(p) != "11 12 13 21 22 23" {
+		t.Fatalf("album added: %s", ids(p))
+	}
+	if p = s.do(t, "POST", "/playlists", map[string]any{"name": "Empty"}, 201); p["trackCount"].(float64) != 0 {
+		t.Fatalf("empty playlist: %v", p)
+	}
 }
