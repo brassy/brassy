@@ -9,6 +9,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Added
+
+- UPnP MediaServer, in progress: musicd announces itself on the network as a media server that
+  UPnP apps (the WiiM Home app, BubbleUPnP, VLC) can find. Browsing the library comes next.
+  It is on by default and can be turned off with `upnp.mediaserver: false`.
+
 ### Changed
 
 - The album sort and filter controls are pill-shaped menus with icons, a checkmark on the current

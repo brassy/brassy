@@ -259,6 +259,20 @@ URLs in `upnp.renderers`. These are added at start-up and re-checked on every se
   `dc:title`, `upnp:artist` and `upnp:album` `contains` criteria, mapped to SQLite FTS).
 - Return `GetSystemUpdateID` and bump it after each scan.
 - Object IDs are stable and namespaced, for example `al:123`, `ar:45`, `t:6789`, `f:<hash>`, `pl:3`.
+- Implementation (`internal/server/upnpcd`), enabled by `upnp.mediaserver`:
+  - The device description is at `/upnp/ms/desc.xml`, with service descriptions at
+    `/upnp/ms/{cds,cm}.xml`, control at `/upnp/ms/ctl/{cds,cm}` and events at `/upnp/ms/evt/{cds,cm}`.
+    All of them are LAN-only when `lan_only` is set. The friendly name is `server_name`.
+  - The UDN is a random UUID created on first start and kept in the `kv` table
+    (`mediaserver_udn`), so apps keep recognizing the server across restarts.
+  - SSDP: `ssdp:alive` for the root device, the UDN, the device type and both service types,
+    sent twice at start-up and again every 14 minutes (max-age 30 minutes), and `ssdp:byebye`
+    on shutdown. M-SEARCH requests for `ssdp:all` or one of those targets are answered after a
+    random delay within MX (capped at 5 s), from a unicast socket: the listening socket is bound
+    to the multicast group address, which cannot be a source address. The `LOCATION` in a reply
+    uses the local address on the searcher's subnet.
+  - ConnectionManager serves HTTP GET only, so it reports a single implicit connection `0`, and
+    `GetProtocolInfo` lists the source formats the scanner records.
 
 ### HTTP stream requirements (shared by all protocols)
 
