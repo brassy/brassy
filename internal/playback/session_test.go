@@ -177,6 +177,18 @@ func sync_(t *testing.T, s *Session) {
 	}
 }
 
+// started reports that the player began playing uri at 0:00, as real players do
+// before any later position, and ends the session's wait for that confirmation,
+// so a test can then report positions as if playback had been running a while.
+func started(t *testing.T, s *Session, p *fakePlayer, uri string) {
+	t.Helper()
+	p.status <- PlayerStatus{State: StatePlaying, URI: uri, Volume: -1}
+	sync_(t, s)
+	if err := s.do(context.Background(), func() error { s.expPosUntil = time.Time{}; return nil }); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
@@ -368,6 +380,7 @@ func TestPersistAndRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	cur, _ := p.URLs()
+	started(t, s, p, cur)
 	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 42 * time.Second, Volume: -1}
 	waitFor(t, "playing", func() bool { return s.Snapshot().State == StatePlaying })
 	h.stop() // simulates shutdown: actors persist their state
@@ -439,6 +452,7 @@ func TestStaleReportsAfterCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	cur, _ := p.URLs()
+	started(t, s, p, cur)
 	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 10 * time.Second, Volume: 30}
 	waitFor(t, "playing", func() bool { return s.Snapshot().State == StatePlaying })
 
@@ -465,21 +479,28 @@ func TestStaleReportsAfterCommands(t *testing.T) {
 	}
 	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 121 * time.Second, Volume: 30}
 	sync_(t, s)
-	if pos := s.Snapshot().PositionMS; pos != 121000 {
-		t.Fatalf("confirming report ignored: %d ms", pos)
+	if pos := s.Snapshot().PositionMS; pos != 120000 {
+		t.Fatalf("paused at 120 s, a report within a second moved it to %d ms", pos)
+	}
+	// Once confirmed (and settled), a real change on the device is followed.
+	time.Sleep(settleGrace + 100*time.Millisecond)
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 130 * time.Second, Volume: 30}
+	sync_(t, s)
+	if pos := s.Snapshot().PositionMS; pos != 130000 {
+		t.Fatalf("seek on the device ignored: %d ms", pos)
 	}
 
 	// Volume: the old value echoed back right after SetVolume is ignored.
 	if err := s.SetVolume(ctx, 60); err != nil {
 		t.Fatal(err)
 	}
-	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 121 * time.Second, Volume: 30}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 130 * time.Second, Volume: 30}
 	sync_(t, s)
 	if v := s.Snapshot().Volume; v != 60 {
 		t.Fatalf("stale volume report: %d", v)
 	}
-	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 121 * time.Second, Volume: 60}
-	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 121 * time.Second, Volume: 45}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 130 * time.Second, Volume: 60}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 130 * time.Second, Volume: 45}
 	sync_(t, s)
 	if v := s.Snapshot().Volume; v != 45 {
 		t.Fatalf("volume changed on the device was not adopted: %d", v)
@@ -505,6 +526,7 @@ func TestWholeSecondPositionsDoNotJumpBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	cur, _ := p.URLs()
+	started(t, s, p, cur)
 	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 10 * time.Second, Volume: -1}
 	sync_(t, s)
 	time.Sleep(700 * time.Millisecond)
@@ -534,6 +556,7 @@ func TestTransferMovesPlayback(t *testing.T) {
 		t.Fatal(err)
 	}
 	cur, _ := from.URLs()
+	started(t, src, from, cur)
 	from.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 30 * time.Second, Volume: -1}
 	waitFor(t, "source playing", func() bool { return src.Snapshot().State == StatePlaying })
 
@@ -637,6 +660,7 @@ func TestPauseDoesNotJumpBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	cur, _ := p.URLs()
+	started(t, s, p, cur)
 	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 10 * time.Second, Volume: -1}
 	sync_(t, s)
 	time.Sleep(700 * time.Millisecond)
@@ -675,6 +699,7 @@ func TestResumeIgnoresPreviousItem(t *testing.T) {
 		t.Fatal(err)
 	}
 	cur, _ := from.URLs()
+	started(t, src, from, cur)
 	from.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 60 * time.Second, Volume: -1}
 	waitFor(t, "source playing", func() bool { return src.Snapshot().State == StatePlaying })
 
@@ -697,7 +722,8 @@ func TestResumeIgnoresPreviousItem(t *testing.T) {
 	if !sought {
 		t.Fatalf("resume position lost: calls = %v", to.Calls())
 	}
-	if snap := dst.Snapshot(); snap.State != StatePlaying || snap.PositionMS < 60000 || snap.Index != 0 {
+	// Until the renderer confirms the position, it is shown loading there.
+	if snap := dst.Snapshot(); snap.State != StateLoading || snap.PositionMS < 60000 || snap.Index != 0 {
 		t.Fatalf("after start: %+v", snap)
 	}
 
@@ -707,8 +733,13 @@ func TestResumeIgnoresPreviousItem(t *testing.T) {
 	to.status <- PlayerStatus{State: StatePlaying, URI: loaded, Position: 200 * time.Second, Volume: -1}
 	to.status <- PlayerStatus{State: StatePlaying, URI: loaded, Volume: -1}
 	sync_(t, dst)
-	if snap := dst.Snapshot(); snap.State != StatePlaying || snap.PositionMS < 60000 || snap.PositionMS > 70000 {
+	if snap := dst.Snapshot(); snap.State != StateLoading || snap.PositionMS < 60000 || snap.PositionMS > 70000 {
 		t.Fatalf("during the seek: state %s at %d ms", snap.State, snap.PositionMS)
+	}
+	to.status <- PlayerStatus{State: StatePlaying, URI: loaded, Position: 61 * time.Second, Volume: -1}
+	sync_(t, dst)
+	if snap := dst.Snapshot(); snap.State != StatePlaying || snap.PositionMS < 61000 || snap.PositionMS > 63000 {
+		t.Fatalf("after the seek: state %s at %d ms", snap.State, snap.PositionMS)
 	}
 }
 
@@ -725,6 +756,7 @@ func TestStopReportingDurationIsNotTheEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	cur, _ := p.URLs()
+	started(t, s, p, cur)
 	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 30 * time.Second, Volume: -1}
 	p.status <- PlayerStatus{State: StateStopped, URI: cur, Position: 200 * time.Second, Volume: -1}
 	sync_(t, s)
@@ -740,7 +772,53 @@ func TestStopReportingDurationIsNotTheEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	cur, _ = p.URLs()
+	started(t, s, p, cur)
 	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 199 * time.Second, Volume: -1}
 	p.status <- PlayerStatus{State: StateStopped, URI: cur, Position: 200 * time.Second, Volume: -1}
 	waitFor(t, "advance to the next track", func() bool { return s.Snapshot().Index == 1 })
+}
+
+// TestPauseHoldsPosition covers the other ways a WiiM moved the bar on pause: the
+// whole second it reports can be ahead of our estimate, a poll that started
+// before the pause can still answer PLAYING after the pause was confirmed, and a
+// pause from the device's own app must freeze where the bar was.
+func TestPauseHoldsPosition(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 1)
+	defer h.stop()
+	p := newFake("uuid:hold", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	started(t, s, p, cur)
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 10 * time.Second, Volume: -1}
+	sync_(t, s)
+	time.Sleep(300 * time.Millisecond)
+	if err := s.Pause(ctx); err != nil {
+		t.Fatal(err)
+	}
+	paused := s.Snapshot().PositionMS
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 11 * time.Second, Volume: -1}
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 10 * time.Second, Volume: -1}
+	sync_(t, s)
+	if snap := s.Snapshot(); snap.State != StatePaused || snap.PositionMS != paused {
+		t.Fatalf("paused at %d ms, now %s at %d ms", paused, snap.State, snap.PositionMS)
+	}
+
+	// Resume, then pause from the device's own app.
+	time.Sleep(settleGrace)
+	if err := s.Play(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 10 * time.Second, Volume: -1}
+	sync_(t, s)
+	time.Sleep(settleGrace + 300*time.Millisecond)
+	before := s.Snapshot().PositionMS
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: time.Duration(before/1000) * time.Second, Volume: -1}
+	sync_(t, s)
+	if snap := s.Snapshot(); snap.State != StatePaused || snap.PositionMS < before {
+		t.Fatalf("paused on the device at %d ms, shown at %d ms", before, snap.PositionMS)
+	}
 }

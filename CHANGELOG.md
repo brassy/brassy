@@ -79,13 +79,19 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - Pausing no longer pulls the progress bar back slightly before it stops.
 - Moving playback to a WiiM no longer shows the progress bar at 0:00 or 100 %, or the play
   button, while the WiiM starts. The UI switches to the target player immediately and shows it
-  loading at the current position, and the pause button is shown while a player loads.
+  loading at the current position.
 - Moving playback to a WiiM that was paused on a stream from an earlier musicd run no longer
   starts the track from the beginning and stays silent for 15 seconds.
+- On a WiiM, the progress bar no longer jumps to the previous track's position when skipping to
+  the next track, and no longer moves when pausing (including a late report that the WiiM is
+  still playing, and pausing from the WiiM's own app).
 - Stopping a WiiM mid-track from another app no longer skips to the next track. The WiiM reports
   the full track duration as its position when stopped, which looked like the end of the track.
 
 ### Changed
+
+- The play/pause button shows a spinner while a player loads, including while playback moves to
+  another player, until the player confirms it is playing at the right position.
 
 - `log.level` accepts `trace`, which logs every status report from the players.
 - `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.

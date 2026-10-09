@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   ListMusic,
+  LoaderCircle,
   Pause,
   Play,
   Repeat,
@@ -27,6 +28,7 @@ const s = computed(() => player.session);
 const t = computed(() => player.track);
 const preview = ref<number | null>(null);
 const duration = computed(() => s.value?.durationMs ?? 0);
+// Loading covers starting a track and moving playback to another player.
 const busy = computed(() => s.value?.state === 'loading');
 
 // Hold what the user chose until the player confirms it, so controls don't jump back.
@@ -108,11 +110,16 @@ function setVolume(v: number) {
           :label="playing.value.value ? 'Pause' : 'Play'"
           size="lg"
           class="bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
-          :class="{ 'animate-pulse': busy }"
+          :aria-busy="busy"
           @click="toggle"
         >
+          <LoaderCircle
+            v-if="busy"
+            class="h-5 w-5 animate-spin text-white dark:text-zinc-900"
+            aria-hidden="true"
+          />
           <Pause
-            v-if="playing.value.value"
+            v-else-if="playing.value.value"
             class="h-5 w-5 fill-current text-white dark:text-zinc-900"
             aria-hidden="true"
           />

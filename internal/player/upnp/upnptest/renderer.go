@@ -45,6 +45,10 @@ type Options struct {
 	// StoppedAtDuration reports the track's full duration as RelTime whenever the
 	// transport is STOPPED, even mid-track, as a WiiM Pro Plus does.
 	StoppedAtDuration bool
+	// StalePosition keeps playing the previous item after SetAVTransportURI until
+	// Play takes effect, so polls report the new URI with the old item's state and
+	// position, as a WiiM Pro Plus does.
+	StalePosition bool
 	// UDN overrides the device's unique name (default: a fixed placeholder).
 	UDN string
 	// Addr is the listen address (default: a random port on 127.0.0.1).
@@ -79,6 +83,7 @@ type Renderer struct {
 	closed   bool
 	audible  []time.Duration // positions at which sound started (playing and not muted)
 	newDur   time.Duration   // duration that StaleDuration has not reported yet
+	stalePos bool            // StalePosition: still playing the previous item
 }
 
 // New starts a fake renderer.
@@ -353,6 +358,10 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 		} else {
 			r.duration = didlDuration(r.meta)
 		}
+		if r.o.StalePosition && r.state == "PLAYING" {
+			r.stalePos = true
+			break
+		}
 		r.pos, r.posAt = 0, time.Time{}
 		r.state = "STOPPED"
 		notifyAVT = true
@@ -382,6 +391,10 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 					r.mu.Unlock()
 					r.notifyAVT()
 				})
+			}
+			if r.stalePos {
+				r.stalePos = false
+				r.state, r.pos = "STOPPED", 0
 			}
 			if r.state != "PLAYING" {
 				r.posAt = time.Now()

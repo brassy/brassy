@@ -493,3 +493,51 @@ func TestTransferToWiiMLikeRenderer(t *testing.T) {
 		t.Fatalf("renderer %s at %v, muted %v", st, r.fake.Position(), r.fake.Muted())
 	}
 }
+
+// TestWiiMLikeNextAndPause checks the two jumps seen on a WiiM Pro Plus: after
+// "next", polls report the new URI with the previous track's position for a
+// moment; after "pause", stale PLAYING reports and whole-second positions arrive.
+// Neither may move the progress bar away from what the user expects.
+func TestWiiMLikeNextAndPause(t *testing.T) {
+	for _, events := range []bool{true, false} {
+		t.Run(fmt.Sprintf("events=%v", events), func(t *testing.T) {
+			r := newRig(t, upnptest.Options{Lag: 300 * time.Millisecond, TrackURIPlaceholder: "THIRD-DLNA",
+				StoppedAtDuration: true, SeekGlitch: true, StalePosition: true, NoEvents: !events})
+			ctx := context.Background()
+			s, _ := r.svc.Session(r.fake.UDN)
+			if err := s.Enqueue(ctx, []int64{1, 2}, playback.ModeReplace, true, 0); err != nil {
+				t.Fatal(err)
+			}
+			eventually(t, "playing", func() bool { return s.Snapshot().State == playback.StatePlaying })
+			if err := s.Seek(ctx, 150*time.Second); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(2 * time.Second)
+
+			if err := s.Next(ctx); err != nil {
+				t.Fatal(err)
+			}
+			end := time.Now().Add(3 * time.Second)
+			for time.Now().Before(end) {
+				snap := s.Snapshot()
+				if snap.Index != 1 || snap.State == playback.StateStopped || snap.PositionMS > 5000 {
+					t.Fatalf("after next: index %d, %s at %d ms", snap.Index, snap.State, snap.PositionMS)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+
+			if err := s.Pause(ctx); err != nil {
+				t.Fatal(err)
+			}
+			paused := s.Snapshot().PositionMS
+			end = time.Now().Add(3 * time.Second)
+			for time.Now().Before(end) {
+				snap := s.Snapshot()
+				if snap.State != playback.StatePaused || snap.PositionMS != paused {
+					t.Fatalf("after pause at %d ms: %s at %d ms", paused, snap.State, snap.PositionMS)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		})
+	}
+}

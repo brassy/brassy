@@ -43,6 +43,10 @@ const (
 	// positionJitter is how far behind our estimate a reported position may be
 	// without resyncing: UPnP renderers report whole seconds.
 	positionJitter = 1500 * time.Millisecond
+	// settleGrace is how long an expectation stays in force after the player
+	// confirmed it: a poll that started before the change can still answer with
+	// the old state or position afterwards.
+	settleGrace = time.Second
 )
 
 // QueueItem is one queue entry. Orig is its position in unshuffled order.
@@ -373,7 +377,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	// seek, renderers can still report PLAYING at the old position, then stop for
 	// a moment while they actually seek.
 	if !now.Before(s.expPosUntil) || absDur(st.Position-s.position()) <= seekTolerance {
-		s.expStateUntil = time.Time{}
+		settle(&s.expStateUntil)
 	}
 	prev := s.state
 	switch st.State {
@@ -384,6 +388,14 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		wasLoading := s.state == StateLoading
 		s.state = StatePlaying
 		s.expectStop = false
+		if wasLoading {
+			// Playback has started; far-off reports are only distrusted for a
+			// little longer. Our estimate runs once a report confirms the start
+			// position (until then the UI shows the player as loading).
+			if limit := now.Add(commandGrace); s.expPosUntil.After(limit) {
+				s.expPosUntil = limit
+			}
+		}
 		s.syncPos(st.Position, prev == StatePlaying)
 		if wasLoading {
 			if s.startAt > 0 {
@@ -396,6 +408,9 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	case StatePaused:
 		if s.state != StatePaused {
 			changed = true
+		}
+		if s.state == StatePlaying {
+			s.pos = s.position() // freeze our estimate where the player paused
 		}
 		s.state = StatePaused
 		// After a pause the renderer reports the whole second it stopped in;
@@ -450,23 +465,36 @@ func (s *Session) stopPos(st PlayerStatus) time.Duration {
 	return est
 }
 
-// syncPos adopts a reported position unless it is a stale pre-seek report, or
-// only slightly behind our running estimate (renderers report whole seconds,
-// and jumping back each poll makes progress bars stutter).
+// syncPos adopts a reported position unless it is a stale report from before a
+// load or seek, or only slightly off our estimate: renderers report whole
+// seconds, and following each report makes progress bars stutter. While playing,
+// only reports behind the estimate are smoothed; while paused, both directions.
 func (s *Session) syncPos(p time.Duration, smooth bool) {
 	est := s.position()
 	if time.Now().Before(s.expPosUntil) {
 		if absDur(p-est) > seekTolerance {
 			return
 		}
-		s.expPosUntil = time.Time{}
+		settle(&s.expPosUntil)
 	}
 	if smooth && !s.posAt.IsZero() {
-		if behind := est - p; behind >= 0 && behind < positionJitter {
+		diff := est - p
+		if s.state != StatePlaying {
+			diff = absDur(diff)
+		}
+		if diff >= 0 && diff < positionJitter {
 			return
 		}
 	}
 	s.setPos(p)
+}
+
+// settle shortens a pending expectation to settleGrace once the player has
+// confirmed it.
+func settle(until *time.Time) {
+	if limit := time.Now().Add(settleGrace); until.After(limit) {
+		*until = limit
+	}
 }
 
 func absDur(d time.Duration) time.Duration {
@@ -544,6 +572,10 @@ func (s *Session) tick() {
 	}
 	if s.startMuted && time.Since(s.loadStarted) > loadGrace {
 		s.unmuteAfterStart() // never leave the player muted
+	}
+	if s.state == StatePlaying && s.posAt.IsZero() && !time.Now().Before(s.expPosUntil) {
+		s.posAt = time.Now() // no confirming report came; estimate from here
+		s.publish()
 	}
 	if s.state == StateLoading && time.Since(s.loadStarted) > loadGrace {
 		s.state = StateStopped
@@ -641,10 +673,10 @@ func (s *Session) loadAt(pos int, autoplay bool, startAt time.Duration) error {
 	s.state = StateLoading
 	s.loadStarted = time.Now()
 	s.expStateUntil = time.Time{}
-	s.expPosUntil = time.Time{}
-	if startAt > 0 {
-		s.expPosUntil = s.loadStarted.Add(loadGrace)
-	}
+	// Until the player reports a position near startAt, its reports are about
+	// what it played before (a WiiM reports the new URI with the old track's
+	// position for a moment).
+	s.expPosUntil = s.loadStarted.Add(loadGrace)
 	s.startAt = 0
 	s.dirtyState = true
 	s.publish()
@@ -713,7 +745,9 @@ func (s *Session) seekToStart(reported time.Duration) {
 		cancel()
 		if err == nil {
 			s.log.Debug().Dur("position", target).Dur("reported", reported).Msg("resuming at the saved position")
-			s.setPos(target)
+			// Hold the position until the renderer reports it got there; it
+			// may take a moment to rebuffer.
+			s.pos, s.posAt = target, time.Time{}
 			s.expPosUntil = time.Now().Add(commandGrace)
 			s.expect(StatePlaying) // ignore STOPPED/TRANSITIONING blips while seeking
 			return
@@ -1364,8 +1398,12 @@ func (s *Session) publishSnapshot() {
 			s.curTrack = nil
 		}
 	}
+	state := s.state
+	if state == StatePlaying && s.posAt.IsZero() {
+		state = StateLoading // started, but not yet confirmed at the right position
+	}
 	snap := &Snapshot{
-		DeviceID: s.id, State: s.state, Index: s.cur, PositionMS: s.pos.Milliseconds(),
+		DeviceID: s.id, State: state, Index: s.cur, PositionMS: s.pos.Milliseconds(),
 		Volume: s.volume, Muted: s.muted, Shuffle: s.shuffle, Repeat: s.repeat, Track: s.curTrack,
 		QueueLength: len(s.queue), QueueVersion: s.version, Online: s.player != nil, Detached: s.detached,
 		Error: s.lastErr,

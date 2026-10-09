@@ -135,8 +135,14 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
   `PLAYING` right after `Pause`, the old `RelTime` after `Seek`, the old volume after `SetVolume`).
   For 4 s after a command, the session ignores reports that contradict it, until the renderer
   confirms. Positions are reported in whole seconds, so a reported position less than 1.5 s behind
-  the session's running estimate does not pull the progress bar back. This also applies to the
-  position reported with `PAUSED`, so pausing does not jump back.
+  the session's running estimate does not pull the progress bar back. While paused, a report
+  less than 1.5 s off in either direction is ignored, so pausing does not move the bar. Once the
+  player confirms a command, the expectation stays in force for another second, because a poll
+  that started before the command can still answer with the old state or position.
+- After every load, reports more than 2 s from the start position are ignored until one is near
+  it (for at most 4 s after the player starts): a WiiM Pro Plus reports the new URI with the
+  previous track's position for a moment. Until the player confirms the start position, the
+  session is published as `loading` and its position does not advance; the UI shows a spinner.
 - A renderer may report a placeholder instead of the track URI: a WiiM Pro Plus has been seen
   reporting `THIRD-DLNA` as `CurrentTrackURI` and `TrackURI` while playing our stream. Only values
   that are URIs (RFC 3986 scheme) count; otherwise `AVTransportURI` (from events, or
