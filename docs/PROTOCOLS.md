@@ -8,7 +8,7 @@ This document answers two questions: *which protocols should the server speak*, 
 
 | Priority | Protocol | Server role | Why |
 |---|---|---|---|
-| **1 (MVP)** | **UPnP AV / DLNA**: AVTransport and RenderingControl | **Control point** that drives the WiiM's MediaRenderer | This is the most reliable way to get bit-perfect, gapless, server-controlled playback on a WiiM Pro. The queue lives in our server and the web UI is the remote. |
+| **1 (MVP)** | **UPnP AV / DLNA**: AVTransport and RenderingControl | **Control point** that drives the WiiM's MediaRenderer | This is the most reliable way to get bit-perfect, gapless, server-controlled playback on a WiiM. The queue lives in our server and the web UI is the remote. |
 | **1b** | **UPnP AV / DLNA**: ContentDirectory and ConnectionManager | **MediaServer** | The WiiM Home app, BubbleUPnP, mconnect and similar apps can browse the library directly. |
 | **2** | **Slimproto** (Squeezebox protocol) | **Server** for Squeezebox-protocol players | The server owns the queue and players stay thin. WiiM firmware has reportedly added a Squeezebox-protocol client (*check that your device and firmware version have it*). Slimproto gives a richer control channel than UPnP, plus multi-room sync. It also works with piCorePlayer, Squeezelite and old Squeezebox hardware. |
 | **3** | **OpenSubsonic** REST API | **Server** | Mobile and desktop apps such as Symfonium, Substreamer, Feishin and Supersonic. Symfonium can also send audio to the WiiM over UPnP. |
@@ -28,15 +28,16 @@ A DLNA setup normally has a "3-box" model: server, renderer and a separate contr
 
 The control point is tested in CI against a fake renderer (`internal/player/upnp/upnptest`) and has
 been used on a **WiiM Pro Plus** with firmware 4.8.827634 (released August 28, 2026). The "Result" column records what
-those sessions showed; everything still marked "to verify" is an expectation, not a fact. **Nothing
-has been verified on a WiiM Pro yet.** Fill in the remaining rows, with the firmware version, from
+those sessions showed; everything still marked "to verify" is an expectation, not a fact. The WiiM Pro Plus is
+the device musicd is tested on; other WiiM models (such as the WiiM Pro) are expected to behave
+similarly but have not been tested. Fill in the remaining rows, with the firmware version, from
 the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
 
 | Item | Expected | Verify how | Result |
 |---|---|---|---|
 | UPnP MediaRenderer | Yes (AVTransport:1, RenderingControl:1, ConnectionManager:1) | Device Spy or `gssdp-discover` | WiiM Pro Plus: yes, discovered and driven over AVTransport and RenderingControl |
 | Appears in the device picker within 5 s | Yes (M-SEARCH is sent 3 times at start-up) | Start musicd, open the device menu | WiiM Pro Plus: yes, found 0.4–2 s after start-up |
-| `SetNextAVTransportURI` | Expected to work, but gapless behaviour varies by firmware | Play a gapless album and listen at the track boundaries | WiiM Pro Plus: listed in the SCPD and tracks advance; gapless listening test to verify |
+| `SetNextAVTransportURI` | Expected to work, but gapless behaviour varies by firmware | Play a gapless album and listen at the track boundaries | WiiM Pro Plus: yes, no audible gap between tracks |
 | GENA `LastChange` events | Expected for AVTransport and RenderingControl | Debug log shows no "polling only" message | to verify |
 | FLAC | Up to 24-bit/192 kHz | `GetProtocolInfo` sink list (shown on the Devices page), then play test files | WiiM Pro Plus: 16-bit/44.1 kHz plays; hi-res to verify |
 | WAV / AIFF / ALAC / AAC / MP3 / OGG | Most of these are expected to work | `GetProtocolInfo` plus test files | WiiM Pro Plus sink list: WAV, MP3, WMA, AAC (ADTS, M4A), AC3, Ogg, APE, FLAC (no AIFF); playback to verify |

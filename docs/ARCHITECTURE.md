@@ -51,7 +51,7 @@ flowchart TB
 
   FS[(Music folders)]
   FF[[ffmpeg<br/>optional subprocess]]
-  WIIM[WiiM Pro]
+  WIIM[WiiM]
 
   WEB --> REST
   APPS --> SUB
@@ -202,7 +202,7 @@ sequenceDiagram
   participant API as REST
   participant PB as Playback session (WiiM)
   participant CP as UPnP control point
-  participant W as WiiM Pro
+  participant W as WiiM
   participant S as Stream service
 
   UI->>API: POST /api/v1/sessions/{wiim}/queue {albumId, mode:"replace", play:true}

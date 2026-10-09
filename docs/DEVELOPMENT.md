@@ -109,7 +109,8 @@ auth:
   `-lag 700ms` delays the effect of commands, and `-wiim` mimics quirks seen on a WiiM Pro Plus
   (a placeholder track URI, the full duration as the position while stopped, `STOPPED` while
   seeking, and the previous track's position for a moment after switching tracks).
-- **Hardware tests (manual, checklist per release):** run against a real WiiM Pro.
+- **Hardware tests (manual, checklist per release):** run against a real WiiM (musicd is tested on
+  a WiiM Pro Plus).
   1. Discovery. 2. Play, pause, seek, next. 3. Gapless album. 4. Hi-res 24/192 FLAC.
   5. Volume and mute sync both ways (change volume in the WiiM app and check that the UI updates).
   6. Detach when switching to Spotify. 7. Browse from the WiiM Home app. 8. Transcoded DSD.

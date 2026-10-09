@@ -10,7 +10,7 @@ Each milestone ends in a working, releasable state with a `CHANGELOG.md` entry a
 | M0 | Implemented |
 | M1 | Implemented. A 10k-track synthetic library scans in about 4 s; an unchanged rescan takes well under 1 s |
 | M2 | Implemented and tested in a headless browser (play, seek, auto-advance, queue restored after restart) |
-| M3 | Implemented and tested against a simulated renderer. On a WiiM Pro Plus: discovery, play, pause, seek, next, previous, volume, moving playback between players, and detaching when Spotify takes over work. **Still pending:** a gapless listening test, WiiM Home app metadata, and acceptance on a WiiM Pro, so `v0.1.0` is not tagged yet |
+| M3 | Implemented and tested against a simulated renderer. On a WiiM Pro Plus: discovery, play, pause, seek, next, previous, volume, gapless playback, moving playback between players, and detaching when Spotify takes over work. **Still pending:** the WiiM Home app metadata check, so `v0.1.0` is not tagged yet |
 
 ## M0: Project skeleton
 
@@ -52,7 +52,7 @@ Each milestone ends in a working, releasable state with a `CHANGELOG.md` entry a
 
 **Acceptance:** you can play an album in the browser with seeking. The queue survives a server restart.
 
-## M3: UPnP control point that drives the WiiM Pro (first end-to-end milestone, `v0.1.0`)
+## M3: UPnP control point that drives a WiiM (first end-to-end milestone, `v0.1.0`)
 
 **Deliverables**
 - SSDP discovery, device descriptions and the device registry, with a Devices view
@@ -61,10 +61,10 @@ Each milestone ends in a working, releasable state with a `CHANGELOG.md` entry a
 - DIDL-Lite metadata with album art
 - The `advertise_address` auto-detection
 - The LinkPlay helper for device info and volume
-- A WiiM Pro capability matrix recorded in PROTOCOLS.md from real tests
+- A WiiM capability matrix recorded in PROTOCOLS.md from real tests
 
-**Acceptance**
-- The WiiM Pro appears in the device picker within 5 s of start-up.
+**Acceptance** (on a WiiM Pro Plus, the device musicd is tested on)
+- The WiiM appears in the device picker within 5 s of start-up.
 - An album plays on the WiiM, and play, pause, seek, next, previous and volume all work from the web UI.
 - A gapless test album (a live album or a classical work) has no audible gap.
 - Starting Spotify on the WiiM detaches the session cleanly, with no fight over control.
@@ -84,7 +84,7 @@ browser), from BubbleUPnP and from VLC. The server passes basic checks with Devi
 devices), YAML device profiles, the per-track decision logic, a "transcoded" badge in the UI, and
 support for DSF, DFF, APE, WavPack and Opus in the scanner.
 
-**Acceptance:** DSD and 384 kHz files play on the WiiM Pro after automatic conversion to FLAC at a
+**Acceptance:** DSD and 384 kHz files play on the WiiM after automatic conversion to FLAC at a
 supported rate. Native formats are still streamed bit-perfect, which is verified by comparing a hash
 of the bytes served with a hash of the source file.
 

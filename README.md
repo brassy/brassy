@@ -1,7 +1,8 @@
 # music-server
 
 > Working title. A self-hosted, MIT-licensed music server written in Go. It turns a folder of
-> FLAC/MP3/etc. into a browsable library and plays it on network streamers. The first target is the **WiiM Pro**.
+> FLAC/MP3/etc. into a browsable library and plays it on network streamers. The first target is **WiiM**
+> streamers; it is developed and tested on a **WiiM Pro Plus**.
 
 ## What it is
 
@@ -9,7 +10,7 @@
 - You point it at one or more music folders. It scans them, reads tags and artwork, and builds a
   searchable library in SQLite.
 - It comes with a **web UI** (Vue 3 + Tailwind) for browsing the library and running playback.
-- It **drives the WiiM Pro**. The queue lives on the server, playback is gapless and bit-perfect,
+- It **drives WiiM streamers**. The queue lives on the server, playback is gapless and bit-perfect,
   and volume and transport control work from the web UI.
 - It **serves several protocols** so other apps and devices can use the same library (see
   [docs/PROTOCOLS.md](docs/PROTOCOLS.md)):
@@ -19,7 +20,7 @@
 
 ## Goals
 
-1. Bit-perfect playback of local lossless files on a WiiM Pro, with gapless playback.
+1. Bit-perfect playback of local lossless files on a WiiM, with gapless playback.
 2. Zero-config start: `musicd --music ~/Music` and it works.
 3. A fast library for 100k+ tracks, with incremental rescans and folder watching.
 4. Clean architecture: protocol-agnostic core, with protocols as plug-ins.
