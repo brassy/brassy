@@ -13,8 +13,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 - UPnP MediaServer: musicd announces itself on the network as a media server, so UPnP apps such
   as the WiiM Home app and VLC can browse the library by album, artist, album artist, genre,
-  decade and folder, with recently added and recently played albums, and play from it, with
-  album art. Apps that subscribe to changes are told when a scan changes the library. It is on
+  decade and folder, with recently added and recently played albums, search by title, artist
+  or album, and play from it, with album art. Apps that subscribe to changes are told when a scan changes the library. It is on
   by default and can be turned off with `upnp.mediaserver: false`.
 
 ### Changed

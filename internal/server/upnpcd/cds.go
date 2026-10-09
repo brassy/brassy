@@ -16,7 +16,7 @@ var errNoSuchObject = &upnpError{701, "No such object"}
 func (s *Server) cdsHandlers() map[string]handler {
 	return map[string]handler{
 		"GetSearchCapabilities": func(context.Context, map[string]string) (map[string]string, error) {
-			return map[string]string{"SearchCaps": ""}, nil
+			return map[string]string{"SearchCaps": searchCaps}, nil
 		},
 		// Objects come in a fixed order; SortCriteria is not supported.
 		"GetSortCapabilities": func(context.Context, map[string]string) (map[string]string, error) {
@@ -30,9 +30,7 @@ func (s *Server) cdsHandlers() map[string]handler {
 			return map[string]string{"Id": strconv.FormatInt(id, 10)}, nil
 		},
 		"Browse": s.browse,
-		"Search": func(ctx context.Context, _ map[string]string) (map[string]string, error) {
-			return s.result(ctx, nil, 0)
-		},
+		"Search": s.search,
 	}
 }
 

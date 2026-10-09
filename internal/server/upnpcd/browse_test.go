@@ -90,11 +90,17 @@ func (e *env) browse(t *testing.T, id, flag string, start, count int) (browseRes
 	if err != nil {
 		return browseResult{}, err
 	}
+	return parseResult(t, out), nil
+}
+
+// parseResult reads a Browse or Search response.
+func parseResult(t *testing.T, out map[string]string) browseResult {
+	t.Helper()
 	var doc didlDoc
 	if err := xml.Unmarshal([]byte(out["Result"]), &doc); err != nil {
-		t.Fatalf("Browse %s: result is not valid DIDL-Lite: %v\n%s", id, err, out["Result"])
+		t.Fatalf("result is not valid DIDL-Lite: %v\n%s", err, out["Result"])
 	}
-	return browseResult{doc: doc, returned: out["NumberReturned"], total: out["TotalMatches"]}, nil
+	return browseResult{doc: doc, returned: out["NumberReturned"], total: out["TotalMatches"]}
 }
 
 func (e *env) children(t *testing.T, id string) didlDoc {

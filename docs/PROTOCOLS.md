@@ -286,6 +286,15 @@ URLs in `upnp.renderers`. These are added at start-up and re-checked on every se
   - Track resources link to `/stream/{id}` and album art to `/art/{id}?size=600` (JPEG, so
     `JPEG_SM`), on the address and port the client connected to. MIME parameters (such as
     `codecs=opus`) are dropped from `protocolInfo`.
+  - `Search` parses the full SearchCriteria grammar (`and` binds tighter than `or`; malformed
+    criteria get 708) and supports `dc:title`, `dc:creator`, `upnp:artist`, `upnp:album` and
+    `upnp:class`, which is what `GetSearchCapabilities` reports. Candidates come from the
+    full-text index, looked up with each value the criteria compare with `contains` or `=`; every
+    candidate is then checked against the whole expression, ignoring case and diacritics. Criteria
+    with no such value (for example "every album") match nothing, since clients list everything
+    by browsing, and the search always covers the whole library, whatever the `ContainerID`
+    (an unknown one gets 710). Results list artists, then albums, then tracks, each in relevance
+    order.
   - Eventing (GENA): `SUBSCRIBE` (new, or a renewal by `SID`) and `UNSUBSCRIBE` on both services,
     with timeouts capped at 30 minutes and at most 64 subscriptions. The initial event carries
     every evented variable (`SystemUpdateID` and an empty `ContainerUpdateIDs`; `SourceProtocolInfo`,
