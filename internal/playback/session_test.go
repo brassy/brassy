@@ -370,6 +370,55 @@ func TestQueueEditing(t *testing.T) {
 	}
 }
 
+// After a restart, a gapless renderer may already have moved on to the track that
+// was preloaded before shutdown. The restored session follows it rather than showing
+// the old track with the renderer's position.
+func TestRestoreFollowsRendererThatMovedOn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.db")
+	h := newHarness(t, path, 4)
+	p := newFake("uuid:moved", true)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	started(t, s, p, cur)
+	waitFor(t, "preload of track 2", func() bool { _, n := p.URLs(); return n != "" })
+	_, preloaded := p.URLs()
+	h.stop()
+
+	h2 := newHarness(t, path, 4)
+	defer h2.stop()
+	if err := h2.svc.Restore(ctx); err != nil {
+		t.Fatal(err)
+	}
+	p2 := newFake("uuid:moved", true)
+	s2 := h2.session(p2)
+	if snap := s2.Snapshot(); snap.Index != 0 {
+		t.Fatalf("restored index = %d, want 0", snap.Index)
+	}
+	p2.status <- PlayerStatus{State: StatePlaying, URI: preloaded, Position: 30 * time.Second,
+		Duration: 200 * time.Second, Volume: -1}
+	waitFor(t, "session follows the renderer", func() bool { return s2.Snapshot().Index == 1 })
+	snap := s2.Snapshot()
+	if snap.State != StatePlaying || snap.Track == nil || snap.Track.ID != 2 ||
+		snap.PositionMS < 30000 || snap.PositionMS > 32000 {
+		t.Fatalf("after following: state=%s track=%v pos=%d", snap.State, snap.Track, snap.PositionMS)
+	}
+	waitFor(t, "preload of track 3", func() bool {
+		c := p2.Calls()
+		return len(c) > 0 && c[len(c)-1] == "setnext 3"
+	})
+	// New stream URLs must not repeat any the renderer may still hold.
+	if _, next := p2.URLs(); SameStream(next, preloaded) || next == "" {
+		t.Errorf("new preload %q reuses or lacks a URL (old %q)", next, preloaded)
+	}
+	if strings.Contains(fmt.Sprint(p2.Calls()), "load") {
+		t.Errorf("following the renderer must not reload it: %v", p2.Calls())
+	}
+}
+
 func TestPersistAndRestore(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "t.db")
 	h := newHarness(t, path, 4)

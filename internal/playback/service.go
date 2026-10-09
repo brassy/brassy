@@ -105,7 +105,8 @@ func (s *Service) Snapshots() []Snapshot {
 
 // Restore loads persisted sessions. They come back paused and are never auto-played.
 func (s *Service) Restore(ctx context.Context) error {
-	rows, err := s.db.R.QueryContext(ctx, `SELECT device_id, current_index, position_ms, shuffle, repeat FROM session`)
+	rows, err := s.db.R.QueryContext(ctx, `SELECT device_id, current_index, position_ms, shuffle, repeat,
+		stream_token, stream_seq FROM session`)
 	if err != nil {
 		return err
 	}
@@ -117,7 +118,7 @@ func (s *Service) Restore(ctx context.Context) error {
 	for rows.Next() {
 		var r row
 		var posMS int64
-		if err := rows.Scan(&r.id, &r.st.cur, &posMS, &r.st.shuffle, &r.st.repeat); err != nil {
+		if err := rows.Scan(&r.id, &r.st.cur, &posMS, &r.st.shuffle, &r.st.repeat, &r.st.token, &r.st.seq); err != nil {
 			rows.Close()
 			return err
 		}
@@ -177,12 +178,14 @@ func (s *Service) saveSession(id string, st persistedState, queue []QueueItem, w
 		if err != nil || !ok {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO session(device_id, current_index, position_ms, shuffle, repeat, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO session(device_id, current_index, position_ms, shuffle, repeat,
+			stream_token, stream_seq, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(device_id) DO UPDATE SET current_index = excluded.current_index,
 			position_ms = excluded.position_ms, shuffle = excluded.shuffle, repeat = excluded.repeat,
+			stream_token = excluded.stream_token, stream_seq = excluded.stream_seq,
 			updated_at = excluded.updated_at`,
-			id, st.cur, st.pos.Milliseconds(), st.shuffle, st.repeat, time.Now().Unix()); err != nil {
+			id, st.cur, st.pos.Milliseconds(), st.shuffle, st.repeat, st.token, st.seq, time.Now().Unix()); err != nil {
 			return err
 		}
 		if !writeQueue {

@@ -128,6 +128,12 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
 - Track URLs include the track ID, a session token (`s=`) and a per-load sequence number (`n=`), for
   example `/stream/1234?s=3f2a…&n=7`, so `CurrentTrackURI` maps back to queue items without ambiguity,
   even when the same track is queued twice.
+- The token and the last sequence number are saved with the session, so after a restart the
+  renderer's current URI is still recognized. If the renderer is playing or paused on another of
+  the session's queue entries (a gapless renderer moves on to the preloaded track by itself while
+  musicd is down), the session follows it and preloads the next entry. Sequence numbers resume
+  1000 higher than the saved one, because they are saved lazily and new URLs must not repeat any
+  the renderer still holds.
 - "Ended" means the renderer reported `STOPPED` while we were playing, with our position estimate
   within 3 s of the track's duration. The renderer's reported position only counts when it is at
   most 3 s ahead of the estimate: a WiiM Pro Plus has been seen reporting the full track duration
@@ -189,9 +195,9 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
   renderer's reports of its old position are ignored until `Play`. `Seek` right before `Play` is
   unreliable there (the `Play` can resume the old position), so `Play` then works like resuming
   after a move: mute, `Play`, `Seek` once the renderer reports `PLAYING`, unmute. The same
-  applies when nothing is loaded, for example right after musicd restarts while the renderer
-  still holds our stream paused: its old position is ignored and `Play` loads the track at the
-  sought position. If playback is resumed from
+  applies when nothing is loaded: the renderer's old position is ignored and `Play` loads the
+  track at the sought position. Right after a restart, a renderer that still holds one of the
+  session's streams counts as loaded, because the session keeps its token. If playback is resumed from
   elsewhere (the device's own app), the session follows the renderer's position instead.
 - For 5 s after any command, the control point polls every second even when the renderer is not
   playing, so state changes the renderer makes on its own are noticed without events.

@@ -387,12 +387,17 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	}
 	// Reports about another of our own streams outside a load: the renderer
 	// really plays that entry (for example after a failed load), so adopt it
-	// rather than ignoring the player forever.
-	if st.URI != "" && s.curURL != "" && !SameStream(st.URI, s.curURL) && s.ourURL(st.URI) {
+	// rather than ignoring the player forever. With no stream of our own yet (after
+	// a restart), a renderer playing or paused on one of our URLs is followed too:
+	// it may have moved on by itself while musicd was down.
+	adopted := false
+	active := st.State == StatePlaying || st.State == StatePaused
+	if st.URI != "" && !SameStream(st.URI, s.curURL) && s.ourURL(st.URI) && (s.curURL != "" || active) {
 		if !s.adopt(st.URI) {
 			s.log.Debug().Str("uri", st.URI).Str("expected", s.curURL).Msg("ignoring report about another stream")
 			return
 		}
+		adopted = true
 	}
 
 	// The scanned duration is authoritative; renderers can report the previous
@@ -495,6 +500,9 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	}
 	if changed {
 		s.dirtyState = true
+	}
+	if adopted {
+		s.preloadNext() // the renderer's own next URI, if any, is from before
 	}
 	s.publish()
 }
@@ -1583,7 +1591,7 @@ func (s *Session) persist(force bool) {
 	if s.dirtyQueue || force {
 		queue = append([]QueueItem{}, s.queue...)
 	}
-	st := persistedState{cur: s.cur, pos: s.position(), shuffle: s.shuffle, repeat: s.repeat}
+	st := persistedState{cur: s.cur, pos: s.position(), shuffle: s.shuffle, repeat: s.repeat, token: s.token, seq: s.seq}
 	if err := s.svc.saveSession(s.id, st, queue, s.dirtyQueue || force); err != nil {
 		s.log.Warn().Err(err).Msg("persist session")
 		return
@@ -1597,7 +1605,14 @@ type persistedState struct {
 	pos     time.Duration
 	shuffle bool
 	repeat  string
+	token   string // stream URL token, kept so the renderer's current URL is still ours
+	seq     int    // last stream URL sequence number
 }
+
+// seqSkip is how far the stream sequence jumps after a restart. Sequence numbers are
+// saved lazily, so a few may have been used after the last save; skipping ahead keeps
+// new URLs distinct from any the renderer still holds.
+const seqSkip = 1000
 
 // restore loads persisted state; called before the actor starts.
 func (s *Session) restore(st persistedState, queue []QueueItem) {
@@ -1607,6 +1622,10 @@ func (s *Session) restore(st persistedState, queue []QueueItem) {
 		s.cur = len(queue) - 1
 	}
 	s.pos = st.pos
+	if st.token != "" {
+		s.token = st.token
+		s.seq = st.seq + seqSkip
+	}
 	s.shuffle = st.shuffle
 	s.repeat = st.repeat
 	if s.repeat == "" {

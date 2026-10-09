@@ -16,6 +16,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- After a restart, a renderer that had moved on to the next track by itself while musicd was down
+  showed the previous track with a stuck progress bar. Sessions now keep their stream token, follow
+  the renderer to the track it is playing, and resume a paused renderer in place instead of
+  reloading it. The token is first saved by this version, so it takes effect from the next restart.
 - A known renderer that missed the start-up search no longer stays offline for up to 5 minutes.
   musicd searches again after 10, 30 and 60 s while a previously seen renderer is missing, and logs
   a warning when a renderer answers but its description cannot be read.

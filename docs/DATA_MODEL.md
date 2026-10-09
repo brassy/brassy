@@ -173,6 +173,8 @@ CREATE TABLE session (
   position_ms   INTEGER NOT NULL DEFAULT 0,
   shuffle       INTEGER NOT NULL DEFAULT 0,
   repeat        TEXT NOT NULL DEFAULT 'off', -- off | one | all
+  stream_token  TEXT NOT NULL DEFAULT '',    -- `s=` in stream URLs, kept across restarts
+  stream_seq    INTEGER NOT NULL DEFAULT 0,  -- last `n=` used in stream URLs
   updated_at    INTEGER NOT NULL
 );
 CREATE TABLE queue_item (
