@@ -35,7 +35,8 @@ when the files are unmodified), Unlicense, CC0-1.0.
 **Not allowed:** GPL, AGPL, SSPL, or any dependency without a license.
 
 CI runs `go-licenses check ./... --allowed_licenses=MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,MPL-2.0`
-and `npx license-checker --onlyAllow "MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0;0BSD"` for `web/`.
+and `license-checker-rseidelsohn --onlyAllow "MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0;0BSD;MPL-2.0"`
+for `web/` (both via `make licenses`). MPL-2.0 is allowed for build tools such as `lightningcss`, used unmodified.
 
 ## 3. Planned dependencies (to re-verify when adding)
 
@@ -50,6 +51,7 @@ and `npx license-checker --onlyAllow "MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2
 | `github.com/fsnotify/fsnotify` | File watching | BSD-3-Clause |
 | `github.com/coder/websocket` | WebSocket | ISC |
 | `github.com/knadh/koanf/v2` | Config | MIT |
+| `github.com/rs/zerolog` | Structured logging | MIT |
 | `github.com/disintegration/imaging` | Image resize | MIT |
 | `golang.org/x/text` | Unicode normalization | BSD-3-Clause |
 | `golang.org/x/crypto/argon2` | Password hashing | BSD-3-Clause |

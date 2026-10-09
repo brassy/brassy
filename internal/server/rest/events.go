@@ -1,0 +1,164 @@
+package rest
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/tallica/music-server/internal/events"
+	"github.com/tallica/music-server/internal/player/browser"
+)
+
+type wsMessage struct {
+	Type    string          `json:"type"`
+	Devices []string        `json:"devices,omitempty"`
+	Data    json.RawMessage `json:"data,omitempty"`
+}
+
+// events serves the WebSocket event stream. Query parameters:
+//
+//	client=<id>  stable id of this browser (stored in localStorage)
+//	player=1     this tab plays audio as the "browser:<id>" player
+//	name=<text>  display name for the browser player
+func (a *API) events(w http.ResponseWriter, r *http.Request) {
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
+		// The Vite dev server proxies from another port; production is same-origin.
+		OriginPatterns: []string{"localhost:*", "127.0.0.1:*", "[::1]:*"},
+	})
+	if err != nil {
+		return
+	}
+	defer func() { _ = conn.CloseNow() }()
+	conn.SetReadLimit(64 << 10)
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+
+	sub := a.Bus.Subscribe(256)
+	defer sub.Close()
+	var subMu sync.Mutex
+	subscribed := map[string]bool{"*": true}
+	sub.SetFilter(func(e events.Event) bool {
+		if e.Device == "" {
+			return true
+		}
+		subMu.Lock()
+		defer subMu.Unlock()
+		return subscribed["*"] || subscribed[e.Device]
+	})
+
+	var writeMu sync.Mutex
+	write := func(v any) error {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		wctx, wcancel := context.WithTimeout(ctx, 10*time.Second)
+		defer wcancel()
+		return conn.Write(wctx, websocket.MessageText, b)
+	}
+
+	// Browser player hosted by this connection.
+	var player *browser.Player
+	q := r.URL.Query()
+	clientID := q.Get("client")
+	if q.Get("player") == "1" && browser.ValidClientID(clientID) && a.Playback != nil {
+		player = browser.New(clientID, q.Get("name"), func(c browser.Command) error {
+			return write(events.Event{Type: events.BrowserCommand, Data: c, TS: time.Now().Unix()})
+		})
+	}
+
+	hello := map[string]any{"version": a.Version, "clientId": clientID}
+	if a.Playback != nil {
+		hello["devices"] = a.Playback.Registry().List()
+		hello["sessions"] = a.Playback.Snapshots()
+	}
+	if player != nil {
+		hello["playerId"] = player.ID()
+	}
+	if err := write(events.Event{Type: "hello", Data: hello, TS: time.Now().Unix()}); err != nil {
+		return
+	}
+	if player != nil {
+		reg := a.Playback.Registry()
+		if err := reg.Ensure(ctx, player.Info()); err == nil {
+			reg.Online(a.background(), player)
+			defer reg.Offline(player.ID(), player)
+			defer player.Close()
+		}
+	}
+
+	// Reader: client messages.
+	go func() {
+		defer cancel()
+		for {
+			_, data, err := conn.Read(ctx)
+			if err != nil {
+				return
+			}
+			var m wsMessage
+			if json.Unmarshal(data, &m) != nil {
+				continue
+			}
+			switch m.Type {
+			case "subscribe":
+				subMu.Lock()
+				subscribed = map[string]bool{}
+				for _, d := range m.Devices {
+					subscribed[d] = true
+				}
+				subMu.Unlock()
+			case "browser.status":
+				if player != nil {
+					var st browser.Status
+					if json.Unmarshal(m.Data, &st) == nil {
+						player.Report(st)
+					}
+				}
+			case "ping":
+				_ = write(map[string]any{"type": "pong", "ts": time.Now().Unix()})
+			}
+		}
+	}()
+
+	// Writer: bus events, plus a keepalive ping.
+	keepalive := time.NewTicker(30 * time.Second)
+	defer keepalive.Stop()
+	evc := make(chan events.Event)
+	go func() {
+		for {
+			e, err := sub.Next(ctx)
+			if err != nil {
+				return
+			}
+			select {
+			case evc <- e:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	for {
+		select {
+		case <-ctx.Done():
+			conn.Close(websocket.StatusNormalClosure, "")
+			return
+		case <-keepalive.C:
+			pctx, pcancel := context.WithTimeout(ctx, 10*time.Second)
+			err := conn.Ping(pctx)
+			pcancel()
+			if err != nil {
+				return
+			}
+		case e := <-evc:
+			if err := write(e); err != nil {
+				return
+			}
+		}
+	}
+}

@@ -1,0 +1,315 @@
+package rest
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/tallica/music-server/internal/library"
+	"github.com/tallica/music-server/internal/scanner"
+)
+
+func (a *API) stats(w http.ResponseWriter, r *http.Request) error {
+	st, err := a.Library.Stats(r.Context())
+	if err != nil {
+		return err
+	}
+	return ok(w, st)
+}
+
+func (a *API) albums(w http.ResponseWriter, r *http.Request) error {
+	q := r.URL.Query()
+	f := library.AlbumFilter{
+		Format: q.Get("format"), Query: q.Get("q"), Sort: q.Get("sort"), Order: q.Get("order"),
+		Cursor: q.Get("cursor"),
+	}
+	var err error
+	if f.ArtistID, err = queryInt64(r, "artistId"); err != nil {
+		return err
+	}
+	if f.GenreID, err = queryInt64(r, "genreId"); err != nil {
+		return err
+	}
+	if f.Year, err = queryInt(r, "year"); err != nil {
+		return err
+	}
+	if f.Decade, err = queryInt(r, "decade"); err != nil {
+		return err
+	}
+	if f.Limit, err = queryInt(r, "limit"); err != nil {
+		return err
+	}
+	if f.Seed, err = queryInt64(r, "seed"); err != nil {
+		return err
+	}
+	switch f.Sort {
+	case "", "title", "artist", "year", "added", "random":
+	default:
+		return errBadRequest("sort must be title, artist, year, added or random")
+	}
+	switch f.Format {
+	case "", "lossless", "hires":
+	default:
+		return errBadRequest("format must be lossless or hires")
+	}
+	page, err := a.Library.Albums(r.Context(), f)
+	if err != nil {
+		if strings.Contains(err.Error(), "cursor") {
+			return errBadRequest(err.Error())
+		}
+		return err
+	}
+	return ok(w, page)
+}
+
+func (a *API) album(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	al, err := a.Library.Album(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	return ok(w, al)
+}
+
+func (a *API) artists(w http.ResponseWriter, r *http.Request) error {
+	q := r.URL.Query()
+	f := library.ArtistFilter{Role: q.Get("role"), Query: q.Get("q"), Cursor: q.Get("cursor")}
+	var err error
+	if f.Limit, err = queryInt(r, "limit"); err != nil {
+		return err
+	}
+	page, err := a.Library.Artists(r.Context(), f)
+	if err != nil {
+		return err
+	}
+	return ok(w, page)
+}
+
+func (a *API) artist(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	ar, err := a.Library.Artist(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	return ok(w, ar)
+}
+
+func (a *API) genres(w http.ResponseWriter, r *http.Request) error {
+	gs, err := a.Library.Genres(r.Context())
+	if err != nil {
+		return err
+	}
+	return ok(w, map[string]any{"items": gs, "total": len(gs), "next": nil})
+}
+
+func (a *API) genre(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	g, err := a.Library.Genre(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	return ok(w, g)
+}
+
+func (a *API) track(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	t, err := a.Library.Track(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	return ok(w, t)
+}
+
+func (a *API) folders(w http.ResponseWriter, r *http.Request) error {
+	f, err := a.Library.Folder(r.Context(), r.URL.Query().Get("path"))
+	if err != nil {
+		return err
+	}
+	return ok(w, f)
+}
+
+func (a *API) search(w http.ResponseWriter, r *http.Request) error {
+	q := r.URL.Query()
+	var types []string
+	for _, t := range strings.Split(q.Get("types"), ",") {
+		if t = strings.TrimSpace(t); t != "" {
+			switch t {
+			case "artist", "album", "track":
+				types = append(types, t)
+			default:
+				return errBadRequest("types must be a list of artist, album and track")
+			}
+		}
+	}
+	limit, err := queryInt(r, "limit")
+	if err != nil {
+		return err
+	}
+	res, err := a.Library.Search(r.Context(), q.Get("q"), types, limit)
+	if err != nil {
+		return err
+	}
+	return ok(w, res)
+}
+
+func (a *API) recentAdded(w http.ResponseWriter, r *http.Request) error {
+	limit, err := queryInt(r, "limit")
+	if err != nil {
+		return err
+	}
+	items, err := a.Library.RecentlyAdded(r.Context(), limit)
+	if err != nil {
+		return err
+	}
+	return ok(w, map[string]any{"items": items})
+}
+
+func (a *API) recentPlayed(w http.ResponseWriter, r *http.Request) error {
+	limit, err := queryInt(r, "limit")
+	if err != nil {
+		return err
+	}
+	items, err := a.Library.RecentlyPlayed(r.Context(), limit)
+	if err != nil {
+		return err
+	}
+	return ok(w, map[string]any{"items": items})
+}
+
+func (a *API) randomAlbums(w http.ResponseWriter, r *http.Request) error {
+	limit, err := queryInt(r, "limit")
+	if err != nil {
+		return err
+	}
+	items, err := a.Library.RandomAlbums(r.Context(), limit)
+	if err != nil {
+		return err
+	}
+	return ok(w, map[string]any{"items": items})
+}
+
+func (a *API) startScan(w http.ResponseWriter, r *http.Request) error {
+	var body struct {
+		Full bool `json:"full"`
+	}
+	if r.ContentLength != 0 {
+		if err := decode(r, &body); err != nil {
+			return err
+		}
+	}
+	if a.Scanner.Status().Running {
+		return errConflict(scanner.ErrBusy.Error())
+	}
+	go func() {
+		// Detached from the request: the scan outlives it.
+		if err := a.Scanner.TryScanAll(a.background(), body.Full); err != nil && !errors.Is(err, scanner.ErrBusy) {
+			a.Log.Warn().Err(err).Msg("scan")
+		}
+	}()
+	writeJSON(w, http.StatusAccepted, a.Scanner.Status())
+	return nil
+}
+
+func (a *API) scanStatus(w http.ResponseWriter, r *http.Request) error {
+	return ok(w, a.Scanner.Status())
+}
+
+// Settings is the runtime-editable configuration.
+type Settings struct {
+	MusicDirs   []scanner.Root `json:"musicDirs"`
+	ServerName  string         `json:"serverName"`
+	UPnP        bool           `json:"upnp"`
+	MediaServer bool           `json:"mediaServer"`
+	Slimproto   bool           `json:"slimproto"`
+	Subsonic    bool           `json:"subsonic"`
+	Watch       bool           `json:"watch"`
+}
+
+func (a *API) settings(r *http.Request) (*Settings, error) {
+	roots, err := a.Scanner.Roots(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	if roots == nil {
+		roots = []scanner.Root{}
+	}
+	c := a.Config
+	return &Settings{
+		MusicDirs: roots, ServerName: c.ServerName, UPnP: c.UPnP.Enabled, MediaServer: c.UPnP.MediaServer,
+		Slimproto: c.Slimproto.Enabled, Subsonic: c.Subsonic.Enabled, Watch: c.Scan.Watch,
+	}, nil
+}
+
+func (a *API) getSettings(w http.ResponseWriter, r *http.Request) error {
+	s, err := a.settings(r)
+	if err != nil {
+		return err
+	}
+	return ok(w, s)
+}
+
+// putSettings updates the music folders. Protocol toggles are read from the
+// config file at start-up and are reported here but not changed.
+func (a *API) putSettings(w http.ResponseWriter, r *http.Request) error {
+	var body struct {
+		MusicDirs *[]string `json:"musicDirs"`
+	}
+	if err := decode(r, &body); err != nil {
+		return err
+	}
+	if body.MusicDirs != nil {
+		ctx := r.Context()
+		roots, err := a.Scanner.Roots(ctx)
+		if err != nil {
+			return err
+		}
+		want := map[string]bool{}
+		var added bool
+		for _, d := range *body.MusicDirs {
+			d = strings.TrimSpace(d)
+			if d == "" {
+				continue
+			}
+			root, err := a.Scanner.AddRoot(ctx, d)
+			if err != nil {
+				return errBadRequest(err.Error())
+			}
+			want[root.Path] = true
+			added = true
+		}
+		for _, root := range roots {
+			if !want[root.Path] {
+				if err := a.Scanner.RemoveRoot(ctx, root.ID); err != nil {
+					return err
+				}
+			}
+		}
+		if added {
+			go func() {
+				if err := a.Scanner.ScanAll(a.background(), false); err != nil {
+					a.Log.Warn().Err(err).Msg("scan after settings change")
+				}
+			}()
+		}
+	}
+	return a.getSettings(w, r)
+}
+
+func (a *API) system(w http.ResponseWriter, r *http.Request) error {
+	if a.System == nil {
+		return ok(w, SystemInfo{})
+	}
+	return ok(w, a.System())
+}

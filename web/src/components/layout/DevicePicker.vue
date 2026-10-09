@@ -1,0 +1,111 @@
+<script setup lang="ts">
+import { Check, Laptop, MonitorSpeaker, RefreshCw } from '@lucide/vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
+import { api } from '@/api/client';
+import { useDevicesStore } from '@/stores/devices';
+import { usePlayerStore } from '@/stores/player';
+
+const devices = useDevicesStore();
+const player = usePlayerStore();
+const open = ref(false);
+const root = ref<HTMLElement>();
+
+const activeName = computed(() =>
+  devices.isBrowserActive ? 'This browser' : (devices.active?.name ?? 'Unknown player'),
+);
+
+function onDoc(e: MouseEvent) {
+  if (root.value && !root.value.contains(e.target as Node)) close();
+}
+function toggle() {
+  open.value = !open.value;
+  if (open.value) setTimeout(() => document.addEventListener('click', onDoc));
+  else document.removeEventListener('click', onDoc);
+}
+function close() {
+  open.value = false;
+  document.removeEventListener('click', onDoc);
+}
+onBeforeUnmount(() => document.removeEventListener('click', onDoc));
+
+function pick(id: string) {
+  devices.select(id);
+  close();
+}
+function playingOn(id: string) {
+  return player.sessions[id]?.state === 'playing';
+}
+</script>
+
+<template>
+  <div ref="root" class="relative">
+    <button
+      type="button"
+      class="flex max-w-56 items-center gap-2 rounded-full border border-zinc-300 px-3 py-1.5 text-sm hover:bg-zinc-500/10 dark:border-zinc-700"
+      aria-haspopup="listbox"
+      :aria-expanded="open"
+      :aria-label="`Output device: ${activeName}`"
+      @click.stop="toggle"
+    >
+      <Laptop v-if="devices.isBrowserActive" class="h-4 w-4 shrink-0" aria-hidden="true" />
+      <MonitorSpeaker v-else class="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span class="truncate">{{ activeName }}</span>
+      <span
+        v-if="!devices.isBrowserActive && devices.active && !devices.active.online"
+        class="text-xs text-zinc-500"
+        >(offline)</span
+      >
+    </button>
+    <div
+      v-if="open"
+      class="absolute right-0 z-40 mt-2 w-72 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900"
+      role="listbox"
+      aria-label="Output devices"
+    >
+      <button
+        role="option"
+        :aria-selected="devices.isBrowserActive"
+        class="device-row"
+        @click="pick(devices.browserId)"
+      >
+        <Laptop class="h-5 w-5" aria-hidden="true" />
+        <span class="flex-1 text-left">This browser</span>
+        <Check v-if="devices.isBrowserActive" class="h-4 w-4 text-accent" aria-hidden="true" />
+      </button>
+      <button
+        v-for="d in devices.pickable"
+        :key="d.id"
+        role="option"
+        :aria-selected="d.id === devices.activeId"
+        class="device-row"
+        :class="{ 'opacity-50': !d.online }"
+        @click="pick(d.id)"
+      >
+        <MonitorSpeaker class="h-5 w-5" aria-hidden="true" />
+        <span class="min-w-0 flex-1 text-left">
+          <span class="block truncate">{{ d.name }}</span>
+          <span class="block truncate text-xs text-zinc-500">
+            {{ d.online ? (playingOn(d.id) ? 'Playing' : (d.model ?? d.driver)) : 'Offline' }}
+          </span>
+        </span>
+        <Check v-if="d.id === devices.activeId" class="h-4 w-4 text-accent" aria-hidden="true" />
+      </button>
+      <p v-if="devices.pickable.length === 0" class="px-4 py-3 text-xs text-zinc-500">
+        No network players found yet.
+      </p>
+      <button
+        class="device-row border-t border-zinc-200 text-xs dark:border-zinc-800"
+        @click="api.discover()"
+      >
+        <RefreshCw class="h-4 w-4" aria-hidden="true" /> Search for players
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+@reference '../../styles/main.css';
+.device-row {
+  @apply flex w-full items-center gap-3 px-4 py-2.5 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800;
+}
+</style>

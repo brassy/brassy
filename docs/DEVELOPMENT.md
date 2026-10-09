@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Go 1.23+
+- Go 1.24+
 - Node.js 22 LTS with pnpm (or npm)
 - Optional: `ffmpeg` and `ffprobe` (needed for transcoding and for generating test fixtures)
 - Optional: `golangci-lint`, `go-licenses`, `goreleaser`, `git-cliff`
@@ -12,25 +12,30 @@
 ```
 music-server/
 ├── cmd/
-│   └── musicd/              # main: flags, wiring, signal handling
+│   ├── musicd/              # main: flags, signal handling
+│   └── fakerenderer/        # simulated UPnP renderer for development
 ├── internal/
+│   ├── app/                 # wiring: starts every component
 │   ├── config/              # koanf loading, defaults, validation
+│   ├── logging/             # zerolog setup
 │   ├── store/               # SQLite open, migrations/, queries
-│   ├── scanner/             # walker, watcher, tag + tech parsers (flac/, mp3/, mp4/, riff/)
+│   ├── scanner/             # walker, watcher, writer; meta/ holds the tag + tech parsers
 │   ├── library/             # read-side queries used by all frontends
 │   ├── artwork/             # extract, resize, cache
 │   ├── stream/              # /stream handler, DLNA headers
 │   ├── transcode/           # ffmpeg detection & pipelines, device profiles
-│   ├── playback/            # sessions (actors), queue, device registry
+│   ├── playback/            # sessions (actors), queue, device registry, Player interface
 │   ├── player/
-│   │   ├── upnp/            # SSDP discovery, AVTransport/RenderingControl, GENA
+│   │   ├── upnp/            # SSDP discovery, SOAP, AVTransport/RenderingControl, GENA, DIDL-Lite
+│   │   │   └── upnptest/    # fake MediaRenderer for tests
 │   │   ├── slimproto/       # TCP 3483 server, codec
 │   │   ├── linkplay/        # WiiM HTTP API helper
 │   │   └── browser/         # virtual player bridged over WebSocket
 │   ├── server/
 │   │   ├── rest/            # /api/v1 handlers, WebSocket
 │   │   ├── upnpcd/          # MediaServer: ContentDirectory, ConnectionManager, DIDL-Lite
-│   │   └── subsonic/        # OpenSubsonic /rest
+│   │   ├── subsonic/        # OpenSubsonic /rest
+│   │   └── spa/             # embedded web UI with index.html fallback
 │   ├── events/              # pub/sub bus
 │   └── netutil/             # advertise address detection, LAN guard
 ├── web/                     # Vue 3 + Vite + Tailwind app (see WEB_UI.md), embed.go
@@ -52,11 +57,11 @@ Dependency direction is `cmd → server/* → playback, library → store`. Driv
 
 | Target | Does |
 |---|---|
-| `make dev` | Runs `vite` (port 5173, with a proxy) and `go run ./cmd/musicd` with `air` reload |
-| `make web` | `pnpm -C web build`, which produces `web/dist` |
+| `make dev` | Runs `vp dev` (port 5173, with a proxy) and `go run ./cmd/musicd`. Pass server flags with `ARGS="--music /path/to/music"` |
+| `make web` | `pnpm -C web build` (`vp build`), which produces `web/dist/app` |
 | `make build` | `make web`, then `go build -o bin/musicd ./cmd/musicd` |
-| `make test` | `go test -race ./...` and `pnpm -C web test` |
-| `make lint` | `golangci-lint run` and `pnpm -C web lint` |
+| `make test` | `go test -race ./...` and `pnpm -C web test` (`vp test`) |
+| `make lint` | `go vet`, `golangci-lint run`, `vp check` (Oxfmt + Oxlint) and `vue-tsc` |
 | `make licenses` | `go-licenses check` and the web license checker |
 | `make check` | lint, test and licenses (what CI runs) |
 | `make fixtures` | Generates short sine-wave test files in every format and rate with ffmpeg, then tags them |
@@ -94,10 +99,18 @@ auth:
 - **Unit tests:** tag and tech parsers (golden fixtures), album grouping, DIDL-Lite rendering
   (golden XML), the Slimproto codec (byte-level golden tests), the queue and session state machine
   (table-driven, with a fake `Player`), and Range handling.
-- **Integration tests:** a fake UPnP renderer in Go. It is a small test server that implements
-  AVTransport and GENA, records the actions it receives, and simulates track end and gapless handoff.
-  It runs in CI without real hardware.
-- **Hardware tests (manual, checklist per release):** run against a real WiiM Pro.
+- **Integration tests:** a fake UPnP renderer in Go (`internal/player/upnp/upnptest`). It is a
+  small test server that implements AVTransport, RenderingControl, ConnectionManager and GENA,
+  records the actions it receives, and simulates track end, gapless handoff, volume changes on the
+  device and another app taking over. It runs in CI without real hardware.
+- **Manual testing without a WiiM:** `go run ./cmd/fakerenderer -listen 127.0.0.1:49200` runs the
+  same fake as a standalone renderer that advances tracks in real time. Point musicd at it with
+  `MUSICD_UPNP__RENDERERS=http://127.0.0.1:49200/desc.xml musicd --advertise 127.0.0.1 --music /path/to/music`.
+  `-lag 700ms` delays the effect of commands, and `-wiim` mimics quirks seen on a WiiM Pro Plus
+  (a placeholder track URI, the full duration as the position while stopped, `STOPPED` while
+  seeking, and the previous track's position for a moment after switching tracks).
+- **Hardware tests (manual, checklist per release):** run against a real WiiM (musicd is tested on
+  a WiiM Pro Plus).
   1. Discovery. 2. Play, pause, seek, next. 3. Gapless album. 4. Hi-res 24/192 FLAC.
   5. Volume and mute sync both ways (change volume in the WiiM app and check that the UI updates).
   6. Detach when switching to Spotify. 7. Browse from the WiiM Home app. 8. Transcoded DSD.
@@ -111,7 +124,7 @@ auth:
   `AmbientCapabilities=` empty. No root is needed, because every port used (8080, 1900, 3483)
   is above 1024.
 - **macOS:** use `deploy/com.musicd.plist` in `~/Library/LaunchAgents`. Allow "Local Network" access on first run.
-- **Docker:** run `docker run --network host -v /music:/music:ro -v musicd:/data ghcr.io/OWNER/musicd`.
+- **Docker:** run `docker run --network host -v /music:/music:ro -v musicd:/data ghcr.io/tallica/musicd`.
 
 ## Commit and changelog workflow
 

@@ -8,7 +8,7 @@ This document answers two questions: *which protocols should the server speak*, 
 
 | Priority | Protocol | Server role | Why |
 |---|---|---|---|
-| **1 (MVP)** | **UPnP AV / DLNA**: AVTransport and RenderingControl | **Control point** that drives the WiiM's MediaRenderer | This is the most reliable way to get bit-perfect, gapless, server-controlled playback on a WiiM Pro. The queue lives in our server and the web UI is the remote. |
+| **1 (MVP)** | **UPnP AV / DLNA**: AVTransport and RenderingControl | **Control point** that drives the WiiM's MediaRenderer | This is the most reliable way to get bit-perfect, gapless, server-controlled playback on a WiiM. The queue lives in our server and the web UI is the remote. |
 | **1b** | **UPnP AV / DLNA**: ContentDirectory and ConnectionManager | **MediaServer** | The WiiM Home app, BubbleUPnP, mconnect and similar apps can browse the library directly. |
 | **2** | **Slimproto** (Squeezebox protocol) | **Server** for Squeezebox-protocol players | The server owns the queue and players stay thin. WiiM firmware has reportedly added a Squeezebox-protocol client (*check that your device and firmware version have it*). Slimproto gives a richer control channel than UPnP, plus multi-room sync. It also works with piCorePlayer, Squeezelite and old Squeezebox hardware. |
 | **3** | **OpenSubsonic** REST API | **Server** | Mobile and desktop apps such as Symfonium, Substreamer, Feishin and Supersonic. Symfonium can also send audio to the WiiM over UPnP. |
@@ -24,18 +24,51 @@ A DLNA setup normally has a "3-box" model: server, renderer and a separate contr
 - Gapless playback works because we push the next track early with `SetNextAVTransportURI`.
 - The server is the brain and players are thin, so switching controllers never loses state.
 
-## WiiM Pro capabilities (to verify on real hardware in M3)
+## WiiM capabilities (partly verified on hardware)
 
-| Item | Expected | Verify how |
-|---|---|---|
-| UPnP MediaRenderer | Yes (AVTransport:1, RenderingControl:1, ConnectionManager:1) | Device Spy or `gssdp-discover` |
-| `SetNextAVTransportURI` | Expected to work, but gapless behaviour varies by firmware | Play a gapless album and listen at the track boundaries |
-| FLAC | Up to 24-bit/192 kHz | `GetProtocolInfo` sink list, then play test files |
-| WAV / AIFF / ALAC / AAC / MP3 / OGG | Most of these are expected to work | `GetProtocolInfo` plus test files |
-| DSD (DSF/DFF), APE, WavPack, Opus | Uncertain or unlikely | Transcode to FLAC if they aren't in the sink list |
-| Max sample rate | 192 kHz | Test files at 352.8/384 kHz should be downsampled |
-| Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 |
-| LinkPlay HTTP API | `https://<ip>/httpapi.asp?command=getStatusEx` | `curl -k` |
+The control point is tested in CI against a fake renderer (`internal/player/upnp/upnptest`) and has
+been used on a **WiiM Pro Plus** with firmware 4.8.827634 (released August 28, 2026). The "Result" column records what
+those sessions showed; everything still marked "to verify" is an expectation, not a fact. The WiiM Pro Plus is
+the device musicd is tested on; other WiiM models (such as the WiiM Pro) are expected to behave
+similarly but have not been tested. Fill in the remaining rows, with the firmware version, from
+the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
+
+| Item | Expected | Verify how | Result |
+|---|---|---|---|
+| UPnP MediaRenderer | Yes (AVTransport:1, RenderingControl:1, ConnectionManager:1) | Device Spy or `gssdp-discover` | WiiM Pro Plus: yes, discovered and driven over AVTransport and RenderingControl |
+| Appears in the device picker within 5 s | Yes (M-SEARCH is sent 3 times at start-up) | Start musicd, open the device menu | WiiM Pro Plus: yes, found 0.4–2 s after start-up |
+| `SetNextAVTransportURI` | Expected to work, but gapless behaviour varies by firmware | Play a gapless album and listen at the track boundaries | WiiM Pro Plus: yes, no audible gap between tracks |
+| GENA `LastChange` events | Expected for AVTransport and RenderingControl | Debug log shows no "polling only" message | to verify |
+| FLAC | Up to 24-bit/192 kHz | `GetProtocolInfo` sink list (shown on the Devices page), then play test files | WiiM Pro Plus: 16-bit/44.1 kHz plays; hi-res to verify |
+| WAV / AIFF / ALAC / AAC / MP3 / OGG | Most of these are expected to work | `GetProtocolInfo` plus test files | WiiM Pro Plus sink list: WAV, MP3, WMA, AAC (ADTS, M4A), AC3, Ogg, APE, FLAC (no AIFF); playback to verify |
+| DSD (DSF/DFF), APE, WavPack, Opus | Uncertain or unlikely | Transcode to FLAC if they aren't in the sink list | WiiM Pro Plus sink list has APE, not DSD, WavPack or Opus; playback to verify |
+| Max sample rate | 192 kHz | Test files at 352.8/384 kHz should be downsampled | to verify |
+| Volume range | 0–100 on RenderingControl `Master` | Compare UI and WiiM Home app | WiiM Pro Plus: reported and set over RenderingControl; comparison with the WiiM Home app to verify |
+| Switching to Spotify detaches the session | `CurrentTrackURI` changes to a foreign URI | Start Spotify Connect while musicd plays | WiiM Pro Plus: yes. It pauses, stops, reports a `spotify:track:…` URI, and the session detaches once that plays |
+| Now-playing metadata and art in the WiiM Home app | From the DIDL-Lite sent with each URI | Check the app while musicd plays | WiiM Pro Plus: yes, track info and album art shown correctly |
+| Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 | to verify |
+| LinkPlay HTTP API | `https://<ip>/httpapi.asp?command=getStatusEx` | `curl -k` | to verify |
+| LinkPlay `getPlayerStatus` `mode` values | 31 = Spotify Connect, 40 = line in, 43 = optical (community docs) | Switch inputs and compare | to verify |
+
+### Observed WiiM Pro Plus behaviour
+
+Seen in trace logs (`--log-level trace`) while testing musicd on a WiiM Pro Plus with firmware
+4.8.827634; other firmware versions may behave differently. Each is handled
+by the session or the UPnP driver, and reproduced by `fakerenderer -wiim` and the integration tests.
+
+| Behaviour | How musicd handles it |
+|---|---|
+| Reports `THIRD-DLNA` as `CurrentTrackURI` and `TrackURI` while playing our stream | Non-URI values are ignored; `AVTransportURI` or `GetMediaInfo` gives the real URI |
+| Reports the track's full duration as `RelTime` whenever stopped, even mid-track, and briefly as `PLAYING` at that position while another app takes over | End of track is judged from musicd's own position estimate; a `PLAYING` report at the very end that musicd did not start is ignored |
+| Reports `STOPPED` for a moment while seeking, and the old position, 0:00 or the duration first | Contradicting reports are ignored until a position near the target arrives |
+| Right after a track switch, reports the new URI with the previous track's position | After every load, far-off positions are ignored until the start position is confirmed |
+| Ignores `Seek` sent while stopped before `Play` | The resume position is sought again once it reports `PLAYING`, muted until then |
+| Starts playing when sent `Seek` while paused; a `Play` right after it can resume the old position | A seek while paused is kept until Play, then performed once playing, muted |
+| Seeks by byte offset and lands up to about 2.5 s before the target | Positions within 3 s confirm a seek; the bar waits for it to catch up |
+| Keeps reporting the same second for a moment while it rebuffers after a seek | The bar starts only once the reported position advances |
+| The first `PAUSED` report can carry a position up to 2 s old; the accurate one follows | While paused, reports less than 2.5 s off are ignored |
+| Can still answer `PLAYING` from a poll that started before a pause | Expectations stay in force for a second after the player confirms a command |
+| Closes idle HTTP connections abruptly (`EOF`) | Each SOAP request uses a fresh connection and is retried once |
 
 These findings feed a **device profile** (see Transcoding below). We never hardcode assumptions:
 the renderer's `GetProtocolInfo` sink list is the primary source of truth, and the profile adds
@@ -72,8 +105,12 @@ AVTransport:1/2, RenderingControl:1 and ConnectionManager:1. The specs are publi
 - `SUBSCRIBE` to AVTransport and RenderingControl, with a callback URL on our HTTP server
   (`/upnp/event/{deviceUDN}/{service}`) and a 300 s timeout. Renew at about 80% of the timeout.
 - Parse the `LastChange` XML (TransportState, CurrentTrackURI, AVTransportURI, Volume and so on).
-- Some renderers drop subscriptions. As a backstop, **always poll** `GetPositionInfo` every 1 s
-  while playing and every 5 s while idle.
+- Some renderers drop subscriptions. As a backstop, **always poll** `GetTransportInfo` and
+  `GetPositionInfo` every 1 s while playing and every 5 s while idle. Volume and mute are polled
+  every poll cycle when RenderingControl has no live subscription, and every 10th cycle otherwise.
+- Unknown subscriptions get `412 Precondition Failed`, so stale renderers stop sending events.
+- Six consecutive failed polls take the renderer offline. An `ssdp:byebye`, or an expired
+  announcement whose description can no longer be fetched, does the same.
 
 **Gapless and queue advancement state machine**
 
@@ -84,10 +121,89 @@ Playing(i) ── CurrentTrackURI == url(q[i+1]) ──► Playing(i+1)   (gaple
 Playing(i) ── TransportState=STOPPED and position≈duration ──► play(q[i+1])   (no-gapless fallback)
 Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
 ```
-- Track URLs include the track ID and a session nonce, so `CurrentTrackURI` maps back to queue items
-  without ambiguity.
-- If the WiiM's input is switched to another source (Spotify, TIDAL, optical), the `AVTransportURI`
-  no longer matches ours. We mark the session as "detached" and stop driving it.
+- Track URLs include the track ID, a session token (`s=`) and a per-load sequence number (`n=`), for
+  example `/stream/1234?s=3f2a…&n=7`, so `CurrentTrackURI` maps back to queue items without ambiguity,
+  even when the same track is queued twice.
+- "Ended" means the renderer reported `STOPPED` while we were playing, with our position estimate
+  within 3 s of the track's duration. The renderer's reported position only counts when it is at
+  most 3 s ahead of the estimate: a WiiM Pro Plus has been seen reporting the full track duration
+  as `RelTime` whenever it is stopped, even mid-track. Any other `STOPPED` is a user or third-party
+  stop and leaves the session idle at the position where it stopped, so play resumes there.
+- If the WiiM's input is switched to another source (Spotify, TIDAL, optical), `CurrentTrackURI`
+  no longer carries our session token. We mark the session as "detached" and stop driving it. Volume
+  changes are still shown. Pressing play again in musicd reclaims the renderer. For LinkPlay devices,
+  `getPlayerStatus` reporting a non-network input mode also detaches (mode values to verify). That
+  mode is polled less often and lags behind: after musicd takes a WiiM Pro Plus back from Spotify,
+  it can still report Spotify while our stream plays. So it is ignored while a load is in progress
+  or when the renderer reports one of our stream URIs, and a new load clears it.
+- If a renderer rejects `SetNextAVTransportURI`, or its SCPD doesn't list it, gapless is turned off
+  for that renderer and the session falls back to loading the next track when one ends.
+- `Play` is retried for up to about 2 s when a renderer answers `701 Transition not available`.
+- The track duration from the scan is authoritative. A renderer's `TrackDuration` is used only when
+  the library has none, because renderers can keep reporting the previous item's duration after
+  switching. A renderer's position counts towards "ended" only for our current URI, and not while
+  a seek is being confirmed. `STOPPED` or `TRANSITIONING` reports right after a `Seek` are ignored.
+- SOAP, GENA and description requests use a fresh connection each time (embedded UPnP stacks close
+  idle connections abruptly), and a SOAP call is retried once if the connection drops.
+- Resuming at a position (transfer between players, resume after a restart) mutes the renderer,
+  loads the track and sends `Seek` before `Play`; many renderers accept that on a stopped transport
+  and start at the right place. If the first `PLAYING` report is not near the position, `Seek` is
+  sent again (retrying a few times, since renderers reject it while `TRANSITIONING`). The renderer
+  is unmuted about 0.4 s after the seek, and always within 15 s. The temporary mute is not shown
+  in the UI. A WiiM Pro Plus has been seen starting at 0:00 despite the early `Seek`, so it relies on
+  the second `Seek`; it then reports `STOPPED` for a moment while it seeks. While loading, the
+  session shows the resume position and ignores reports about any other URI (the renderer can
+  still report what it played before, including a stream from before a restart). After the
+  second `Seek`, `STOPPED` blips and `PLAYING` reports far from the target are ignored until the
+  renderer reports a position near it.
+- Renderers often report the old state for a moment after a command (a poll or event still saying
+  `PLAYING` right after `Pause`, the old `RelTime` after `Seek`, the old volume after `SetVolume`).
+  For 4 s after a command, the session ignores reports that contradict it, until the renderer
+  confirms. Positions are reported in whole seconds, so a reported position less than 1.5 s behind
+  the session's running estimate does not pull the progress bar back. While paused, a report
+  less than 2.5 s off in either direction is ignored, so pausing does not move the bar: a WiiM
+  Pro Plus has been seen sending a first `PAUSED` report with a position from up to two seconds
+  earlier, followed by the accurate one. The pause position is taken when `Pause` is sent, not
+  when the renderer answers. Once the
+  player confirms a command, the expectation stays in force for another second, because a poll
+  that started before the command can still answer with the old state or position.
+- After every load, reports more than 3 s from the start position are ignored until one is near
+  it (for at most 4 s after the player starts): a WiiM Pro Plus reports the new URI with the
+  previous track's position for a moment. Until the player confirms the start position, the
+  session is published as `loading` and its position does not advance; the UI shows a spinner.
+  Resuming from pause and seeking while playing hold the position the same way (shown as playing,
+  not loading) until the renderer reports a position within 3 s of it: a WiiM Pro Plus seeks by
+  byte offset and has been seen landing up to about 2.5 s from the target, and reporting the old
+  position, 0:00 or the track's duration first. A report within 3 s confirms the position, but the
+  bar stays held (shown as playing) until the reported position advances and is less than
+  1.5 s behind: a WiiM Pro Plus keeps reporting the same second for a moment while it rebuffers
+  after a seek, and often lands a little before the target. The estimate then runs from the
+  held position or the reported one, whichever is further, so the bar never steps back. A report
+  more than 3 s off is adopted; with no confirmation at all, the estimate runs after 7 s.
+- A WiiM Pro Plus starts playing when it is sent `Seek` while paused. So on renderers without
+  `StartAt` support (UPnP), a seek while paused only moves the session's position, and the
+  renderer's reports of its old position are ignored until `Play`. `Seek` right before `Play` is
+  unreliable there (the `Play` can resume the old position), so `Play` then works like resuming
+  after a move: mute, `Play`, `Seek` once the renderer reports `PLAYING`, unmute. The same
+  applies when nothing is loaded, for example right after musicd restarts while the renderer
+  still holds our stream paused: its old position is ignored and `Play` loads the track at the
+  sought position. If playback is resumed from
+  elsewhere (the device's own app), the session follows the renderer's position instead.
+- For 5 s after any command, the control point polls every second even when the renderer is not
+  playing, so state changes the renderer makes on its own are noticed without events.
+- A renderer may report a placeholder instead of the track URI: a WiiM Pro Plus has been seen
+  reporting `THIRD-DLNA` as `CurrentTrackURI` and `TrackURI` while playing our stream. Only values
+  that are URIs (RFC 3986 scheme) count; otherwise `AVTransportURI` (from events, or
+  `GetMediaInfo` when polling) is used, and a report without a URI never detaches the session.
+  Stream URLs are compared by track ID, token and sequence number, not byte for byte.
+- When the reported URI changes, the previous track's position is dropped, and a `STOPPED` event
+  triggers an immediate poll, so a new track never starts at the old track's position.
+- Session snapshots carry a `rev` that only increases; the web UI drops updates older than the one
+  it has, because REST responses and WebSocket events can arrive out of order. The UI also holds a
+  value the user just chose (play/pause, seek position, volume) until the player confirms it.
+
+**Static renderers.** Networks that block multicast (VLANs, some mesh Wi-Fi) can list description
+URLs in `upnp.renderers`. These are added at start-up and re-checked on every search.
 
 **DIDL-Lite metadata sent with each URI**
 
@@ -191,10 +307,23 @@ This API is unofficial and undocumented by the vendor, though partially document
 | `getStatusEx` | Device name, firmware, UUID, network info |
 | `getPlayerStatus` | Mode or source, status, volume, current position |
 | `setPlayerCmd:vol:<0-100>` | Volume, as a fallback when RenderingControl misbehaves |
-| `setPlayerCmd:switchmode:<source>` | Switch the input back to network or wifi before playing |
+| `setPlayerCmd:switchmode:<source>` | Not used yet; a candidate for releasing Spotify Connect (see below) |
 
 It is used only to enrich UPnP devices that we detect as WiiM or LinkPlay (by manufacturer string or
 model name). Every call must fail gracefully.
+
+### Known limitation: Spotify Connect stays connected after musicd takes the WiiM back
+
+Observed on a WiiM Pro Plus (firmware 4.8.827634): after Spotify took over the WiiM and musicd took it
+back (pressing play in musicd loads our stream over UPnP and the session re-attaches), our stream plays,
+but the Spotify app still shows "Playing on WiiM Pro Plus", paused. The WiiM switches to the DLNA
+stream without telling Spotify Connect that it left, so Spotify keeps it as its active device.
+
+An idea to try later, **not verified**: when musicd takes the player back from another input, send
+`setPlayerCmd:switchmode:wifi` before `SetAVTransportURI`, in case switching the LinkPlay input mode
+makes the WiiM end the Spotify Connect session. The command comes from community documentation of the
+LinkPlay API. Before adopting it, check on hardware that it releases Spotify, that it does not
+interrupt or delay our stream, and that it is harmless when the WiiM is already in network mode.
 
 ---
 

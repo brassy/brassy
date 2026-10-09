@@ -244,7 +244,12 @@ scan(root):
 
 - Supported extensions: `flac mp3 m4a mp4 aac alac wav aiff aif ogg oga opus dsf dff wv ape`.
 - Skip hidden files and folders, `@eaDir` and `.AppleDouble` directories, and AppleDouble `._*` files.
-- Paths are normalized to NFC, because macOS file names are NFD.
+- On macOS, paths are normalized to NFC, because macOS file names are NFD and its file systems are
+  normalization-insensitive. Other systems store paths as found, because their file systems are
+  normalization-sensitive and the stored path must still open the file.
+- Files without an album tag are grouped one album per folder (`dir:<rootId>/<rel_dir>`), named after the folder.
+- On the very first scan, `added_at` is the file's modification time, so "recently added" is meaningful
+  straight away. Later scans use the time the file was found.
 - Target performance: 50k FLAC files on an SSD in under 3 minutes on a cold scan, and under
   10 seconds for a no-change rescan.
 

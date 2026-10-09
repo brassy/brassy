@@ -1,0 +1,298 @@
+package playback
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rs/zerolog"
+
+	"github.com/tallica/music-server/internal/events"
+	"github.com/tallica/music-server/internal/store"
+)
+
+// DeviceSettings are user preferences stored per device.
+type DeviceSettings struct {
+	CustomName      bool   `json:"customName,omitempty"`
+	MaxVolume       int    `json:"maxVolume,omitempty"`
+	PreferredDriver string `json:"preferredDriver,omitempty"`
+}
+
+// Device is a known player, online or not.
+type Device struct {
+	PlayerInfo
+	Online       bool           `json:"online"`
+	LastSeen     int64          `json:"lastSeen"`
+	Capabilities Capabilities   `json:"capabilities"`
+	Profile      string         `json:"profile,omitempty"`
+	Settings     DeviceSettings `json:"settings"`
+}
+
+type deviceEntry struct {
+	dev    Device
+	player Player
+}
+
+// Registry aggregates the players discovered by all drivers.
+type Registry struct {
+	db  *store.DB
+	bus *events.Bus
+	log zerolog.Logger
+
+	mu          sync.RWMutex
+	devices     map[string]*deviceEntry
+	listeners   []func(id string, p Player)
+	discoverers []func(ctx context.Context)
+}
+
+// NewRegistry creates a registry.
+func NewRegistry(db *store.DB, bus *events.Bus, log zerolog.Logger) *Registry {
+	return &Registry{db: db, bus: bus, log: log.With().Str("component", "devices").Logger(), devices: map[string]*deviceEntry{}}
+}
+
+// Load reads previously seen devices from the database; they start offline.
+func (r *Registry) Load(ctx context.Context) error {
+	rows, err := r.db.R.QueryContext(ctx, `SELECT id, name, driver, IFNULL(model, ''), IFNULL(manufacturer, ''),
+		IFNULL(profile, ''), last_seen, IFNULL(settings, '') FROM device`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for rows.Next() {
+		var d Device
+		var settings string
+		if err := rows.Scan(&d.ID, &d.Name, &d.Driver, &d.Model, &d.Manufacturer, &d.Profile, &d.LastSeen, &settings); err != nil {
+			return err
+		}
+		if settings != "" {
+			_ = json.Unmarshal([]byte(settings), &d.Settings)
+		}
+		r.devices[d.ID] = &deviceEntry{dev: d}
+	}
+	return rows.Err()
+}
+
+// OnChange registers a callback for players coming online (p != nil) or going offline (p == nil).
+func (r *Registry) OnChange(fn func(id string, p Player)) {
+	r.mu.Lock()
+	r.listeners = append(r.listeners, fn)
+	r.mu.Unlock()
+}
+
+// AddDiscoverer registers a driver hook run by Discover.
+func (r *Registry) AddDiscoverer(fn func(ctx context.Context)) {
+	r.mu.Lock()
+	r.discoverers = append(r.discoverers, fn)
+	r.mu.Unlock()
+}
+
+// Discover asks every driver to search for players now.
+func (r *Registry) Discover(ctx context.Context) {
+	r.mu.RLock()
+	ds := append([]func(context.Context){}, r.discoverers...)
+	r.mu.RUnlock()
+	for _, d := range ds {
+		go d(ctx)
+	}
+}
+
+// Online registers a player (or refreshes it) and persists the device.
+func (r *Registry) Online(ctx context.Context, p Player) {
+	info := p.Info()
+	r.mu.Lock()
+	e, known := r.devices[info.ID]
+	if !known {
+		e = &deviceEntry{}
+		r.devices[info.ID] = e
+	}
+	wasOnline := e.dev.Online && e.player == p
+	name := info.Name
+	if e.dev.Settings.CustomName && e.dev.Name != "" {
+		name = e.dev.Name
+	}
+	settings := e.dev.Settings
+	profile := e.dev.Profile
+	e.dev = Device{PlayerInfo: info, Online: true, LastSeen: time.Now().Unix(), Capabilities: p.Capabilities(),
+		Profile: profile, Settings: settings}
+	e.dev.Name = name
+	old := e.player
+	e.player = p
+	dev := e.dev
+	listeners := append([]func(string, Player){}, r.listeners...)
+	r.mu.Unlock()
+
+	if err := r.persist(ctx, dev); err != nil {
+		r.log.Warn().Err(err).Str("device", dev.ID).Msg("persist device")
+	}
+	if wasOnline {
+		return
+	}
+	if old != nil && old != p {
+		_ = old.Close()
+	}
+	r.log.Info().Str("device", dev.ID).Str("name", dev.Name).Str("driver", dev.Driver).Msg("player online")
+	for _, fn := range listeners {
+		fn(dev.ID, p)
+	}
+	r.publish(events.DeviceOnline, dev)
+}
+
+// Offline marks a player as gone. Only the given player instance is removed, so a
+// late Offline from a replaced connection does not take down its successor.
+func (r *Registry) Offline(id string, p Player) {
+	r.mu.Lock()
+	e, ok := r.devices[id]
+	if !ok || !e.dev.Online || (p != nil && e.player != p) {
+		r.mu.Unlock()
+		return
+	}
+	e.dev.Online = false
+	e.player = nil
+	dev := e.dev
+	listeners := append([]func(string, Player){}, r.listeners...)
+	r.mu.Unlock()
+	r.log.Info().Str("device", id).Msg("player offline")
+	for _, fn := range listeners {
+		fn(id, nil)
+	}
+	r.publish(events.DeviceOffline, dev)
+}
+
+func (r *Registry) publish(typ string, d Device) {
+	if r.bus != nil {
+		r.bus.Publish(events.Event{Type: typ, Data: d, Device: d.ID})
+	}
+}
+
+func (r *Registry) persist(ctx context.Context, d Device) error {
+	settings, _ := json.Marshal(d.Settings)
+	_, err := r.db.W.ExecContext(ctx, `INSERT INTO device(id, name, driver, model, manufacturer, profile, last_seen, settings)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET name = excluded.name, driver = excluded.driver, model = excluded.model,
+		manufacturer = excluded.manufacturer, profile = excluded.profile, last_seen = excluded.last_seen,
+		settings = excluded.settings`,
+		d.ID, d.Name, d.Driver, d.Model, d.Manufacturer, nullString(d.Profile), d.LastSeen, string(settings))
+	return err
+}
+
+// Ensure creates a device row for a player that has not been seen yet (used for
+// browser players before their first connection).
+func (r *Registry) Ensure(ctx context.Context, info PlayerInfo) error {
+	r.mu.Lock()
+	if _, ok := r.devices[info.ID]; ok {
+		r.mu.Unlock()
+		return nil
+	}
+	d := Device{PlayerInfo: info, LastSeen: time.Now().Unix()}
+	r.devices[info.ID] = &deviceEntry{dev: d}
+	r.mu.Unlock()
+	return r.persist(ctx, d)
+}
+
+// List returns all devices, online first, then by name. Offline browser players are omitted.
+func (r *Registry) List() []Device {
+	r.mu.RLock()
+	out := make([]Device, 0, len(r.devices))
+	for _, e := range r.devices {
+		if e.dev.Driver == "browser" && !e.dev.Online {
+			continue
+		}
+		out = append(out, e.dev)
+	}
+	r.mu.RUnlock()
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Online != out[j].Online {
+			return out[i].Online
+		}
+		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	})
+	return out
+}
+
+// Get returns one device.
+func (r *Registry) Get(id string) (Device, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	e, ok := r.devices[id]
+	if !ok {
+		return Device{}, false
+	}
+	return e.dev, true
+}
+
+// Player returns the online player for id, or nil.
+func (r *Registry) Player(id string) Player {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if e, ok := r.devices[id]; ok {
+		return e.player
+	}
+	return nil
+}
+
+// DevicePatch is a partial device update.
+type DevicePatch struct {
+	Name            *string `json:"name"`
+	Profile         *string `json:"profile"`
+	PreferredDriver *string `json:"preferredDriver"`
+	MaxVolume       *int    `json:"maxVolume"`
+}
+
+// Update applies a user edit.
+func (r *Registry) Update(ctx context.Context, id string, p DevicePatch) (Device, error) {
+	r.mu.Lock()
+	e, ok := r.devices[id]
+	if !ok {
+		r.mu.Unlock()
+		return Device{}, fmt.Errorf("%w: %s", ErrNoDevice, id)
+	}
+	if p.Name != nil {
+		name := strings.TrimSpace(*p.Name)
+		e.dev.Settings.CustomName = name != ""
+		if name != "" {
+			e.dev.Name = name
+		} else if e.player != nil {
+			e.dev.Name = e.player.Info().Name
+		}
+	}
+	if p.Profile != nil {
+		e.dev.Profile = *p.Profile
+	}
+	if p.PreferredDriver != nil {
+		e.dev.Settings.PreferredDriver = *p.PreferredDriver
+	}
+	if p.MaxVolume != nil {
+		e.dev.Settings.MaxVolume = max(0, min(100, *p.MaxVolume))
+	}
+	dev := e.dev
+	r.mu.Unlock()
+	if err := r.persist(ctx, dev); err != nil {
+		return Device{}, err
+	}
+	r.publish(events.DeviceUpdated, dev)
+	return dev, nil
+}
+
+func nullString(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// lookupDeviceRow reports whether a device row exists.
+func lookupDeviceRow(ctx context.Context, q store.Querier, id string) (bool, error) {
+	var x int
+	err := q.QueryRowContext(ctx, `SELECT 1 FROM device WHERE id = ?`, id).Scan(&x)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	return err == nil, err
+}

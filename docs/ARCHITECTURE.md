@@ -51,7 +51,7 @@ flowchart TB
 
   FS[(Music folders)]
   FF[[ffmpeg<br/>optional subprocess]]
-  WIIM[WiiM Pro]
+  WIIM[WiiM]
 
   WEB --> REST
   APPS --> SUB
@@ -107,8 +107,9 @@ flowchart TB
 - It is shared by REST, OpenSubsonic and ContentDirectory, so each adapter only maps the results to its own format.
 
 ### Artwork service (`internal/artwork`)
-- Extracts embedded or folder art, keys it by content hash, and resizes it on demand (to 64, 300, 600
-  or original size). Results are cached on disk under `data_dir/art/`.
+- Extracts embedded or folder art, keys it by content hash, and resizes it on demand. Requested sizes
+  snap up to 64, 128, 300, 600 or 1200 px; `size=0` serves the original. Originals and resized JPEGs
+  are cached on disk under `data_dir/art/`. A dominant colour is computed at scan time for UI accents.
 - Served at `GET /art/{id}?size=N` with `ETag` and long cache headers.
 
 ### Stream service (`internal/stream`, `internal/transcode`)
@@ -116,7 +117,7 @@ flowchart TB
   Range support for free. It also sets the MIME type and the DLNA headers.
 - When the device profile says to transcode, it runs an ffmpeg subprocess and pipes its output into
   the response with chunked encoding. ffmpeg is killed when the client disconnects (via the request context).
-- Stream URLs carry a short session token (`?s=`) so the playback service can tell which queue item a
+- Stream URLs carry a short session token (`?s=`) and a per-load sequence number (`&n=`) so the playback service can tell which queue item a
   renderer is fetching. The URLs remain unauthenticated on the LAN, because renderers can't send
   auth headers.
 
@@ -201,7 +202,7 @@ sequenceDiagram
   participant API as REST
   participant PB as Playback session (WiiM)
   participant CP as UPnP control point
-  participant W as WiiM Pro
+  participant W as WiiM
   participant S as Stream service
 
   UI->>API: POST /api/v1/sessions/{wiim}/queue {albumId, mode:"replace", play:true}

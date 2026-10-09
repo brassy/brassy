@@ -23,7 +23,7 @@ OpenSubsonic (`/rest/*`) and UPnP are separate and are documented in [PROTOCOLS.
 | GET | `/artists/{id}` | Artist with albums (grouped: albums, compilations, appears on) |
 | GET | `/genres` | Genres with album and track counts |
 | GET | `/tracks/{id}` | Full technical metadata |
-| GET | `/folders?path=<rel>` | Folder browse (dirs and tracks) |
+| GET | `/folders?path=<rootId>/<rel>` | Folder browse (dirs and tracks). An empty path lists the library roots |
 | GET | `/search?q=&types=album,artist,track&limit=` | FTS5 with prefix matching |
 | GET | `/recent/added`, `/recent/played`, `/random/albums` | Home screen shelves |
 
@@ -45,13 +45,13 @@ OpenSubsonic (`/rest/*`) and UPnP are separate and are documented in [PROTOCOLS.
 
 ## Sessions (playback per device)
 
-`{deviceId}` can be `browser:<clientId>` for in-browser playback.
+`{deviceId}` can be `browser:<clientId>` for in-browser playback. `GET /sessions` lists every session.
 
 | Method | Path | Body / notes |
 |---|---|---|
 | GET | `/sessions/{deviceId}` | `{ state, index, positionMs, durationMs, volume, muted, shuffle, repeat, track }` |
 | GET | `/sessions/{deviceId}/queue` | Paginated queue items |
-| POST | `/sessions/{deviceId}/queue` | `{ trackIds?, albumId?, playlistId?, artistId?, mode: "replace"\|"append"\|"next", play: bool, startIndex? }` |
+| POST | `/sessions/{deviceId}/queue` | `{ trackIds?, albumId?, artistId?, folder?, mode: "replace"\|"append"\|"next", play: bool, startIndex? }` (`playlistId` arrives with playlists in M8) |
 | PATCH | `/sessions/{deviceId}/queue` | `{ move: {from, to} }` or `{ remove: [positions] }` |
 | DELETE | `/sessions/{deviceId}/queue` | Clear |
 | POST | `/sessions/{deviceId}/play` | `{ index? }` |
@@ -59,12 +59,18 @@ OpenSubsonic (`/rest/*`) and UPnP are separate and are documented in [PROTOCOLS.
 | POST | `/sessions/{deviceId}/seek` | `{ positionMs }` |
 | PUT | `/sessions/{deviceId}/volume` | `{ volume: 0-100 }` or `{ muted: bool }` |
 | PUT | `/sessions/{deviceId}/mode` | `{ shuffle: bool, repeat: "off"\|"one"\|"all" }` |
-| POST | `/sessions/{deviceId}/transfer` | `{ toDeviceId }`: move the queue and position to another player |
+| POST | `/sessions/{deviceId}/transfer` | `{ toDeviceId }`: move the queue and position to another player, stop the source and start playing on the target if it is online |
 
 ## Playlists
 
 `GET/POST /playlists`, `GET/PATCH/DELETE /playlists/{id}`,
 `POST /playlists/{id}/items` `{ trackIds, position? }`, and `GET /playlists/{id}/export.m3u8`.
+
+## UPnP callbacks (outside `/api/v1`)
+
+| Method | Path | Notes |
+|---|---|---|
+| NOTIFY | `/upnp/event/{deviceUDN}/{service}` | GENA events from renderers (`service` is `AVTransport` or `RenderingControl`) |
 
 ## Admin
 
@@ -79,7 +85,11 @@ OpenSubsonic (`/rest/*`) and UPnP are separate and are documented in [PROTOCOLS.
 ## WebSocket: `GET /api/v1/events`
 
 The server sends JSON frames of the form `{ "type": "...", "data": {...}, "ts": 1696760000 }`.
-The client can send `{ "type": "subscribe", "devices": ["uuid:...", "*"] }`.
+Query parameters: `client=<id>` (a stable id kept in `localStorage`), `player=1` (this tab plays audio as
+the `browser:<id>` player) and `name=<text>` (its display name). The newest connection for a client id
+owns its player.
+
+The client can send `{ "type": "subscribe", "devices": ["uuid:...", "*"] }` and `{ "type": "ping" }`.
 
 | Type | Data |
 |---|---|
@@ -91,6 +101,10 @@ The client can send `{ "type": "subscribe", "devices": ["uuid:...", "*"] }`.
 | `library.changed` | `{ updateId }`. The client invalidates its caches |
 | `browser.command` | Sent to a browser player: `{ cmd: "load"\|"play"\|"pause"\|"seek"\|"volume", ... }` |
 
-Browser-player clients report back with `{ "type": "browser.status", "data": { state, positionMs, ... } }`.
+Browser-player clients report back with
+`{ "type": "browser.status", "data": { state, url, positionMs, durationMs, volume, muted, ended?, error? } }`.
+`ended: true` tells the session that the track finished on its own, so it advances to the next one.
+
+Sessions publish `positionAt` (Unix ms) with `positionMs`; clients interpolate the position while playing.
 
 The OpenAPI spec (`api/openapi.yaml`) is written in M1 and used to generate the TypeScript client for the web UI.

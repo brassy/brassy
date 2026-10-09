@@ -1,0 +1,120 @@
+import { defineStore } from 'pinia';
+import { computed, onScopeDispose, ref } from 'vue';
+import type { Session } from '@/api/types';
+import { useDevicesStore } from './devices';
+
+export const usePlayerStore = defineStore('player', () => {
+  const sessions = ref<Record<string, Session>>({});
+  const now = ref(Date.now());
+  const timer = setInterval(() => (now.value = Date.now()), 250);
+  onScopeDispose(() => clearInterval(timer));
+
+  const devices = useDevicesStore();
+  const session = computed<Session | undefined>(() => sessions.value[devices.activeId]);
+  const track = computed(() => session.value?.track ?? null);
+  const playing = computed(() => session.value?.state === 'playing');
+
+  /** Position interpolated between server updates. */
+  const positionMs = computed(() => {
+    const s = session.value;
+    if (!s) return 0;
+    let pos = s.positionMs;
+    if (s.state === 'playing' && s.positionAt > 0) pos += Math.max(0, now.value - s.positionAt);
+    return s.durationMs > 0 ? Math.min(pos, s.durationMs) : pos;
+  });
+
+  /**
+   * Stores a session update. REST responses and WebSocket events can arrive out of
+   * order, so updates older than the one we have are dropped unless forced (after a
+   * reconnect the server may have restarted and its revisions start again).
+   */
+  function set(s: Session, force = false) {
+    const cur = sessions.value[s.deviceId];
+    if (!force && cur && s.rev < cur.rev) return;
+    // Re-base the sample time on our own clock to avoid server/client clock skew.
+    sessions.value[s.deviceId] = { ...s, positionAt: s.positionAt ? Date.now() : 0 };
+  }
+
+  function setAll(list: Session[], force = false) {
+    for (const s of list) set(s, force);
+  }
+
+  /**
+   * The session to move when playback is transferred to `target`, or null if
+   * there is nothing to move. The source is never the target itself:
+   * - the selected device's session, if it has something loaded (the picker can
+   *   be switched to the target before transferring, or both players can be
+   *   playing different things);
+   * - otherwise another online player that is actually playing. Paused sessions
+   *   of other players don't count: they are often left over from closed tabs.
+   * The target may be playing; its queue is replaced.
+   */
+  function transferSource(target: string): string | null {
+    const isPlaying = (s?: Session) => !!s && (s.state === 'playing' || s.state === 'loading');
+    const sel = sessions.value[devices.activeId];
+    if (
+      sel &&
+      sel.deviceId !== target &&
+      sel.queueLength > 0 &&
+      sel.index >= 0 &&
+      sel.state !== 'stopped' &&
+      (sel.online || isPlaying(sel))
+    ) {
+      return sel.deviceId;
+    }
+    const playingElsewhere = Object.values(sessions.value).find(
+      (s) => s.deviceId !== target && s.online && !s.detached && isPlaying(s),
+    );
+    return playingElsewhere?.deviceId ?? null;
+  }
+
+  /**
+   * Shows `target` as already loading what `source` plays, at its current position,
+   * until the server reports the real state. Moving playback takes the server a
+   * moment (stop the source, load and seek the target), and without this the UI
+   * would show the stopped source or the target's old state meanwhile. Returns a
+   * function that restores the target's previous state if the move fails.
+   */
+  function previewTransfer(source: string, target: string): () => void {
+    const src = sessions.value[source];
+    const dst = sessions.value[target];
+    if (!src) return () => {};
+    let pos = src.positionMs;
+    if (src.state === 'playing' && src.positionAt > 0)
+      pos += Math.max(0, Date.now() - src.positionAt);
+    if (src.durationMs > 0) pos = Math.min(pos, src.durationMs);
+    sessions.value[target] = {
+      ...src,
+      deviceId: target,
+      state: 'loading',
+      positionMs: pos,
+      positionAt: 0,
+      volume: dst?.volume ?? src.volume,
+      muted: dst?.muted ?? src.muted,
+      online: dst?.online ?? true,
+      detached: false,
+      gapless: dst?.gapless ?? false,
+      error: undefined,
+      // Any server update for the target replaces the preview.
+      rev: dst?.rev ?? 0,
+    };
+    return () => {
+      if (sessions.value[target]?.rev !== (dst?.rev ?? 0)) return; // the server has spoken
+      if (dst) sessions.value[target] = dst;
+      else delete sessions.value[target];
+    };
+  }
+
+  return {
+    sessions,
+    session,
+    track,
+    playing,
+    positionMs,
+    now,
+    set,
+    setAll,
+    transferSource,
+    previewTransfer,
+  };
+});

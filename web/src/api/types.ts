@@ -1,0 +1,27 @@
+import type { components } from './schema';
+
+type S = components['schemas'];
+
+export type AlbumSummary = S['AlbumSummary'];
+export type Album = S['Album'];
+export type Track = S['Track'];
+export type ArtistSummary = S['ArtistSummary'];
+export type Artist = S['Artist'];
+export type Genre = S['Genre'];
+export type Folder = S['Folder'];
+export type SearchResult = S['SearchResult'];
+export type Stats = S['Stats'];
+export type Device = S['Device'];
+export type Session = S['Session'];
+export type QueuePage = S['QueuePage'];
+export type ScanStatus = S['ScanStatus'];
+export type Settings = S['Settings'];
+export type SystemInfo = S['SystemInfo'];
+export type Page<T> = { items: T[]; total: number; next: string | null };
+
+export type QueueMode = 'replace' | 'append' | 'next';
+export type QueueSource =
+  | { trackIds: number[] }
+  | { albumId: number }
+  | { artistId: number }
+  | { folder: string };

@@ -1,0 +1,87 @@
+package stream
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/rs/zerolog"
+
+	"github.com/tallica/music-server/internal/library"
+	"github.com/tallica/music-server/internal/store"
+)
+
+func TestStream(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	audio := filepath.Join(dir, "a.flac")
+	data := make([]byte, 1000)
+	for i := range data {
+		data[i] = byte(i)
+	}
+	if err := os.WriteFile(audio, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustExec := func(q string, args ...any) {
+		if _, err := db.W.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustExec(`INSERT INTO library_root(id, path, name) VALUES (1, ?, 'r')`, dir)
+	mustExec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec, container,
+		mime, lossless, added_at, updated_at) VALUES (7, 1, ?, '', 1000, 0, 't', 'a', 1000, 'flac', 'flac', 'audio/flac', 1, 0, 0)`, audio)
+
+	mux := http.NewServeMux()
+	mux.Handle("/stream/{id}", &Handler{Library: library.New(db), Log: zerolog.Nop()})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/stream/7?s=x", nil)
+	req.Header.Set("Range", "bytes=100-199")
+	req.Header.Set("getcontentFeatures.dlna.org", "1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusPartialContent || len(body) != 100 || body[0] != 100 {
+		t.Fatalf("range: %d len=%d", resp.StatusCode, len(body))
+	}
+	if resp.Header.Get("Content-Type") != "audio/flac" || resp.Header.Get("Accept-Ranges") != "bytes" {
+		t.Errorf("headers: %v", resp.Header)
+	}
+	if resp.Header.Get("contentFeatures.dlna.org") == "" || resp.Header.Get("transferMode.dlna.org") != "Streaming" {
+		t.Errorf("missing DLNA headers: %v", resp.Header)
+	}
+
+	resp, err = http.Head(srv.URL + "/stream/7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 || resp.ContentLength != 1000 {
+		t.Errorf("HEAD: %d len=%d", resp.StatusCode, resp.ContentLength)
+	}
+	if resp.Header.Get("contentFeatures.dlna.org") != "" {
+		t.Error("DLNA headers should only be sent when asked for")
+	}
+
+	resp, err = http.Get(srv.URL + "/stream/8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Errorf("missing track: %d", resp.StatusCode)
+	}
+}

@@ -14,5 +14,98 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - Architecture and planning documentation: README, architecture, protocols, data model, API,
   web UI, roadmap, development, licensing and contributing guides.
 - MIT license.
+- `musicd` binary with configuration from defaults, `config.yaml`, `MUSICD_*` environment variables
+  and flags, structured logging, `/healthz` and graceful shutdown.
+- Web UI scaffold (Vue 3, Vite, Tailwind CSS v4) embedded in the binary, with a fallback to
+  `index.html` for client-side routes.
+- Makefile, CI (lint, tests, web build, license checks, commitlint, changelog guard), goreleaser
+  configuration for Linux and macOS on amd64 and arm64, and a Docker image.
+- Library scanner for FLAC, MP3, M4A (AAC and ALAC), WAV, AIFF and Ogg (Vorbis, Opus and FLAC):
+  tags, technical information, embedded and folder artwork, ReplayGain and MusicBrainz IDs.
+  Rescans are incremental, and watched folders are rescanned within seconds of a change.
+- Album grouping by MusicBrainz release, or by album artist and title, with multi-disc albums
+  merged and compilations grouped under "Various Artists".
+- Artwork service with resizing, a disk cache and a dominant accent colour per album.
+- REST API for albums, artists, genres, tracks, folders, full-text search, home-screen shelves,
+  library stats, scanning and settings, described in `api/openapi.yaml`.
+- Streaming at `/stream/{id}` with Range and HEAD support, correct MIME types and DLNA headers.
+- Server-side playback sessions per player with a queue, shuffle, repeat and play history. The
+  queue and position survive a restart.
+- WebSocket event stream with device, player, queue, scan and library events.
+- "This browser" player: the web UI can play through its own audio element, driven by the server.
+- Web UI: home shelves, a virtualized album grid with sorting and filters, album, artist, genre,
+  folder and search views, a now-playing bar and view, a drag-to-reorder queue, devices,
+  settings (music folders, rescan, theme), keyboard shortcuts and a mobile layout.
+- UPnP control point: SSDP discovery of MediaRenderers, AVTransport and RenderingControl control,
+  GENA event subscriptions with polling as a fallback, and DIDL-Lite metadata with album art.
+- Gapless playback on renderers that support `SetNextAVTransportURI`, with an automatic fallback
+  for those that don't.
+- The session detaches when another app or input takes over a renderer, and resumes on play.
+- Devices page: rename players, see their status, and transfer playback between players.
+- LinkPlay (WiiM) helper for device information, volume fallback and input detection.
+- `advertise_address` auto-detection, with per-renderer subnet matching.
+- `upnp.renderers` setting for renderers on networks where multicast is blocked.
+- `fakerenderer` development tool that simulates a UPnP renderer, with a `-lag` option that
+  mimics renderers that apply commands late.
 
-[Unreleased]: https://github.com/OWNER/music-server/commits/main
+### Fixed
+
+- Play/pause, the progress bar and the volume slider no longer flicker or jump back after a click
+  while a UPnP renderer is still catching up, and the progress bar no longer stutters because
+  renderers report positions in whole seconds.
+- "Move playback here" (formerly "Transfer here") on the Devices page now moves whatever is
+  playing, even after the device picker was already switched to the target. It always starts
+  playback on the target player.
+- Moving playback to a UPnP renderer, and resuming after a restart, keep the current position
+  instead of starting the track from the beginning. The seek is now sent once the renderer has
+  started playing, because renderers reject or ignore it while still buffering.
+- The start of the track is no longer heard briefly when playback resumes at a position. The
+  browser player starts at the position directly. UPnP renderers are first asked to seek before
+  playing, and otherwise stay muted until the seek has happened.
+- Moving playback to a UPnP renderer no longer sometimes skips to the next track. Renderers can
+  report the previous item's duration and a brief STOPPED while seeking, which looked like the end
+  of the track. musicd now trusts the scanned duration and ignores state blips during seeks.
+- Commands to UPnP renderers no longer fail with `EOF` when a device closes an idle connection:
+  each request uses a fresh connection and is retried once if the connection drops.
+- "Move playback here" no longer offers to move a player's music onto itself, ignores paused
+  sessions left over from closed browser tabs, and works when two players are playing different
+  music (the target's queue is replaced).
+- The web UI no longer loses track of a WiiM that is playing musicd's queue. The WiiM reports the
+  placeholder `THIRD-DLNA` instead of the track URI, which musicd mistook for another app taking
+  over. Stream URLs are now compared by track, session and sequence number, and non-URI values
+  are ignored.
+- The progress bar no longer jumps to 100% and back to 0% when a new track starts. A renderer's
+  position from the previous track is no longer applied to the new one.
+- Pausing no longer pulls the progress bar back slightly before it stops.
+- Moving playback to a WiiM no longer shows the progress bar at 0:00 or 100 %, or the play
+  button, while the WiiM starts. The UI switches to the target player immediately and shows it
+  loading at the current position.
+- Moving playback to a WiiM that was paused on a stream from an earlier musicd run no longer
+  starts the track from the beginning and stays silent for 15 seconds.
+- On a WiiM, the progress bar no longer jumps to the previous track's position when skipping to
+  the next track, and no longer moves when pausing (including a first pause report with an
+  outdated position, a late report that the WiiM is still playing, and pausing from the WiiM's
+  own app), or when pressing play after seeking while paused.
+- Seeking while paused on a WiiM no longer plays a moment of audio, and play then starts at the
+  sought position instead of the old one: the WiiM starts playing when it seeks, so the seek is
+  kept until Play and performed once the WiiM is playing, muted until then. This also works right
+  after musicd restarts, when the progress bar used to jump back to the WiiM's old position.
+  When the WiiM lands a little before the sought position, or takes a moment to start moving
+  after a seek or resume, the progress bar now waits for it instead of stepping back. After a seek or resume, the progress bar waits for the WiiM's actual
+  position, which can be a second or two off the target.
+- Pressing play after Spotify (or another app) took over a WiiM now takes it back: the UI no
+  longer stays on "another app took over this player" while musicd's music plays.
+- When Spotify (or another app) takes over a WiiM, the progress bar no longer jumps to the end of
+  the track: it stays where playback stopped, and pressing play resumes from there.
+- Stopping a WiiM mid-track from another app no longer skips to the next track. The WiiM reports
+  the full track duration as its position when stopped, which looked like the end of the track.
+
+### Changed
+
+- The play/pause button shows a spinner while a player loads, including while playback moves to
+  another player, until the player confirms it is playing at the right position.
+
+- `log.level` accepts `trace`, which logs every status report from the players.
+- `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.
+
+[Unreleased]: https://github.com/tallica/music-server/commits/master
