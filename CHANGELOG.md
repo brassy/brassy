@@ -9,13 +9,16 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-10-10
+
 ### Added
 
 - UPnP MediaServer: musicd announces itself on the network as a media server, so UPnP apps such
   as the WiiM Home app and VLC can browse the library by album, artist, album artist, genre,
   decade and folder, with recently added and recently played albums, search by title, artist
-  or album, and play from it, with album art. Apps that subscribe to changes are told when a scan changes the library. It is on
-  by default and can be turned off with `upnp.mediaserver: false`.
+  or album, and play from it, with album art. Apps that subscribe to changes are told when a
+  scan changes the library. It is on by default and can be turned off with
+  `upnp.mediaserver: false`.
 
 ### Changed
 
@@ -144,5 +147,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - `log.level` accepts `trace`, which logs every status report from the players.
 - `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.
 
-[Unreleased]: https://github.com/tallica/music-server/compare/v0.1.0...master
+[Unreleased]: https://github.com/tallica/music-server/compare/v0.2.0...master
+[0.2.0]: https://github.com/tallica/music-server/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/tallica/music-server/releases/tag/v0.1.0
