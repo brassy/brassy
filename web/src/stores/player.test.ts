@@ -76,3 +76,37 @@ describe('transferSource', () => {
     expect(player.transferSource('uuid:wiim')).toBe(devices.browserId);
   });
 });
+
+describe('previewTransfer', () => {
+  beforeEach(() => setActivePinia(createPinia()));
+
+  it('shows the target loading at the source position until the server reports it', () => {
+    const player = usePlayerStore();
+    player.setAll([
+      session('browser:a', 'paused', { positionMs: 90_000, durationMs: 240_000, volume: 80 }),
+      session('uuid:wiim', 'stopped', { index: -1, volume: 30, rev: 7 }),
+    ]);
+    const restore = player.previewTransfer('browser:a', 'uuid:wiim');
+    expect(player.sessions['uuid:wiim']).toMatchObject({
+      deviceId: 'uuid:wiim',
+      state: 'loading',
+      index: 0,
+      positionMs: 90_000,
+      volume: 30,
+    });
+
+    player.set(session('uuid:wiim', 'playing', { positionMs: 91_000, rev: 8 }));
+    restore(); // the server has answered, so a late failure must not undo it
+    expect(player.sessions['uuid:wiim']?.state).toBe('playing');
+  });
+
+  it('restores the target when the move fails', () => {
+    const player = usePlayerStore();
+    player.setAll([
+      session('browser:a', 'playing', { positionMs: 10_000 }),
+      session('uuid:wiim', 'stopped', { index: -1, rev: 3 }),
+    ]);
+    player.previewTransfer('browser:a', 'uuid:wiim')();
+    expect(player.sessions['uuid:wiim']).toMatchObject({ state: 'stopped', index: -1 });
+  });
+});

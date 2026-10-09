@@ -44,7 +44,7 @@ func run(args []string, stderr io.Writer) error {
 		listen    = fs.String("listen", "", "HTTP listen address, e.g. :8080")
 		advertise = fs.String("advertise", "", "IP address to put in URLs handed to devices (default: auto)")
 		name      = fs.String("name", "", "server name shown to devices")
-		logLevel  = fs.String("log-level", "", "debug, info, warn or error")
+		logLevel  = fs.String("log-level", "", "trace, debug, info, warn or error")
 		logFormat = fs.String("log-format", "", "text or json")
 		noUPnP    = fs.Bool("no-upnp", false, "disable the UPnP control point and MediaServer")
 		noWatch   = fs.Bool("no-watch", false, "disable watching music folders for changes")

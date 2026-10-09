@@ -68,5 +68,53 @@ export const usePlayerStore = defineStore('player', () => {
     return playingElsewhere?.deviceId ?? null;
   }
 
-  return { sessions, session, track, playing, positionMs, now, set, setAll, transferSource };
+  /**
+   * Shows `target` as already loading what `source` plays, at its current position,
+   * until the server reports the real state. Moving playback takes the server a
+   * moment (stop the source, load and seek the target), and without this the UI
+   * would show the stopped source or the target's old state meanwhile. Returns a
+   * function that restores the target's previous state if the move fails.
+   */
+  function previewTransfer(source: string, target: string): () => void {
+    const src = sessions.value[source];
+    const dst = sessions.value[target];
+    if (!src) return () => {};
+    let pos = src.positionMs;
+    if (src.state === 'playing' && src.positionAt > 0)
+      pos += Math.max(0, Date.now() - src.positionAt);
+    if (src.durationMs > 0) pos = Math.min(pos, src.durationMs);
+    sessions.value[target] = {
+      ...src,
+      deviceId: target,
+      state: 'loading',
+      positionMs: pos,
+      positionAt: 0,
+      volume: dst?.volume ?? src.volume,
+      muted: dst?.muted ?? src.muted,
+      online: dst?.online ?? true,
+      detached: false,
+      gapless: dst?.gapless ?? false,
+      error: undefined,
+      // Any server update for the target replaces the preview.
+      rev: dst?.rev ?? 0,
+    };
+    return () => {
+      if (sessions.value[target]?.rev !== (dst?.rev ?? 0)) return; // the server has spoken
+      if (dst) sessions.value[target] = dst;
+      else delete sessions.value[target];
+    };
+  }
+
+  return {
+    sessions,
+    session,
+    track,
+    playing,
+    positionMs,
+    now,
+    set,
+    setAll,
+    transferSource,
+    previewTransfer,
+  };
 });

@@ -42,6 +42,9 @@ type Options struct {
 	// the real URI, as a WiiM Pro Plus does ("THIRD-DLNA") while playing a DLNA
 	// stream. AVTransportURI and GetMediaInfo's CurrentURI stay real.
 	TrackURIPlaceholder string
+	// StoppedAtDuration reports the track's full duration as RelTime whenever the
+	// transport is STOPPED, even mid-track, as a WiiM Pro Plus does.
+	StoppedAtDuration bool
 	// UDN overrides the device's unique name (default: a fixed placeholder).
 	UDN string
 	// Addr is the listen address (default: a random port on 127.0.0.1).
@@ -328,6 +331,14 @@ func (r *Renderer) position() time.Duration {
 	return r.pos
 }
 
+// reportedPosition is the position GetPositionInfo reports.
+func (r *Renderer) reportedPosition() time.Duration {
+	if r.o.StoppedAtDuration && r.state == "STOPPED" && r.duration > 0 {
+		return r.duration
+	}
+	return r.position()
+}
+
 func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string, int) {
 	r.mu.Lock()
 	var notifyAVT, notifyRC bool
@@ -421,7 +432,7 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 		out = [][2]string{{"CurrentTransportState", r.state}, {"CurrentTransportStatus", "OK"}, {"CurrentSpeed", "1"}}
 	case "avt/GetPositionInfo":
 		out = [][2]string{{"Track", "1"}, {"TrackDuration", hms(r.duration)}, {"TrackMetaData", r.meta},
-			{"TrackURI", r.trackURI()}, {"RelTime", hms(r.position())}, {"AbsTime", "NOT_IMPLEMENTED"},
+			{"TrackURI", r.trackURI()}, {"RelTime", hms(r.reportedPosition())}, {"AbsTime", "NOT_IMPLEMENTED"},
 			{"RelCount", "2147483647"}, {"AbsCount", "2147483647"}}
 	case "avt/GetMediaInfo":
 		out = [][2]string{{"NrTracks", "1"}, {"CurrentURI", r.uri}, {"CurrentURIMetaData", r.meta},

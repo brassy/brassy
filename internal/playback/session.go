@@ -339,12 +339,18 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		s.publish()
 		return
 	}
-	// Reports about another of our own streams: during a load they are stale
-	// (the renderer has not switched yet). Otherwise the renderer really plays
-	// that entry (for example after a failed load), so adopt it rather than
-	// ignoring the player forever.
+	// While loading, reports about any other URI are stale: the renderer has
+	// not switched yet. That includes a stream from before a restart or a queue
+	// replacement, whose token is no longer ours.
+	if loading && hasScheme(st.URI) && s.curURL != "" && !SameStream(st.URI, s.curURL) {
+		s.log.Debug().Str("uri", st.URI).Str("expected", s.curURL).Msg("ignoring report about the previous item")
+		return
+	}
+	// Reports about another of our own streams outside a load: the renderer
+	// really plays that entry (for example after a failed load), so adopt it
+	// rather than ignoring the player forever.
 	if st.URI != "" && s.curURL != "" && !SameStream(st.URI, s.curURL) && s.ourURL(st.URI) {
-		if loading || !s.adopt(st.URI) {
+		if !s.adopt(st.URI) {
 			s.log.Debug().Str("uri", st.URI).Str("expected", s.curURL).Msg("ignoring report about another stream")
 			return
 		}
@@ -355,8 +361,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	if s.dur == 0 && st.Duration > 0 && (st.URI == "" || SameStream(st.URI, s.curURL)) {
 		s.dur = st.Duration
 	}
-	atEnd := st.State == StateStopped && s.dur > 0 && st.Position >= s.dur-endSlack &&
-		(st.URI == "" || SameStream(st.URI, s.curURL))
+	atEnd := st.State == StateStopped && s.dur > 0 && s.stopPos(st) >= s.dur-endSlack
 	if now.Before(s.expStateUntil) && st.State != s.expState && !atEnd {
 		// The renderer has not caught up with our last command yet.
 		if changed {
@@ -364,7 +369,12 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		}
 		return
 	}
-	s.expStateUntil = time.Time{}
+	// A report confirms a command only once it is past a pending seek too: after a
+	// seek, renderers can still report PLAYING at the old position, then stop for
+	// a moment while they actually seek.
+	if !now.Before(s.expPosUntil) || absDur(st.Position-s.position()) <= seekTolerance {
+		s.expStateUntil = time.Time{}
+	}
 	prev := s.state
 	switch st.State {
 	case StatePlaying:
@@ -403,14 +413,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 			}
 			break
 		}
-		// Some renderers report the final position when they stop, others reset it
-		// to 0. Their position only counts when it is about our track and not a
-		// leftover from before a seek that is still being confirmed.
-		lastPos := s.position()
-		if (st.URI == "" || SameStream(st.URI, s.curURL)) && !now.Before(s.expPosUntil) {
-			lastPos = max(lastPos, st.Position)
-		}
-		ended := st.Ended || (s.state == StatePlaying && s.dur > 0 && lastPos >= s.dur-endSlack)
+		ended := st.Ended || (s.state == StatePlaying && s.dur > 0 && s.stopPos(st) >= s.dur-endSlack)
 		if ended && s.cur >= 0 {
 			s.onTrackEnd()
 			return
@@ -431,6 +434,20 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		s.dirtyState = true
 	}
 	s.publish()
+}
+
+// stopPos is where playback stopped, for telling the end of a track from a stop.
+// It is our own estimate, or the player's report when that is a little ahead of
+// it. Reports further ahead are not trusted: renderers can report the previous
+// item's position, and a WiiM Pro Plus reports the full track duration whenever it
+// is stopped, even mid-track.
+func (s *Session) stopPos(st PlayerStatus) time.Duration {
+	est := s.position()
+	if (st.URI == "" || SameStream(st.URI, s.curURL)) && !time.Now().Before(s.expPosUntil) &&
+		st.Position > est && st.Position-est <= endSlack {
+		return st.Position
+	}
+	return est
 }
 
 // syncPos adopts a reported position unless it is a stale pre-seek report, or
@@ -614,7 +631,9 @@ func (s *Session) loadAt(pos int, autoplay bool, startAt time.Duration) error {
 	s.curURL = item.URL
 	s.nextURL, s.nextPos, s.nextTrack = "", -1, 0
 	s.dur = item.Duration
-	s.pos, s.posAt = 0, time.Time{}
+	// Show the resume position straight away; until the player reaches it, its
+	// reports (0:00, or the previous item's position) are ignored.
+	s.pos, s.posAt = startAt, time.Time{}
 	s.scrobbled = false
 	s.detached = false
 	s.lastErr = ""
@@ -623,6 +642,9 @@ func (s *Session) loadAt(pos int, autoplay bool, startAt time.Duration) error {
 	s.loadStarted = time.Now()
 	s.expStateUntil = time.Time{}
 	s.expPosUntil = time.Time{}
+	if startAt > 0 {
+		s.expPosUntil = s.loadStarted.Add(loadGrace)
+	}
 	s.startAt = 0
 	s.dirtyState = true
 	s.publish()
@@ -670,11 +692,6 @@ func (s *Session) loadFrom(pos int, startAt time.Duration) error {
 		return err
 	}
 	s.startAt = startAt
-	// Show the resume position straight away and ignore the player's early
-	// "0:00" reports until it has reached it.
-	s.pos = startAt
-	s.expPosUntil = time.Now().Add(loadGrace)
-	s.publish()
 	return nil
 }
 
@@ -695,6 +712,7 @@ func (s *Session) seekToStart(reported time.Duration) {
 		err = s.player.Seek(c, target)
 		cancel()
 		if err == nil {
+			s.log.Debug().Dur("position", target).Dur("reported", reported).Msg("resuming at the saved position")
 			s.setPos(target)
 			s.expPosUntil = time.Now().Add(commandGrace)
 			s.expect(StatePlaying) // ignore STOPPED/TRANSITIONING blips while seeking

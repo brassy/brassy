@@ -32,8 +32,9 @@ const busy = computed(() => s.value?.state === 'loading');
 // Hold what the user chose until the player confirms it, so controls don't jump back.
 const clock = computed(() => player.now);
 const same = <T>(a: T, b: T) => a === b;
+// A player that is loading is about to play, so it shows the pause button.
 const playing = useHeld(
-  () => player.playing,
+  () => player.playing || busy.value,
   (v) => v,
   same,
   clock,
@@ -55,7 +56,7 @@ const position = useHeld(
 const shownPos = computed(() => preview.value ?? position.value.value);
 
 function toggle() {
-  playing.hold(!player.playing);
+  playing.hold(!playing.value.value);
   void pb.toggle();
 }
 function seek(ms: number) {

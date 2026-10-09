@@ -23,8 +23,14 @@ func main() {
 	name := flag.String("name", "Fake Renderer", "friendly name")
 	noGapless := flag.Bool("no-gapless", false, "do not offer SetNextAVTransportURI")
 	lag := flag.Duration("lag", 0, "delay before commands take effect, like slow real renderers (e.g. 700ms)")
+	wiim := flag.Bool("wiim", false, "mimic quirks seen on a WiiM Pro Plus: a placeholder track URI, "+
+		"the full duration as the position while stopped, and STOPPED while seeking")
 	flag.Parse()
-	r := upnptest.New(upnptest.Options{Name: *name, Addr: *listen, NoGapless: *noGapless, AutoAdvance: true, Lag: *lag})
+	o := upnptest.Options{Name: *name, Addr: *listen, NoGapless: *noGapless, AutoAdvance: true, Lag: *lag}
+	if *wiim {
+		o.TrackURIPlaceholder, o.StoppedAtDuration, o.SeekGlitch = "THIRD-DLNA", true, true
+	}
+	r := upnptest.New(o)
 	defer r.Close()
 	fmt.Printf("fake renderer %q at %s\n", *name, r.Location())
 	sig := make(chan os.Signal, 1)

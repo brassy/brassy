@@ -102,9 +102,11 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
 - Track URLs include the track ID, a session token (`s=`) and a per-load sequence number (`n=`), for
   example `/stream/1234?s=3f2a…&n=7`, so `CurrentTrackURI` maps back to queue items without ambiguity,
   even when the same track is queued twice.
-- "Ended" means the renderer reported `STOPPED` while we were playing, with either our own estimate or
-  the reported position within 3 s of the track's duration. Any other `STOPPED` is a user or
-  third-party stop and leaves the session idle.
+- "Ended" means the renderer reported `STOPPED` while we were playing, with our position estimate
+  within 3 s of the track's duration. The renderer's reported position only counts when it is at
+  most 3 s ahead of the estimate: a WiiM Pro Plus has been seen reporting the full track duration
+  as `RelTime` whenever it is stopped, even mid-track. Any other `STOPPED` is a user or third-party
+  stop and leaves the session idle.
 - If the WiiM's input is switched to another source (Spotify, TIDAL, optical), `CurrentTrackURI`
   no longer carries our session token. We mark the session as "detached" and stop driving it. Volume
   changes are still shown. Pressing play again in musicd reclaims the renderer. For LinkPlay devices,
@@ -123,7 +125,12 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
   and start at the right place. If the first `PLAYING` report is not near the position, `Seek` is
   sent again (retrying a few times, since renderers reject it while `TRANSITIONING`). The renderer
   is unmuted about 0.4 s after the seek, and always within 15 s. The temporary mute is not shown
-  in the UI. Whether the WiiM accepts `Seek` while stopped is to verify.
+  in the UI. A WiiM Pro Plus has been seen starting at 0:00 despite the early `Seek`, so it relies on
+  the second `Seek`; it then reports `STOPPED` for a moment while it seeks. While loading, the
+  session shows the resume position and ignores reports about any other URI (the renderer can
+  still report what it played before, including a stream from before a restart). After the
+  second `Seek`, `STOPPED` blips and `PLAYING` reports far from the target are ignored until the
+  renderer reports a position near it.
 - Renderers often report the old state for a moment after a command (a poll or event still saying
   `PLAYING` right after `Pause`, the old `RelTime` after `Seek`, the old volume after `SetVolume`).
   For 4 s after a command, the session ignores reports that contradict it, until the renderer

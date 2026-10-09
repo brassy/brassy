@@ -162,7 +162,6 @@ func (h *harness) session(p *fakePlayer) *Session {
 	return s
 }
 
-// sync waits until the actor has processed everything queued before it.
 // sync_ waits until the session has handled every status report sent so far. The
 // fake's status channel is buffered, so a command can otherwise overtake reports.
 func sync_(t *testing.T, s *Session) {
@@ -657,4 +656,91 @@ func TestPauseDoesNotJumpBack(t *testing.T) {
 	if pos := s.Snapshot().PositionMS; pos != 30000 {
 		t.Fatalf("position after a move while paused = %d ms", pos)
 	}
+}
+
+// TestResumeIgnoresPreviousItem reproduces moving playback to a WiiM Pro Plus that
+// was paused on a stream from before a restart. While loading, it still reports
+// that stream as PAUSED, then STOPPED with the new URI and the full duration as its
+// position, and finally PLAYING from 0:00. The resume position must survive all
+// of that and the deferred seek must still be sent.
+func TestResumeIgnoresPreviousItem(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 2)
+	defer h.stop()
+	ctx := context.Background()
+	from := newFake("browser:resume", false)
+	to := newFake("uuid:resume", false)
+	src := h.session(from)
+	dst := h.session(to)
+	if err := src.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := from.URLs()
+	from.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 60 * time.Second, Volume: -1}
+	waitFor(t, "source playing", func() bool { return src.Snapshot().State == StatePlaying })
+
+	if err := h.svc.Transfer(ctx, from.id, to.id); err != nil {
+		t.Fatal(err)
+	}
+	if snap := dst.Snapshot(); snap.State != StateLoading || snap.PositionMS < 60000 {
+		t.Fatalf("while loading: state %s at %d ms, want the resume position", snap.State, snap.PositionMS)
+	}
+	loaded, _ := to.URLs()
+	old := "http://192.168.1.10:8080/stream/1?s=0123456789ab&n=7"
+	to.status <- PlayerStatus{State: StatePaused, URI: old, Position: 129 * time.Second, Volume: -1}
+	to.status <- PlayerStatus{State: StateStopped, URI: loaded, Position: 200 * time.Second, Volume: -1}
+	to.status <- PlayerStatus{State: StatePlaying, URI: loaded, Volume: -1}
+	sync_(t, dst)
+	var sought bool
+	for _, c := range to.Calls() {
+		sought = sought || strings.HasPrefix(c, "seek 6")
+	}
+	if !sought {
+		t.Fatalf("resume position lost: calls = %v", to.Calls())
+	}
+	if snap := dst.Snapshot(); snap.State != StatePlaying || snap.PositionMS < 60000 || snap.Index != 0 {
+		t.Fatalf("after start: %+v", snap)
+	}
+
+	// The seek makes the renderer stop for a moment, again reporting the full
+	// duration, then play from where it was before the seek took effect.
+	to.status <- PlayerStatus{State: StateStopped, URI: loaded, Position: 200 * time.Second, Volume: -1}
+	to.status <- PlayerStatus{State: StatePlaying, URI: loaded, Position: 200 * time.Second, Volume: -1}
+	to.status <- PlayerStatus{State: StatePlaying, URI: loaded, Volume: -1}
+	sync_(t, dst)
+	if snap := dst.Snapshot(); snap.State != StatePlaying || snap.PositionMS < 60000 || snap.PositionMS > 70000 {
+		t.Fatalf("during the seek: state %s at %d ms", snap.State, snap.PositionMS)
+	}
+}
+
+// TestStopReportingDurationIsNotTheEnd: a WiiM Pro Plus reports the full track
+// duration as its position whenever it is stopped. A stop in the middle of a
+// track (from its own app, for example) must not skip to the next track.
+func TestStopReportingDurationIsNotTheEnd(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 2)
+	defer h.stop()
+	ctx := context.Background()
+	p := newFake("uuid:stopdur", false)
+	s := h.session(p)
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 30 * time.Second, Volume: -1}
+	p.status <- PlayerStatus{State: StateStopped, URI: cur, Position: 200 * time.Second, Volume: -1}
+	sync_(t, s)
+	if snap := s.Snapshot(); snap.State != StateStopped || snap.Index != 0 {
+		t.Fatalf("snapshot = %+v", snap)
+	}
+	if c := p.Calls(); len(c) != 1 {
+		t.Errorf("calls = %v", c)
+	}
+
+	// A real end is still detected from our own estimate.
+	if err := s.Play(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ = p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 199 * time.Second, Volume: -1}
+	p.status <- PlayerStatus{State: StateStopped, URI: cur, Position: 200 * time.Second, Volume: -1}
+	waitFor(t, "advance to the next track", func() bool { return s.Snapshot().Index == 1 })
 }

@@ -163,6 +163,10 @@ func TestNonGaplessFallbackAndPolling(t *testing.T) {
 	}
 	// Without GENA the control point polls once per second while playing.
 	eventually(t, "playing (polled)", func() bool { return s.Snapshot().State == playback.StatePlaying })
+	// FinishTrack jumps to the end; get close to it first, as real playback would.
+	if err := s.Seek(ctx, 3*time.Minute+58*time.Second); err != nil {
+		t.Fatal(err)
+	}
 	r.fake.FinishTrack()
 	eventually(t, "advance by reloading", func() bool { return s.Snapshot().Index == 1 })
 	// The session publishes the new index just before it sends SetAVTransportURI.
@@ -425,7 +429,7 @@ func TestNewTrackStartsAtZero(t *testing.T) {
 				t.Fatal(err)
 			}
 			eventually(t, "playing", func() bool { return s.Snapshot().State == playback.StatePlaying })
-			if err := s.Seek(ctx, 3*time.Minute+50*time.Second); err != nil {
+			if err := s.Seek(ctx, 3*time.Minute+57*time.Second); err != nil {
 				t.Fatal(err)
 			}
 			time.Sleep(1500 * time.Millisecond) // a poll reports the late position
@@ -447,4 +451,45 @@ func testLog(t *testing.T) zerolog.Logger {
 		return zerolog.Nop()
 	}
 	return zerolog.New(zerolog.ConsoleWriter{Out: os.Stderr}).Level(zerolog.TraceLevel).With().Timestamp().Logger()
+}
+
+// TestTransferToWiiMLikeRenderer moves playback to a renderer that behaves like a
+// WiiM Pro Plus: placeholder track URIs, the full duration as the position while
+// stopped, and a short STOPPED while seeking. The session must keep showing the
+// resume position and a playing state throughout, never 0:00, 100 % or stopped.
+func TestTransferToWiiMLikeRenderer(t *testing.T) {
+	r := newRig(t, upnptest.Options{Lag: 300 * time.Millisecond, TrackURIPlaceholder: "THIRD-DLNA",
+		StoppedAtDuration: true, SeekGlitch: true})
+	ctx := context.Background()
+	src := upnptest.New(upnptest.Options{Name: "Source", UDN: "uuid:00000000-0000-0000-0000-0000000000a3"})
+	defer src.Close()
+	if err := r.drv.Add(ctx, src.Location()); err != nil {
+		t.Fatal(err)
+	}
+	from, _ := r.svc.Session(src.UDN)
+	if err := from.Enqueue(ctx, []int64{1, 2}, playback.ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "source playing", func() bool { return from.Snapshot().State == playback.StatePlaying })
+	if err := from.Seek(ctx, 90*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.svc.Transfer(ctx, src.UDN, r.fake.UDN); err != nil {
+		t.Fatal(err)
+	}
+	to, _ := r.svc.Session(r.fake.UDN)
+	end := time.Now().Add(4 * time.Second)
+	for time.Now().Before(end) {
+		snap := to.Snapshot()
+		if snap.State == playback.StateStopped || snap.Index != 0 {
+			t.Fatalf("state %s at index %d while resuming", snap.State, snap.Index)
+		}
+		if snap.PositionMS < 89000 || snap.PositionMS > 100000 {
+			t.Fatalf("position shown as %d ms while resuming at 90 s", snap.PositionMS)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if st, _, _, _ := r.fake.State(); st != "PLAYING" || r.fake.Position() < 89*time.Second || r.fake.Muted() {
+		t.Fatalf("renderer %s at %v, muted %v", st, r.fake.Position(), r.fake.Muted())
+	}
 }

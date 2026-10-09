@@ -77,9 +77,17 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - The progress bar no longer jumps to 100% and back to 0% when a new track starts. A renderer's
   position from the previous track is no longer applied to the new one.
 - Pausing no longer pulls the progress bar back slightly before it stops.
+- Moving playback to a WiiM no longer shows the progress bar at 0:00 or 100 %, or the play
+  button, while the WiiM starts. The UI switches to the target player immediately and shows it
+  loading at the current position, and the pause button is shown while a player loads.
+- Moving playback to a WiiM that was paused on a stream from an earlier musicd run no longer
+  starts the track from the beginning and stays silent for 15 seconds.
+- Stopping a WiiM mid-track from another app no longer skips to the next track. The WiiM reports
+  the full track duration as its position when stopped, which looked like the end of the track.
 
 ### Changed
 
 - `log.level` accepts `trace`, which logs every status report from the players.
+- `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.
 
 [Unreleased]: https://github.com/OWNER/music-server/commits/main

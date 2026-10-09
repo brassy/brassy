@@ -43,7 +43,11 @@ export function usePlayback() {
         if (labels[mode]) toasts.push(labels[mode]);
         return s;
       }),
-    toggle: () => run((id) => (player.session?.state === 'playing' ? api.pause(id) : api.play(id))),
+    toggle: () =>
+      run((id) => {
+        const st = player.session?.state;
+        return st === 'playing' || st === 'loading' ? api.pause(id) : api.play(id);
+      }),
     playIndex: (index: number) => run((id) => api.play(id, index)),
     next: () => run((id) => api.next(id)),
     previous: () => run((id) => api.previous(id)),
@@ -66,9 +70,18 @@ export function usePlayback() {
           toasts.push('Nothing is playing that could be moved here.', 'error');
           return;
         }
-        const s = await api.transfer(source, target);
+        // Switch to the target straight away, showing it loading at the current
+        // position, rather than the source stopping while the target starts.
+        const previous = devices.activeId;
+        const restore = player.previewTransfer(source, target);
         devices.select(target);
-        return s;
+        try {
+          return await api.transfer(source, target);
+        } catch (e) {
+          restore();
+          devices.select(previous);
+          throw e;
+        }
       }),
   };
 }
