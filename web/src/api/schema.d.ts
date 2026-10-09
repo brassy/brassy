@@ -743,6 +743,8 @@ export interface components {
             online: boolean;
             /** @description Another source or controller took over the player */
             detached: boolean;
+            /** @description What another app plays on the player while the session is detached, when it streams a track from this server (for example through the UPnP MediaServer); null otherwise. */
+            external: components["schemas"]["ExternalPlayback"] | null;
             gapless: boolean;
             error?: string;
             /**
@@ -750,6 +752,20 @@ export interface components {
              * @description Increases with every update; clients drop older revisions
              */
             rev: number;
+        };
+        ExternalPlayback: {
+            track: components["schemas"]["Track"];
+            /** @enum {string} */
+            state: "playing" | "paused";
+            /** Format: int64 */
+            positionMs: number;
+            /**
+             * Format: int64
+             * @description Unix ms at which positionMs was sampled; 0 unless playing
+             */
+            positionAt: number;
+            /** Format: int64 */
+            durationMs: number;
         };
         QueuePage: {
             items: {

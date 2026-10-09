@@ -27,7 +27,7 @@ const pb = usePlayback();
 const s = computed(() => player.session);
 const t = computed(() => player.track);
 const preview = ref<number | null>(null);
-const duration = computed(() => s.value?.durationMs ?? 0);
+const duration = computed(() => player.durationMs);
 // Loading covers starting a track and moving playback to another player.
 const busy = computed(() => s.value?.state === 'loading');
 
@@ -83,7 +83,8 @@ function setVolume(v: number) {
         <p class="truncate text-sm font-medium">{{ t?.title ?? 'Nothing playing' }}</p>
         <p class="truncate text-xs text-zinc-500">
           {{ t?.artist }}
-          <template v-if="s?.detached"> · another app took over this player</template>
+          <template v-if="player.external"> · playing from another app</template>
+          <template v-else-if="s?.detached"> · another app took over this player</template>
           <template v-else-if="s && !s.online && t"> · player offline</template>
         </p>
       </div>
@@ -149,6 +150,7 @@ function setVolume(v: number) {
           :value="shownPos"
           :max="duration"
           label="Seek"
+          :disabled="!!player.external"
           @preview="preview = $event"
           @change="seek"
         />

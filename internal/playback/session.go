@@ -80,8 +80,11 @@ type Snapshot struct {
 	QueueVersion int64          `json:"queueVersion"`
 	Online       bool           `json:"online"`
 	Detached     bool           `json:"detached"`
-	Gapless      bool           `json:"gapless"`
-	Error        string         `json:"error,omitempty"`
+	// External is what another app plays on the player while the session is detached,
+	// when that is a track from this server.
+	External *External `json:"external"`
+	Gapless  bool      `json:"gapless"`
+	Error    string    `json:"error,omitempty"`
 	// Rev increases with every published state, so clients can drop updates that arrive out of order.
 	Rev int64 `json:"rev"`
 }
@@ -110,6 +113,7 @@ type Session struct {
 	shuffle  bool
 	repeat   string
 	detached bool
+	ext      *externalPlay // what another app plays while detached
 	lastErr  string
 
 	token       string
@@ -270,7 +274,7 @@ func (s *Session) attach(p Player) {
 	s.statusCh = nil
 	if p != nil {
 		s.statusCh = p.Status()
-		s.detached = false
+		s.detached, s.ext = false, nil
 		s.lastErr = ""
 	} else {
 		if s.state == StatePlaying || s.state == StateLoading {
@@ -321,7 +325,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		s.expMuteUntil = time.Time{}
 	}
 	if s.detached {
-		if changed {
+		if s.updateExternal(st) || changed {
 			s.publish()
 		}
 		return
@@ -344,6 +348,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	if otherInput || (foreign && !loading) {
 		s.log.Info().Str("uri", st.URI).Msg("player taken over by another source; detaching")
 		s.detached = true
+		s.updateExternal(st)
 		if s.state == StatePlaying {
 			s.pos = s.position()
 		}
@@ -752,7 +757,7 @@ func (s *Session) loadAt(pos int, autoplay bool, startAt time.Duration) error {
 	s.starting = true
 	s.pendingSeek = false
 	s.scrobbled = false
-	s.detached = false
+	s.detached, s.ext = false, nil
 	s.lastErr = ""
 	s.expectStop = false
 	s.state = StateLoading
@@ -1558,7 +1563,7 @@ func (s *Session) publishSnapshot() {
 		DeviceID: s.id, State: state, Index: s.cur, PositionMS: s.pos.Milliseconds(),
 		Volume: s.volume, Muted: s.muted, Shuffle: s.shuffle, Repeat: s.repeat, Track: s.curTrack,
 		QueueLength: len(s.queue), QueueVersion: s.version, Online: s.player != nil, Detached: s.detached,
-		Error: s.lastErr,
+		External: s.external(), Error: s.lastErr,
 	}
 	s.rev++
 	snap.Rev = s.rev

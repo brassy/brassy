@@ -21,6 +21,7 @@ function session(deviceId: string, state: Session['state'], extra: Partial<Sessi
     queueVersion: 1,
     online: true,
     detached: false,
+    external: null,
     gapless: false,
     rev: 1,
     ...extra,
@@ -108,5 +109,42 @@ describe('previewTransfer', () => {
     ]);
     player.previewTransfer('browser:a', 'uuid:wiim')();
     expect(player.sessions['uuid:wiim']).toMatchObject({ state: 'stopped', index: -1 });
+  });
+});
+
+describe('external playback', () => {
+  beforeEach(() => setActivePinia(createPinia()));
+
+  it('shows what another app plays from this server instead of the session', () => {
+    const devices = useDevicesStore();
+    devices.select('uuid:wiim');
+    const player = usePlayerStore();
+    const own = { id: 1, title: 'Own' } as Session['track'];
+    const other = { id: 2, title: 'Other' } as NonNullable<Session['track']>;
+    player.set(
+      session('uuid:wiim', 'paused', {
+        track: own,
+        positionMs: 10_000,
+        durationMs: 100_000,
+        detached: true,
+        external: {
+          track: other,
+          state: 'paused',
+          positionMs: 92_000,
+          positionAt: 0,
+          durationMs: 200_000,
+        },
+      }),
+    );
+    expect(player.track?.title).toBe('Other');
+    expect(player.positionMs).toBe(92_000);
+    expect(player.durationMs).toBe(200_000);
+    expect(player.playing).toBe(false);
+
+    // Taking the player back shows the session again.
+    player.set(session('uuid:wiim', 'playing', { track: own, durationMs: 100_000, rev: 2 }));
+    expect(player.external).toBeNull();
+    expect(player.track?.title).toBe('Own');
+    expect(player.durationMs).toBe(100_000);
   });
 });

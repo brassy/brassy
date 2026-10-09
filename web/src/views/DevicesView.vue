@@ -41,7 +41,11 @@ function nameOf(id: string | null) {
 function stateOf(id: string) {
   const s = player.sessions[id];
   if (!s) return '';
-  if (s.detached) return 'In use by another app';
+  if (s.detached) {
+    return s.external
+      ? `Another app is playing: ${s.external.track.title}`
+      : 'In use by another app';
+  }
   return s.state === 'playing' ? `Playing: ${s.track?.title ?? ''}` : s.state;
 }
 </script>

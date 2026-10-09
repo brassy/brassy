@@ -9,6 +9,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Added
+
+- When another app plays a track from musicd on a player (for example the WiiM Home app playing
+  from musicd's MediaServer), the web UI shows that track and its progress, marked as playing
+  from another app, and the Devices page names it. Play still takes the player back.
+
 ## [0.2.0] - 2026-10-10
 
 ### Added

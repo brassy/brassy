@@ -11,12 +11,20 @@ export const usePlayerStore = defineStore('player', () => {
 
   const devices = useDevicesStore();
   const session = computed<Session | undefined>(() => sessions.value[devices.activeId]);
-  const track = computed(() => session.value?.track ?? null);
+  /**
+   * What another app plays on the selected player, when it streams a track from this
+   * server. While set, it is shown instead of the session's own track and position.
+   */
+  const external = computed(() =>
+    session.value?.detached ? (session.value.external ?? null) : null,
+  );
+  const track = computed(() => external.value?.track ?? session.value?.track ?? null);
   const playing = computed(() => session.value?.state === 'playing');
+  const durationMs = computed(() => (external.value ?? session.value)?.durationMs ?? 0);
 
   /** Position interpolated between server updates. */
   const positionMs = computed(() => {
-    const s = session.value;
+    const s = external.value ?? session.value;
     if (!s) return 0;
     let pos = s.positionMs;
     if (s.state === 'playing' && s.positionAt > 0) pos += Math.max(0, now.value - s.positionAt);
@@ -32,7 +40,12 @@ export const usePlayerStore = defineStore('player', () => {
     const cur = sessions.value[s.deviceId];
     if (!force && cur && s.rev < cur.rev) return;
     // Re-base the sample time on our own clock to avoid server/client clock skew.
-    sessions.value[s.deviceId] = { ...s, positionAt: s.positionAt ? Date.now() : 0 };
+    const rebase = (at: number) => (at ? Date.now() : 0);
+    sessions.value[s.deviceId] = {
+      ...s,
+      positionAt: rebase(s.positionAt),
+      external: s.external ? { ...s.external, positionAt: rebase(s.external.positionAt) } : null,
+    };
   }
 
   function setAll(list: Session[], force = false) {
@@ -93,6 +106,7 @@ export const usePlayerStore = defineStore('player', () => {
       muted: dst?.muted ?? src.muted,
       online: dst?.online ?? true,
       detached: false,
+      external: null,
       gapless: dst?.gapless ?? false,
       error: undefined,
       // Any server update for the target replaces the preview.
@@ -108,9 +122,11 @@ export const usePlayerStore = defineStore('player', () => {
   return {
     sessions,
     session,
+    external,
     track,
     playing,
     positionMs,
+    durationMs,
     now,
     set,
     setAll,

@@ -315,6 +315,47 @@ func TestIdleSessionDetachesWhenAnotherAppPlays(t *testing.T) {
 	if calls := p2.Calls(); len(calls) != 0 {
 		t.Errorf("a detached session must not drive the player: %v", calls)
 	}
+
+	// The other app plays a track from this server, so clients are shown that track.
+	x := snap.External
+	if x == nil || x.Track == nil || x.Track.ID != 3 || x.State != StatePlaying || x.PositionMS != 92000 ||
+		x.DurationMS != 200000 || x.PositionAt == 0 {
+		t.Fatalf("external playback = %+v", x)
+	}
+	// Reports close to the running estimate don't produce updates; a pause does.
+	rev := snap.Rev
+	p2.status <- PlayerStatus{State: StatePlaying, URI: "http://192.168.1.10:8080/stream/3",
+		Position: 93 * time.Second, Volume: -1}
+	sync_(t, s2)
+	if s2.Snapshot().Rev != rev {
+		t.Error("a report on schedule was published")
+	}
+	p2.status <- PlayerStatus{State: StatePaused, URI: "http://192.168.1.10:8080/stream/3",
+		Position: 95 * time.Second, Volume: -1}
+	waitFor(t, "external pause", func() bool {
+		x := s2.Snapshot().External
+		return x != nil && x.State == StatePaused && x.PositionMS == 95000 && x.PositionAt == 0
+	})
+	// Streams from elsewhere are not shown.
+	for _, uri := range []string{"http://192.168.1.99:8080/stream/3", "spotify:track:xyz"} {
+		p2.status <- PlayerStatus{State: StatePlaying, URI: uri, Volume: -1}
+		waitFor(t, "external cleared for "+uri, func() bool {
+			snap := s2.Snapshot()
+			return snap.Detached && snap.External == nil
+		})
+		p2.status <- PlayerStatus{State: StatePlaying, URI: "http://192.168.1.10:8080/stream/2", Volume: -1}
+		waitFor(t, "external track 2", func() bool {
+			x := s2.Snapshot().External
+			return x != nil && x.Track.ID == 2
+		})
+	}
+	// Taking the player back ends it.
+	if err := s2.Play(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if snap := s2.Snapshot(); snap.Detached || snap.External != nil {
+		t.Errorf("after Play: detached %v, external %+v", snap.Detached, snap.External)
+	}
 }
 
 // A saved position at or past the end of the current track (left by an older bug

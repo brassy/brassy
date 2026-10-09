@@ -144,7 +144,11 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
   no longer carries our session token. We mark the session as "detached" and stop driving it.
   This applies to an idle session too, so another app playing on the renderer (including the
   WiiM Home app playing from musicd's own MediaServer, whose URLs carry no session token) is
-  never shown as the session playing its own current entry. Volume
+  never shown as the session playing its own current entry. When that app plays a stream from
+  this server (`/stream/{id}` on the address the session uses for the renderer, with or without
+  a token), the session reports it as `external` (track, state, position and duration), so the
+  web UI shows what is really playing. Position updates are sent when the state changes or the
+  report strays more than 2 s from the running estimate; clients interpolate in between. Volume
   changes are still shown. Pressing play again in musicd reclaims the renderer. For LinkPlay devices,
   `getPlayerStatus` reporting a non-network input mode also detaches (mode values to verify). That
   mode is polled less often and lags behind: after musicd takes a WiiM Pro Plus back from Spotify,
