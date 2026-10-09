@@ -27,7 +27,7 @@ A DLNA setup normally has a "3-box" model: server, renderer and a separate contr
 ## WiiM capabilities (partly verified on hardware)
 
 The control point is tested in CI against a fake renderer (`internal/player/upnp/upnptest`) and has
-been used on a **WiiM Pro Plus** (firmware version not recorded). The "Result" column records what
+been used on a **WiiM Pro Plus** with firmware 4.8.827634 (released August 28, 2026). The "Result" column records what
 those sessions showed; everything still marked "to verify" is an expectation, not a fact. **Nothing
 has been verified on a WiiM Pro yet.** Fill in the remaining rows, with the firmware version, from
 the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
@@ -51,7 +51,8 @@ the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
 
 ### Observed WiiM Pro Plus behaviour
 
-Seen in trace logs (`--log-level trace`) while testing musicd on a WiiM Pro Plus. Each is handled
+Seen in trace logs (`--log-level trace`) while testing musicd on a WiiM Pro Plus with firmware
+4.8.827634; other firmware versions may behave differently. Each is handled
 by the session or the UPnP driver, and reproduced by `fakerenderer -wiim` and the integration tests.
 
 | Behaviour | How musicd handles it |
