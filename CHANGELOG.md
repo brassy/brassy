@@ -24,6 +24,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- When another app started playing on a renderer whose musicd session was idle (for example the
+  WiiM Home app playing from musicd's MediaServer), the web UI showed the session's own track
+  with the other track's progress. The session now shows that another app took over the player,
+  at the position where its own playback stopped. A saved position past the end of a track (left
+  by this bug) is reset to 0:00 when musicd starts.
 - After a restart, a renderer that had moved on to the next track by itself while musicd was down
   showed the previous track with a stuck progress bar. Sessions now keep their stream token, follow
   the renderer to the track it is playing, and resume a paused renderer in place instead of

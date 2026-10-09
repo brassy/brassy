@@ -331,14 +331,17 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	}
 	loading := s.state == StateLoading && time.Since(s.loadStarted) < loadGrace
 
-	// Another controller or input took over the player.
+	// Another controller or input took over the player. That includes an idle
+	// session: an app playing on the player (for example the WiiM Home app playing
+	// from musicd's own MediaServer, whose URLs carry no session token) must not
+	// show up as this session playing its current entry.
 	// Only real URIs count: renderers report placeholders like "THIRD-DLNA" too.
 	foreign := hasScheme(st.URI) && !s.ourURL(st.URI) && (st.State == StatePlaying || st.State == StatePaused)
 	// A driver's input-mode flag (LinkPlay) is read less often than the transport
 	// state and lags behind: after we take the player back, it can still say
 	// Spotify while our stream plays. Our own URI, or a load in progress, wins.
 	otherInput := st.Detached && !loading && !s.ourURL(st.URI)
-	if otherInput || (foreign && !loading && s.curURL != "") {
+	if otherInput || (foreign && !loading) {
 		s.log.Info().Str("uri", st.URI).Msg("player taken over by another source; detaching")
 		s.detached = true
 		if s.state == StatePlaying {

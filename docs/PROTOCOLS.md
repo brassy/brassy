@@ -141,7 +141,10 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
   as `RelTime` whenever it is stopped, even mid-track. Any other `STOPPED` is a user or third-party
   stop and leaves the session idle at the position where it stopped, so play resumes there.
 - If the WiiM's input is switched to another source (Spotify, TIDAL, optical), `CurrentTrackURI`
-  no longer carries our session token. We mark the session as "detached" and stop driving it. Volume
+  no longer carries our session token. We mark the session as "detached" and stop driving it.
+  This applies to an idle session too, so another app playing on the renderer (including the
+  WiiM Home app playing from musicd's own MediaServer, whose URLs carry no session token) is
+  never shown as the session playing its own current entry. Volume
   changes are still shown. Pressing play again in musicd reclaims the renderer. For LinkPlay devices,
   `getPlayerStatus` reporting a non-network input mode also detaches (mode values to verify). That
   mode is polled less often and lags behind: after musicd takes a WiiM Pro Plus back from Spotify,
