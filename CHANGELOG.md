@@ -83,8 +83,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - Moving playback to a WiiM that was paused on a stream from an earlier musicd run no longer
   starts the track from the beginning and stays silent for 15 seconds.
 - On a WiiM, the progress bar no longer jumps to the previous track's position when skipping to
-  the next track, and no longer moves when pausing (including a late report that the WiiM is
-  still playing, and pausing from the WiiM's own app).
+  the next track, and no longer moves when pausing (including a first pause report with an
+  outdated position, a late report that the WiiM is still playing, and pausing from the WiiM's
+  own app).
 - Stopping a WiiM mid-track from another app no longer skips to the next track. The WiiM reports
   the full track duration as its position when stopped, which looked like the end of the track.
 

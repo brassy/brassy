@@ -822,3 +822,32 @@ func TestPauseHoldsPosition(t *testing.T) {
 		t.Fatalf("paused on the device at %d ms, shown at %d ms", before, snap.PositionMS)
 	}
 }
+
+// TestPauseIgnoresStaleFirstReport replays a WiiM Pro Plus log: after Pause, the
+// first PAUSED report carries a position from well over a second before, and the
+// accurate one follows. Neither may move the bar from where the user paused.
+func TestPauseIgnoresStaleFirstReport(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 1)
+	defer h.stop()
+	p := newFake("uuid:stalepause", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	started(t, s, p, cur)
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 12 * time.Second, Volume: -1}
+	sync_(t, s)
+	time.Sleep(1700 * time.Millisecond)
+	if err := s.Pause(ctx); err != nil {
+		t.Fatal(err)
+	}
+	paused := s.Snapshot().PositionMS
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 12 * time.Second, Volume: -1}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 13 * time.Second, Volume: -1}
+	sync_(t, s)
+	if pos := s.Snapshot().PositionMS; pos != paused {
+		t.Fatalf("paused at %d ms, then shown at %d ms", paused, pos)
+	}
+}

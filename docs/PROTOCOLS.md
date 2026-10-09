@@ -136,7 +136,10 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
   For 4 s after a command, the session ignores reports that contradict it, until the renderer
   confirms. Positions are reported in whole seconds, so a reported position less than 1.5 s behind
   the session's running estimate does not pull the progress bar back. While paused, a report
-  less than 1.5 s off in either direction is ignored, so pausing does not move the bar. Once the
+  less than 2.5 s off in either direction is ignored, so pausing does not move the bar: a WiiM
+  Pro Plus has been seen sending a first `PAUSED` report with a position from up to two seconds
+  earlier, followed by the accurate one. The pause position is taken when `Pause` is sent, not
+  when the renderer answers. Once the
   player confirms a command, the expectation stays in force for another second, because a poll
   that started before the command can still answer with the old state or position.
 - After every load, reports more than 2 s from the start position are ignored until one is near

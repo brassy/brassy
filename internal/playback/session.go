@@ -43,6 +43,10 @@ const (
 	// positionJitter is how far behind our estimate a reported position may be
 	// without resyncing: UPnP renderers report whole seconds.
 	positionJitter = 1500 * time.Millisecond
+	// pausedJitter is how far off a position reported while paused may be without
+	// moving the bar: a WiiM's first PAUSED report can carry a position from up
+	// to two seconds earlier, and the accurate one follows a moment later.
+	pausedJitter = 2500 * time.Millisecond
 	// settleGrace is how long an expectation stays in force after the player
 	// confirmed it: a poll that started before the change can still answer with
 	// the old state or position afterwards.
@@ -468,7 +472,8 @@ func (s *Session) stopPos(st PlayerStatus) time.Duration {
 // syncPos adopts a reported position unless it is a stale report from before a
 // load or seek, or only slightly off our estimate: renderers report whole
 // seconds, and following each report makes progress bars stutter. While playing,
-// only reports behind the estimate are smoothed; while paused, both directions.
+// only reports behind the estimate are smoothed; while paused, both directions,
+// with a wider margin.
 func (s *Session) syncPos(p time.Duration, smooth bool) {
 	est := s.position()
 	if time.Now().Before(s.expPosUntil) {
@@ -478,11 +483,11 @@ func (s *Session) syncPos(p time.Duration, smooth bool) {
 		settle(&s.expPosUntil)
 	}
 	if smooth && !s.posAt.IsZero() {
-		diff := est - p
+		diff, jitter := est-p, positionJitter
 		if s.state != StatePlaying {
-			diff = absDur(diff)
+			diff, jitter = absDur(diff), pausedJitter
 		}
-		if diff >= 0 && diff < positionJitter {
+		if diff >= 0 && diff < jitter {
 			return
 		}
 	}
@@ -875,12 +880,15 @@ func (s *Session) Pause(ctx context.Context) error {
 		if s.state != StatePlaying && s.state != StateLoading {
 			return nil
 		}
+		// Where the user pressed pause; the renderer pauses about when the command
+		// arrives, not when its answer comes back.
+		pos := s.position()
 		c, cancel := s.playerCtx()
 		defer cancel()
 		if err := s.player.Pause(c); err != nil {
 			return &PlayerError{err}
 		}
-		s.pos = s.position()
+		s.pos = pos
 		s.state = StatePaused
 		s.expect(StatePaused)
 		s.dirtyState = true
