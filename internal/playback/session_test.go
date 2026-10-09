@@ -1020,3 +1020,53 @@ func TestSeekAfterRestartWhilePaused(t *testing.T) {
 		t.Fatalf("calls = %v", p2.Calls())
 	}
 }
+
+// TestResumeWaitsForPlaybackToMove replays a WiiM Pro Plus log: resuming at
+// 116 s after a seek while paused, it reports 115 s twice (still rebuffering)
+// before playback really moves (117 s). The bar must not run ahead and then be
+// pulled back.
+func TestResumeWaitsForPlaybackToMove(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 1)
+	defer h.stop()
+	p := newFake("uuid:resumemove", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	started(t, s, p, cur)
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 170 * time.Second, Volume: -1}
+	sync_(t, s)
+	if err := s.Pause(ctx); err != nil {
+		t.Fatal(err)
+	}
+	p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 170 * time.Second, Volume: -1}
+	if err := s.Seek(ctx, 116007*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Play(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	var shown []int64
+	report := func(pos time.Duration, wait time.Duration) {
+		p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: pos, Volume: -1}
+		sync_(t, s)
+		time.Sleep(wait)
+		shown = append(shown, s.Snapshot().PositionMS)
+	}
+	report(170*time.Second, 0) // still the old position: the deferred seek is sent
+	report(170*time.Second, 30*time.Millisecond)
+	report(115*time.Second, 1200*time.Millisecond)
+	report(115*time.Second, time.Second)
+	report(117*time.Second, time.Second)
+	report(118*time.Second, 0)
+	for i, pos := range shown {
+		if pos < 116007 || (i > 0 && pos < shown[i-1]) {
+			t.Fatalf("positions shown: %v", shown)
+		}
+	}
+	if last := shown[len(shown)-1]; last < 117900 {
+		t.Fatalf("positions shown: %v", shown)
+	}
+}

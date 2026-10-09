@@ -149,7 +149,11 @@ type Session struct {
 	pendingSeek bool
 	// holdUntil bounds how long a held position (see holdPos) waits for the
 	// player to confirm it before the estimate runs anyway.
-	holdUntil   time.Time
+	holdUntil time.Time
+	// holdRef is the last position reported while held (if holdSeen), to tell
+	// when playback actually moves.
+	holdRef     time.Duration
+	holdSeen    bool
 	scrobbled   bool
 	lastPersist time.Time
 	dirtyQueue  bool
@@ -253,6 +257,7 @@ func (s *Session) setPos(p time.Duration) {
 func (s *Session) holdPos(p time.Duration) {
 	s.pos, s.posAt = p, time.Time{}
 	s.holdUntil = time.Now().Add(holdGrace)
+	s.holdSeen = false
 }
 
 // --- player attachment -----------------------------------------------------
@@ -510,22 +515,26 @@ func (s *Session) syncPos(p time.Duration, smooth bool) {
 		settle(&s.expPosUntil)
 	}
 	if s.state == StatePlaying && s.posAt.IsZero() {
-		// Playback (re)started where we expected: run the estimate from our
-		// finer position rather than the whole second reported.
-		switch behind := est - p; {
-		case absDur(behind) < positionJitter:
-			s.posAt, s.starting = time.Now(), false
-		case behind > 0 && behind <= seekTolerance:
-			// The player landed a little before the target (a WiiM seeks by
-			// byte offset): it is playing, so stop showing it as loading, but
-			// hold the bar until it catches up instead of jumping back.
-			s.starting = false
-		default:
+		// The held position is confirmed. Players report a position before
+		// playback actually moves (a WiiM keeps reporting the same second
+		// while it rebuffers after a seek), and can land a little before the
+		// target (it seeks by byte offset). So the bar stays held, shown as
+		// playing, until the reported position advances and has caught up;
+		// then it runs from whichever is further, never stepping back.
+		behind := est - p
+		if absDur(behind) > seekTolerance {
 			s.setPos(p)
+			return
 		}
+		moving := s.holdSeen && p > s.holdRef
+		s.holdRef, s.holdSeen, s.starting = p, true, false
+		if !moving || behind >= positionJitter {
+			return
+		}
+		s.setPos(max(est, p))
 		return
 	}
-	if smooth && !s.posAt.IsZero() {
+	if smooth && (!s.posAt.IsZero() || s.state != StatePlaying) {
 		diff, jitter := est-p, positionJitter
 		if s.state != StatePlaying {
 			diff, jitter = absDur(diff), pausedJitter
