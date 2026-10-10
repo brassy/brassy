@@ -44,10 +44,10 @@ On mobile (under 768 px), the sidebar becomes a bottom tab bar, and the now-play
 |---|---|---|
 | `/` | Home | Shelves: recently added, recently played, most played, favourite albums, random albums |
 | `/albums` | Album grid | Virtualized grid. Sort and filter (genre, decade, hi-res). A–Z jump |
-| `/albums/:id` | Album detail | Cover, metadata, format badges, disc/track list. Play, shuffle, add to queue and play next actions |
+| `/albums/:id` | Album detail | Cover, metadata, format badges (and a ZIP badge for albums played from a zip archive, also on album cards), disc/track list. Play, shuffle, add to queue and play next actions |
 | `/artists`, `/artists/:id` | Artists | List, then a detail page with sections (albums, compilations, appears on) |
 | `/genres/:id` | Genre | Albums in the genre |
-| `/folders/*path` | Folder browser | Filesystem view for folder-organized libraries |
+| `/folders/*path` | Folder browser | Filesystem view for folder-organized libraries. Zip archives show an archive icon and a ZIP badge, without the `.zip` |
 | `/playlists`, `/playlists/:id` | Playlists | Create, reorder with drag and drop, delete |
 | `/favourites` | Favourites | Starred tracks, albums and artists. A heart on album, artist and now-playing pages and on track rows stars them; albums also take a 1–5 rating |
 | `/history` | History | Most played tracks, then every play with its time and player, 50 at a time |

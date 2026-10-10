@@ -81,7 +81,7 @@ scrobbles share one history, and stars and ratings are shared with the Subsonic 
 | DELETE | `/playlists/{id}` | `204` |
 | POST | `/playlists/{id}/items` | `{ <source>, position? }`: insert before `position`, or append |
 | PATCH | `/playlists/{id}/items` | `{ move: {from, to} }` or `{ remove: [positions] }` |
-| GET | `/playlists/{id}/export.m3u8` | Extended M3U with absolute file paths, as a download |
+| GET | `/playlists/{id}/export.m3u8` | Extended M3U with absolute file paths, as a download. Tracks stored in zip archives are left out, with a comment saying how many |
 
 `<source>` is one of `trackIds`, `albumId`, `artistId`, `playlistId` or `folder`, as for the queue.
 Changes return the updated playlist. Unknown tracks or positions and an empty name are `400`.

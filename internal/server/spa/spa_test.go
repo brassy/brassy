@@ -25,6 +25,9 @@ func TestHandler(t *testing.T) {
 		{"/assets/app-1.js", 200, "console.log"},
 		{"/favicon.svg", 200, "svg"},
 		{"/missing.js", 404, ""},
+		{"/assets/app-2.js", 404, ""},
+		{"/folders/1/Mr.%20Bungle", 200, "app"},
+		{"/folders/1/Album.zip", 200, "app"},
 	}
 	for _, c := range cases {
 		rec := httptest.NewRecorder()

@@ -10,8 +10,10 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import PlayMenu from '@/components/common/PlayMenu.vue';
 import RatingStars from '@/components/common/RatingStars.vue';
 import StarButton from '@/components/common/StarButton.vue';
+import ZipBadge from '@/components/common/ZipBadge.vue';
 import TrackList from '@/components/library/TrackList.vue';
 import { usePlayback } from '@/composables/usePlayback';
+import { archiveName } from '@/lib/archive';
 import { formatLongDuration } from '@/lib/format';
 
 const props = defineProps<{ id: string }>();
@@ -23,6 +25,8 @@ const q = useQuery({
 const album = computed(() => q.data.value);
 const pb = usePlayback();
 const multiDisc = computed(() => (album.value?.discs.length ?? 0) > 1);
+/** The zip archive the album is played from, if it is stored in one. */
+const archive = computed(() => archiveName(album.value?.discs[0]?.tracks[0]?.relPath));
 
 function offset(discIndex: number): number {
   return album.value?.discs.slice(0, discIndex).reduce((n, d) => n + d.tracks.length, 0) ?? 0;
@@ -74,6 +78,7 @@ async function shuffle() {
         </p>
         <div class="mt-2 flex flex-wrap items-center gap-2">
           <FormatBadge :label="album.bestFormat" />
+          <ZipBadge v-if="archive" :archive="archive" />
           <RouterLink
             v-for="g in album.genres"
             :key="g.id"

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -23,6 +24,7 @@ import (
 	"github.com/tallica/music-server/internal/events"
 	"github.com/tallica/music-server/internal/scanner/meta"
 	"github.com/tallica/music-server/internal/store"
+	"github.com/tallica/music-server/internal/zipfs"
 )
 
 // batchSize is the number of tracks written per transaction.
@@ -425,6 +427,9 @@ func (s *Scanner) walk(ctx context.Context, root Root, dirs []string, known map[
 				folderArt.note(filepath.Dir(p), name)
 				return nil
 			}
+			if zipfs.IsZip(name) && d.Type().IsRegular() {
+				return s.walkZip(ctx, root, p, d, known, full, jobs, folderArt)
+			}
 			if isPlaylistFile(name) {
 				if d.Type().IsRegular() {
 					*playlists = append(*playlists, p)
@@ -439,33 +444,94 @@ func (s *Scanner) walk(ctx context.Context, root Root, dirs []string, known map[
 				s.addError(p, err)
 				return nil
 			}
-			np := normPath(p)
-			job := fileJob{path: np, osPath: p, size: info.Size(), mtime: info.ModTime().Unix()}
-			rel, _ := filepath.Rel(root.Path, filepath.Dir(np))
-			if rel == "." {
-				rel = ""
-			}
-			job.relDir = filepath.ToSlash(rel)
-			s.updateStatus(func(st *Status) { st.Total++; st.Scanned++; st.Current = np }, false)
-			if k, ok := known[np]; ok {
-				k.seen = true
-				if !full && k.size == job.size && k.mtime == job.mtime {
-					return nil
-				}
-				job.update = true
-			}
-			select {
-			case jobs <- job:
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-			return nil
+			return s.queue(ctx, root, p, info.Size(), info.ModTime().Unix(), known, full, jobs)
 		})
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// queue sends a file to the parsers unless it is known and unchanged.
+func (s *Scanner) queue(ctx context.Context, root Root, p string, size, mtime int64, known map[string]*knownFile,
+	full bool, jobs chan<- fileJob) error {
+	np := normPath(p)
+	job := fileJob{path: np, osPath: p, size: size, mtime: mtime}
+	rel, _ := filepath.Rel(root.Path, filepath.Dir(np))
+	if rel == "." {
+		rel = ""
+	}
+	job.relDir = filepath.ToSlash(rel)
+	s.updateStatus(func(st *Status) { st.Total++; st.Scanned++; st.Current = np }, false)
+	if k, ok := known[np]; ok {
+		k.seen = true
+		if !full && k.size == job.size && k.mtime == job.mtime {
+			return nil
+		}
+		job.update = true
+	}
+	select {
+	case jobs <- job:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return nil
+}
+
+// walkZip queues the audio files stored in a zip archive as if the archive were a
+// folder: "Album.zip/01 Track.flac". An archive next to a folder of the same name
+// has been extracted there, so only the folder is scanned. Entries take the
+// archive's modification time, so an unchanged archive is not read again.
+func (s *Scanner) walkZip(ctx context.Context, root Root, p string, d fs.DirEntry, known map[string]*knownFile,
+	full bool, jobs chan<- fileJob, folderArt *folderArtCache) error {
+	if st, err := os.Stat(strings.TrimSuffix(p, filepath.Ext(p))); err == nil && st.IsDir() {
+		return nil
+	}
+	info, err := d.Info()
+	if err != nil {
+		s.addError(p, err)
+		return nil
+	}
+	entries, err := zipfs.List(p)
+	if err != nil {
+		s.addError(p, err)
+		return nil
+	}
+	for _, e := range entries {
+		if skipEntry(e.Name) {
+			continue
+		}
+		name := path.Base(e.Name)
+		vp := zipfs.Join(p, e.Name)
+		if artwork.FindFolderArt([]string{name}) != "" {
+			folderArt.note(filepath.Dir(vp), name)
+			continue
+		}
+		if !meta.Supported(name) {
+			continue
+		}
+		if e.Compressed {
+			s.addError(vp, zipfs.ErrCompressed)
+			continue
+		}
+		if err := s.queue(ctx, root, vp, e.Size, info.ModTime().Unix(), known, full, jobs); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// skipEntry reports archive entries that are not part of the music, such as the
+// "__MACOSX" folder and AppleDouble files that macOS adds to archives.
+func skipEntry(name string) bool {
+	parts := strings.Split(name, "/")
+	for i, part := range parts {
+		if i < len(parts)-1 && (skipDir(part) || part == "__MACOSX") {
+			return true
+		}
+	}
+	return skipFile(parts[len(parts)-1])
 }
 
 func (s *Scanner) addError(path string, err error) {
@@ -555,7 +621,7 @@ func (c *folderArtCache) get(dir string) (*artwork.Image, string) {
 		if path == "" {
 			return
 		}
-		data, err := os.ReadFile(path)
+		data, err := zipfs.ReadFile(path)
 		if err != nil {
 			return
 		}

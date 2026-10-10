@@ -5,7 +5,6 @@ import (
 	"errors"
 	"mime"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/tallica/music-server/internal/library"
+	"github.com/tallica/music-server/internal/zipfs"
 )
 
 // DLNA flags for a seekable, original-bytes stream: streaming transfer mode,
@@ -72,18 +72,13 @@ func (h *Handler) ServeTrack(w http.ResponseWriter, r *http.Request, id int64, d
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	f, err := os.Open(tf.Path)
+	f, err := zipfs.Open(tf.Path) // a file on disk, or one stored in a zip archive
 	if err != nil {
 		h.Log.Warn().Err(err).Int64("track", id).Msg("open track")
 		http.Error(w, "track file unavailable", http.StatusNotFound)
 		return
 	}
 	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
 	hdr := w.Header()
 	hdr.Set("Content-Type", tf.MIME)
 	hdr.Set("Accept-Ranges", "bytes")
@@ -100,5 +95,5 @@ func (h *Handler) ServeTrack(w http.ResponseWriter, r *http.Request, id int64, d
 	h.Log.Debug().Int64("track", id).Str("remote", r.RemoteAddr).Str("range", r.Header.Get("Range")).
 		Str("method", r.Method).Msg("stream")
 	// ServeContent handles Range, If-Range, HEAD and Content-Length.
-	http.ServeContent(w, r, "", st.ModTime().Truncate(time.Second), f)
+	http.ServeContent(w, r, "", f.ModTime().Truncate(time.Second), f)
 }

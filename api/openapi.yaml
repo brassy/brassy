@@ -736,6 +736,7 @@ components:
         artwork: { $ref: "#/components/schemas/Artwork" }
         starredAt: { type: integer, format: int64, description: "Unix seconds; absent when not starred" }
         rating: { type: integer, minimum: 1, maximum: 5, description: "Absent when not rated" }
+        inArchive: { type: boolean, description: "The album's files are stored in a zip archive" }
     Album:
       allOf:
         - $ref: "#/components/schemas/AlbumSummary"

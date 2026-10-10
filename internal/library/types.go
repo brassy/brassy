@@ -49,6 +49,7 @@ type AlbumSummary struct {
 	Artwork     *Artwork `json:"artwork,omitempty"`
 	StarredAt   int64    `json:"starredAt,omitempty"` // Unix seconds; absent when not starred
 	Rating      int      `json:"rating,omitempty"`    // 1–5; absent when not rated
+	InArchive   bool     `json:"inArchive,omitempty"` // its files are stored in a zip archive
 }
 
 // Album is an album with its tracks grouped by disc.

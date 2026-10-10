@@ -1,6 +1,7 @@
 package stream
 
 import (
+	"archive/zip"
 	"context"
 	"io"
 	"net/http"
@@ -83,5 +84,52 @@ func TestStream(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != 404 {
 		t.Errorf("missing track: %d", resp.StatusCode)
+	}
+}
+
+func TestStreamFromZip(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	archive := filepath.Join(dir, "Album.zip")
+	f, err := os.Create(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	e, _ := zw.CreateHeader(&zip.FileHeader{Name: "01 Track.flac", Method: zip.Store})
+	_, _ = e.Write([]byte("0123456789"))
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if _, err := db.W.Exec(`INSERT INTO library_root(id, path, name) VALUES (1, ?, 'r')`, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.W.Exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
+		container, mime, lossless, added_at, updated_at) VALUES (7, 1, ?, 'Album.zip', 10, 0, 't', 'a', 1000, 'flac', 'flac',
+		'audio/flac', 1, 0, 0)`, filepath.Join(archive, "01 Track.flac")); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/stream/{id}", &Handler{Library: library.New(db), Log: zerolog.Nop()})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/stream/7", nil)
+	req.Header.Set("Range", "bytes=3-5")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusPartialContent || string(body) != "345" ||
+		resp.Header.Get("Content-Range") != "bytes 3-5/10" {
+		t.Errorf("range from zip: %d %q %v", resp.StatusCode, body, resp.Header)
 	}
 }

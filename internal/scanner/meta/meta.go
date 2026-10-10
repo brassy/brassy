@@ -10,13 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/tallica/music-server/internal/zipfs"
 )
 
 // ErrUnsupported is returned for files whose format is not recognised.
@@ -83,19 +84,16 @@ func Supported(path string) bool {
 	return Extensions[strings.ToLower(strings.TrimPrefix(filepath.Ext(path), "."))]
 }
 
-// ReadFile parses path. Tag errors are tolerated where possible; an error is
-// returned only when the file cannot be identified or its audio headers are unreadable.
+// ReadFile parses path, which may name a file inside a zip archive (see zipfs).
+// Tag errors are tolerated where possible; an error is returned only when the file
+// cannot be identified or its audio headers are unreadable.
 func ReadFile(path string) (*Info, error) {
-	f, err := os.Open(path)
+	f, err := zipfs.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	return Read(f, st.Size())
+	return Read(f, f.Size())
 }
 
 // Read parses an audio stream of the given size, detecting the format from its content.
