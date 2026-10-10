@@ -321,9 +321,10 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 	}
 
 	var walkErr error
+	var playlistFiles []string // written by the walk, read once the writer is done
 	go func() {
 		defer close(jobs)
-		walkErr = s.walk(ctx, root, dirs, known, full, jobs, folderArt)
+		walkErr = s.walk(ctx, root, dirs, known, full, jobs, folderArt, &playlistFiles)
 	}()
 	go func() {
 		wg.Wait()
@@ -345,7 +346,9 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 	if err := w.finish(ctx, missing); err != nil {
 		return w.changed, err
 	}
-	return w.changed, nil
+	// Playlists last, so their entries can match the tracks just written.
+	pc, err := s.importPlaylists(ctx, root, dirs, playlistFiles)
+	return w.changed || pc, err
 }
 
 func (s *Scanner) loadKnown(ctx context.Context, root Root, dirs []string) (map[string]*knownFile, error) {
@@ -392,7 +395,7 @@ func skipFile(name string) bool {
 }
 
 func (s *Scanner) walk(ctx context.Context, root Root, dirs []string, known map[string]*knownFile, full bool,
-	jobs chan<- fileJob, folderArt *folderArtCache) error {
+	jobs chan<- fileJob, folderArt *folderArtCache, playlists *[]string) error {
 	for _, dir := range dirs {
 		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 			if ctx.Err() != nil {
@@ -420,6 +423,12 @@ func (s *Scanner) walk(ctx context.Context, root Root, dirs []string, known map[
 			}
 			if artwork.FindFolderArt([]string{name}) != "" {
 				folderArt.note(filepath.Dir(p), name)
+				return nil
+			}
+			if isPlaylistFile(name) {
+				if d.Type().IsRegular() {
+					*playlists = append(*playlists, p)
+				}
 				return nil
 			}
 			if !meta.Supported(name) || !d.Type().IsRegular() {

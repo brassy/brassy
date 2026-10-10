@@ -268,6 +268,15 @@ scan(root):
 
 ## Playlists
 
-- `.m3u`/`.m3u8` files found in the music dirs are imported read-only. Relative paths are resolved
-  against the playlist's folder.
+- `.m3u`/`.m3u8` files found in the music dirs are imported read-only (`playlist.source_path` is
+  the file). Relative paths are resolved against the playlist's folder; `file://` URLs and
+  Windows-style backslashes are accepted, and other URLs (streams) are skipped. Files that are not
+  valid UTF-8 are read as Windows-1252. The name is `#PLAYLIST:`, or else the file name.
+- Entries are matched to scanned tracks by path; entries without a track are left out. Playlist
+  files are imported after the folder's tracks are written, rewritten only when their name or
+  tracks change, and removed when the file is gone from the scanned folders.
+- Album playlists are skipped: a file whose entries all sit in its own folder, or in disc folders
+  (`CD1`, `Disc 2`, ...) right below it, only repeats the album. Rippers write one per album.
+- On a first scan of several music folders, a playlist file pointing into a folder scanned after
+  its own picks those tracks up on the next scan.
 - User playlists are stored in the DB and can be exported as `.m3u8`.

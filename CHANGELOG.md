@@ -13,8 +13,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 - Playlists: create, rename and delete playlists, add albums, artists, folders, playlists or
   tracks to them from the play menu ("Add to playlist…"), reorder by dragging, remove tracks,
-  save the queue as a playlist, play or shuffle them, and export them as `.m3u8`. The REST API
-  has `/playlists` endpoints, and the queue accepts `playlistId`.
+  save the queue as a playlist, play or shuffle them, and export them as `.m3u8`. Playlist files
+  (`.m3u`, `.m3u8`) in the music folders are imported read-only and kept in sync on rescans;
+  album playlists written by rippers are skipped. The REST API has `/playlists` endpoints, and
+  the queue accepts `playlistId`.
 
 - When another app plays a track from musicd on a player (for example the WiiM Home app playing
   from musicd's MediaServer), the web UI shows that track and its progress, marked as playing
