@@ -14,6 +14,8 @@ interface ServerEvent {
 }
 
 export const connected = ref(false);
+/** When the event stream last (re)connected, in ms since the epoch; 0 before the first time. */
+export const connectedAt = ref(0);
 let socket: WebSocket | null = null;
 let player: BrowserPlayer | null = null;
 
@@ -64,6 +66,7 @@ export function startEventsSocket(queryClient: QueryClient) {
     ws.onopen = () => {
       attempt = 0;
       connected.value = true;
+      connectedAt.value = Date.now();
     };
     ws.onmessage = (msg) => {
       let ev: ServerEvent;

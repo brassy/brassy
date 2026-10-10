@@ -18,19 +18,37 @@ import FormatBadge from '@/components/common/FormatBadge.vue';
 import IconButton from '@/components/common/IconButton.vue';
 import SliderBar from '@/components/common/SliderBar.vue';
 import { useHeld } from '@/composables/useHeld';
+import { connected, connectedAt } from '@/composables/useEventsSocket';
 import { usePlayback } from '@/composables/usePlayback';
 import { formatDuration, formatQuality, isHiRes } from '@/lib/format';
+import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 
 const player = usePlayerStore();
+const devices = useDevicesStore();
 const pb = usePlayback();
 const s = computed(() => player.session);
 const t = computed(() => player.track);
 const preview = ref<number | null>(null);
 const formatVolume = (v: number) => `${Math.round(v)}%`;
 const duration = computed(() => player.durationMs);
+// How long after musicd comes back a player that is still offline counts as reconnecting
+// (a Squeezelite player reconnects a second or two after musicd restarts).
+const reconnectGrace = 15_000;
+/**
+ * Reconnecting: the event stream is down (musicd restarting), or the selected player
+ * has not reconnected since it came back.
+ */
+const reconnecting = computed(
+  () =>
+    !connected.value ||
+    (!!s.value &&
+      !s.value.online &&
+      !devices.isBrowserActive &&
+      player.now - connectedAt.value < reconnectGrace),
+);
 // Loading covers starting a track and moving playback to another player.
-const busy = computed(() => s.value?.state === 'loading');
+const busy = computed(() => s.value?.state === 'loading' || reconnecting.value);
 
 // Hold what the user chose until the player confirms it, so controls don't jump back.
 const clock = computed(() => player.now);
@@ -109,7 +127,8 @@ function setVolume(v: number) {
           <SkipBack class="h-5 w-5 fill-current" aria-hidden="true" />
         </IconButton>
         <IconButton
-          :label="playing.value.value ? 'Pause' : 'Play'"
+          :label="reconnecting ? 'Reconnecting' : playing.value.value ? 'Pause' : 'Play'"
+          :disabled="reconnecting"
           size="lg"
           class="bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
           :aria-busy="busy"
