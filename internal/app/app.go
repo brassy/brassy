@@ -96,8 +96,10 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 		}
 	}
 	defer func() {
+		start := time.Now()
 		stopPlayback()
 		pb.Wait()
+		log.Debug().Dur("took", time.Since(start)).Msg("playback stopped")
 	}()
 
 	ffmpegPath := cfg.FFmpeg.Path
@@ -135,7 +137,11 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 	srv.Mux.Handle("/", spa.Handler(web.Assets()))
 
 	var wg sync.WaitGroup
-	defer wg.Wait()
+	defer func() {
+		start := time.Now()
+		wg.Wait()
+		log.Debug().Dur("took", time.Since(start)).Msg("drivers and scanner stopped")
+	}()
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 

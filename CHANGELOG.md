@@ -20,12 +20,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - A player reachable through both UPnP and Squeezelite, such as a WiiM, shows up once, under its
   own name. Squeezelite is used when it is on; the Devices page switches the protocol, moving a
   queue in progress along.
+- While musicd restarts, and until the selected player has reconnected, the play button shows a
+  spinner instead of play or pause.
 
 ### Fixed
 
-- Stopping musicd could still take 10 seconds while a player was fetching a track: a player whose
-  buffer is full stops reading, and the stream stayed blocked writing to it. Shutdown now cuts
-  such streams off at once.
+- Stopping musicd could still take several seconds: a player whose buffer is full stops reading,
+  and its stream stayed blocked writing to it, and connections a browser opens ahead of time held
+  the HTTP server for up to 5 seconds. Shutdown now cuts both off at once.
 
 ## [0.8.0] - 2026-10-10
 
