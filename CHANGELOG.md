@@ -22,6 +22,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   queue in progress along.
 - While musicd restarts, and until the selected player has reconnected, the play button shows a
   spinner instead of play or pause.
+- A Squeezelite player keeps playing from its buffer while musicd restarts. musicd now picks that
+  playback up when the player reconnects: the controls show it, and the rest of the track streams
+  from the restarted server instead of stopping mid-song.
 
 ### Fixed
 

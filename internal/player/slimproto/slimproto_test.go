@@ -402,3 +402,50 @@ func TestEstimatedSeek(t *testing.T) {
 		t.Errorf("estimate: %q %v %v", f, at, err)
 	}
 }
+
+// statFull is a STAT with buffered output, as from a player that is playing.
+func statFull(event string, elapsedMS uint32) []byte {
+	b := stat(event, elapsedMS)
+	binary.BigEndian.PutUint32(b[29:33], 7056000)
+	binary.BigEndian.PutUint32(b[33:37], 3000000)
+	return b
+}
+
+// A player still playing when it connects (after a musicd restart) is reported as
+// playing once its elapsed time moves, and as paused when it stands still.
+func TestPlayingBeforeConnecting(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	reg := playback.NewRegistry(db, nil, zerolog.Nop())
+	online := make(chan playback.Player, 2)
+	reg.OnChange(func(_ string, p playback.Player) {
+		if p != nil {
+			online <- p
+		}
+	})
+	srv := New(Options{Log: zerolog.Nop(), Registry: reg, ListenAddr: "127.0.0.1:0"})
+	go func() { _ = srv.Run(ctx) }()
+	for srv.Addr() == nil {
+		time.Sleep(10 * time.Millisecond)
+	}
+	for i, wantState := range []playback.State{playback.StatePlaying, playback.StatePaused} {
+		f := dialFake(t, srv.Addr(), net.HardwareAddr{0x02, 0, 0, 0, 1, byte(i)})
+		p := <-online
+		f.send("STAT", statFull("STMt", 30000))
+		second := uint32(31000)
+		if wantState == playback.StatePaused {
+			second = 30000
+		}
+		f.send("STAT", statFull("STMt", second))
+		st := waitStatus(t, p.Status(), string(wantState), func(s playback.PlayerStatus) bool { return s.State == wantState })
+		if st.URI != "" || st.Position != time.Duration(second)*time.Millisecond {
+			t.Errorf("%s: %+v", wantState, st)
+		}
+		_ = f.conn.Close()
+	}
+}

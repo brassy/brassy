@@ -67,6 +67,12 @@ type Player struct {
 	skipElapsed bool
 	volume      int
 	muted       bool
+	// orphan is playback the player was already doing when it connected (after a
+	// musicd restart): it plays on from its buffer, and reports no stream of ours.
+	orphan        bool
+	orphanSeen    bool // one report seen; a second tells playing from paused
+	orphanElapsed time.Duration
+	orphanPaused  bool
 	// pending is a start the player has not acknowledged yet.
 	pending  []byte
 	attempts int
@@ -161,6 +167,7 @@ func (p *Player) start(item playback.StreamItem, offset time.Duration, autoplay 
 	}
 	p.mu.Lock()
 	p.cur = &track{item: item, offset: offset}
+	p.orphan, p.orphanSeen = false, false
 	p.nextSent = nil
 	p.decoded, p.nextDecoded, p.started, p.ended, p.stopped = false, false, false, false, false
 	p.paused = !autoplay
@@ -357,6 +364,21 @@ func (p *Player) handleStat(s *Stat) {
 		p.pending = nil
 		p.stopped = true
 	}
+	if p.cur == nil && s.Event == "STMt" {
+		// Nothing started on this connection: is the player still playing something?
+		active := s.OutputFullness > 0 || s.BufferFullness > 0
+		el := time.Duration(s.ElapsedMS) * time.Millisecond
+		switch {
+		case !active:
+			p.orphan, p.orphanSeen = false, false
+		case p.orphanSeen:
+			// Elapsed time that moves means playing; it stands still while paused.
+			p.orphan, p.orphanPaused = true, el == p.orphanElapsed
+		}
+		if active {
+			p.orphanSeen, p.orphanElapsed = true, el
+		}
+	}
 	if s.Event == "STMt" || s.Event == "STMs" || s.Event == "STMp" || s.Event == "STMr" || s.Event == "STMu" {
 		switch {
 		case p.skipElapsed && s.Event == "STMt":
@@ -406,6 +428,13 @@ func (p *Player) report() {
 	}
 	st := playback.PlayerStatus{Volume: p.volume, Muted: p.muted, Err: p.lastErr, Ended: p.ended}
 	switch {
+	case p.cur == nil && p.orphan:
+		// Playing from before this connection; the session decides what it was.
+		st.State = playback.StatePlaying
+		if p.orphanPaused {
+			st.State = playback.StatePaused
+		}
+		st.Position = p.orphanElapsed
 	case p.cur == nil || p.stopped:
 		st.State = playback.StateStopped
 	case !p.started:

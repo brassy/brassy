@@ -381,6 +381,11 @@ answers discovery and accepts players on UDP and TCP 3483.
   player gets full volume, so the stream stays bit-perfect until musicd's volume is turned down,
   and the WiiM's own volume sets the level.
 - **Shutdown** closes player connections at once.
+- **Restarts:** a player plays on from its buffer while musicd is down, but the stream it was
+  fetching was cut. When it reconnects still playing (buffered output and an elapsed time that
+  moves across two reports), the driver reports it playing with no URI, and the restored session
+  loads its current entry again at that position (or at the persisted one, if the elapsed time
+  is more than 5 s behind it), so the rest of the track streams from the new server.
 
 ### Observed on a WiiM Pro Plus (firmware 4.8.827634)
 

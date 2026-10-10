@@ -296,6 +296,10 @@ func (s *Session) ourURL(uri string) bool {
 	return ok && token == s.token
 }
 
+// resumeSlack is how far a player's elapsed time may lag the persisted position
+// before the persisted one is trusted instead (see handleStatus).
+const resumeSlack = 5 * time.Second
+
 func (s *Session) handleStatus(st PlayerStatus) {
 	s.log.Trace().Str("state", string(st.State)).Str("uri", st.URI).Dur("pos", st.Position).
 		Dur("dur", st.Duration).Int("vol", st.Volume).Bool("muted", st.Muted).Str("ours", string(s.state)).
@@ -354,6 +358,26 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		}
 		s.state = StateStopped
 		s.curURL, s.nextURL, s.nextPos = "", "", -1
+		s.publish()
+		return
+	}
+
+	// A player still playing from before musicd restarted, which reports no URI (a
+	// Slimproto player plays on from its buffer, but the stream it was fetching was
+	// cut): continue the current entry there, so the rest streams from this server.
+	// The persisted position is used when the player's elapsed time is far behind it,
+	// as the old stream may have started part-way into the track.
+	if st.URI == "" && s.curURL == "" && !loading && st.State == StatePlaying && s.cur >= 0 &&
+		s.cur < len(s.queue) && s.player.Capabilities().StartAt {
+		pos := st.Position
+		if s.pos > pos+resumeSlack {
+			pos = s.pos
+		}
+		s.log.Info().Int("index", s.cur).Dur("position", pos).
+			Msg("player still plays from before the restart; continuing the current entry")
+		if err := s.loadAt(s.cur, true, pos); err != nil {
+			s.log.Warn().Err(err).Msg("continue playback after restart")
+		}
 		s.publish()
 		return
 	}
