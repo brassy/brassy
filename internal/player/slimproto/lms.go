@@ -157,8 +157,8 @@ const commandTimeout = 5 * time.Second
 
 // command runs a request for player (a MAC address, or empty for the server) and
 // returns its results. Queries are answered from the driver and the session;
-// transport commands go to the session. stop and power are ignored: a WiiM sends
-// them, with its own volume, when it is pointed at the server.
+// transport and volume commands go to the session. stop and power are ignored: a
+// WiiM sends them when it is pointed at the server.
 func (s *Server) command(ctx context.Context, player string, cmd []string) map[string]any {
 	res := map[string]any{}
 	if len(cmd) == 0 {
@@ -225,6 +225,8 @@ type transport interface {
 	Previous(ctx context.Context) error
 	Seek(ctx context.Context, pos time.Duration) error
 	SetMode(ctx context.Context, shuffle *bool, repeat *string) error
+	SetVolume(ctx context.Context, pct int) error
+	SetMute(ctx context.Context, on bool) error
 }
 
 // control runs a transport command on the player's session, and reports whether
@@ -287,6 +289,24 @@ func control(ctx context.Context, sess transport, st playback.PlayerStatus, cmd 
 			return true, fmt.Errorf("repeat %q", arg(2))
 		}
 		return true, sess.SetMode(ctx, nil, &repeat)
+	case cmd[0] == "mixer" && arg(1) == "volume" && arg(2) != "":
+		v, err := strconv.Atoi(arg(2))
+		if err != nil {
+			return true, err
+		}
+		if a := arg(2); a[0] == '+' || a[0] == '-' {
+			v += st.Volume
+		}
+		return true, sess.SetVolume(ctx, max(0, min(v, 100)))
+	case cmd[0] == "mixer" && arg(1) == "muting":
+		on := !st.Muted
+		switch arg(2) {
+		case "1":
+			on = true
+		case "0":
+			on = false
+		}
+		return true, sess.SetMute(ctx, on)
 	case cmd[0] == "playlist" && arg(1) == "shuffle" && arg(2) != "":
 		on := arg(2) != "0"
 		return true, sess.SetMode(ctx, &on, nil)

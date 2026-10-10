@@ -124,11 +124,10 @@ func TestLMSInterface(t *testing.T) {
 		t.Errorf("volume: %v", r)
 	}
 
-	// Commands that would change playback are ignored: a WiiM sends them on connecting.
+	// stop is ignored: a WiiM sends it when it is pointed at the server.
 	call("stop")
-	call("mixer", "volume", "63")
 	if r := call("mode", "?"); r["_mode"] != "play" {
-		t.Errorf("after ignored commands: %v", r)
+		t.Errorf("after stop: %v", r)
 	}
 }
 
@@ -153,6 +152,14 @@ func (f *fakeTransport) Seek(_ context.Context, pos time.Duration) error {
 	f.calls = append(f.calls, "seek "+pos.String())
 	return nil
 }
+func (f *fakeTransport) SetVolume(_ context.Context, v int) error {
+	f.calls = append(f.calls, fmt.Sprintf("volume %d", v))
+	return nil
+}
+func (f *fakeTransport) SetMute(_ context.Context, on bool) error {
+	f.calls = append(f.calls, fmt.Sprintf("mute %v", on))
+	return nil
+}
 func (f *fakeTransport) SetMode(_ context.Context, shuffle *bool, repeat *string) error {
 	if shuffle != nil {
 		f.calls = append(f.calls, fmt.Sprintf("shuffle %v", *shuffle))
@@ -165,7 +172,7 @@ func (f *fakeTransport) SetMode(_ context.Context, shuffle *bool, repeat *string
 
 // The commands a WiiM Home app sends for its buttons.
 func TestControl(t *testing.T) {
-	playing := playback.PlayerStatus{State: playback.StatePlaying, Position: 30 * time.Second}
+	playing := playback.PlayerStatus{State: playback.StatePlaying, Position: 30 * time.Second, Volume: 50}
 	paused := playback.PlayerStatus{State: playback.StatePaused, Position: 30 * time.Second}
 	for _, c := range []struct {
 		st   playback.PlayerStatus
@@ -192,7 +199,11 @@ func TestControl(t *testing.T) {
 		{playing, "playlist shuffle 0", "shuffle false"},
 		{playing, "stop", ""},
 		{playing, "power 1", ""},
-		{playing, "mixer volume 63", ""},
+		{playing, "mixer volume 63", "volume 63"},
+		{playing, "mixer volume +10", "volume 60"},
+		{playing, "mixer volume -60", "volume 0"},
+		{playing, "mixer muting 1", "mute true"},
+		{playing, "mixer muting", "mute true"},
 	} {
 		f := &fakeTransport{}
 		handled, err := control(context.Background(), f, c.st, strings.Fields(c.cmd))
