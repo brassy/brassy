@@ -46,6 +46,8 @@ type Options struct {
 type volumeStore interface {
 	SavedVolume(id string) (int, bool)
 	SaveVolume(ctx context.Context, id string, pct int) error
+	SavedStream(id string) (playback.StreamStart, bool)
+	SaveStream(ctx context.Context, id string, st playback.StreamStart) error
 }
 
 // Server answers discovery and accepts player connections.

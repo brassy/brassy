@@ -397,7 +397,7 @@ func TestEstimatedSeek(t *testing.T) {
 	p := &Player{log: zerolog.Nop()}
 	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1", MIME: "audio/flac", Duration: 60 * time.Second,
 		Meta: playback.TrackMeta{Size: 6000}}
-	f, at, err := p.startFrame(item, 10*time.Second, true)
+	f, at, _, err := p.startFrame(item, 10*time.Second, true)
 	if err != nil || at != 10*time.Second || !strings.Contains(string(f[24:]), "Range: bytes=1000-") {
 		t.Errorf("estimate: %q %v %v", f, at, err)
 	}
@@ -524,8 +524,20 @@ func TestContinueAcrossRestart(t *testing.T) {
 		return s.URI == item.URL && s.Position == 42*time.Second
 	})
 
-	// A stream that started after a seek cannot be continued by its byte count:
-	// it is started again at the session's position.
+	// The start of the stream that played was saved when it started (at STMs).
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if st, ok := reg.SavedStream(p.ID()); ok && st.TrackID == 7 && st.Byte == 5000 && st.AtMS == 40000 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("stream start not saved")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// A stream that started after a seek, with no saved start, cannot be continued
+	// by its byte count: it is started again at the session's position.
 	g := dialFake(t, srv.Addr(), net.HardwareAddr{0x02, 0, 0, 0, 2, 2})
 	defer g.conn.Close()
 	g.expect("audg", 0)
@@ -539,4 +551,59 @@ func TestContinueAcrossRestart(t *testing.T) {
 	}
 	g.expect("strm", cmdStop)
 	g.expect("strm", cmdStart)
+}
+
+// With the start of the stream saved by the previous run, a stream that began
+// part-way into the track continues from the right place.
+func TestContinueStreamThatStartedPartWay(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	reg := playback.NewRegistry(db, nil, zerolog.Nop())
+	id := "slimproto:02:00:00:00:03:01"
+	if err := reg.Ensure(ctx, playback.PlayerInfo{ID: id, Driver: "slimproto"}); err != nil {
+		t.Fatal(err)
+	}
+	// The previous run started the stream at byte 20000, 170 s into track 7.
+	if err := reg.SaveStream(ctx, id, playback.StreamStart{TrackID: 7, Byte: 20000, AtMS: 170000}); err != nil {
+		t.Fatal(err)
+	}
+	online := make(chan playback.Player, 1)
+	reg.OnChange(func(_ string, p playback.Player) {
+		if p != nil {
+			online <- p
+		}
+	})
+	srv := New(Options{Log: zerolog.Nop(), Registry: reg, ListenAddr: "127.0.0.1:0",
+		FrameAt: func(_ context.Context, _ int64, off int64) (int64, time.Duration, error) {
+			if off != 20000+3100 {
+				return 0, 0, errors.New("unexpected offset")
+			}
+			return 23000, 190 * time.Second, nil
+		}})
+	go func() { _ = srv.Run(ctx) }()
+	for srv.Addr() == nil {
+		time.Sleep(10 * time.Millisecond)
+	}
+	f := dialFake(t, srv.Addr(), net.HardwareAddr{0x02, 0, 0, 0, 3, 1})
+	defer f.conn.Close()
+	f.expect("audg", 0)
+	p := <-online
+	f.send("STAT", statOrphan(3000, 3100, 0))
+	f.send("STAT", statOrphan(4000, 3100, 0))
+	waitStatus(t, p.Status(), "orphan playing", func(s playback.PlayerStatus) bool { return s.State == playback.StatePlaying })
+	item := playback.StreamItem{TrackID: 7, URL: "http://192.168.1.10:8080/stream/7?s=t&n=1", MIME: "audio/flac",
+		Duration: 4 * time.Minute, Meta: playback.TrackMeta{Size: 24000}, StartAt: 174 * time.Second}
+	if err := p.Load(ctx, item, true); err != nil {
+		t.Fatal(err)
+	}
+	// Its stream buffer is drained, so the rest follows at once, from the right frame.
+	if got := string(f.expect("strm", cmdStart).data[24:]); !strings.Contains(got, "Range: bytes=23000-") {
+		t.Errorf("continuation: %q", got)
+	}
+	waitStatus(t, p.Status(), "position", func(s playback.PlayerStatus) bool { return s.Position == 174*time.Second })
 }

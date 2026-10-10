@@ -388,8 +388,11 @@ answers discovery and accepts players on UDP and TCP 3483.
   is more than 5 s behind it). For FLAC the driver does not restart the player: `STAT` bytes
   received equals the file bytes it got (verified on a WiiM), so `flacseek.FrameBefore` finds the
   frame the cut stream ended in, and the rest of the track from there is sent as the next stream
-  when the cut one is decoded, with no gap. It falls back to a restart (a short gap) when the old
-  stream started part-way into the track, when the cut is not ahead of the elapsed time, or for
+  when the cut one is decoded, with no gap. As a player counts bytes and time from the start of
+  its stream, the driver saves where each stream starts (`settings.stream`: track, byte offset,
+  track time) when it starts playing, and adds that after a restart, so streams begun after a
+  seek or an earlier continuation continue too. It falls back to a restart (a short gap) without
+  a saved start for a stream that began part-way, when the cut is not ahead of what plays, or for
   other formats.
 
 ### Observed on a WiiM Pro Plus (firmware 4.8.827634)

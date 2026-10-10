@@ -27,6 +27,16 @@ type DeviceSettings struct {
 	// Volume is the last volume of a player whose volume musicd applies itself
 	// (Slimproto), restored when it connects again.
 	Volume *int `json:"volume,omitempty"`
+	// Stream is where the stream a Slimproto player plays started, to continue it
+	// after a restart (the player only counts from the start of its stream).
+	Stream *StreamStart `json:"stream,omitempty"`
+}
+
+// StreamStart is where a player's current stream starts within its track.
+type StreamStart struct {
+	TrackID int64 `json:"trackId"`
+	Byte    int64 `json:"byte"` // file offset of the first byte sent
+	AtMS    int64 `json:"atMs"` // the track time the stream starts at
 }
 
 // Endpoint is one driver through which a physical player can be reached.
@@ -474,6 +484,34 @@ func (r *Registry) SaveVolume(ctx context.Context, id string, pct int) error {
 		return nil
 	}
 	e.dev.Settings.Volume = &pct
+	dev := e.dev
+	r.mu.Unlock()
+	return r.persist(ctx, dev)
+}
+
+// SavedStream returns where the player's current stream started, if saved.
+func (r *Registry) SavedStream(id string) (StreamStart, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if e, ok := r.devices[id]; ok && e.dev.Settings.Stream != nil {
+		return *e.dev.Settings.Stream, true
+	}
+	return StreamStart{}, false
+}
+
+// SaveStream remembers where the player's current stream started.
+func (r *Registry) SaveStream(ctx context.Context, id string, st StreamStart) error {
+	r.mu.Lock()
+	e, ok := r.devices[id]
+	if !ok {
+		r.mu.Unlock()
+		return fmt.Errorf("%w: %s", ErrNoDevice, id)
+	}
+	if e.dev.Settings.Stream != nil && *e.dev.Settings.Stream == st {
+		r.mu.Unlock()
+		return nil
+	}
+	e.dev.Settings.Stream = &st
 	dev := e.dev
 	r.mu.Unlock()
 	return r.persist(ctx, dev)
