@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -151,5 +152,36 @@ func TestPlaylistErrors(t *testing.T) {
 	}
 	if got, err := lib.Playlist(ctx, 50); err != nil || !got.ReadOnly {
 		t.Errorf("imported playlist = %+v, %v", got, err)
+	}
+}
+
+func TestPlaylistExportLeavesOutArchivedTracks(t *testing.T) {
+	ctx := context.Background()
+	lib, db := newTestLibrary(t, 1)
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "Packed.zip")
+	if err := os.WriteFile(archive, []byte("PK"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range []string{filepath.Join(archive, "01.flac"), filepath.Join(archive, "02.flac")} {
+		if _, err := db.W.Exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms,
+			codec, container, mime, lossless, added_at, updated_at)
+			VALUES (?, 1, ?, 'Packed.zip', 100, 0, 'Zipped', 'Artist', 60000, 'flac', 'flac', 'audio/flac', 1, 0, 0)`,
+			10+i, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, err := lib.CreatePlaylist(ctx, "Mixed", "", []int64{10, 1, 11})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, m3u, err := lib.PlaylistM3U8(ctx, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "#EXTM3U\n#PLAYLIST:Mixed\n# 2 tracks are stored in zip archives and were left out.\n" +
+		"#EXTINF:60,Artist - Song 1\n/music/Album/01.flac\n"
+	if string(m3u) != want {
+		t.Errorf("m3u8 =\n%s", m3u)
 	}
 }

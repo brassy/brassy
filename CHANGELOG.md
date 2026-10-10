@@ -15,6 +15,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   can be played without unzipping them: tags, cover art, seeking and streaming to every player
   work straight from the archive, which is only read, never changed. Archives that were already
   extracted next to themselves are skipped, and compressed archives are reported as scan errors.
+  The folder browser marks archives with an icon and a ZIP badge. Playlist exports leave out
+  tracks stored in archives, which other players cannot open, and say so.
 
 ### Fixed
 

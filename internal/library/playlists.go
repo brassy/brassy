@@ -226,7 +226,8 @@ func (s *Service) MovePlaylistItem(ctx context.Context, id int64, from, to int) 
 }
 
 // PlaylistM3U8 renders a playlist as an extended M3U file with absolute file paths.
-// Tracks stored in zip archives are left out: other players cannot open them.
+// Tracks stored in zip archives are left out, since other players cannot open them;
+// a comment at the top says how many.
 func (s *Service) PlaylistM3U8(ctx context.Context, id int64) (name string, body []byte, err error) {
 	if err := s.db.R.QueryRowContext(ctx, `SELECT name FROM playlist WHERE id = ?`, id).Scan(&name); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -240,10 +241,9 @@ func (s *Service) PlaylistM3U8(ctx context.Context, id int64) (name string, body
 		return "", nil, err
 	}
 	defer rows.Close()
-	var b bytes.Buffer
-	b.WriteString("#EXTM3U\n")
-	fmt.Fprintf(&b, "#PLAYLIST:%s\n", oneLine(name))
+	var entries bytes.Buffer
 	archives := map[string]bool{} // archive path -> is a zip file
+	skipped := 0
 	for rows.Next() {
 		var ms int64
 		var artist, title, path string
@@ -258,12 +258,27 @@ func (s *Service) PlaylistM3U8(ctx context.Context, id int64) (name string, body
 				archives[archive] = isZip
 			}
 			if isZip {
+				skipped++
 				continue
 			}
 		}
-		fmt.Fprintf(&b, "#EXTINF:%d,%s - %s\n%s\n", (ms+500)/1000, oneLine(artist), oneLine(title), path)
+		fmt.Fprintf(&entries, "#EXTINF:%d,%s - %s\n%s\n", (ms+500)/1000, oneLine(artist), oneLine(title), path)
 	}
-	return name, b.Bytes(), rows.Err()
+	if err := rows.Err(); err != nil {
+		return "", nil, err
+	}
+	var b bytes.Buffer
+	b.WriteString("#EXTM3U\n")
+	fmt.Fprintf(&b, "#PLAYLIST:%s\n", oneLine(name))
+	switch skipped {
+	case 0:
+	case 1:
+		b.WriteString("# 1 track is stored in a zip archive and was left out.\n")
+	default:
+		fmt.Fprintf(&b, "# %d tracks are stored in zip archives and were left out.\n", skipped)
+	}
+	b.Write(entries.Bytes())
+	return name, b.Bytes(), nil
 }
 
 // editPlaylist runs fn on a user playlist's track IDs inside a transaction and writes

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRight, Folder as FolderIcon, Play } from '@lucide/vue';
+import { ChevronRight, Folder as FolderIcon, FolderArchive, Play } from '@lucide/vue';
 import { useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
@@ -9,6 +9,7 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import PlayMenu from '@/components/common/PlayMenu.vue';
 import TrackList from '@/components/library/TrackList.vue';
 import { usePlayback } from '@/composables/usePlayback';
+import { folderLabel, isArchive } from '@/lib/archive';
 
 const route = useRoute();
 const path = computed(() => {
@@ -27,7 +28,10 @@ const crumbs = computed(() => {
   const parts = path.value ? path.value.split('/') : [];
   const out = [{ label: 'Folders', path: '' }];
   parts.forEach((p, i) =>
-    out.push({ label: i === 0 ? 'Library' : p, path: parts.slice(0, i + 1).join('/') }),
+    out.push({
+      label: i === 0 ? 'Library' : folderLabel(p),
+      path: parts.slice(0, i + 1).join('/'),
+    }),
   );
   return out;
 });
@@ -46,7 +50,7 @@ const toFolder = (p: string) => ({ name: 'folders', params: { path: p ? p.split(
           :to="toFolder(c.path)"
           class="hover:underline"
           :aria-current="i === crumbs.length - 1 ? 'page' : undefined"
-          >{{ i === crumbs.length - 1 && folder ? folder.name : c.label }}</RouterLink
+          >{{ i === crumbs.length - 1 && folder ? folderLabel(folder.name) : c.label }}</RouterLink
         >
       </template>
     </nav>
@@ -54,7 +58,15 @@ const toFolder = (p: string) => ({ name: 'folders', params: { path: p ? p.split(
     <EmptyState v-else-if="q.isError.value" title="Folder not found" />
     <template v-else-if="folder">
       <header class="mb-4 flex items-center gap-3">
-        <h1 class="mr-auto truncate text-2xl font-semibold tracking-tight">{{ folder.name }}</h1>
+        <h1 class="mr-auto flex min-w-0 items-center gap-2 text-2xl font-semibold tracking-tight">
+          <span class="truncate">{{ folderLabel(folder.name) }}</span>
+          <span
+            v-if="isArchive(folder.name)"
+            class="shrink-0 rounded-full bg-zinc-500/10 px-2 py-0.5 text-xs font-medium text-zinc-500"
+            title="Played straight from the zip archive"
+            >ZIP</span
+          >
+        </h1>
         <template v-if="path">
           <button
             type="button"
@@ -63,7 +75,7 @@ const toFolder = (p: string) => ({ name: 'folders', params: { path: p ? p.split(
           >
             <Play class="h-4 w-4 fill-current" aria-hidden="true" /> Play folder
           </button>
-          <PlayMenu :source="{ folder: path }" :label="folder.name" />
+          <PlayMenu :source="{ folder: path }" :label="folderLabel(folder.name)" />
         </template>
       </header>
       <ul
@@ -75,8 +87,15 @@ const toFolder = (p: string) => ({ name: 'folders', params: { path: p ? p.split(
             :to="toFolder(f.path)"
             class="flex items-center gap-3 rounded-lg p-2 hover:bg-zinc-500/10"
           >
-            <FolderIcon class="h-5 w-5 shrink-0 text-zinc-400" aria-hidden="true" />
-            <span class="min-w-0 flex-1 truncate text-sm">{{ f.name }}</span>
+            <FolderArchive
+              v-if="isArchive(f.name)"
+              class="h-5 w-5 shrink-0 text-zinc-400"
+              aria-label="Zip archive"
+            />
+            <FolderIcon v-else class="h-5 w-5 shrink-0 text-zinc-400" aria-hidden="true" />
+            <span class="min-w-0 flex-1 truncate text-sm" :title="f.name">{{
+              folderLabel(f.name)
+            }}</span>
             <span class="text-xs text-zinc-500">{{ f.trackCount }}</span>
           </RouterLink>
         </li>

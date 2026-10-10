@@ -23,8 +23,10 @@ import PlayMenu from '@/components/common/PlayMenu.vue';
 import PlaylistNameDialog from '@/components/playlists/PlaylistNameDialog.vue';
 import { usePlayback } from '@/composables/usePlayback';
 import { usePlaylists } from '@/composables/usePlaylists';
+import { inArchive } from '@/lib/archive';
 import { formatDuration, formatLongDuration } from '@/lib/format';
 import { usePlayerStore } from '@/stores/player';
+import { useToastsStore } from '@/stores/toasts';
 
 const props = defineProps<{ id: string }>();
 const playlistId = computed(() => Number(props.id));
@@ -38,6 +40,7 @@ const router = useRouter();
 const pb = usePlayback();
 const player = usePlayerStore();
 const playlists = usePlaylists();
+const toasts = useToastsStore();
 const renaming = ref(false);
 const deleting = ref(false);
 
@@ -51,6 +54,19 @@ async function shuffle() {
     [ids[i], ids[j]] = [ids[j]!, ids[i]!];
   }
   await pb.enqueue({ trackIds: ids });
+}
+// Exports leave out tracks stored in zip archives, which other players cannot open.
+const archived = computed(
+  () => playlist.value?.tracks.filter((t) => inArchive(t.relPath)).length ?? 0,
+);
+function noteArchived() {
+  const n = archived.value;
+  if (n === 0) return;
+  toasts.push(
+    n === 1
+      ? '1 track is inside a zip archive and was left out of the export'
+      : `${n} tracks are inside zip archives and were left out of the export`,
+  );
 }
 async function rename(name: string) {
   renaming.value = false;
@@ -148,6 +164,7 @@ function drop(to: number) {
             class="icon-action"
             aria-label="Export as .m3u8"
             title="Export as .m3u8"
+            @click="noteArchived"
           >
             <Download class="h-4 w-4" aria-hidden="true" />
           </a>
