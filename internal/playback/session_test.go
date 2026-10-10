@@ -1355,3 +1355,36 @@ func TestRestoreContinuesPlaybackWithoutURI(t *testing.T) {
 		t.Errorf("index %d", snap.Index)
 	}
 }
+
+// Previous restarts a track more than a few seconds in; pressed again soon
+// after, it goes back to the previous track, however long the restart took.
+func TestPreviousTwiceGoesBack(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 3)
+	defer h.stop()
+	p := newFake("uuid:prev", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 1); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	started(t, s, p, cur)
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 10 * time.Second, Volume: -1}
+	sync_(t, s)
+
+	if err := s.Previous(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if calls := p.Calls(); calls[len(calls)-1] != "seek 0" {
+		t.Fatalf("first Previous: %v", calls)
+	}
+	if snap := s.Snapshot(); snap.Index != 1 {
+		t.Fatalf("restarting moved to index %d", snap.Index)
+	}
+	if err := s.Previous(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if snap := s.Snapshot(); snap.Index != 0 {
+		t.Fatalf("second Previous: index %d, calls %v", snap.Index, p.Calls())
+	}
+}

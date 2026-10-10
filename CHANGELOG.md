@@ -30,6 +30,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   follows from the exact frame the cut stream ended in, without a gap (other formats restart at
   the position, with a short gap), instead of stopping mid-song.
 
+### Changed
+
+- Previous pressed again within 5 seconds of restarting a track now goes to the previous track,
+  and the 3 seconds after which Previous restarts a track count from when the player really
+  restarted it.
+
 ### Fixed
 
 - musicd could hang on shutdown when an SSDP announcement could not be sent, for example while

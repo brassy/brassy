@@ -55,6 +55,11 @@ const (
 	// holdGrace is how long a held position waits for the player to confirm or
 	// catch up with it once playing.
 	holdGrace = commandGrace + seekTolerance
+	// previousRestarts is how far into a track Previous restarts it instead of
+	// going back; previousAgain is how soon after such a restart another Previous
+	// goes back anyway, as pressing twice means to.
+	previousRestarts = 3 * time.Second
+	previousAgain    = 5 * time.Second
 )
 
 // QueueItem is one queue entry. Orig is its position in unshuffled order.
@@ -158,6 +163,8 @@ type Session struct {
 	// when playback actually moves.
 	holdRef     time.Duration
 	holdSeen    bool
+	// restartedAt is when Previous last restarted the track (see previousAgain).
+	restartedAt time.Time
 	scrobbled   bool
 	lastPersist time.Time
 	dirtyQueue  bool
@@ -1093,13 +1100,27 @@ func (s *Session) Previous(ctx context.Context) error {
 		if len(s.queue) == 0 {
 			return ErrEmptyQueue
 		}
-		if s.position() > 3*time.Second && s.player != nil && s.curURL != "" && s.player.Capabilities().Seek {
+		again := time.Since(s.restartedAt) < previousAgain
+		s.restartedAt = time.Time{}
+		if s.position() > previousRestarts && !again && s.player != nil && s.curURL != "" &&
+			s.player.Capabilities().Seek {
 			c, cancel := s.playerCtx()
 			defer cancel()
 			if err := s.player.Seek(c, 0); err != nil {
 				return &PlayerError{err}
 			}
-			s.setPos(0)
+			// As with Seek, the position waits for the player to restart, so a
+			// second press counts from what is heard.
+			if s.state == StatePlaying {
+				s.holdPos(0)
+			} else {
+				s.setPos(0)
+			}
+			s.expPosUntil = time.Now().Add(commandGrace)
+			if s.state == StatePlaying || s.state == StatePaused {
+				s.expect(s.state)
+			}
+			s.restartedAt = time.Now()
 			s.publish()
 			return nil
 		}
