@@ -361,8 +361,9 @@ answers discovery and accepts players on UDP and TCP 3483.
   same IP address as an online UPnP renderer is linked to it as its *twin* (both keep the link in
   their settings) and takes the renderer's name. Lists show one entry per physical player: the
   preferred driver (Squeezelite by default) when it is online, else the other, but only once the
-  preferred one has been offline for 20 s, or musicd has been running for 20 s, since the
-  Squeezelite player reconnects a second or two after the UPnP renderer is found. The Devices page
+  preferred one has been offline for 8 s, or musicd has been running for 8 s, since the
+  Squeezelite player reconnects a few seconds after the UPnP renderer is found (a WiiM Pro Plus
+  took 3.4 s after a restart). The Devices page
   switches between them, moving a queue in progress along.
 - **Formats:** from the `HELO` codec list: FLAC, MP3, Ogg, AAC (ADTS), WAV and AIFF. MP4 files (AAC
   or ALAC in M4A) are not sent yet, since `strm` needs their container and codec.

@@ -72,8 +72,9 @@ type deviceEntry struct {
 
 // twinGrace is how long the preferred twin stays the one shown after it went
 // offline, or after musicd started, before the other twin stands in: a Squeezelite
-// player reconnects a second or two after the UPnP renderer is found.
-var twinGrace = 20 * time.Second
+// player reconnects a few seconds after the UPnP renderer is found (a WiiM Pro Plus
+// took 3.4 s after a restart).
+var twinGrace = 8 * time.Second
 
 // Registry aggregates the players discovered by all drivers.
 type Registry struct {
