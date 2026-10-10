@@ -25,6 +25,7 @@ import (
 	"github.com/tallica/music-server/internal/server"
 	"github.com/tallica/music-server/internal/server/rest"
 	"github.com/tallica/music-server/internal/server/spa"
+	"github.com/tallica/music-server/internal/server/subsonic"
 	"github.com/tallica/music-server/internal/store"
 	"github.com/tallica/music-server/internal/stream"
 	"github.com/tallica/music-server/internal/version"
@@ -124,6 +125,13 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 	srv.Mux.Handle("GET /stream/{id}", netutil.LANOnly(cfg.LANOnly, streams))
 	srv.Mux.Handle("HEAD /stream/{id}", netutil.LANOnly(cfg.LANOnly, streams))
 	srv.Mux.Handle("GET /art/{id}", netutil.LANOnly(cfg.LANOnly, art))
+	if cfg.Subsonic.Enabled {
+		(&subsonic.API{
+			Log: log.With().Str("component", "subsonic").Logger(), Config: cfg.Subsonic, Library: lib, Scanner: sc,
+			Streams: streams, Artwork: art, Context: ctx, ServerVersion: version.Version,
+		}).Register(srv.Mux)
+		log.Info().Msg("OpenSubsonic API enabled at /rest")
+	}
 	srv.Mux.Handle("/", spa.Handler(web.Assets()))
 
 	var wg sync.WaitGroup

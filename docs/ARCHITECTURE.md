@@ -81,7 +81,7 @@ flowchart TB
 - Sources are read in this order: defaults, then `config.yaml`, then env vars (`MUSICD_*`), then flags.
 - Key settings: `music_dirs[]`, `data_dir`, `http.listen`, `advertise_address`, `server_name`,
   `scan.watch`, `scan.interval`, `ffmpeg.path`, `upnp.enabled`, `upnp.mediaserver`,
-  `slimproto.enabled`, `subsonic.enabled`, `auth.*`, `profiles.*`.
+  `slimproto.enabled`, `subsonic.*`, `auth.*`, `profiles.*`.
 - Data dir defaults are `~/Library/Application Support/musicd` on macOS and
   `$XDG_DATA_HOME/musicd` on Linux.
 

@@ -354,15 +354,51 @@ player) while doing so.**
 
 ## 3. OpenSubsonic API, milestone M7
 
-Spec: https://opensubsonic.netlify.app (an open spec). Implement the read and stream subset first:
+Spec: https://opensubsonic.netlify.app (an open spec). The API is served under `/rest/` (with or
+without the `.view` suffix), over GET or POST, and is off by default. Turn it on with
+`subsonic.enabled: true` and set `subsonic.username` and `subsonic.password`, or
+`subsonic.api_key`, or both. musicd will not start with the API on and no credentials.
 
-`ping`, `getLicense`, `getOpenSubsonicExtensions`, `getMusicFolders`, `getIndexes`/`getArtists`,
-`getArtist`, `getAlbum`, `getAlbumList2`, `getSong`, `search3`, `getCoverArt`, `stream`
-(with `format=raw`), `download`, `getPlaylists`/`getPlaylist`, `scrobble`, `star`/`unstar`,
-`getStarred2`, `getRandomSongs`.
+**Implemented endpoints** (API version 1.16.1, `openSubsonic: true`, server type `musicd`):
 
-- Auth: token plus salt (`t`, `s`) and API keys (the OpenSubsonic extension), mapped to local users.
-- Responses: support both XML and JSON (`f=json`).
+| Group | Endpoints |
+|---|---|
+| System | `ping`, `getLicense`, `getOpenSubsonicExtensions`, `getUser`, `getScanStatus`, `startScan` |
+| Browsing | `getMusicFolders`, `getIndexes`, `getMusicDirectory`, `getArtists`, `getArtist`, `getAlbum`, `getSong`, `getGenres` |
+| Lists | `getAlbumList`, `getAlbumList2` (every type), `getRandomSongs`, `getSongsByGenre`, `getStarred`, `getStarred2` |
+| Search | `search2`, `search3` |
+| Playlists | `getPlaylists`, `getPlaylist`, `createPlaylist`, `updatePlaylist`, `deletePlaylist` |
+| Media | `stream`, `download`, `getCoverArt` |
+| Annotation | `star`, `unstar`, `setRating`, `scrobble` |
+| Empty answers | `getArtistInfo(2)`, `getAlbumInfo(2)`, `getTopSongs`, `getSimilarSongs(2)`, `getNowPlaying` |
+
+Other endpoints answer `404` with error code 0.
+
+- **Auth:** one account from the config. Clients can log in with `u` plus `p` (plain or `enc:` hex),
+  with `u` plus a token and salt (`t` = md5(password + `s`)), or with `apiKey` (the
+  `apiKeyAuthentication` extension, version 1). Sending `apiKey` together with `u`, `p`, `t` or `s` is
+  error 43, and a wrong key is error 44. `getOpenSubsonicExtensions` needs no credentials, so apps can
+  read it before logging in. Users with their own stars and plays come with the auth work in M8.
+- **Extensions:** `apiKeyAuthentication` and `formPost` (parameters in a form-encoded POST body).
+- **Responses:** XML by default, JSON with `f=json`, JSONP with `f=jsonp&callback=…`. Errors use the
+  standard codes (10 missing parameter, 40 wrong credentials, 50 read-only playlist, 70 not found)
+  with HTTP 200, except for unknown endpoints.
+- **IDs** are prefixed strings: `ar-` artists, `al-` albums, `tr-` songs, `pl-` playlists and `co-`
+  artwork. `getCoverArt` also accepts song, album, artist and playlist IDs.
+- **Folder browsing** (`getIndexes`, `getMusicDirectory`) follows the tags rather than the file
+  system: the index lists album artists, an artist's directory holds their albums, and an album's
+  directory holds its songs.
+- **Search:** an empty `query` (or `""`) lists everything, which apps use to sync the library:
+  album artists by name, albums by title and songs in album order, each paged with its own
+  count and offset.
+- **Streaming:** `stream` and `download` serve the original file with Range support. `format`,
+  `maxBitRate` and `timeOffset` are ignored until transcoding exists (M5), so apps get the original
+  format and read it from `Content-Type`.
+- **Stars, ratings and plays** are stored for songs, albums and artists. `scrobble` with
+  `submission=false` (now playing) is accepted and ignored; plays are recorded in the same history
+  as plays on players, so they show up in recently played albums.
+- **Not supported:** `musicFolderId` filters (all folders are always included), bookmarks and play
+  queues, shares, podcasts, internet radio, lyrics and user management.
 - Optional, later: `jukeboxControl` mapped onto our playback service, so a Subsonic app can drive the WiiM through our queue.
 
 ## 4. LinkPlay HTTP API (WiiM helper)

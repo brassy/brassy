@@ -9,6 +9,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Added
+
+- OpenSubsonic API under `/rest`, so Subsonic apps such as Symfonium, Substreamer and Feishin can
+  browse, search and stream the library, show cover art, sync it for offline use, manage
+  playlists, and star, rate and scrobble songs, albums and artists. It is off by default; turn it
+  on with `subsonic.enabled: true` and log in with `subsonic.username` and `subsonic.password`, or
+  with `subsonic.api_key`. Files are streamed in their original format until transcoding exists.
+
 ## [0.3.0] - 2026-10-10
 
 ### Added

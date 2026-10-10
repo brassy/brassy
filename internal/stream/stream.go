@@ -3,8 +3,10 @@ package stream
 
 import (
 	"errors"
+	"mime"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -55,6 +57,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "transcoding is not available yet", http.StatusNotImplemented)
 		return
 	}
+	h.ServeTrack(w, r, id, "")
+}
+
+// ServeTrack serves a track's original bytes. A non-empty disposition ("attachment")
+// is sent as Content-Disposition with the file's name.
+func (h *Handler) ServeTrack(w http.ResponseWriter, r *http.Request, id int64, disposition string) {
 	tf, err := h.Library.TrackFile(r.Context(), id)
 	if errors.Is(err, library.ErrNotFound) {
 		http.NotFound(w, r)
@@ -80,6 +88,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	hdr.Set("Content-Type", tf.MIME)
 	hdr.Set("Accept-Ranges", "bytes")
 	hdr.Set("Cache-Control", "no-cache")
+	if disposition != "" {
+		hdr.Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": filepath.Base(tf.Path)}))
+	}
 	if r.Header.Get("getcontentFeatures.dlna.org") == "1" {
 		hdr.Set("contentFeatures.dlna.org", ContentFeatures(false))
 	}
