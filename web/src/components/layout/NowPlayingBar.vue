@@ -27,6 +27,7 @@ const pb = usePlayback();
 const s = computed(() => player.session);
 const t = computed(() => player.track);
 const preview = ref<number | null>(null);
+const formatVolume = (v: number) => `${Math.round(v)}%`;
 const duration = computed(() => player.durationMs);
 // Loading covers starting a track and moving playback to another player.
 const busy = computed(() => s.value?.state === 'loading');
@@ -150,6 +151,7 @@ function setVolume(v: number) {
           :value="shownPos"
           :max="duration"
           label="Seek"
+          :format="formatDuration"
           :disabled="!!player.external"
           @preview="preview = $event"
           @change="seek"
@@ -168,6 +170,7 @@ function setVolume(v: number) {
           :value="volume.value.value"
           :max="100"
           label="Volume"
+          :format="formatVolume"
           :disabled="!s || s.volume < 0"
           @change="setVolume"
         />

@@ -11,6 +11,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Added
 
+- Hovering the progress and volume bars shows where a click would land (the time, or the volume
+  in percent), with a highlight up to the pointer and a handle at the current position.
 - On phones, a More item in the bottom bar opens Genres, Folders, Playlists, Favourites, History,
   Queue, Devices and Settings, which were not all reachable there before.
 - Ratings for artists (on the artist page) and tracks (on the now-playing page), as for albums.
