@@ -6,7 +6,10 @@ import CoverArt from '@/components/common/CoverArt.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import FormatBadge from '@/components/common/FormatBadge.vue';
 import StarButton from '@/components/common/StarButton.vue';
-import { formatBytes, formatQuality, isHiRes } from '@/lib/format';
+import ZipBadge from '@/components/common/ZipBadge.vue';
+import TrackDetails from '@/components/library/TrackDetails.vue';
+import { archiveName } from '@/lib/archive';
+import { formatQuality, isHiRes } from '@/lib/format';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 
@@ -24,23 +27,9 @@ const starred = computed(() => !!(current.data.value ?? t.value)?.starredAt);
 const deviceName = computed(() =>
   devices.isBrowserActive ? 'This browser' : (devices.active?.name ?? ''),
 );
-const rows = computed(() => {
-  const x = t.value;
-  if (!x) return [];
-  return [
-    ['Codec', x.codec.toUpperCase()],
-    ['Container', x.container],
-    [
-      'Sample rate',
-      x.sampleRate ? `${(x.sampleRate / 1000).toFixed(x.sampleRate % 1000 ? 1 : 0)} kHz` : '—',
-    ],
-    ['Bit depth', x.bitDepth ? `${x.bitDepth} bit` : '—'],
-    ['Channels', x.channels ? String(x.channels) : '—'],
-    ['Bitrate', x.bitrate ? `${x.bitrate} kbps` : '—'],
-    ['File size', formatBytes(x.size)],
-    ['Path', x.relPath ?? ''],
-  ] as const;
-});
+/** The full track, with its path, once loaded; the session's copy until then. */
+const details = computed(() => current.data.value ?? t.value);
+const archive = computed(() => archiveName(t.value?.relPath));
 </script>
 
 <template>
@@ -65,7 +54,19 @@ const rows = computed(() => {
           <h1 class="text-3xl font-bold tracking-tight break-words">{{ t.title }}</h1>
           <StarButton kind="track" :id="t.id" :starred="starred" :label="t.title" class="mt-0.5" />
         </div>
-        <p class="mt-1 text-lg text-zinc-500">{{ t.artist }}</p>
+        <p class="mt-1 text-lg text-zinc-500">
+          <template v-if="details?.artists?.length">
+            <template v-for="(a, i) in details.artists" :key="a.id">
+              <span v-if="i > 0">, </span>
+              <RouterLink
+                :to="{ name: 'artist', params: { id: a.id } }"
+                class="hover:text-zinc-800 hover:underline dark:hover:text-zinc-200"
+                >{{ a.name }}</RouterLink
+              >
+            </template>
+          </template>
+          <template v-else>{{ t.artist }}</template>
+        </p>
         <RouterLink
           v-if="t.albumId"
           :to="{ name: 'album', params: { id: t.albumId } }"
@@ -78,18 +79,14 @@ const rows = computed(() => {
             class="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-emerald-600 uppercase ring-1 ring-emerald-500/30 dark:text-emerald-300"
             >bit-perfect</span
           >
+          <ZipBadge v-if="archive" :archive="archive" />
           <span
             v-if="player.session?.gapless"
             class="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-sky-600 uppercase ring-1 ring-sky-500/30 dark:text-sky-300"
             >gapless</span
           >
         </div>
-        <dl class="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
-          <template v-for="[k, v] in rows" :key="k">
-            <dt class="text-zinc-500">{{ k }}</dt>
-            <dd class="min-w-0 truncate" :title="v">{{ v }}</dd>
-          </template>
-        </dl>
+        <TrackDetails v-if="details" :track="details" class="mt-6" />
         <p v-if="player.session?.error" class="mt-4 text-sm text-red-500">
           {{ player.session.error }}
         </p>
