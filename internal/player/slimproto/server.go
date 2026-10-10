@@ -1,0 +1,233 @@
+package slimproto
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/rs/zerolog"
+
+	"github.com/tallica/music-server/internal/playback"
+)
+
+// Options configure the Slimproto server.
+type Options struct {
+	Log      zerolog.Logger
+	Registry *playback.Registry
+	// Name is the server name shown to players.
+	Name string
+	// Advertise and HTTPPort are sent in discovery replies.
+	Advertise netip.Addr
+	HTTPPort  int
+	// Version is reported in discovery replies.
+	Version string
+	// ListenAddr overrides ":3483" for both TCP and UDP (tests use a random port).
+	ListenAddr string
+	// NameFor names a new player from its address, for example after the UPnP
+	// renderer at the same address; empty means the model name is used.
+	NameFor func(addr netip.Addr) string
+	// Seek finds where a track's stream must start to play from pos: the byte
+	// offset and the time playback really starts at. Without it, or when it fails,
+	// the offset is estimated from the file size.
+	Seek func(ctx context.Context, trackID int64, pos time.Duration) (int64, time.Duration, error)
+}
+
+// Server answers discovery and accepts player connections.
+type Server struct {
+	o    Options
+	log  zerolog.Logger
+	uuid string
+
+	mu   sync.Mutex
+	addr net.Addr // the TCP listener's address, once listening
+}
+
+// New creates a server.
+func New(o Options) *Server {
+	if o.ListenAddr == "" {
+		o.ListenAddr = ":" + strconv.Itoa(Port)
+	}
+	if o.Name == "" {
+		o.Name = "musicd"
+	}
+	id := make([]byte, 16)
+	_, _ = rand.Read(id)
+	return &Server{o: o, log: o.Log.With().Str("component", "slimproto").Logger(), uuid: hex.EncodeToString(id)}
+}
+
+// Addr returns the TCP listener's address once Run is listening.
+func (s *Server) Addr() net.Addr {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.addr
+}
+
+// Run serves until ctx is cancelled.
+func (s *Server) Run(ctx context.Context) error {
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp4", s.o.ListenAddr)
+	if err != nil {
+		return fmt.Errorf("slimproto: %w", err)
+	}
+	s.mu.Lock()
+	s.addr = ln.Addr()
+	s.mu.Unlock()
+	udp, err := lc.ListenPacket(ctx, "udp4", s.o.ListenAddr)
+	if err != nil {
+		_ = ln.Close()
+		return fmt.Errorf("slimproto: %w", err)
+	}
+	s.log.Info().Str("addr", ln.Addr().String()).Msg("Slimproto server listening")
+	go s.discovery(udp)
+	go func() {
+		<-ctx.Done()
+		_ = ln.Close()
+		_ = udp.Close()
+	}()
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			if errors.Is(err, net.ErrClosed) {
+				return nil
+			}
+			s.log.Warn().Err(err).Msg("accept")
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.serve(ctx, c)
+		}()
+	}
+}
+
+// discovery answers players looking for a server.
+func (s *Server) discovery(conn net.PacketConn) {
+	values := map[string]string{
+		"NAME": s.o.Name,
+		"JSON": strconv.Itoa(s.o.HTTPPort),
+		"VERS": s.o.Version,
+		"UUID": s.uuid,
+	}
+	if s.o.Advertise.IsValid() {
+		values["IPAD"] = s.o.Advertise.String()
+	}
+	buf := make([]byte, 1500)
+	for {
+		n, from, err := conn.ReadFrom(buf)
+		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return
+			}
+			continue
+		}
+		reply := discoveryReply(buf[:n], values)
+		if reply == nil {
+			continue
+		}
+		s.log.Trace().Str("from", from.String()).Msg("discovery")
+		_, _ = conn.WriteTo(reply, from)
+	}
+}
+
+// serve runs one player connection: HELO first, then STAT reports until it closes.
+func (s *Server) serve(ctx context.Context, c net.Conn) {
+	defer c.Close()
+	// Shutting down closes the connection, which ends the read loop; otherwise the
+	// player's replies to the status requests would keep it open.
+	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
+	defer stop()
+	r := bufio.NewReader(c)
+	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	op, data, err := readFrame(r)
+	if err != nil || op != "HELO" {
+		s.log.Debug().Err(err).Str("op", op).Str("remote", c.RemoteAddr().String()).Msg("no HELO; closing")
+		return
+	}
+	h, err := parseHello(data)
+	if err != nil {
+		s.log.Debug().Err(err).Msg("bad HELO")
+		return
+	}
+	p := newPlayer(c, h, "", s.log)
+	p.seek = s.o.Seek
+	p.name = s.playerName(p.addr, h)
+	s.log.Info().Str("device", p.id).Str("model", h.Model()).Strs("formats", h.Codecs).
+		Int("maxSampleRate", h.MaxSampleRate()).Msg("player connected")
+
+	// Full volume: the player's own volume control sets the level, and the stream
+	// stays bit-perfect until musicd's volume is turned down.
+	_ = p.send("audg", audg(1))
+	if s.o.Registry != nil {
+		s.o.Registry.Online(ctx, p)
+		defer s.o.Registry.Offline(p.id, p)
+	}
+	defer p.Close()
+
+	go s.tick(p)
+	for {
+		_ = c.SetReadDeadline(time.Now().Add(readTimeout))
+		op, data, err := readFrame(r)
+		if err != nil {
+			s.log.Info().Str("device", p.id).Err(err).Msg("player disconnected")
+			return
+		}
+		switch op {
+		case "STAT":
+			st, err := parseStat(data)
+			if err != nil {
+				continue
+			}
+			if st.Event != "STMt" {
+				s.log.Debug().Str("device", p.id).Str("event", st.Event).Uint32("elapsedMs", st.ElapsedMS).Msg("player event")
+			}
+			p.handleStat(st)
+		case "BYE!":
+			s.log.Info().Str("device", p.id).Msg("player said goodbye")
+			return
+		default:
+			s.log.Trace().Str("device", p.id).Str("op", op).Int("bytes", len(data)).Msg("ignored message")
+		}
+	}
+}
+
+// tick asks an idle player for status and resends unacknowledged starts.
+func (s *Server) tick(p *Player) {
+	status := time.NewTicker(statusInterval)
+	retry := time.NewTicker(startRetry)
+	defer status.Stop()
+	defer retry.Stop()
+	for {
+		select {
+		case <-p.done:
+			return
+		case <-status.C:
+			_ = p.send("strm", strm(cmdStatus, '0', 'f', uint32(time.Now().UnixMilli()), netip.AddrPort{}, ""))
+		case <-retry.C:
+			p.retryStart()
+		}
+	}
+}
+
+// playerName names a player after the UPnP renderer at the same address, or its model.
+func (s *Server) playerName(addr netip.Addr, h *Hello) string {
+	if s.o.NameFor != nil {
+		if n := s.o.NameFor(addr); n != "" {
+			return n + " (Squeezelite)"
+		}
+	}
+	return h.Model()
+}

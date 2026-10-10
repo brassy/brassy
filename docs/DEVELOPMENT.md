@@ -86,7 +86,7 @@ upnp:
   enabled: true              # control point
   mediaserver: true          # advertise ContentDirectory
 slimproto:
-  enabled: false
+  enabled: false             # Squeezebox-protocol players on UDP and TCP 3483 (--slimproto)
 subsonic:
   enabled: false             # OpenSubsonic API under /rest
   username: ""

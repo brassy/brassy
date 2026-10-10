@@ -352,6 +352,33 @@ player) while doing so.**
 - **Sync (multi-room):** this comes later. It uses the jiffies and timestamps in `STAT` and timed
   `strm` unpause. We start with single-player playback only.
 
+### The driver (`internal/player/slimproto`)
+
+Off by default; turn it on with `slimproto.enabled: true` or `musicd --slimproto`. musicd then
+answers discovery and accepts players on UDP and TCP 3483.
+
+- **Identity:** each player is its own device, `slimproto:<mac>`. A player at the same IP address
+  as an online UPnP renderer is named after it, such as "WiiM Pro Plus (Squeezelite)". Linking the
+  two into one device with a preferred driver is still to do.
+- **Formats:** from the `HELO` codec list: FLAC, MP3, Ogg, AAC (ADTS), WAV and AIFF. MP4 files (AAC
+  or ALAC in M4A) are not sent yet, since `strm` needs their container and codec.
+- **Starting:** `strm q`, then `strm s` with the `/stream` request. A start is sent again every 2 s
+  (up to 15 times) until the player acknowledges it with `STMc` or `STMs`, because a WiiM ignores
+  the first one after connecting.
+- **Gapless:** the next track is sent once the current one is fully decoded (`STMd`) and becomes
+  current at the next `STMs`. A short next track can be decoded before it starts; its `STMd` is
+  carried over, so the track after it is sent at once.
+- **Seeking and resuming at a position:** the stream is restarted with an HTTP `Range` request.
+  For FLAC (also inside zip archives) `internal/flacseek` finds the exact frame with a binary
+  search over the frame headers, and the position counts from that frame's time. Other formats
+  use an offset estimated from the file size.
+- **Position:** the frame's start time plus the elapsed time in `STAT`. The first report after
+  `STMr` is ignored, since its elapsed time can include the pause.
+- **Volume:** `audg` on a 50 dB scale; 100 is unity gain. Players get full volume when they connect,
+  so the stream stays bit-perfect until musicd's volume is turned down, and the WiiM's own volume
+  sets the level.
+- **Shutdown** closes player connections at once.
+
 ### Observed on a WiiM Pro Plus (firmware 4.8.827634)
 
 Seen with `cmd/slimprobe`, a development tool that answers discovery, accepts players on TCP 3483
@@ -368,6 +395,7 @@ Squeezelite, then pick the server from the list.
 | Pause and resume | `strm p` confirmed by `STMp` in 7 ms, `strm u` by `STMr` in 17 ms. Right after resuming, elapsed time includes the pause for one report, then is corrected. |
 | Gapless | `STMd` came when the whole track was decoded, about 20 s before its end (the output buffer holds about 40 s of 44.1 kHz audio). The next `strm s` sent at once started without an underrun, exactly at the end of the first track. `STMu` marks the end of the last track. |
 | `strm s` right after connecting | **Ignored.** A `strm s` sent within milliseconds of the `HELO` got no reply at all (no `STMf`, no HTTP request), while `strm q`, `strm f` and `strm t` were answered. The same command sent again 15 s later started playback at once (`STMf`, `STMc`, `STMs` 1.3 s later). This held after a cold boot with no other source active, so the driver must wait after a connection, or resend `strm s` until `STMc` or `STMs` arrives. The shortest safe delay is not measured yet. |
+| Seeking | **Works.** `strm s` with `Range: bytes=N-` from a FLAC frame boundary starts there; playback resumed 0.2 s after the command. Restarting at an offset estimated from the size landed 7 s early on a variable-bitrate FLAC, hence the exact frame search. |
 | `audg` | **Applied.** Raising the new-style gain from 0.15 to 0.5 and back was clearly audible, independently of the WiiM's own volume. ReplayGain can use it. |
 
 ## 3. OpenSubsonic API, milestone M7

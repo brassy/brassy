@@ -9,6 +9,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Added
+
+- Slimproto (Squeezebox protocol) player driver, off by default: start musicd with `--slimproto`
+  or set `slimproto.enabled: true`, then turn on Squeezelite in the WiiM Home app (Device
+  Settings) and pick musicd. The WiiM shows up as a second player, "WiiM Pro Plus (Squeezelite)",
+  on which musicd decides when the next track starts, for gapless playback without relying on the
+  renderer. Seeking in FLAC files is frame-accurate. Other Squeezebox-protocol players, such as
+  squeezelite, work the same way.
+
 ## [0.8.0] - 2026-10-10
 
 ### Added
