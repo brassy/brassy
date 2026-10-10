@@ -363,6 +363,24 @@ func (t *playTest) begin(stop <-chan struct{}) {
 	}
 	_ = t.c.send("audg", audg(playGain))
 	t.sendNext()
+	// A WiiM can ignore strm s until its firmware has switched to Squeezelite:
+	// send the first track again every 15 s until it starts.
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.began:
+				return
+			case <-time.After(15 * time.Second):
+			}
+			t.mu.Lock()
+			t.next = 0
+			t.mu.Unlock()
+			log.Printf("test %s: not started yet; sending track 1 again", t.since())
+			t.sendNext()
+		}
+	}()
 	// The schedule: louder from 10 s to 20 s (to hear whether the player applies
 	// audg), then a 3 s pause at 25 s.
 	go func() {

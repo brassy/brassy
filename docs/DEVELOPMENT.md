@@ -116,7 +116,8 @@ auth:
 - **Slimproto players:** `go run ./cmd/slimprobe` answers discovery on UDP 3483, accepts players on
   TCP 3483 and logs their messages. `-play http://<server-ip>:8080/stream/<id>,…` plays tracks
   gaplessly on the first player that starts one (quiet, louder from 10 s to 20 s to show whether
-  `audg` works, a 3 s pause at 25 s), and `-http-log` also logs requests to the advertised HTTP port.
+  `audg` works, a 3 s pause at 25 s); it resends the first track every 15 s until the player starts
+  it. `-http-log` also logs requests to the advertised HTTP port.
   Its logs contain the player's MAC address: don't commit them.
 - **Hardware tests (manual, checklist per release):** run against a real WiiM (musicd is tested on
   a WiiM Pro Plus).
