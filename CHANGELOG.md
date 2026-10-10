@@ -32,6 +32,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- musicd could hang on shutdown when an SSDP announcement could not be sent, for example while
+  macOS denies it Local Network access. Sending now gives up after 2 seconds.
 - Stopping musicd could still take several seconds: a player whose buffer is full stops reading,
   and its stream stayed blocked writing to it, and connections a browser opens ahead of time held
   the HTTP server for up to 5 seconds. Shutdown now cuts both off at once.

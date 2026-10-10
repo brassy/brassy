@@ -24,6 +24,8 @@ const (
 	maxAge = 30 * time.Minute
 	// reannounce is well inside max-age, so a lost NOTIFY does not make the device expire.
 	reannounce = 14 * time.Minute
+	// ssdpSendTimeout bounds sending one round of announcements.
+	ssdpSendTimeout = 2 * time.Second
 	// maxMX caps the response delay a search may ask for.
 	maxMX = 5
 )
@@ -82,6 +84,9 @@ func (s *Server) notify(nts string) {
 		return
 	}
 	defer conn.Close()
+	// A send can block for good, for example when macOS denies the process Local
+	// Network access, which would hold up shutdown.
+	_ = conn.SetWriteDeadline(time.Now().Add(ssdpSendTimeout))
 	for round := range 2 {
 		if round > 0 {
 			time.Sleep(200 * time.Millisecond)
