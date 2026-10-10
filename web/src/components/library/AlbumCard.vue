@@ -3,6 +3,7 @@ import { Play } from '@lucide/vue';
 import type { AlbumSummary } from '@/api/types';
 import CoverArt from '@/components/common/CoverArt.vue';
 import FormatBadge from '@/components/common/FormatBadge.vue';
+import ZipBadge from '@/components/common/ZipBadge.vue';
 import { usePlayback } from '@/composables/usePlayback';
 
 const props = defineProps<{ album: AlbumSummary }>();
@@ -36,7 +37,10 @@ const pb = usePlayback();
       <p class="truncate text-xs text-zinc-500" :title="album.albumArtist">
         {{ album.albumArtist }}<span v-if="album.year"> · {{ album.year }}</span>
       </p>
-      <FormatBadge :label="album.bestFormat" class="mt-1" />
+      <div class="mt-1 flex flex-wrap gap-1">
+        <FormatBadge :label="album.bestFormat" />
+        <ZipBadge v-if="album.inArchive" />
+      </div>
     </div>
   </div>
 </template>

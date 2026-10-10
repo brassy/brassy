@@ -13,9 +13,13 @@ export function folderLabel(name: string): string {
   return name.replace(zipRe, '');
 }
 
+/** The name of the zip archive a track's path (relative to its music folder) is in, if any. */
+export function archiveName(relPath: string | undefined): string | undefined {
+  if (!relPath) return undefined;
+  return relPath.split('/').slice(0, -1).find(isArchive);
+}
+
 /** Whether a track's path (relative to its music folder) is inside a zip archive. */
 export function inArchive(relPath: string | undefined): boolean {
-  if (!relPath) return false;
-  const parts = relPath.split('/');
-  return parts.slice(0, -1).some(isArchive);
+  return archiveName(relPath) !== undefined;
 }

@@ -185,3 +185,21 @@ func TestPlaylistExportLeavesOutArchivedTracks(t *testing.T) {
 		t.Errorf("m3u8 =\n%s", m3u)
 	}
 }
+
+func TestAlbumInArchive(t *testing.T) {
+	ctx := context.Background()
+	lib, db := newTestLibrary(t, 1)
+	if a, err := lib.Album(ctx, 1); err != nil || a.InArchive {
+		t.Fatalf("plain album: %+v %v", a, err)
+	}
+	if _, err := db.W.Exec(`UPDATE track SET rel_dir = 'Bandcamp/Album.zip'`); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := lib.Album(ctx, 1); err != nil || !a.InArchive {
+		t.Errorf("album in an archive: %+v %v", a, err)
+	}
+	page, err := lib.Albums(ctx, AlbumFilter{})
+	if err != nil || len(page.Items) != 1 || !page.Items[0].InArchive {
+		t.Errorf("album list: %+v %v", page.Items, err)
+	}
+}

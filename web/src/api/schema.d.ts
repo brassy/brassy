@@ -839,6 +839,8 @@ export interface components {
             starredAt?: number;
             /** @description Absent when not rated */
             rating?: number;
+            /** @description The album's files are stored in a zip archive */
+            inArchive?: boolean;
         };
         Album: components["schemas"]["AlbumSummary"] & {
             originalYear?: number;

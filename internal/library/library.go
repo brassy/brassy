@@ -75,7 +75,8 @@ func ftsQuery(q string) string {
 
 const albumCols = `a.id, a.title, a.album_artist, IFNULL(a.year, 0), a.compilation, a.track_count, a.disc_count,
 	a.duration_ms, IFNULL(a.best_format, ''), a.added_at, a.artwork_id, IFNULL(w.color, ''),
-	IFNULL(ast.starred_at, 0), IFNULL(ast.rating, 0)`
+	IFNULL(ast.starred_at, 0), IFNULL(ast.rating, 0),
+	EXISTS (SELECT 1 FROM track t WHERE t.album_id = a.id AND (t.rel_dir LIKE '%.zip' OR t.rel_dir LIKE '%.zip/%'))`
 
 const albumFrom = ` FROM album a LEFT JOIN artwork w ON w.id = a.artwork_id
 	LEFT JOIN album_stats ast ON ast.album_id = a.id`
@@ -85,7 +86,7 @@ func scanAlbum(sc interface{ Scan(...any) error }) (AlbumSummary, error) {
 	var artID sql.NullInt64
 	var color string
 	err := sc.Scan(&a.ID, &a.Title, &a.AlbumArtist, &a.Year, &a.Compilation, &a.TrackCount, &a.DiscCount,
-		&a.DurationMS, &a.BestFormat, &a.AddedAt, &artID, &color, &a.StarredAt, &a.Rating)
+		&a.DurationMS, &a.BestFormat, &a.AddedAt, &artID, &color, &a.StarredAt, &a.Rating, &a.InArchive)
 	if artID.Valid {
 		a.Artwork = &Artwork{ID: artID.Int64, Color: color}
 	}
@@ -220,7 +221,8 @@ func (s *Service) Album(ctx context.Context, id int64) (*Album, error) {
 	var artID sql.NullInt64
 	var color string
 	err := row.Scan(&a.ID, &a.Title, &a.AlbumArtist, &a.Year, &a.Compilation, &a.TrackCount, &a.DiscCount,
-		&a.DurationMS, &a.BestFormat, &a.AddedAt, &artID, &color, &a.StarredAt, &a.Rating, &a.OriginalYear, &a.MBID)
+		&a.DurationMS, &a.BestFormat, &a.AddedAt, &artID, &color, &a.StarredAt, &a.Rating, &a.InArchive, &a.OriginalYear,
+		&a.MBID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("album %d: %w", id, ErrNotFound)
 	}

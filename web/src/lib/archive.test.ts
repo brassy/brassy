@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { folderLabel, inArchive, isArchive } from './archive';
+import { archiveName, folderLabel, inArchive, isArchive } from './archive';
 
 describe('archive', () => {
   it('recognises zip folders', () => {
@@ -16,5 +16,7 @@ describe('archive', () => {
     expect(inArchive('Album/01 Track.flac')).toBe(false);
     expect(inArchive('Album/track.zip')).toBe(false);
     expect(inArchive(undefined)).toBe(false);
+    expect(archiveName('Bandcamp/Album.zip/01 Track.flac')).toBe('Album.zip');
+    expect(archiveName('Album/01 Track.flac')).toBeUndefined();
   });
 });
