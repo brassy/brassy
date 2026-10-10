@@ -24,6 +24,22 @@ const current = useQuery({
   enabled: computed(() => trackId.value > 0),
 });
 const starred = computed(() => !!(current.data.value ?? t.value)?.starredAt);
+/** What the player is doing, for the line above the title. */
+const status = computed(() => {
+  if (player.external)
+    return player.external.state === 'paused'
+      ? 'Paused in another app on'
+      : 'Playing from another app on';
+  switch (player.session?.state) {
+    case 'playing':
+    case 'loading':
+      return 'Playing on';
+    case 'paused':
+      return 'Paused on';
+    default:
+      return 'Stopped on';
+  }
+});
 const deviceName = computed(() =>
   devices.isBrowserActive ? 'This browser' : (devices.active?.name ?? ''),
 );
@@ -65,7 +81,7 @@ const rows = computed(() => {
       />
       <div class="min-w-0">
         <p class="text-xs font-semibold tracking-wider text-zinc-500 uppercase">
-          Playing on {{ deviceName }}
+          {{ status }} {{ deviceName }}
         </p>
         <div class="mt-2 flex items-start gap-2">
           <h1 class="text-3xl font-bold tracking-tight break-words">{{ t.title }}</h1>

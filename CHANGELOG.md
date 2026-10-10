@@ -14,6 +14,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - On phones, a More item in the bottom bar opens Genres, Folders, Playlists, Favourites, History,
   Queue, Devices and Settings, which were not all reachable there before.
 
+### Fixed
+
+- The now-playing page said "Playing on" while playback was paused or stopped; it now says
+  "Playing", "Paused" or "Stopped", or names playback from another app.
+
 ## [0.7.0] - 2026-10-10
 
 ### Added
