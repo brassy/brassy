@@ -20,6 +20,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   own name. Squeezelite is used when it is on; the Devices page switches the protocol, moving a
   queue in progress along.
 
+### Fixed
+
+- Stopping musicd could still take 10 seconds while a player was fetching a track: a player whose
+  buffer is full stops reading, and the stream stayed blocked writing to it. Shutdown now cuts
+  such streams off at once.
+
 ## [0.8.0] - 2026-10-10
 
 ### Added

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/rs/zerolog"
 
@@ -178,5 +179,61 @@ func TestStreamStopsOnShutdown(t *testing.T) {
 	n, _ := io.Copy(io.Discard, resp.Body)
 	if n >= 63<<20 {
 		t.Errorf("the whole file was sent after shutdown (%d more bytes)", n)
+	}
+}
+
+// A player that has filled its buffer stops reading, and the server is left blocked
+// writing to it. Shutdown must still end that stream at once.
+func TestShutdownWithStalledReader(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	audio := filepath.Join(dir, "big.flac")
+	if err := os.WriteFile(audio, make([]byte, 64<<20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.W.Exec(`INSERT INTO library_root(id, path, name) VALUES (1, ?, 'r')`, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.W.Exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
+		container, mime, lossless, added_at, updated_at) VALUES (1, 1, ?, '', ?, 0, 't', 'a', 1000, 'flac', 'flac',
+		'audio/flac', 1, 0, 0)`, audio, 64<<20); err != nil {
+		t.Fatal(err)
+	}
+	serverCtx, cancel := context.WithCancel(ctx)
+	mux := http.NewServeMux()
+	mux.Handle("/stream/{id}", &Handler{Library: library.New(db), Log: zerolog.Nop()})
+	srv := httptest.NewUnstartedServer(mux)
+	srv.Config.BaseContext = func(net.Listener) context.Context { return serverCtx }
+	srv.Start()
+	defer srv.Close()
+
+	// A raw client that reads the headers and a little audio, then stops reading.
+	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.Write([]byte("GET /stream/1 HTTP/1.0\r\n\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(conn, make([]byte, 64<<10)); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond) // let the server fill the socket buffers and block
+
+	cancel()
+	shutdownCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+	defer stop()
+	start := time.Now()
+	if err := srv.Config.Shutdown(shutdownCtx); err != nil {
+		t.Fatalf("shutdown: %v", err)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("shutdown took %v with a stalled reader", d)
 	}
 }

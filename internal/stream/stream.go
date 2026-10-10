@@ -96,9 +96,14 @@ func (h *Handler) ServeTrack(w http.ResponseWriter, r *http.Request, id int64, d
 	}
 	h.Log.Debug().Int64("track", id).Str("remote", r.RemoteAddr).Str("range", r.Header.Get("Range")).
 		Str("method", r.Method).Msg("stream")
-	// ServeContent handles Range, If-Range, HEAD and Content-Length. The reader stops
-	// when the request's context ends, which includes the server shutting down: a
-	// player can take minutes to fetch a track, and shutdown must not wait for it.
+	// A player can take minutes to fetch a track, and shutdown must not wait for it.
+	// When the request's context ends (which includes the server shutting down), a
+	// write blocked on a player that has stopped reading (its buffer is full) is cut
+	// off, and the reader stops.
+	rc := http.NewResponseController(w)
+	stop := context.AfterFunc(r.Context(), func() { _ = rc.SetWriteDeadline(time.Now()) })
+	defer stop()
+	// ServeContent handles Range, If-Range, HEAD and Content-Length.
 	http.ServeContent(w, r, "", f.ModTime().Truncate(time.Second), &ctxReader{ReadSeeker: f, ctx: r.Context()})
 }
 
