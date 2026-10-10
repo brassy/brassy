@@ -9,6 +9,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-10-10
+
 ### Added
 
 - Zip archives in the music folders are scanned like folders, so albums downloaded from Bandcamp
@@ -204,7 +206,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - `log.level` accepts `trace`, which logs every status report from the players.
 - `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.
 
-[Unreleased]: https://github.com/tallica/music-server/compare/v0.5.0...master
+[Unreleased]: https://github.com/tallica/music-server/compare/v0.6.0...master
+[0.6.0]: https://github.com/tallica/music-server/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/tallica/music-server/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/tallica/music-server/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/tallica/music-server/compare/v0.2.0...v0.3.0
