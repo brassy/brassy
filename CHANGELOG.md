@@ -9,6 +9,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Fixed
+
+- After a restart, when a WiiM had moved on to the next track by itself, the player bar showed
+  the previous track's length and stopped at it. musicd now uses the scanned length.
+
 ## [0.4.0] - 2026-10-10
 
 ### Added

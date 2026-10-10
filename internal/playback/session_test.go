@@ -514,13 +514,16 @@ func TestRestoreFollowsRendererThatMovedOn(t *testing.T) {
 	if snap := s2.Snapshot(); snap.Index != 0 {
 		t.Fatalf("restored index = %d, want 0", snap.Index)
 	}
+	// After a gapless switch, a WiiM keeps reporting the previous track's duration;
+	// the scanned one (200 s) must win.
 	p2.status <- PlayerStatus{State: StatePlaying, URI: preloaded, Position: 30 * time.Second,
-		Duration: 200 * time.Second, Volume: -1}
+		Duration: 25 * time.Second, Volume: -1}
 	waitFor(t, "session follows the renderer", func() bool { return s2.Snapshot().Index == 1 })
 	snap := s2.Snapshot()
 	if snap.State != StatePlaying || snap.Track == nil || snap.Track.ID != 2 ||
-		snap.PositionMS < 30000 || snap.PositionMS > 32000 {
-		t.Fatalf("after following: state=%s track=%v pos=%d", snap.State, snap.Track, snap.PositionMS)
+		snap.PositionMS < 30000 || snap.PositionMS > 32000 || snap.DurationMS != 200000 {
+		t.Fatalf("after following: state=%s track=%v pos=%d dur=%d", snap.State, snap.Track, snap.PositionMS,
+			snap.DurationMS)
 	}
 	waitFor(t, "preload of track 3", func() bool {
 		c := p2.Calls()

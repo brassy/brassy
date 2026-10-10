@@ -621,9 +621,14 @@ func (s *Session) adopt(uri string) bool {
 	s.log.Info().Str("uri", uri).Int("index", best).Msg("renderer plays another of our queue entries; following it")
 	if best != s.cur {
 		s.cur = best
-		s.dur = 0
 		s.scrobbled = false
 		s.dirtyState = true
+	}
+	// Use the scanned duration: after a gapless switch, a WiiM keeps reporting the
+	// previous track's duration, which would cap the position at that length.
+	s.dur = 0
+	if t, err := s.svc.lib.Track(s.svc.ctx, trackID); err == nil {
+		s.dur = time.Duration(t.DurationMS) * time.Millisecond
 	}
 	s.curURL = uri
 	s.nextURL, s.nextPos, s.nextTrack = "", -1, 0
