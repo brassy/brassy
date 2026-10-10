@@ -20,6 +20,7 @@ import (
 
 	"github.com/tallica/music-server/internal/artwork"
 	"github.com/tallica/music-server/internal/config"
+	"github.com/tallica/music-server/internal/events"
 	"github.com/tallica/music-server/internal/library"
 	"github.com/tallica/music-server/internal/scanner"
 	"github.com/tallica/music-server/internal/stream"
@@ -39,6 +40,8 @@ type API struct {
 	Scanner *scanner.Scanner
 	Streams *stream.Handler
 	Artwork *artwork.Service
+	// Bus, if set, tells web clients when stars or ratings change.
+	Bus *events.Bus
 	// Context is the server's lifetime context, used for scans started by clients.
 	Context context.Context
 	// ServerVersion is reported as the server's version.

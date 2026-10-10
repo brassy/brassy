@@ -74,16 +74,18 @@ func ftsQuery(q string) string {
 }
 
 const albumCols = `a.id, a.title, a.album_artist, IFNULL(a.year, 0), a.compilation, a.track_count, a.disc_count,
-	a.duration_ms, IFNULL(a.best_format, ''), a.added_at, a.artwork_id, IFNULL(w.color, '')`
+	a.duration_ms, IFNULL(a.best_format, ''), a.added_at, a.artwork_id, IFNULL(w.color, ''),
+	IFNULL(ast.starred_at, 0), IFNULL(ast.rating, 0)`
 
-const albumFrom = ` FROM album a LEFT JOIN artwork w ON w.id = a.artwork_id`
+const albumFrom = ` FROM album a LEFT JOIN artwork w ON w.id = a.artwork_id
+	LEFT JOIN album_stats ast ON ast.album_id = a.id`
 
 func scanAlbum(sc interface{ Scan(...any) error }) (AlbumSummary, error) {
 	var a AlbumSummary
 	var artID sql.NullInt64
 	var color string
 	err := sc.Scan(&a.ID, &a.Title, &a.AlbumArtist, &a.Year, &a.Compilation, &a.TrackCount, &a.DiscCount,
-		&a.DurationMS, &a.BestFormat, &a.AddedAt, &artID, &color)
+		&a.DurationMS, &a.BestFormat, &a.AddedAt, &artID, &color, &a.StarredAt, &a.Rating)
 	if artID.Valid {
 		a.Artwork = &Artwork{ID: artID.Int64, Color: color}
 	}
@@ -218,7 +220,7 @@ func (s *Service) Album(ctx context.Context, id int64) (*Album, error) {
 	var artID sql.NullInt64
 	var color string
 	err := row.Scan(&a.ID, &a.Title, &a.AlbumArtist, &a.Year, &a.Compilation, &a.TrackCount, &a.DiscCount,
-		&a.DurationMS, &a.BestFormat, &a.AddedAt, &artID, &color, &a.OriginalYear, &a.MBID)
+		&a.DurationMS, &a.BestFormat, &a.AddedAt, &artID, &color, &a.StarredAt, &a.Rating, &a.OriginalYear, &a.MBID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("album %d: %w", id, ErrNotFound)
 	}
@@ -275,10 +277,11 @@ const trackCols = `t.id, t.title, t.artist, IFNULL(t.album_id, 0), IFNULL(a.titl
 	IFNULL(t.track_no, 0), IFNULL(t.disc_no, 0), IFNULL(t.year, 0), t.duration_ms, t.codec, t.container, t.mime,
 	IFNULL(t.sample_rate, 0), IFNULL(t.bit_depth, 0), IFNULL(t.channels, 0), IFNULL(t.bitrate, 0), t.lossless,
 	t.size, IFNULL(t.artwork_id, a.artwork_id), IFNULL(w.color, ''), t.rg_track_gain, t.rg_album_gain,
-	IFNULL(t.mbid, ''), t.rel_dir, t.path`
+	IFNULL(t.mbid, ''), t.rel_dir, t.path, IFNULL(tst.starred_at, 0), IFNULL(tst.rating, 0), IFNULL(tst.play_count, 0)`
 
 const trackFrom = ` FROM track t LEFT JOIN album a ON a.id = t.album_id
-	LEFT JOIN artwork w ON w.id = IFNULL(t.artwork_id, a.artwork_id)`
+	LEFT JOIN artwork w ON w.id = IFNULL(t.artwork_id, a.artwork_id)
+	LEFT JOIN track_stats tst ON tst.track_id = t.id`
 
 func scanTrack(sc interface{ Scan(...any) error }) (Track, error) {
 	var t Track
@@ -286,7 +289,8 @@ func scanTrack(sc interface{ Scan(...any) error }) (Track, error) {
 	var color, relDir, path string
 	err := sc.Scan(&t.ID, &t.Title, &t.Artist, &t.AlbumID, &t.Album, &t.AlbumArtist, &t.TrackNo, &t.DiscNo,
 		&t.Year, &t.DurationMS, &t.Codec, &t.Container, &t.MIME, &t.SampleRate, &t.BitDepth, &t.Channels,
-		&t.Bitrate, &t.Lossless, &t.Size, &artID, &color, &t.RGTrackGain, &t.RGAlbumGain, &t.MBID, &relDir, &path)
+		&t.Bitrate, &t.Lossless, &t.Size, &artID, &color, &t.RGTrackGain, &t.RGAlbumGain, &t.MBID, &relDir, &path,
+		&t.StarredAt, &t.Rating, &t.PlayCount)
 	if artID.Valid {
 		t.Artwork = &Artwork{ID: artID.Int64, Color: color}
 	}
@@ -442,7 +446,8 @@ func (s *Service) queryArtists(ctx context.Context, tail string, args ...any) ([
 		(SELECT COUNT(*) FROM album_artist aa WHERE aa.artist_id = ar.id),
 		(SELECT COUNT(*) FROM track_artist ta WHERE ta.artist_id = ar.id AND ta.role = 'artist'),
 		(SELECT a.artwork_id FROM album_artist aa JOIN album a ON a.id = aa.album_id
-		  WHERE aa.artist_id = ar.id AND a.artwork_id IS NOT NULL ORDER BY a.year DESC LIMIT 1)
+		  WHERE aa.artist_id = ar.id AND a.artwork_id IS NOT NULL ORDER BY a.year DESC LIMIT 1),
+		IFNULL((SELECT starred_at FROM artist_stats WHERE artist_id = ar.id), 0)
 		FROM artist ar `+tail, args...)
 	if err != nil {
 		return nil, err
@@ -452,7 +457,7 @@ func (s *Service) queryArtists(ctx context.Context, tail string, args ...any) ([
 	for rows.Next() {
 		var a ArtistSummary
 		var art sql.NullInt64
-		if err := rows.Scan(&a.ID, &a.Name, &a.SortName, &a.AlbumCount, &a.TrackCount, &art); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.SortName, &a.AlbumCount, &a.TrackCount, &art, &a.StarredAt); err != nil {
 			return nil, err
 		}
 		if art.Valid {

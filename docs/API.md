@@ -26,6 +26,15 @@ OpenSubsonic (`/rest/*`) and UPnP are separate and are documented in [PROTOCOLS.
 | GET | `/folders?path=<rootId>/<rel>` | Folder browse (dirs and tracks). An empty path lists the library roots |
 | GET | `/search?q=&types=album,artist,track&limit=` | FTS5 with prefix matching |
 | GET | `/recent/added`, `/recent/played`, `/random/albums` | Home screen shelves |
+| GET | `/most-played/albums`, `/most-played/tracks` | `?limit=`. Albums rank by the summed plays of their tracks; never-played items are left out |
+| GET | `/history?limit=&cursor=` | Plays, newest first: `{ id, playedAt, deviceId?, device?, track }`. `device` is the player's name when it is known; Subsonic scrobbles have `deviceId` `subsonic:<client>` |
+| GET | `/starred` | Starred `{ artists, albums, tracks }`, most recently starred first |
+| PUT/DELETE | `/tracks/{id}/star`, `/albums/{id}/star`, `/artists/{id}/star` | `204`. Starring again keeps the original time |
+| PUT | `/tracks/{id}/rating`, `/albums/{id}/rating`, `/artists/{id}/rating` | `{ rating: 0-5 }`, `204`. `0` removes the rating |
+
+Tracks, albums and artists carry `starredAt` (Unix seconds) when starred. Tracks and albums carry
+`rating` when rated, and tracks carry `playCount` once played. Plays on every player and Subsonic
+scrobbles share one history, and stars and ratings are shared with the Subsonic API.
 
 ## Artwork and streams (outside `/api/v1`, no auth, LAN-guarded)
 
@@ -113,6 +122,7 @@ The client can send `{ "type": "subscribe", "devices": ["uuid:...", "*"] }` and 
 | `queue.changed` | `{ deviceId, version }`. The client refetches the queue |
 | `scan.progress` | `{ scanned, total, current }` |
 | `library.changed` | `{ updateId }`. The client invalidates its caches |
+| `annotations.changed` | Stars or ratings changed, from the web UI or a Subsonic app. The client invalidates its caches |
 | `browser.command` | Sent to a browser player: `{ cmd: "load"\|"play"\|"pause"\|"seek"\|"volume", ... }` |
 
 Browser-player clients report back with

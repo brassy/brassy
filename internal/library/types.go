@@ -47,6 +47,8 @@ type AlbumSummary struct {
 	BestFormat  string   `json:"bestFormat,omitempty"`
 	AddedAt     int64    `json:"addedAt"`
 	Artwork     *Artwork `json:"artwork,omitempty"`
+	StarredAt   int64    `json:"starredAt,omitempty"` // Unix seconds; absent when not starred
+	Rating      int      `json:"rating,omitempty"`    // 1–5; absent when not rated
 }
 
 // Album is an album with its tracks grouped by disc.
@@ -93,6 +95,9 @@ type Track struct {
 	MBID        string      `json:"mbid,omitempty"`
 	RelPath     string      `json:"relPath,omitempty"`
 	Genres      []string    `json:"genres,omitempty"`
+	StarredAt   int64       `json:"starredAt,omitempty"`
+	Rating      int         `json:"rating,omitempty"`
+	PlayCount   int64       `json:"playCount,omitempty"`
 }
 
 // ArtistSummary is an artist in a list.
@@ -103,6 +108,7 @@ type ArtistSummary struct {
 	AlbumCount int      `json:"albumCount"`
 	TrackCount int      `json:"trackCount"`
 	Artwork    *Artwork `json:"artwork,omitempty"`
+	StarredAt  int64    `json:"starredAt,omitempty"`
 }
 
 // Artist is an artist with their albums, grouped.

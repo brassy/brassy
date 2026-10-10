@@ -246,7 +246,8 @@ func (s *Service) ArtistDetails(ctx context.Context, ids []int64) (map[int64]*Ar
 	return out, err
 }
 
-// SetStarred stars or unstars tracks, albums or artists. Unknown ids are ignored.
+// SetStarred stars or unstars tracks, albums or artists. Starring again keeps the
+// original time. Unknown ids fail with ErrNotFound and leave nothing changed.
 func (s *Service) SetStarred(ctx context.Context, k Kind, ids []int64, starred bool) error {
 	table, key, err := statsTable(k)
 	if err != nil {
@@ -258,13 +259,15 @@ func (s *Service) SetStarred(ctx context.Context, k Kind, ids []int64, starred b
 	}
 	return s.db.InTx(ctx, func(tx *sql.Tx) error {
 		for _, id := range ids {
-			// Starring again keeps the original time.
-			_, err := tx.ExecContext(ctx, `INSERT INTO `+table+`(`+key+`, starred_at)
+			res, err := tx.ExecContext(ctx, `INSERT INTO `+table+`(`+key+`, starred_at)
 				SELECT ?, ? WHERE EXISTS (SELECT 1 FROM `+entityTable(k)+` WHERE id = ?)
 				ON CONFLICT(`+key+`) DO UPDATE SET starred_at = CASE WHEN excluded.starred_at IS NULL THEN NULL
 					ELSE IFNULL(starred_at, excluded.starred_at) END`, id, at, id)
 			if err != nil {
 				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return fmt.Errorf("%s %d: %w", k, id, ErrNotFound)
 			}
 		}
 		return nil
@@ -494,4 +497,64 @@ func (s *Service) ArtworkFor(ctx context.Context, k Kind, id int64) (int64, erro
 		return 0, fmt.Errorf("artwork for %s %d: %w", k, id, ErrNotFound)
 	}
 	return art.Int64, nil
+}
+
+// MostPlayedTracks returns the tracks played most often, most played first.
+func (s *Service) MostPlayedTracks(ctx context.Context, limit int) ([]Track, error) {
+	return s.queryTracks(ctx, `SELECT `+trackCols+trackFrom+` WHERE tst.play_count > 0
+		ORDER BY tst.play_count DESC, tst.last_played DESC LIMIT ?`, clampLimit(limit, 20))
+}
+
+// Play is one entry in the play history.
+type Play struct {
+	ID       int64  `json:"id"`
+	PlayedAt int64  `json:"playedAt"`
+	DeviceID string `json:"deviceId,omitempty"`
+	// Device is the player's name, when the player is known.
+	Device string `json:"device,omitempty"`
+	Track  Track  `json:"track"`
+}
+
+// History lists plays, most recent first.
+func (s *Service) History(ctx context.Context, limit int, cursor string) (Page[Play], error) {
+	offset, err := DecodeCursor(cursor)
+	if err != nil {
+		return Page[Play]{}, err
+	}
+	limit = clampLimit(limit, 50)
+	var total int
+	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM play_history`).Scan(&total); err != nil {
+		return Page[Play]{}, err
+	}
+	rows, err := s.db.R.QueryContext(ctx, `SELECT h.id, h.played_at, IFNULL(h.device_id, ''), IFNULL(d.name, ''), `+
+		trackCols+trackFrom+` JOIN play_history h ON h.track_id = t.id LEFT JOIN device d ON d.id = h.device_id
+		ORDER BY h.played_at DESC, h.id DESC LIMIT ? OFFSET ?`, limit, offset)
+	if err != nil {
+		return Page[Play]{}, err
+	}
+	defer rows.Close()
+	items := []Play{}
+	for rows.Next() {
+		var p Play
+		t, err := scanTrack(prefixScanner{rows, []any{&p.ID, &p.PlayedAt, &p.DeviceID, &p.Device}})
+		if err != nil {
+			return Page[Play]{}, err
+		}
+		p.Track = t
+		items = append(items, p)
+	}
+	if err := rows.Err(); err != nil {
+		return Page[Play]{}, err
+	}
+	return Page[Play]{Items: items, Total: total, Next: nextCursor(offset, len(items), total)}, nil
+}
+
+// prefixScanner scans leading columns into head before handing the rest to a row scanner.
+type prefixScanner struct {
+	sc   interface{ Scan(...any) error }
+	head []any
+}
+
+func (p prefixScanner) Scan(dest ...any) error {
+	return p.sc.Scan(append(append([]any{}, p.head...), dest...)...)
 }

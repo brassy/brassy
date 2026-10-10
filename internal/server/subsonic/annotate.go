@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/tallica/music-server/internal/events"
 	"github.com/tallica/music-server/internal/library"
 )
 
@@ -54,7 +55,15 @@ func (a *API) setStarred(c *call, starred bool) (*response, error) {
 			return nil, err
 		}
 	}
+	a.annotated()
 	return ok(), nil
+}
+
+// annotated tells web clients that stars or ratings changed.
+func (a *API) annotated() {
+	if a.Bus != nil {
+		a.Bus.Publish(events.Event{Type: events.AnnotationsChanged, Data: map[string]any{}})
+	}
 }
 
 func (a *API) star(c *call) (*response, error) { return a.setStarred(c, true) }
@@ -81,6 +90,7 @@ func (a *API) setRating(c *call) (*response, error) {
 	if err := a.Library.SetRating(c.ctx, k, id, rating); err != nil {
 		return nil, err
 	}
+	a.annotated()
 	return ok(), nil
 }
 

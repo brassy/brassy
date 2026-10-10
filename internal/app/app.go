@@ -128,7 +128,7 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 	if cfg.Subsonic.Enabled {
 		(&subsonic.API{
 			Log: log.With().Str("component", "subsonic").Logger(), Config: cfg.Subsonic, Library: lib, Scanner: sc,
-			Streams: streams, Artwork: art, Context: ctx, ServerVersion: version.Version,
+			Streams: streams, Artwork: art, Bus: bus, Context: ctx, ServerVersion: version.Version,
 		}).Register(srv.Mux)
 		log.Info().Msg("OpenSubsonic API enabled at /rest")
 	}

@@ -21,7 +21,9 @@ const (
 	QueueChanged   = "queue.changed"
 	ScanProgress   = "scan.progress"
 	LibraryChanged = "library.changed"
-	BrowserCommand = "browser.command"
+	// AnnotationsChanged is sent when stars or ratings change.
+	AnnotationsChanged = "annotations.changed"
+	BrowserCommand     = "browser.command"
 )
 
 // Event is one message on the bus.
