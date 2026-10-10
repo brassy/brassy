@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -246,6 +247,9 @@ func (s *Service) Album(ctx context.Context, id int64) (*Album, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := s.albumFolders(ctx, &a); err != nil {
+		return nil, err
+	}
 	a.Discs = []Disc{}
 	for _, t := range tracks {
 		n := max(t.DiscNo, 1)
@@ -256,6 +260,42 @@ func (s *Service) Album(ctx context.Context, id int64) (*Album, error) {
 		d.Tracks = append(d.Tracks, t)
 	}
 	return &a, nil
+}
+
+// albumFolders fills in where an album's files are, and their total size.
+func (s *Service) albumFolders(ctx context.Context, a *Album) error {
+	rows, err := s.db.R.QueryContext(ctx, `SELECT t.root_id, r.name, r.path, t.rel_dir, COUNT(*), SUM(t.size)
+		FROM track t JOIN library_root r ON r.id = t.root_id WHERE t.album_id = ?
+		GROUP BY t.root_id, t.rel_dir ORDER BY r.name, t.rel_dir`, a.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	a.Folders = []AlbumFolder{}
+	seen := map[AlbumFolder]bool{}
+	for rows.Next() {
+		var f AlbumFolder
+		var rootPath string
+		var n int
+		var size int64
+		if err := rows.Scan(&f.RootID, &f.RootName, &rootPath, &f.Dir, &n, &size); err != nil {
+			return err
+		}
+		a.FileCount += n
+		a.SizeBytes += size
+		// Disc folders belong to the album folder above them.
+		if i := strings.LastIndex(f.Dir, "/"); i >= 0 && DiscFolder.MatchString(f.Dir[i+1:]) {
+			f.Dir = f.Dir[:i]
+		} else if i < 0 && f.Dir != "" && DiscFolder.MatchString(f.Dir) {
+			f.Dir = ""
+		}
+		f.Path = filepath.Join(rootPath, filepath.FromSlash(f.Dir))
+		if !seen[f] {
+			seen[f] = true
+			a.Folders = append(a.Folders, f)
+		}
+	}
+	return rows.Err()
 }
 
 func (s *Service) refs(ctx context.Context, q string, args ...any) ([]ArtistRef, error) {
@@ -359,6 +399,11 @@ func (s *Service) Track(ctx context.Context, id int64) (*Track, error) {
 	for _, g := range gs {
 		t.Genres = append(t.Genres, g.Name)
 	}
+	f, err := s.TrackFile(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	t.Path, t.FileModifiedAt = f.Path, f.MTime
 	return &t, nil
 }
 

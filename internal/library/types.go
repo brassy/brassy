@@ -3,7 +3,13 @@
 // results to their own formats.
 package library
 
-import "errors"
+import (
+	"errors"
+	"regexp"
+)
+
+// DiscFolder matches disc subfolders such as "CD1" or "Disc 2"; the second group is the number.
+var DiscFolder = regexp.MustCompile(`(?i)^(cd|disc|disk)\s*(\d+)`)
 
 // ErrNotFound is returned when an entity does not exist.
 var ErrNotFound = errors.New("not found")
@@ -60,6 +66,21 @@ type Album struct {
 	Artists      []ArtistRef `json:"artists"`
 	Genres       []Genre     `json:"genres"`
 	Discs        []Disc      `json:"discs"`
+	// Folders are where the album's files are: usually one folder or zip archive,
+	// with disc subfolders ("CD1", "CD2") counted as their parent.
+	Folders   []AlbumFolder `json:"folders"`
+	SizeBytes int64         `json:"sizeBytes"`
+	FileCount int           `json:"fileCount"`
+}
+
+// AlbumFolder is a folder, or zip archive, that holds an album's files.
+type AlbumFolder struct {
+	RootID   int64  `json:"rootId"`
+	RootName string `json:"rootName"`
+	// Dir is relative to the music folder, with forward slashes; "" is the music folder itself.
+	Dir string `json:"dir"`
+	// Path is the folder's absolute path on the server.
+	Path string `json:"path"`
 }
 
 // Disc is one disc of an album.
@@ -99,6 +120,10 @@ type Track struct {
 	StarredAt   int64       `json:"starredAt,omitempty"`
 	Rating      int         `json:"rating,omitempty"`
 	PlayCount   int64       `json:"playCount,omitempty"`
+	// Path and FileModifiedAt are only set for a single track (GET /tracks/{id}):
+	// the absolute path on the server and the file's modification time.
+	Path           string `json:"path,omitempty"`
+	FileModifiedAt int64  `json:"fileModifiedAt,omitempty"`
 }
 
 // ArtistSummary is an artist in a list.

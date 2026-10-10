@@ -843,6 +843,11 @@ export interface components {
             inArchive?: boolean;
         };
         Album: components["schemas"]["AlbumSummary"] & {
+            /** @description Where the files are; disc subfolders count as their parent */
+            folders: components["schemas"]["AlbumFolder"][];
+            /** Format: int64 */
+            sizeBytes: number;
+            fileCount: number;
             originalYear?: number;
             mbid?: string;
             artists: components["schemas"]["ArtistRef"][];
@@ -851,6 +856,15 @@ export interface components {
                 number: number;
                 tracks: components["schemas"]["Track"][];
             }[];
+        };
+        AlbumFolder: {
+            /** Format: int64 */
+            rootId: number;
+            rootName: string;
+            /** @description Relative to the music folder, with forward slashes; "" is the music folder itself */
+            dir: string;
+            /** @description Absolute path on the server */
+            path: string;
         };
         AlbumPage: {
             items: components["schemas"]["AlbumSummary"][];
@@ -901,6 +915,13 @@ export interface components {
              * @description Absent when never played
              */
             playCount?: number;
+            /** @description Absolute path on the server; only from GET /tracks/{id}. Files in zip archives look like <dir>/Album.zip/<entry> */
+            path?: string;
+            /**
+             * Format: int64
+             * @description Unix seconds; only from GET /tracks/{id}
+             */
+            fileModifiedAt?: number;
         };
         ArtistSummary: {
             /** Format: int64 */

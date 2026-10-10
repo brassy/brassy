@@ -44,7 +44,7 @@ On mobile (under 768 px), the sidebar becomes a bottom tab bar, and the now-play
 |---|---|---|
 | `/` | Home | Shelves: recently added, recently played, most played, favourite albums, random albums |
 | `/albums` | Album grid | Virtualized grid. Sort and filter (genre, decade, hi-res). A–Z jump |
-| `/albums/:id` | Album detail | Cover, metadata, format badges (and a ZIP badge for albums played from a zip archive, also on album cards), disc/track list. Play, shuffle, add to queue and play next actions |
+| `/albums/:id` | Album detail | Cover, metadata, location (music folder › album folder, linked to the folder browser; full path on hover; size and file count), format badges (and a ZIP badge for albums played from a zip archive, also on album cards), disc/track list. Play, shuffle, add to queue and play next actions. Track menus everywhere have "File info" (file name, path, format and quality, size, ReplayGain); hovering a title shows the file name |
 | `/artists`, `/artists/:id` | Artists | List, then a detail page with sections (albums, compilations, appears on) |
 | `/genres/:id` | Genre | Albums in the genre |
 | `/folders/*path` | Folder browser | Filesystem view for folder-organized libraries. Zip archives show an archive icon and a ZIP badge, without the `.zip` |
@@ -52,7 +52,7 @@ On mobile (under 768 px), the sidebar becomes a bottom tab bar, and the now-play
 | `/favourites` | Favourites | Starred tracks, albums and artists. A heart on album, artist and now-playing pages and on track rows stars them; albums also take a 1–5 rating |
 | `/history` | History | Most played tracks, then every play with its time and player, 50 at a time |
 | `/search?q=` | Search | Grouped results (artists, albums, tracks). Instant search with a 150 ms debounce |
-| `/now-playing` | Now playing | Large art, technical info (codec, rate, depth, bitrate, "bit-perfect" or "transcoded" badge) |
+| `/now-playing` | Now playing | Large art, technical info (codec, rate, depth, bitrate, "bit-perfect" or "transcoded" badge, ZIP badge, path with a copy button for the full path) |
 | `/queue` | Queue | Drag-to-reorder, remove, clear, save as playlist |
 | `/devices` | Devices | Discovered players with status, driver, profile and rename. "Move playback here" moves whatever is playing (the selected player's session, or else any playing one) to that player |
 | `/settings` | Settings | Music folders, rescan, protocol toggles, users, about |

@@ -4,6 +4,7 @@ type S = components['schemas'];
 
 export type AlbumSummary = S['AlbumSummary'];
 export type Album = S['Album'];
+export type AlbumFolder = S['AlbumFolder'];
 export type Track = S['Track'];
 export type ArtistSummary = S['ArtistSummary'];
 export type Artist = S['Artist'];
