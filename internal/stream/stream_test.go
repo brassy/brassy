@@ -237,3 +237,61 @@ func TestShutdownWithStalledReader(t *testing.T) {
 		t.Errorf("shutdown took %v with a stalled reader", d)
 	}
 }
+
+// OnDone reports how far each stream got, including where a Range started.
+func TestDelivery(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	audio := filepath.Join(dir, "a.flac")
+	if err := os.WriteFile(audio, make([]byte, 1000), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.W.Exec(`INSERT INTO library_root(id, path, name) VALUES (1, ?, 'r')`, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.W.Exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
+		container, mime, lossless, added_at, updated_at) VALUES (7, 1, ?, '', 1000, 0, 't', 'a', 1000, 'flac', 'flac',
+		'audio/flac', 1, 0, 0)`, audio); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan Delivery, 4)
+	mux := http.NewServeMux()
+	mux.Handle("/stream/{id}", &Handler{Library: library.New(db), Log: zerolog.Nop(), OnDone: func(d Delivery) { got <- d }})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	get := func(rng string) Delivery {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/stream/7", nil)
+		if rng != "" {
+			req.Header.Set("Range", rng)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		select {
+		case d := <-got:
+			return d
+		case <-time.After(2 * time.Second):
+			t.Fatal("no delivery reported")
+		}
+		return Delivery{}
+	}
+	if d := get(""); d.TrackID != 7 || d.From != 0 || d.Sent != 1000 || !d.Complete() || d.Addr != "127.0.0.1" {
+		t.Errorf("whole: %+v", d)
+	}
+	if d := get("bytes=600-"); d.From != 600 || d.Sent != 400 || d.End() != 1000 || !d.Complete() {
+		t.Errorf("from 600: %+v", d)
+	}
+	if d := get("bytes=100-199"); d.From != 100 || d.Sent != 100 || d.Complete() {
+		t.Errorf("part: %+v", d)
+	}
+}

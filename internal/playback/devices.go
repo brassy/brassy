@@ -27,16 +27,16 @@ type DeviceSettings struct {
 	// Volume is the last volume of a player whose volume musicd applies itself
 	// (Slimproto), restored when it connects again.
 	Volume *int `json:"volume,omitempty"`
-	// Stream is where the stream a Slimproto player plays started, to continue it
-	// after a restart (the player only counts from the start of its stream).
-	Stream *StreamStart `json:"stream,omitempty"`
+	// Delivered is how far the last stream sent to a Slimproto player got, to
+	// continue it after a restart.
+	Delivered *Delivered `json:"delivered,omitempty"`
 }
 
-// StreamStart is where a player's current stream starts within its track.
-type StreamStart struct {
-	TrackID int64 `json:"trackId"`
-	Byte    int64 `json:"byte"` // file offset of the first byte sent
-	AtMS    int64 `json:"atMs"` // the track time the stream starts at
+// Delivered is how far a stream sent to a player got.
+type Delivered struct {
+	TrackID  int64 `json:"trackId"`
+	End      int64 `json:"end"` // the file offset after the last byte sent
+	Complete bool  `json:"complete"`
 }
 
 // Endpoint is one driver through which a physical player can be reached.
@@ -489,29 +489,34 @@ func (r *Registry) SaveVolume(ctx context.Context, id string, pct int) error {
 	return r.persist(ctx, dev)
 }
 
-// SavedStream returns where the player's current stream started, if saved.
-func (r *Registry) SavedStream(id string) (StreamStart, bool) {
+// LastDelivered returns how far the last stream sent to a player got, if saved.
+func (r *Registry) LastDelivered(id string) (Delivered, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	if e, ok := r.devices[id]; ok && e.dev.Settings.Stream != nil {
-		return *e.dev.Settings.Stream, true
+	if e, ok := r.devices[id]; ok && e.dev.Settings.Delivered != nil {
+		return *e.dev.Settings.Delivered, true
 	}
-	return StreamStart{}, false
+	return Delivered{}, false
 }
 
-// SaveStream remembers where the player's current stream started.
-func (r *Registry) SaveStream(ctx context.Context, id string, st StreamStart) error {
+// SaveDelivered remembers how far the last stream sent to the player at addr through
+// driver got. Streams to other addresses (or players of other drivers) are ignored.
+func (r *Registry) SaveDelivered(ctx context.Context, addr, driver string, d Delivered) error {
 	r.mu.Lock()
-	e, ok := r.devices[id]
-	if !ok {
-		r.mu.Unlock()
-		return fmt.Errorf("%w: %s", ErrNoDevice, id)
+	var e *deviceEntry
+	for _, x := range r.devices {
+		// Not only online players: at shutdown the player's connection may close
+		// before the stream it was fetching reports how far it got.
+		if x.dev.Driver == driver && x.dev.Address != "" && x.dev.Address == addr {
+			e = x
+			break
+		}
 	}
-	if e.dev.Settings.Stream != nil && *e.dev.Settings.Stream == st {
+	if e == nil {
 		r.mu.Unlock()
 		return nil
 	}
-	e.dev.Settings.Stream = &st
+	e.dev.Settings.Delivered = &d
 	dev := e.dev
 	r.mu.Unlock()
 	return r.persist(ctx, dev)

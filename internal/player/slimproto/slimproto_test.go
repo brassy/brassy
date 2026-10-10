@@ -397,7 +397,7 @@ func TestEstimatedSeek(t *testing.T) {
 	p := &Player{log: zerolog.Nop()}
 	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1", MIME: "audio/flac", Duration: 60 * time.Second,
 		Meta: playback.TrackMeta{Size: 6000}}
-	f, at, _, err := p.startFrame(item, 10*time.Second, true)
+	f, at, err := p.startFrame(item, 10*time.Second, true)
 	if err != nil || at != 10*time.Second || !strings.Contains(string(f[24:]), "Range: bytes=1000-") {
 		t.Errorf("estimate: %q %v %v", f, at, err)
 	}
@@ -451,159 +451,121 @@ func TestPlayingBeforeConnecting(t *testing.T) {
 }
 
 // statOrphan is a STAT from a player playing a stream it got before connecting:
-// buffered input and output, and bytes received.
-func statOrphan(elapsedMS uint32, received uint64, buffered uint32) []byte {
+// buffered input (0 once it has decoded all it got) and output.
+func statOrphan(elapsedMS uint32, buffered uint32) []byte {
 	b := statFull("STMt", elapsedMS)
 	binary.BigEndian.PutUint32(b[11:15], buffered)
-	binary.BigEndian.PutUint64(b[15:23], received)
 	return b
 }
 
-// Playback kept going across a restart continues without a gap: the rest of the
-// track, from the frame the cut stream ended in, follows as the next stream.
-func TestContinueAcrossRestart(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "t.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	reg := playback.NewRegistry(db, nil, zerolog.Nop())
-	online := make(chan playback.Player, 2)
-	reg.OnChange(func(_ string, p playback.Player) {
-		if p != nil {
-			online <- p
-		}
-	})
-	srv := New(Options{Log: zerolog.Nop(), Registry: reg, ListenAddr: "127.0.0.1:0",
-		// The cut at byte 5100 is in the frame at byte 5000, which starts at 40 s.
-		FrameAt: func(_ context.Context, id int64, off int64) (int64, time.Duration, error) {
-			if id != 7 || off != 5100 {
-				return 0, 0, errors.New("unexpected lookup")
-			}
-			return 5000, 40 * time.Second, nil
-		}})
-	go func() { _ = srv.Run(ctx) }()
-	for srv.Addr() == nil {
-		time.Sleep(10 * time.Millisecond)
-	}
-	item := playback.StreamItem{TrackID: 7, URL: "http://192.168.1.10:8080/stream/7?s=t&n=1", MIME: "audio/flac",
-		Duration: 4 * time.Minute, Meta: playback.TrackMeta{Size: 24000}}
-
-	f := dialFake(t, srv.Addr(), net.HardwareAddr{0x02, 0, 0, 0, 2, 1})
-	defer f.conn.Close()
-	f.expect("audg", 0)
-	p := <-online
-	f.send("STAT", statOrphan(30000, 5100, 2000))
-	f.send("STAT", statOrphan(31000, 5100, 1000))
-	waitStatus(t, p.Status(), "orphan playing", func(s playback.PlayerStatus) bool { return s.State == playback.StatePlaying })
-
-	it := item
-	it.StartAt = 31 * time.Second
-	if err := p.Load(ctx, it, true); err != nil {
-		t.Fatal(err)
-	}
-	// Nothing is stopped or restarted while the buffered audio plays.
-	select {
-	case fr := <-f.frames:
-		t.Fatalf("sent %s %q before the cut stream was decoded", fr.op, fr.data)
-	case <-time.After(100 * time.Millisecond):
-	}
-	waitStatus(t, p.Status(), "playing the current entry", func(s playback.PlayerStatus) bool {
-		return s.State == playback.StatePlaying && s.URI == item.URL && s.Position == 31*time.Second
-	})
-	f.event("STMd", 35000)
-	cont := f.expect("strm", cmdStart)
-	if got := string(cont.data[24:]); !strings.Contains(got, "GET /stream/7?s=t&n=1") || !strings.Contains(got, "Range: bytes=5000-") {
-		t.Errorf("continuation: %q", got)
-	}
-	f.event("STMs", 0)
-	f.event("STMt", 2000)
-	waitStatus(t, p.Status(), "position in the continuation", func(s playback.PlayerStatus) bool {
-		return s.URI == item.URL && s.Position == 42*time.Second
-	})
-
-	// The start of the stream that played was saved when it started (at STMs).
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		if st, ok := reg.SavedStream(p.ID()); ok && st.TrackID == 7 && st.Byte == 5000 && st.AtMS == 40000 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("stream start not saved")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-
-	// A stream that started after a seek, with no saved start, cannot be continued
-	// by its byte count: it is started again at the session's position.
-	g := dialFake(t, srv.Addr(), net.HardwareAddr{0x02, 0, 0, 0, 2, 2})
-	defer g.conn.Close()
-	g.expect("audg", 0)
-	q := <-online
-	g.send("STAT", statOrphan(10000, 5100, 2000))
-	g.send("STAT", statOrphan(11000, 5100, 2000))
-	waitStatus(t, q.Status(), "orphan playing", func(s playback.PlayerStatus) bool { return s.State == playback.StatePlaying })
-	it.StartAt = 90 * time.Second
-	if err := q.Load(ctx, it, true); err != nil {
-		t.Fatal(err)
-	}
-	g.expect("strm", cmdStop)
-	g.expect("strm", cmdStart)
+// restartHarness is a server whose single player connected while still playing
+// from before a restart, after musicd sent it stream d.
+type restartHarness struct {
+	f   *fakePlayer
+	p   playback.Player
+	reg *playback.Registry
 }
 
-// With the start of the stream saved by the previous run, a stream that began
-// part-way into the track continues from the right place.
-func TestContinueStreamThatStartedPartWay(t *testing.T) {
+func newRestartHarness(t *testing.T, d playback.Delivered, buffered uint32,
+	frameAt func(context.Context, int64, int64) (int64, time.Duration, error)) *restartHarness {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(func() { db.Close() })
 	reg := playback.NewRegistry(db, nil, zerolog.Nop())
-	id := "slimproto:02:00:00:00:03:01"
-	if err := reg.Ensure(ctx, playback.PlayerInfo{ID: id, Driver: "slimproto"}); err != nil {
-		t.Fatal(err)
-	}
-	// The previous run started the stream at byte 20000, 170 s into track 7.
-	if err := reg.SaveStream(ctx, id, playback.StreamStart{TrackID: 7, Byte: 20000, AtMS: 170000}); err != nil {
-		t.Fatal(err)
-	}
 	online := make(chan playback.Player, 1)
 	reg.OnChange(func(_ string, p playback.Player) {
 		if p != nil {
 			online <- p
 		}
 	})
-	srv := New(Options{Log: zerolog.Nop(), Registry: reg, ListenAddr: "127.0.0.1:0",
-		FrameAt: func(_ context.Context, _ int64, off int64) (int64, time.Duration, error) {
-			if off != 20000+3100 {
-				return 0, 0, errors.New("unexpected offset")
-			}
-			return 23000, 190 * time.Second, nil
-		}})
+	srv := New(Options{Log: zerolog.Nop(), Registry: reg, ListenAddr: "127.0.0.1:0", FrameAt: frameAt})
 	go func() { _ = srv.Run(ctx) }()
 	for srv.Addr() == nil {
 		time.Sleep(10 * time.Millisecond)
 	}
-	f := dialFake(t, srv.Addr(), net.HardwareAddr{0x02, 0, 0, 0, 3, 1})
-	defer f.conn.Close()
+	f := dialFake(t, srv.Addr(), net.HardwareAddr{0x02, 0, 0, 0, 2, 1})
+	t.Cleanup(func() { f.conn.Close() })
 	f.expect("audg", 0)
 	p := <-online
-	f.send("STAT", statOrphan(3000, 3100, 0))
-	f.send("STAT", statOrphan(4000, 3100, 0))
-	waitStatus(t, p.Status(), "orphan playing", func(s playback.PlayerStatus) bool { return s.State == playback.StatePlaying })
-	item := playback.StreamItem{TrackID: 7, URL: "http://192.168.1.10:8080/stream/7?s=t&n=1", MIME: "audio/flac",
-		Duration: 4 * time.Minute, Meta: playback.TrackMeta{Size: 24000}, StartAt: 174 * time.Second}
-	if err := p.Load(ctx, item, true); err != nil {
+	// The stream handler recorded how far the last stream to this address got.
+	if err := reg.SaveDelivered(ctx, "127.0.0.1", "slimproto", d); err != nil {
 		t.Fatal(err)
 	}
-	// Its stream buffer is drained, so the rest follows at once, from the right frame.
-	if got := string(f.expect("strm", cmdStart).data[24:]); !strings.Contains(got, "Range: bytes=23000-") {
+	f.send("STAT", statOrphan(30000, buffered))
+	f.send("STAT", statOrphan(31000, buffered))
+	waitStatus(t, p.Status(), "orphan playing", func(s playback.PlayerStatus) bool { return s.State == playback.StatePlaying })
+	return &restartHarness{f: f, p: p, reg: reg}
+}
+
+var restartItem = playback.StreamItem{TrackID: 7, URL: "http://192.168.1.10:8080/stream/7?s=t&n=1", MIME: "audio/flac",
+	Duration: 4 * time.Minute, Meta: playback.TrackMeta{Size: 24000}, StartAt: 31 * time.Second}
+
+// A stream cut by the restart continues without a gap: the rest of the track, from
+// the frame the cut came in, follows as the next stream.
+func TestContinueCutStream(t *testing.T) {
+	ctx := context.Background()
+	h := newRestartHarness(t, playback.Delivered{TrackID: 7, End: 5100}, 2000,
+		func(_ context.Context, id int64, off int64) (int64, time.Duration, error) {
+			if id != 7 || off != 5100 {
+				return 0, 0, errors.New("unexpected lookup")
+			}
+			return 5000, 40 * time.Second, nil
+		})
+	if err := h.p.Load(ctx, restartItem, true); err != nil {
+		t.Fatal(err)
+	}
+	// Nothing is stopped or restarted while the buffered audio plays.
+	select {
+	case fr := <-h.f.frames:
+		t.Fatalf("sent %s %q before the cut stream was decoded", fr.op, fr.data)
+	case <-time.After(100 * time.Millisecond):
+	}
+	waitStatus(t, h.p.Status(), "playing the current entry", func(s playback.PlayerStatus) bool {
+		return s.State == playback.StatePlaying && s.URI == restartItem.URL && s.Position == 31*time.Second
+	})
+	h.f.event("STMd", 35000)
+	if got := string(h.f.expect("strm", cmdStart).data[24:]); !strings.Contains(got, "Range: bytes=5000-") {
 		t.Errorf("continuation: %q", got)
 	}
-	waitStatus(t, p.Status(), "position", func(s playback.PlayerStatus) bool { return s.Position == 174*time.Second })
+	h.f.event("STMs", 0)
+	h.f.event("STMt", 2000)
+	waitStatus(t, h.p.Status(), "position in the continuation", func(s playback.PlayerStatus) bool {
+		return s.URI == restartItem.URL && s.Position == 42*time.Second
+	})
+}
+
+// A track sent whole before the restart is taken over as it plays, and the next
+// track follows gaplessly; its decoder is done (the stream buffer is drained).
+func TestTakeOverCompleteStream(t *testing.T) {
+	ctx := context.Background()
+	h := newRestartHarness(t, playback.Delivered{TrackID: 7, End: 24000, Complete: true}, 0, nil)
+	if err := h.p.Load(ctx, restartItem, true); err != nil {
+		t.Fatal(err)
+	}
+	waitStatus(t, h.p.Status(), "playing", func(s playback.PlayerStatus) bool {
+		return s.State == playback.StatePlaying && s.URI == restartItem.URL
+	})
+	next := playback.StreamItem{TrackID: 8, URL: "http://192.168.1.10:8080/stream/8?s=t&n=2", MIME: "audio/flac"}
+	if err := h.p.SetNext(ctx, &next); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(h.f.expect("strm", cmdStart).data[24:]); !strings.HasPrefix(got, "GET /stream/8?") {
+		t.Errorf("next track: %q", got)
+	}
+}
+
+// When the last stream was for another track (the next one was already being
+// fetched), the current entry is started again.
+func TestRestartWhenTheLastStreamWasAnother(t *testing.T) {
+	h := newRestartHarness(t, playback.Delivered{TrackID: 8, End: 100}, 2000, nil)
+	if err := h.p.Load(context.Background(), restartItem, true); err != nil {
+		t.Fatal(err)
+	}
+	h.f.expect("strm", cmdStop)
+	h.f.expect("strm", cmdStart)
 }

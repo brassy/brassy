@@ -385,15 +385,15 @@ answers discovery and accepts players on UDP and TCP 3483.
   fetching was cut. When it reconnects still playing (buffered output and an elapsed time that
   moves across two reports), the driver reports it playing with no URI, and the restored session
   loads its current entry again at that position (or at the persisted one, if the elapsed time
-  is more than 5 s behind it). For FLAC the driver does not restart the player: `STAT` bytes
-  received equals the file bytes it got (verified on a WiiM), so `flacseek.FrameBefore` finds the
-  frame the cut stream ended in, and the rest of the track from there is sent as the next stream
-  when the cut one is decoded, with no gap. As a player counts bytes and time from the start of
-  its stream, the driver saves where each stream starts (`settings.stream`: track, byte offset,
-  track time) when it starts playing, and adds that after a restart, so streams begun after a
-  seek or an earlier continuation continue too. It falls back to a restart (a short gap) without
-  a saved start for a stream that began part-way, when the cut is not ahead of what plays, or for
-  other formats.
+  is more than 5 s behind it). The driver does not restart the player. The stream handler
+  records how far each stream got (track, end offset, finished or not) for the player at that
+  address, also when shutdown cuts it off. If the last stream was cut, `flacseek.FrameBefore`
+  finds the frame the cut came in, and the rest of the track from there is sent as the next
+  stream when the cut one is decoded, with no gap. If it was sent whole, the playing track is
+  simply taken over and the next one follows gaplessly. The player's own counters are not used:
+  between a cut stream and its continuation, its elapsed time and bytes received describe
+  different streams. It falls back to a restart (a short gap) when the last stream was for
+  another track, when the cut is not ahead of what plays, or for other formats.
 
 ### Observed on a WiiM Pro Plus (firmware 4.8.827634)
 

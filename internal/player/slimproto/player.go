@@ -35,7 +35,6 @@ var (
 type track struct {
 	item   playback.StreamItem
 	offset time.Duration // where the stream starts within the track
-	from   int64         // the file offset of its first byte
 }
 
 // Player is one connected Slimproto player.
@@ -74,8 +73,7 @@ type Player struct {
 	orphanSeen    bool // one report seen; a second tells playing from paused
 	orphanElapsed time.Duration
 	orphanPaused  bool
-	orphanBytes   int64 // bytes of the orphan stream the player received
-	orphanDrained bool  // its stream buffer was empty: it has decoded all it got
+	orphanDrained bool // its stream buffer was empty: it has decoded all it got
 	// cont continues a track whose stream was cut by a restart: the rest of it,
 	// sent as the next stream once the cut one is decoded, so it plays on without
 	// a gap.
@@ -129,10 +127,10 @@ func (p *Player) send(op string, data []byte) error {
 }
 
 // startFrame builds the strm s that plays item from offset, and returns where
-// playback will really start and the file offset it starts at.
-func (p *Player) startFrame(item playback.StreamItem, offset time.Duration, autostart bool) ([]byte, time.Duration, int64, error) {
+// playback will really start.
+func (p *Player) startFrame(item playback.StreamItem, offset time.Duration, autostart bool) ([]byte, time.Duration, error) {
 	if _, err := formatByte(item.MIME); err != nil {
-		return nil, 0, 0, err
+		return nil, 0, err
 	}
 	var from int64
 	if offset > 0 {
@@ -153,7 +151,7 @@ func (p *Player) startFrame(item playback.StreamItem, offset time.Duration, auto
 		}
 	}
 	f, err := streamFrame(item, from, autostart)
-	return f, offset, from, err
+	return f, offset, err
 }
 
 // streamFrame builds the strm s that plays item from byte offset from.
@@ -179,12 +177,12 @@ func streamFrame(item playback.StreamItem, from int64, autostart bool) ([]byte, 
 
 // start stops whatever plays and starts cur, resending until the player confirms.
 func (p *Player) start(item playback.StreamItem, offset time.Duration, autoplay bool) error {
-	f, offset, from, err := p.startFrame(item, offset, autoplay)
+	f, offset, err := p.startFrame(item, offset, autoplay)
 	if err != nil {
 		return err
 	}
 	p.mu.Lock()
-	p.cur = &track{item: item, offset: offset, from: from}
+	p.cur = &track{item: item, offset: offset}
 	p.orphan, p.orphanSeen = false, false
 	p.cont, p.contFrame = nil, nil
 	p.nextSent = nil
@@ -219,58 +217,62 @@ func (p *Player) Load(_ context.Context, item playback.StreamItem, autoplay bool
 	return p.start(item, item.StartAt, autoplay)
 }
 
-// continueOrphan takes over playback the player kept going from before a restart:
-// it plays on from its buffer, and the rest of the track, from the frame the cut
-// stream ended in, follows as the next stream, without a gap.
+// continueOrphan takes over playback the player kept going from before a restart.
+// It plays on from its buffer. If the stream it was fetching was cut off, the rest of
+// the track follows as the next stream, from the frame the cut came in, without a
+// gap; if the track had been sent whole, nothing needs to follow but the next track.
 func (p *Player) continueOrphan(item playback.StreamItem) error {
-	if p.frameAt == nil {
-		return errors.New("no frame lookup")
+	if p.volumes == nil {
+		return errors.New("no record of the streams sent")
+	}
+	// musicd recorded how far the last stream to this player got; the player's own
+	// counters cover only its current stream, which may not be the one that was cut.
+	d, ok := p.volumes.LastDelivered(p.id)
+	if !ok || d.TrackID != item.TrackID {
+		return errors.New("the last stream sent before the restart was for another track")
 	}
 	p.mu.Lock()
-	received, elapsed, drained := p.orphanBytes, p.orphanElapsed, p.orphanDrained
+	elapsed, drained := p.orphanElapsed, p.orphanDrained
 	p.mu.Unlock()
-	// The player counts bytes and time from the start of the stream it fetched. The
-	// previous run saved where that stream started (after a seek, or a continuation
-	// like this one, it is part-way into the track).
-	var start playback.StreamStart
-	if p.volumes != nil {
-		if s, ok := p.volumes.SavedStream(p.id); ok && s.TrackID == item.TrackID {
-			start = s
+	// The position comes from the session (its saved one, or the player's elapsed
+	// time); the player's elapsed time moves it on from here.
+	cur := &track{item: item, offset: max(0, item.StartAt-elapsed)}
+	var cont *track
+	var f []byte
+	if !d.Complete {
+		if p.frameAt == nil {
+			return errors.New("no frame lookup")
 		}
-	}
-	base := time.Duration(start.AtMS) * time.Millisecond
-	elapsed += base
-	// Without a saved start, a stream that began part-way shows as elapsed time far
-	// behind the position the session asks for.
-	if item.StartAt > elapsed+5*time.Second {
-		return errors.New("the stream before the restart started part-way into the track")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	off, at, err := p.frameAt(ctx, item.TrackID, start.Byte+received)
-	cancel()
-	if err != nil {
-		return err
-	}
-	// The cut must be ahead of what plays, by no more than the player buffers.
-	if at < elapsed || at > elapsed+5*time.Minute {
-		return fmt.Errorf("the stream before the restart ends at %v, while %v plays", at, elapsed)
-	}
-	f, err := streamFrame(item, off, true)
-	if err != nil {
-		return err
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		off, at, err := p.frameAt(ctx, item.TrackID, d.End)
+		cancel()
+		if err != nil {
+			return err
+		}
+		// The cut must be ahead of what plays, by no more than the player buffers.
+		if at+2*time.Second < item.StartAt || at > item.StartAt+5*time.Minute {
+			return fmt.Errorf("the stream before the restart ends at %v, while %v plays", at, item.StartAt)
+		}
+		if f, err = streamFrame(item, off, true); err != nil {
+			return err
+		}
+		cont = &track{item: item, offset: at}
+		p.log.Info().Dur("from", at).Int64("byte", off).Msg("continuing the stream from before the restart")
+	} else {
+		p.log.Info().Msg("the playing track was sent whole before the restart; taking it over")
 	}
 	p.mu.Lock()
-	p.cur = &track{item: item, offset: base, from: start.Byte}
-	p.nextSent = nil
+	p.cur, p.nextSent = cur, nil
 	p.decoded, p.nextDecoded, p.ended, p.stopped, p.paused = false, false, false, false, false
-	p.started, p.elapsed = true, elapsed-base
+	p.started, p.elapsed = true, elapsed
 	p.orphan, p.orphanSeen = false, false
 	p.pending, p.lastErr = nil, nil
-	p.cont, p.contFrame = &track{item: item, offset: at, from: off}, f
+	p.cont, p.contFrame = cont, f
+	// A drained stream buffer means the decoder has had all it got: no STMd will
+	// come for it, so what follows can be sent at once.
+	p.decoded = drained
 	p.mu.Unlock()
-	p.log.Info().Dur("from", at).Int64("byte", off).Msg("continuing the stream from before the restart")
 	if drained {
-		// It has decoded everything it got, so no STMd will come for it.
 		if err := p.sendNext(); err != nil {
 			return err
 		}
@@ -322,7 +324,7 @@ func (p *Player) sendNext() error {
 	p.next = nil
 	p.nextSent = &track{item: item}
 	p.mu.Unlock()
-	f, _, _, err := p.startFrame(item, 0, true)
+	f, _, err := p.startFrame(item, 0, true)
 	if err != nil {
 		p.mu.Lock()
 		p.nextSent = nil
@@ -420,7 +422,7 @@ func (p *Player) position() time.Duration {
 
 // handleStat updates the state from a STAT report and passes it on.
 func (p *Player) handleStat(s *Stat) {
-	var sendNext, saveStream bool
+	var sendNext bool
 	p.mu.Lock()
 	switch s.Event {
 	case "STMc", "STMe", "STMh", "STMl":
@@ -434,7 +436,6 @@ func (p *Player) handleStat(s *Stat) {
 			p.elapsed = 0
 		}
 		p.started, p.stopped, p.ended = true, false, false
-		saveStream = p.cur != nil
 	case "STMd":
 		// The decoder works ahead: once the next track is sent, its STMd can come
 		// before it starts.
@@ -472,7 +473,7 @@ func (p *Player) handleStat(s *Stat) {
 		}
 		if active {
 			p.orphanSeen, p.orphanElapsed = true, el
-			p.orphanBytes, p.orphanDrained = int64(s.BytesReceived), s.BufferFullness == 0
+			p.orphanDrained = s.BufferFullness == 0
 		}
 	}
 	if s.Event == "STMt" || s.Event == "STMs" || s.Event == "STMp" || s.Event == "STMr" || s.Event == "STMu" {
@@ -483,20 +484,7 @@ func (p *Player) handleStat(s *Stat) {
 			p.elapsed = time.Duration(s.ElapsedMS) * time.Millisecond
 		}
 	}
-	var started playback.StreamStart
-	if saveStream {
-		started = playback.StreamStart{TrackID: p.cur.item.TrackID, Byte: p.cur.from, AtMS: p.cur.offset.Milliseconds()}
-	}
 	p.mu.Unlock()
-	if saveStream && p.volumes != nil {
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			if err := p.volumes.SaveStream(ctx, p.id, started); err != nil {
-				p.log.Warn().Err(err).Msg("save stream start")
-			}
-		}()
-	}
 	if sendNext {
 		if err := p.sendNext(); err != nil {
 			p.log.Warn().Err(err).Msg("send next track")
