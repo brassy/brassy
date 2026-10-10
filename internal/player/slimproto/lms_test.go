@@ -199,6 +199,8 @@ func TestControl(t *testing.T) {
 		{playing, "playlist shuffle 0", "shuffle false"},
 		{playing, "stop", ""},
 		{playing, "power 1", ""},
+		{playing, "power 0", "pause"},
+		{paused, "power 0", ""},
 		{playing, "mixer volume 63", "volume 63"},
 		{playing, "mixer volume +10", "volume 60"},
 		{playing, "mixer volume -60", "volume 0"},

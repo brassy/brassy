@@ -157,8 +157,8 @@ const commandTimeout = 5 * time.Second
 
 // command runs a request for player (a MAC address, or empty for the server) and
 // returns its results. Queries are answered from the driver and the session;
-// transport and volume commands go to the session. stop and power are ignored: a
-// WiiM sends them when it is pointed at the server.
+// transport and volume commands go to the session. stop and power 1 are ignored:
+// a WiiM sends them when it is pointed at the server.
 func (s *Server) command(ctx context.Context, player string, cmd []string) map[string]any {
 	res := map[string]any{}
 	if len(cmd) == 0 {
@@ -248,6 +248,11 @@ func control(ctx context.Context, sess transport, st playback.PlayerStatus, cmd 
 		}
 	case cmd[0] == "play":
 		return true, sess.Play(ctx, nil)
+	case cmd[0] == "power" && arg(1) == "0":
+		// Switching the player off pauses what it plays; musicd has no off state.
+		if st.State == playback.StatePlaying || st.State == playback.StateLoading {
+			return true, sess.Pause(ctx)
+		}
 	case cmd[0] == "pause":
 		pause := st.State == playback.StatePlaying || st.State == playback.StateLoading
 		switch arg(1) {

@@ -394,9 +394,10 @@ answers discovery and accepts players on UDP and TCP 3483.
   that session: `button fwd` and `button rew` (Next and Previous), `playlist index +1|-1|N`,
   `pause [0|1]`, `play`, `time N` (seek, also `+N` and `-N`), `playlist repeat 0|1|2` (off,
   track, all), `playlist shuffle 0|1`, and `mixer volume N` (also `+N` and `-N`) and
-  `mixer muting [0|1]`, which set the session's volume and so the `audg` gain. A WiiM sends its
+  `mixer muting [0|1]`, which set the session's volume and so the `audg` gain, and `power 0`,
+  which pauses. A WiiM sends its
   own volume when it connects, which becomes musicd's volume. Whether a WiiM also applies that
-  volume itself, which would lower it twice, is not known yet (to verify). `stop` and `power`
+  volume itself, which would lower it twice, is not known yet (to verify). `stop` and `power 1`
   are ignored, since a WiiM sends them when it is pointed at the server. Covers are served at
   `/music/{artworkId}/cover.jpg`
   (`cover_WxH.jpg` resizes); the WiiM Home app fetches them itself. If port 9090 is taken (by a
@@ -406,7 +407,8 @@ answers discovery and accepts players on UDP and TCP 3483.
   fetching was cut. When it reconnects still playing (buffered output and an elapsed time that
   moves across two reports), the driver reports it playing with no URI, and the restored session
   loads its current entry again at that position (or at the persisted one, if the elapsed time
-  is more than 5 s behind it). The driver does not restart the player. The stream handler
+  is more than 5 s behind it). An elapsed time past the end of the entry is ignored: a WiiM left
+  idle at the end of its queue can report one. The driver does not restart the player. The stream handler
   records how far each stream got (track, end offset, finished or not) for the player at that
   address, also when shutdown cuts it off. If the last stream was cut, `flacseek.FrameBefore`
   finds the frame the cut came in, and the rest of the track from there is sent as the next
