@@ -239,3 +239,38 @@ func crc8(b []byte) byte {
 	}
 	return c
 }
+
+// FrameBefore returns the start of the last frame that starts at or before byte
+// offset off, and that frame's time. For a stream cut off at off, it is where a
+// continuation must start so that no audio is lost or repeated: the frame that was
+// cut short is sent again whole.
+func FrameBefore(r io.ReadSeeker, size, off int64) (int64, time.Duration, error) {
+	info, audioStart, err := readHeader(r)
+	if err != nil {
+		return 0, 0, err
+	}
+	if off <= audioStart {
+		return audioStart, 0, nil
+	}
+	off = min(off, size)
+	best, bestSample := int64(-1), uint64(0)
+	for from := max(audioStart, off-scanWindow); best < 0; from = max(audioStart, from-scanWindow) {
+		pos := from
+		for {
+			o, sample, err := nextFrame(r, info, pos, off+1)
+			// Frame numbers only grow; a header that breaks that is audio data that
+			// happens to look like one.
+			if err != nil || o > off || (best >= 0 && sample <= bestSample) {
+				break
+			}
+			best, bestSample, pos = o, sample, o+1
+		}
+		if from == audioStart {
+			break
+		}
+	}
+	if best < 0 {
+		return 0, 0, errors.New("flacseek: no frame before the offset")
+	}
+	return best, time.Duration(float64(bestSample) / float64(info.sampleRate) * float64(time.Second)), nil
+}

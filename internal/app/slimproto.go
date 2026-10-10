@@ -22,7 +22,7 @@ func runSlimproto(ctx context.Context, env driverEnv) error {
 	}
 	s := slimproto.New(slimproto.Options{
 		Log: env.log, Registry: env.reg, Name: env.cfg.ServerName, Advertise: env.advertise, HTTPPort: env.port,
-		Version: version.Version, Seek: flacSeeker(env.lib),
+		Version: version.Version, Seek: flacSeeker(env.lib), FrameAt: flacFrameAt(env.lib),
 	})
 	return s.Run(ctx)
 }

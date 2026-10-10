@@ -73,6 +73,14 @@ type Player struct {
 	orphanSeen    bool // one report seen; a second tells playing from paused
 	orphanElapsed time.Duration
 	orphanPaused  bool
+	orphanBytes   int64 // bytes of the orphan stream the player received
+	orphanDrained bool  // its stream buffer was empty: it has decoded all it got
+	// cont continues a track whose stream was cut by a restart: the rest of it,
+	// sent as the next stream once the cut one is decoded, so it plays on without
+	// a gap.
+	cont      *track
+	contFrame []byte
+	frameAt   func(ctx context.Context, trackID int64, off int64) (int64, time.Duration, error)
 	// pending is a start the player has not acknowledged yet.
 	pending  []byte
 	attempts int
@@ -122,17 +130,8 @@ func (p *Player) send(op string, data []byte) error {
 // startFrame builds the strm s that plays item from offset, and returns where
 // playback will really start.
 func (p *Player) startFrame(item playback.StreamItem, offset time.Duration, autostart bool) ([]byte, time.Duration, error) {
-	format, err := formatByte(item.MIME)
-	if err != nil {
+	if _, err := formatByte(item.MIME); err != nil {
 		return nil, 0, err
-	}
-	u, err := url.Parse(item.URL)
-	if err != nil {
-		return nil, 0, err
-	}
-	server, err := netip.ParseAddrPort(u.Host)
-	if err != nil {
-		return nil, 0, fmt.Errorf("slimproto: stream URL host %q: %w", u.Host, err)
 	}
 	var from int64
 	if offset > 0 {
@@ -152,11 +151,29 @@ func (p *Player) startFrame(item playback.StreamItem, offset time.Duration, auto
 			from = int64(float64(item.Meta.Size) * float64(offset) / float64(item.Duration))
 		}
 	}
+	f, err := streamFrame(item, from, autostart)
+	return f, offset, err
+}
+
+// streamFrame builds the strm s that plays item from byte offset from.
+func streamFrame(item playback.StreamItem, from int64, autostart bool) ([]byte, error) {
+	format, err := formatByte(item.MIME)
+	if err != nil {
+		return nil, err
+	}
+	u, err := url.Parse(item.URL)
+	if err != nil {
+		return nil, err
+	}
+	server, err := netip.ParseAddrPort(u.Host)
+	if err != nil {
+		return nil, fmt.Errorf("slimproto: stream URL host %q: %w", u.Host, err)
+	}
 	auto := byte('0')
 	if autostart {
 		auto = '1'
 	}
-	return strm(cmdStart, auto, format, 0, server, httpRequest(u.RequestURI(), from)), offset, nil
+	return strm(cmdStart, auto, format, 0, server, httpRequest(u.RequestURI(), from)), nil
 }
 
 // start stops whatever plays and starts cur, resending until the player confirms.
@@ -168,6 +185,7 @@ func (p *Player) start(item playback.StreamItem, offset time.Duration, autoplay 
 	p.mu.Lock()
 	p.cur = &track{item: item, offset: offset}
 	p.orphan, p.orphanSeen = false, false
+	p.cont, p.contFrame = nil, nil
 	p.nextSent = nil
 	p.decoded, p.nextDecoded, p.started, p.ended, p.stopped = false, false, false, false, false
 	p.paused = !autoplay
@@ -187,9 +205,68 @@ func (p *Player) start(item playback.StreamItem, offset time.Duration, autoplay 
 
 func (p *Player) Load(_ context.Context, item playback.StreamItem, autoplay bool) error {
 	p.mu.Lock()
-	p.next = nil
+	p.next, p.cont, p.contFrame = nil, nil, nil
+	orphan := p.cur == nil && p.orphan && !p.orphanPaused
 	p.mu.Unlock()
+	if orphan && autoplay {
+		err := p.continueOrphan(item)
+		if err == nil {
+			return nil
+		}
+		p.log.Info().Err(err).Msg("cannot continue the stream from before the restart; starting it again")
+	}
 	return p.start(item, item.StartAt, autoplay)
+}
+
+// continueOrphan takes over playback the player kept going from before a restart:
+// it plays on from its buffer, and the rest of the track, from the frame the cut
+// stream ended in, follows as the next stream, without a gap.
+func (p *Player) continueOrphan(item playback.StreamItem) error {
+	if p.frameAt == nil {
+		return errors.New("no frame lookup")
+	}
+	p.mu.Lock()
+	received, elapsed, drained := p.orphanBytes, p.orphanElapsed, p.orphanDrained
+	p.mu.Unlock()
+	// The player counts the bytes of the stream it fetched; they are file offsets
+	// only if that stream started at the beginning of the file. One started after a
+	// seek is further in than its elapsed time says, and the session then asks to
+	// start well past it.
+	if item.StartAt > elapsed+5*time.Second {
+		return errors.New("the stream before the restart started part-way into the track")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	off, at, err := p.frameAt(ctx, item.TrackID, received)
+	cancel()
+	if err != nil {
+		return err
+	}
+	// The cut must be ahead of what plays, by no more than the player buffers.
+	if at < elapsed || at > elapsed+5*time.Minute {
+		return fmt.Errorf("the stream before the restart ends at %v, while %v plays", at, elapsed)
+	}
+	f, err := streamFrame(item, off, true)
+	if err != nil {
+		return err
+	}
+	p.mu.Lock()
+	p.cur = &track{item: item}
+	p.nextSent = nil
+	p.decoded, p.nextDecoded, p.ended, p.stopped, p.paused = false, false, false, false, false
+	p.started, p.elapsed = true, elapsed
+	p.orphan, p.orphanSeen = false, false
+	p.pending, p.lastErr = nil, nil
+	p.cont, p.contFrame = &track{item: item, offset: at}, f
+	p.mu.Unlock()
+	p.log.Info().Dur("from", at).Int64("byte", off).Msg("continuing the stream from before the restart")
+	if drained {
+		// It has decoded everything it got, so no STMd will come for it.
+		if err := p.sendNext(); err != nil {
+			return err
+		}
+	}
+	p.report()
+	return nil
 }
 
 func (p *Player) SetNext(_ context.Context, item *playback.StreamItem) error {
@@ -220,6 +297,13 @@ func (p *Player) SetNext(_ context.Context, item *playback.StreamItem) error {
 // player starts it right after the current one (gapless).
 func (p *Player) sendNext() error {
 	p.mu.Lock()
+	if p.cont != nil && p.nextSent == nil {
+		cont, f := p.cont, p.contFrame
+		p.cont, p.contFrame = nil, nil
+		p.nextSent = cont
+		p.mu.Unlock()
+		return p.send("strm", f)
+	}
 	if p.next == nil || p.nextSent != nil {
 		p.mu.Unlock()
 		return nil
@@ -259,7 +343,7 @@ func (p *Player) Pause(context.Context) error {
 func (p *Player) Stop(context.Context) error {
 	p.mu.Lock()
 	p.stopped, p.paused, p.pending = true, false, nil
-	p.next, p.nextSent = nil, nil
+	p.next, p.nextSent, p.cont, p.contFrame = nil, nil, nil, nil
 	p.mu.Unlock()
 	err := p.send("strm", strm(cmdStop, '0', 'f', 0, netip.AddrPort{}, ""))
 	p.report()
@@ -347,7 +431,7 @@ func (p *Player) handleStat(s *Stat) {
 			p.nextDecoded = true
 		} else {
 			p.decoded = true
-			sendNext = p.next != nil
+			sendNext = p.next != nil || p.cont != nil
 		}
 	case "STMp":
 		p.paused = true
@@ -377,6 +461,7 @@ func (p *Player) handleStat(s *Stat) {
 		}
 		if active {
 			p.orphanSeen, p.orphanElapsed = true, el
+			p.orphanBytes, p.orphanDrained = int64(s.BytesReceived), s.BufferFullness == 0
 		}
 	}
 	if s.Event == "STMt" || s.Event == "STMs" || s.Event == "STMp" || s.Event == "STMr" || s.Event == "STMu" {

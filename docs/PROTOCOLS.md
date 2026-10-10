@@ -385,7 +385,12 @@ answers discovery and accepts players on UDP and TCP 3483.
   fetching was cut. When it reconnects still playing (buffered output and an elapsed time that
   moves across two reports), the driver reports it playing with no URI, and the restored session
   loads its current entry again at that position (or at the persisted one, if the elapsed time
-  is more than 5 s behind it), so the rest of the track streams from the new server.
+  is more than 5 s behind it). For FLAC the driver does not restart the player: `STAT` bytes
+  received equals the file bytes it got (verified on a WiiM), so `flacseek.FrameBefore` finds the
+  frame the cut stream ended in, and the rest of the track from there is sent as the next stream
+  when the cut one is decoded, with no gap. It falls back to a restart (a short gap) when the old
+  stream started part-way into the track, when the cut is not ahead of the elapsed time, or for
+  other formats.
 
 ### Observed on a WiiM Pro Plus (firmware 4.8.827634)
 

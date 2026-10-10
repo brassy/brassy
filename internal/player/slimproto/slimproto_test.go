@@ -449,3 +449,94 @@ func TestPlayingBeforeConnecting(t *testing.T) {
 		_ = f.conn.Close()
 	}
 }
+
+// statOrphan is a STAT from a player playing a stream it got before connecting:
+// buffered input and output, and bytes received.
+func statOrphan(elapsedMS uint32, received uint64, buffered uint32) []byte {
+	b := statFull("STMt", elapsedMS)
+	binary.BigEndian.PutUint32(b[11:15], buffered)
+	binary.BigEndian.PutUint64(b[15:23], received)
+	return b
+}
+
+// Playback kept going across a restart continues without a gap: the rest of the
+// track, from the frame the cut stream ended in, follows as the next stream.
+func TestContinueAcrossRestart(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	reg := playback.NewRegistry(db, nil, zerolog.Nop())
+	online := make(chan playback.Player, 2)
+	reg.OnChange(func(_ string, p playback.Player) {
+		if p != nil {
+			online <- p
+		}
+	})
+	srv := New(Options{Log: zerolog.Nop(), Registry: reg, ListenAddr: "127.0.0.1:0",
+		// The cut at byte 5100 is in the frame at byte 5000, which starts at 40 s.
+		FrameAt: func(_ context.Context, id int64, off int64) (int64, time.Duration, error) {
+			if id != 7 || off != 5100 {
+				return 0, 0, errors.New("unexpected lookup")
+			}
+			return 5000, 40 * time.Second, nil
+		}})
+	go func() { _ = srv.Run(ctx) }()
+	for srv.Addr() == nil {
+		time.Sleep(10 * time.Millisecond)
+	}
+	item := playback.StreamItem{TrackID: 7, URL: "http://192.168.1.10:8080/stream/7?s=t&n=1", MIME: "audio/flac",
+		Duration: 4 * time.Minute, Meta: playback.TrackMeta{Size: 24000}}
+
+	f := dialFake(t, srv.Addr(), net.HardwareAddr{0x02, 0, 0, 0, 2, 1})
+	defer f.conn.Close()
+	f.expect("audg", 0)
+	p := <-online
+	f.send("STAT", statOrphan(30000, 5100, 2000))
+	f.send("STAT", statOrphan(31000, 5100, 1000))
+	waitStatus(t, p.Status(), "orphan playing", func(s playback.PlayerStatus) bool { return s.State == playback.StatePlaying })
+
+	it := item
+	it.StartAt = 31 * time.Second
+	if err := p.Load(ctx, it, true); err != nil {
+		t.Fatal(err)
+	}
+	// Nothing is stopped or restarted while the buffered audio plays.
+	select {
+	case fr := <-f.frames:
+		t.Fatalf("sent %s %q before the cut stream was decoded", fr.op, fr.data)
+	case <-time.After(100 * time.Millisecond):
+	}
+	waitStatus(t, p.Status(), "playing the current entry", func(s playback.PlayerStatus) bool {
+		return s.State == playback.StatePlaying && s.URI == item.URL && s.Position == 31*time.Second
+	})
+	f.event("STMd", 35000)
+	cont := f.expect("strm", cmdStart)
+	if got := string(cont.data[24:]); !strings.Contains(got, "GET /stream/7?s=t&n=1") || !strings.Contains(got, "Range: bytes=5000-") {
+		t.Errorf("continuation: %q", got)
+	}
+	f.event("STMs", 0)
+	f.event("STMt", 2000)
+	waitStatus(t, p.Status(), "position in the continuation", func(s playback.PlayerStatus) bool {
+		return s.URI == item.URL && s.Position == 42*time.Second
+	})
+
+	// A stream that started after a seek cannot be continued by its byte count:
+	// it is started again at the session's position.
+	g := dialFake(t, srv.Addr(), net.HardwareAddr{0x02, 0, 0, 0, 2, 2})
+	defer g.conn.Close()
+	g.expect("audg", 0)
+	q := <-online
+	g.send("STAT", statOrphan(10000, 5100, 2000))
+	g.send("STAT", statOrphan(11000, 5100, 2000))
+	waitStatus(t, q.Status(), "orphan playing", func(s playback.PlayerStatus) bool { return s.State == playback.StatePlaying })
+	it.StartAt = 90 * time.Second
+	if err := q.Load(ctx, it, true); err != nil {
+		t.Fatal(err)
+	}
+	g.expect("strm", cmdStop)
+	g.expect("strm", cmdStart)
+}

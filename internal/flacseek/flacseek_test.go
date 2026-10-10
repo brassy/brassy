@@ -66,6 +66,22 @@ func TestOffset(t *testing.T) {
 		if len(ps) < 10 {
 			t.Fatalf("%s: %d packets", name, len(ps))
 		}
+		// A stream cut at any byte continues at the start of the frame it was cut in.
+		for _, cut := range []int64{ps[3].pos + 1, ps[len(ps)/2].pos, ps[len(ps)/2].pos + 777, int64(len(data)) - 5} {
+			off, at, err := FrameBefore(bytes.NewReader(data), int64(len(data)), cut)
+			if err != nil {
+				t.Fatalf("%s before %d: %v", name, cut, err)
+			}
+			want := ps[0]
+			for _, p := range ps {
+				if p.pos <= cut {
+					want = p
+				}
+			}
+			if off != want.pos || (at-want.at).Abs() > time.Millisecond {
+				t.Errorf("%s before %d: offset %d at %v, want %d at %v", name, cut, off, at, want.pos, want.at)
+			}
+		}
 		for _, target := range []time.Duration{0, 1500 * time.Millisecond, 7 * time.Second, 12345 * time.Millisecond, 19 * time.Second} {
 			off, at, err := Offset(bytes.NewReader(data), int64(len(data)), target)
 			if err != nil {

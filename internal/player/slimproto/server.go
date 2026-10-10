@@ -35,6 +35,10 @@ type Options struct {
 	// offset and the time playback really starts at. Without it, or when it fails,
 	// the offset is estimated from the file size.
 	Seek func(ctx context.Context, trackID int64, pos time.Duration) (int64, time.Duration, error)
+	// FrameAt finds where a track's stream must start to continue one cut off at
+	// byte off: the frame it was cut in, and that frame's time. Without it, playback
+	// kept going across a restart is started again, with a short gap.
+	FrameAt func(ctx context.Context, trackID int64, off int64) (int64, time.Duration, error)
 }
 
 // volumeStore remembers each player's volume; musicd applies it as gain, so the
@@ -170,6 +174,7 @@ func (s *Server) serve(ctx context.Context, c net.Conn) {
 	// streamer after the streamer's UPnP renderer.
 	p := newPlayer(c, h, h.Model(), s.log)
 	p.seek = s.o.Seek
+	p.frameAt = s.o.FrameAt
 	s.log.Info().Str("device", p.id).Str("model", h.Model()).Strs("formats", h.Codecs).
 		Int("maxSampleRate", h.MaxSampleRate()).Msg("player connected")
 
