@@ -7,7 +7,8 @@
 ## What it is
 
 - **One binary** (`musicd`) for macOS and Linux, amd64 and arm64. Raspberry Pi works too.
-- You point it at one or more music folders. It scans them, reads tags and artwork, and builds a
+- You point it at one or more music folders. It scans them (including zip downloads from
+  Bandcamp, played straight from the archive), reads tags and artwork, and builds a
   searchable library in SQLite.
 - It comes with a **web UI** (Vue 3 + Tailwind) for browsing the library and running playback.
 - It **drives WiiM streamers**. The queue lives on the server, playback is gapless and bit-perfect,

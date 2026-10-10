@@ -267,6 +267,14 @@ scan(root):
   (`ż`) or decomposed (`z` + combining dot) maps to one artist, album and genre.
 - Artists and genres are matched on `name_key = norm(name)`, so names that differ only in case
   (including non-ASCII letters) or in spacing map to one row. The first spelling seen is displayed.
+- **Zip archives** are scanned like folders: a track stored in `Album.zip` has the path
+  `<dir>/Album.zip/<entry>` and the `rel_dir` `Album.zip`, and a `cover.jpg`/`folder.png` inside
+  the archive is its folder art. Only stored (uncompressed) entries are read, as Bandcamp writes
+  them; compressed entries are reported as scan errors. Entries take the archive's modification
+  time, so an unchanged archive is skipped on rescans. An archive next to a folder of the same
+  name (`Album.zip` and `Album/`) has been extracted, so only the folder is scanned. Streams and
+  artwork read the entry's bytes straight from the archive, which is never extracted or changed.
+  Playlist exports leave these tracks out, since other players cannot open them.
 - Files without an album tag are grouped one album per folder (`dir:<rootId>/<rel_dir>`), named after the folder.
 - On the very first scan, `added_at` is the file's modification time, so "recently added" is meaningful
   straight away. Later scans use the time the file was found.

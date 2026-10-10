@@ -9,6 +9,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Added
+
+- Zip archives in the music folders are scanned like folders, so albums downloaded from Bandcamp
+  can be played without unzipping them: tags, cover art, seeking and streaming to every player
+  work straight from the archive, which is only read, never changed. Archives that were already
+  extracted next to themselves are skipped, and compressed archives are reported as scan errors.
+
 ## [0.5.0] - 2026-10-10
 
 ### Added

@@ -273,6 +273,9 @@ stop accepting connections, unsubscribe GENA, send `BYE` to players, and checkpo
 - `/stream` and `/art` must stay reachable by renderers without auth. Unguessable session tokens and
   a "LAN-only" option (by default, reject requests from non-RFC1918 source IPs) limit exposure.
 - Never serve paths outside `music_dirs`. Tracks are always resolved by ID, never by a client-supplied path.
+- The music folders are read-only to musicd: files and zip archives are only opened for reading,
+  and tags, artwork and playlists are never written back. Everything musicd writes (the database
+  and the artwork cache) goes to `data_dir`.
 
 ## Repository layout
 

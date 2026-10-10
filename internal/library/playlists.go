@@ -6,10 +6,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/tallica/music-server/internal/store"
+	"github.com/tallica/music-server/internal/zipfs"
 )
 
 // MaxPlaylistTracks caps a playlist's length.
@@ -224,6 +226,7 @@ func (s *Service) MovePlaylistItem(ctx context.Context, id int64, from, to int) 
 }
 
 // PlaylistM3U8 renders a playlist as an extended M3U file with absolute file paths.
+// Tracks stored in zip archives are left out: other players cannot open them.
 func (s *Service) PlaylistM3U8(ctx context.Context, id int64) (name string, body []byte, err error) {
 	if err := s.db.R.QueryRowContext(ctx, `SELECT name FROM playlist WHERE id = ?`, id).Scan(&name); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -240,11 +243,23 @@ func (s *Service) PlaylistM3U8(ctx context.Context, id int64) (name string, body
 	var b bytes.Buffer
 	b.WriteString("#EXTM3U\n")
 	fmt.Fprintf(&b, "#PLAYLIST:%s\n", oneLine(name))
+	archives := map[string]bool{} // archive path -> is a zip file
 	for rows.Next() {
 		var ms int64
 		var artist, title, path string
 		if err := rows.Scan(&ms, &artist, &title, &path); err != nil {
 			return "", nil, err
+		}
+		if archive, _, ok := zipfs.Split(path); ok {
+			isZip, seen := archives[archive]
+			if !seen {
+				st, err := os.Stat(archive)
+				isZip = err == nil && st.Mode().IsRegular()
+				archives[archive] = isZip
+			}
+			if isZip {
+				continue
+			}
 		}
 		fmt.Fprintf(&b, "#EXTINF:%d,%s - %s\n%s\n", (ms+500)/1000, oneLine(artist), oneLine(title), path)
 	}
