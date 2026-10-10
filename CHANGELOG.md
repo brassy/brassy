@@ -9,6 +9,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Added
+
+- The album page shows where the album's files are: the music folder and the album's folder or
+  zip archive, linked to the folder browser, with the full path on hover, plus the total size and
+  number of files. Albums spread over several folders list them on request.
+
 ## [0.6.0] - 2026-10-10
 
 ### Added

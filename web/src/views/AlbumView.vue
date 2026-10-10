@@ -11,6 +11,7 @@ import PlayMenu from '@/components/common/PlayMenu.vue';
 import RatingStars from '@/components/common/RatingStars.vue';
 import StarButton from '@/components/common/StarButton.vue';
 import ZipBadge from '@/components/common/ZipBadge.vue';
+import AlbumLocation from '@/components/library/AlbumLocation.vue';
 import TrackList from '@/components/library/TrackList.vue';
 import { usePlayback } from '@/composables/usePlayback';
 import { archiveName } from '@/lib/archive';
@@ -87,6 +88,12 @@ async function shuffle() {
             >{{ g.name }}</RouterLink
           >
         </div>
+        <AlbumLocation
+          :folders="album.folders"
+          :size-bytes="album.sizeBytes"
+          :file-count="album.fileCount"
+          class="mt-3"
+        />
         <div class="mt-5 flex items-center gap-3">
           <button
             type="button"

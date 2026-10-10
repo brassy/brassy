@@ -18,7 +18,7 @@ OpenSubsonic (`/rest/*`) and UPnP are separate and are documented in [PROTOCOLS.
 |---|---|---|
 | GET | `/library/stats` | Counts, total duration, last scan |
 | GET | `/albums` | Filters: `artistId`, `genreId`, `year`, `decade`, `format=lossless\|hires`, `q` |
-| GET | `/albums/{id}` | Album with discs → tracks, artists and artwork ID |
+| GET | `/albums/{id}` | Album with discs → tracks, artists and artwork ID, plus `folders` (`{ rootId, rootName, dir, path }`, disc subfolders counted as their parent), `sizeBytes` and `fileCount` |
 | GET | `/artists` | `role=albumartist\|artist\|composer` |
 | GET | `/artists/{id}` | Artist with albums (grouped: albums, compilations, appears on) |
 | GET | `/genres` | Genres with album and track counts |

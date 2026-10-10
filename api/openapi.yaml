@@ -741,8 +741,14 @@ components:
       allOf:
         - $ref: "#/components/schemas/AlbumSummary"
         - type: object
-          required: [artists, genres, discs]
+          required: [artists, genres, discs, folders, sizeBytes, fileCount]
           properties:
+            folders:
+              type: array
+              description: Where the files are; disc subfolders count as their parent
+              items: { $ref: "#/components/schemas/AlbumFolder" }
+            sizeBytes: { type: integer, format: int64 }
+            fileCount: { type: integer }
             originalYear: { type: integer }
             mbid: { type: string }
             artists: { type: array, items: { $ref: "#/components/schemas/ArtistRef" } }
@@ -755,6 +761,14 @@ components:
                 properties:
                   number: { type: integer }
                   tracks: { type: array, items: { $ref: "#/components/schemas/Track" } }
+    AlbumFolder:
+      type: object
+      required: [rootId, rootName, dir, path]
+      properties:
+        rootId: { type: integer, format: int64 }
+        rootName: { type: string }
+        dir: { type: string, description: 'Relative to the music folder, with forward slashes; "" is the music folder itself' }
+        path: { type: string, description: Absolute path on the server }
     AlbumPage:
       type: object
       required: [items, total, next]

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/tallica/music-server/internal/artwork"
+	"github.com/tallica/music-server/internal/library"
 	"github.com/tallica/music-server/internal/scanner/meta"
 	"github.com/tallica/music-server/internal/store"
 )
@@ -21,7 +21,7 @@ import (
 // VariousArtists is the album artist used for compilations without one.
 const VariousArtists = "Various Artists"
 
-var discDirRe = regexp.MustCompile(`(?i)^(cd|disc|disk)\s*(\d+)`)
+var discDirRe = library.DiscFolder
 
 // writer is the single goroutine that writes scan results to the database.
 type writer struct {
