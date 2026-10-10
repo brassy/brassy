@@ -399,6 +399,11 @@ func (s *Service) Track(ctx context.Context, id int64) (*Track, error) {
 	for _, g := range gs {
 		t.Genres = append(t.Genres, g.Name)
 	}
+	f, err := s.TrackFile(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	t.Path, t.FileModifiedAt = f.Path, f.MTime
 	return &t, nil
 }
 

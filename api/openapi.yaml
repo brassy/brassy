@@ -809,6 +809,8 @@ components:
         starredAt: { type: integer, format: int64, description: "Unix seconds; absent when not starred" }
         rating: { type: integer, minimum: 1, maximum: 5, description: "Absent when not rated" }
         playCount: { type: integer, format: int64, description: "Absent when never played" }
+        path: { type: string, description: "Absolute path on the server; only from GET /tracks/{id}. Files in zip archives look like <dir>/Album.zip/<entry>" }
+        fileModifiedAt: { type: integer, format: int64, description: "Unix seconds; only from GET /tracks/{id}" }
     ArtistSummary:
       type: object
       required: [id, name, sortName, albumCount, trackCount]

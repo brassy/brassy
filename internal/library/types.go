@@ -120,6 +120,10 @@ type Track struct {
 	StarredAt   int64       `json:"starredAt,omitempty"`
 	Rating      int         `json:"rating,omitempty"`
 	PlayCount   int64       `json:"playCount,omitempty"`
+	// Path and FileModifiedAt are only set for a single track (GET /tracks/{id}):
+	// the absolute path on the server and the file's modification time.
+	Path           string `json:"path,omitempty"`
+	FileModifiedAt int64  `json:"fileModifiedAt,omitempty"`
 }
 
 // ArtistSummary is an artist in a list.

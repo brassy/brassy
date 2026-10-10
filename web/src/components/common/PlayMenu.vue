@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { EllipsisVertical, ListEnd, ListMusic, ListPlus, Play } from '@lucide/vue';
+import { EllipsisVertical, Info, ListEnd, ListMusic, ListPlus, Play } from '@lucide/vue';
 import { onBeforeUnmount, ref } from 'vue';
 import type { QueueSource } from '@/api/types';
+import FileInfoDialog from '@/components/library/FileInfoDialog.vue';
 import AddToPlaylistDialog from '@/components/playlists/AddToPlaylistDialog.vue';
 import { usePlayback } from '@/composables/usePlayback';
 
-const props = defineProps<{ source: QueueSource; label?: string }>();
+/** fileInfo, a track id, adds a File info item for that track. */
+const props = defineProps<{ source: QueueSource; label?: string; fileInfo?: number }>();
 const pb = usePlayback();
 const open = ref(false);
 const picking = ref(false);
+const showingInfo = ref(false);
 const root = ref<HTMLElement>();
 
 function close(e: MouseEvent) {
@@ -25,6 +28,11 @@ function act(mode: 'replace' | 'next' | 'append') {
   open.value = false;
   document.removeEventListener('click', close);
   void pb.enqueue(props.source, mode);
+}
+function openFileInfo() {
+  open.value = false;
+  document.removeEventListener('click', close);
+  showingInfo.value = true;
 }
 function addToPlaylist() {
   open.value = false;
@@ -62,12 +70,21 @@ function addToPlaylist() {
       <button role="menuitem" class="menu-item" @click="addToPlaylist">
         <ListMusic class="h-4 w-4" aria-hidden="true" /> Add to playlist…
       </button>
+      <button v-if="fileInfo" role="menuitem" class="menu-item" @click="openFileInfo">
+        <Info class="h-4 w-4" aria-hidden="true" /> File info
+      </button>
     </div>
     <AddToPlaylistDialog
       v-if="picking"
       :source="source"
       :label="label ?? 'tracks'"
       @close="picking = false"
+    />
+    <FileInfoDialog
+      v-if="showingInfo && fileInfo"
+      :track-id="fileInfo"
+      :title="label ?? 'File info'"
+      @close="showingInfo = false"
     />
   </div>
 </template>

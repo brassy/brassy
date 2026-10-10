@@ -52,7 +52,12 @@ const currentId = computed(() => player.track?.id);
         >
       </button>
       <div class="min-w-0 flex-1">
-        <p class="truncate text-sm" :title="t.title">{{ t.title }}</p>
+        <p
+          class="truncate text-sm"
+          :title="t.relPath ? `${t.title}\n${t.relPath.split('/').pop()}` : t.title"
+        >
+          {{ t.title }}
+        </p>
         <p v-if="showArtist || showAlbum" class="truncate text-xs text-zinc-500">
           <span v-if="showArtist">{{ t.artist }}</span>
           <span v-if="showArtist && showAlbum && t.album"> · </span>
@@ -80,7 +85,7 @@ const currentId = computed(() => player.track?.id);
       <span class="w-12 shrink-0 text-right text-sm text-zinc-500 tabular-nums">{{
         formatDuration(t.durationMs)
       }}</span>
-      <PlayMenu :source="{ trackIds: [t.id] }" :label="t.title" />
+      <PlayMenu :source="{ trackIds: [t.id] }" :label="t.title" :file-info="t.id" />
     </li>
   </ol>
 </template>

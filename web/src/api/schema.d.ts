@@ -915,6 +915,13 @@ export interface components {
              * @description Absent when never played
              */
             playCount?: number;
+            /** @description Absolute path on the server; only from GET /tracks/{id}. Files in zip archives look like <dir>/Album.zip/<entry> */
+            path?: string;
+            /**
+             * Format: int64
+             * @description Unix seconds; only from GET /tracks/{id}
+             */
+            fileModifiedAt?: number;
         };
         ArtistSummary: {
             /** Format: int64 */

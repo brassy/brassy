@@ -84,7 +84,11 @@ function deviceLabel(p: { deviceId?: string; device?: string }): string {
               <p v-if="deviceLabel(p)">{{ deviceLabel(p) }}</p>
             </div>
             <p class="shrink-0 text-xs text-zinc-500 sm:hidden">{{ formatPlayedAt(p.playedAt) }}</p>
-            <PlayMenu :source="{ trackIds: [p.track.id] }" :label="p.track.title" />
+            <PlayMenu
+              :source="{ trackIds: [p.track.id] }"
+              :label="p.track.title"
+              :file-info="p.track.id"
+            />
           </li>
         </ol>
         <div v-if="history.hasNextPage.value" class="mt-4 flex justify-center">
