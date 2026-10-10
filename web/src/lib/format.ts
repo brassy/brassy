@@ -49,3 +49,25 @@ export function formatBytes(n: number): string {
   }
   return `${n.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
+
+/**
+ * When something was played, relative to now: "Just now", "12 min ago", "Today, 14:05",
+ * "Yesterday, 21:10", or a date for anything older.
+ */
+export function formatPlayedAt(unixSeconds: number, now = new Date()): string {
+  const at = new Date(unixSeconds * 1000);
+  const minutes = Math.floor((now.getTime() - at.getTime()) / 60_000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const time = at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(now) - day(at)) / 86_400_000);
+  if (days === 0) return `Today, ${time}`;
+  if (days === 1) return `Yesterday, ${time}`;
+  const date = at.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: at.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+  });
+  return `${date}, ${time}`;
+}

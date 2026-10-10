@@ -8,6 +8,7 @@ import type {
   Genre,
   Page,
   Playlist,
+  Play,
   PlaylistSummary,
   QueueMode,
   QueuePage,
@@ -15,6 +16,7 @@ import type {
   ScanStatus,
   SearchResult,
   Session,
+  StarKind,
   Settings,
   Stats,
   SystemInfo,
@@ -88,6 +90,17 @@ export const api = {
     request<{ items: AlbumSummary[] }>('GET', '/recent/played', undefined, { limit }),
   randomAlbums: (limit = 20) =>
     request<{ items: AlbumSummary[] }>('GET', '/random/albums', undefined, { limit }),
+  mostPlayedAlbums: (limit = 20) =>
+    request<{ items: AlbumSummary[] }>('GET', '/most-played/albums', undefined, { limit }),
+  mostPlayedTracks: (limit = 20) =>
+    request<{ items: Track[] }>('GET', '/most-played/tracks', undefined, { limit }),
+  history: (limit = 50, cursor?: string | null) =>
+    request<Page<Play>>('GET', '/history', undefined, { limit, cursor }),
+  starred: () => request<SearchResult>('GET', '/starred'),
+  setStarred: (kind: StarKind, id: number, starred: boolean) =>
+    request<void>(starred ? 'PUT' : 'DELETE', `/${kind}s/${id}/star`),
+  setRating: (kind: StarKind, id: number, rating: number) =>
+    request<void>('PUT', `/${kind}s/${id}/rating`, { rating }),
 
   devices: () => request<{ items: Device[] }>('GET', '/devices'),
   updateDevice: (id: string, patch: Partial<{ name: string; maxVolume: number }>) =>

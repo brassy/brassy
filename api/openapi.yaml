@@ -264,6 +264,144 @@ paths:
       parameters: [{ $ref: "#/components/parameters/limit" }]
       responses:
         "200": { $ref: "#/components/responses/AlbumShelf" }
+  /most-played/albums:
+    get:
+      tags: [library]
+      operationId: mostPlayedAlbums
+      description: Albums by the summed play counts of their tracks; albums never played are left out.
+      parameters: [{ $ref: "#/components/parameters/limit" }]
+      responses:
+        "200": { $ref: "#/components/responses/AlbumShelf" }
+  /most-played/tracks:
+    get:
+      tags: [library]
+      operationId: mostPlayedTracks
+      parameters: [{ $ref: "#/components/parameters/limit" }]
+      responses:
+        "200":
+          description: Tracks, most played first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Track" } }
+  /history:
+    get:
+      tags: [library]
+      operationId: getHistory
+      parameters:
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200": { description: Plays, most recent first, content: { application/json: { schema: { $ref: "#/components/schemas/PlayPage" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+  /starred:
+    get:
+      tags: [library]
+      operationId: getStarred
+      responses:
+        "200": { description: Starred artists, albums and tracks, most recently starred first, content: { application/json: { schema: { $ref: "#/components/schemas/SearchResult" } } } }
+  /tracks/{id}/star:
+    put:
+      tags: [library]
+      operationId: starTrack
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { description: Starred; starring again keeps the original time }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [library]
+      operationId: unstarTrack
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { description: Unstarred }
+        "404": { $ref: "#/components/responses/Error" }
+  /tracks/{id}/rating:
+    put:
+      tags: [library]
+      operationId: rateTrack
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating: { type: integer, minimum: 0, maximum: 5, description: "0 removes the rating" }
+      responses:
+        "204": { description: Rated }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /albums/{id}/star:
+    put:
+      tags: [library]
+      operationId: starAlbum
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { description: Starred; starring again keeps the original time }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [library]
+      operationId: unstarAlbum
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { description: Unstarred }
+        "404": { $ref: "#/components/responses/Error" }
+  /albums/{id}/rating:
+    put:
+      tags: [library]
+      operationId: rateAlbum
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating: { type: integer, minimum: 0, maximum: 5, description: "0 removes the rating" }
+      responses:
+        "204": { description: Rated }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /artists/{id}/star:
+    put:
+      tags: [library]
+      operationId: starArtist
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { description: Starred; starring again keeps the original time }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [library]
+      operationId: unstarArtist
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { description: Unstarred }
+        "404": { $ref: "#/components/responses/Error" }
+  /artists/{id}/rating:
+    put:
+      tags: [library]
+      operationId: rateArtist
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating: { type: integer, minimum: 0, maximum: 5, description: "0 removes the rating" }
+      responses:
+        "204": { description: Rated }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
 
   /devices:
     get:
@@ -596,6 +734,8 @@ components:
         bestFormat: { type: string, examples: ["FLAC 24/96"] }
         addedAt: { type: integer, format: int64 }
         artwork: { $ref: "#/components/schemas/Artwork" }
+        starredAt: { type: integer, format: int64, description: "Unix seconds; absent when not starred" }
+        rating: { type: integer, minimum: 1, maximum: 5, description: "Absent when not rated" }
     Album:
       allOf:
         - $ref: "#/components/schemas/AlbumSummary"
@@ -651,6 +791,9 @@ components:
         mbid: { type: string }
         relPath: { type: string }
         genres: { type: array, items: { type: string } }
+        starredAt: { type: integer, format: int64, description: "Unix seconds; absent when not starred" }
+        rating: { type: integer, minimum: 1, maximum: 5, description: "Absent when not rated" }
+        playCount: { type: integer, format: int64, description: "Absent when never played" }
     ArtistSummary:
       type: object
       required: [id, name, sortName, albumCount, trackCount]
@@ -661,6 +804,7 @@ components:
         albumCount: { type: integer }
         trackCount: { type: integer }
         artwork: { $ref: "#/components/schemas/Artwork" }
+        starredAt: { type: integer, format: int64, description: "Unix seconds; absent when not starred" }
     Artist:
       allOf:
         - $ref: "#/components/schemas/ArtistSummary"
@@ -703,6 +847,22 @@ components:
               trackCount: { type: integer }
         tracks: { type: array, items: { $ref: "#/components/schemas/Track" } }
         artwork: { $ref: "#/components/schemas/Artwork" }
+    Play:
+      type: object
+      required: [id, playedAt, track]
+      properties:
+        id: { type: integer, format: int64 }
+        playedAt: { type: integer, format: int64, description: Unix seconds }
+        deviceId: { type: string, description: 'The player, or "subsonic:<client>" for a scrobble from a Subsonic app' }
+        device: { type: string, description: The player's name, when the player is known }
+        track: { $ref: "#/components/schemas/Track" }
+    PlayPage:
+      type: object
+      required: [items, total, next]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Play" } }
+        total: { type: integer }
+        next: { type: [string, "null"] }
     SearchResult:
       type: object
       required: [artists, albums, tracks]

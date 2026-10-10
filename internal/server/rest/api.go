@@ -76,6 +76,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	h("GET /recent/played", a.recentPlayed)
 	h("GET /random/albums", a.randomAlbums)
 	a.registerPlaylists(h)
+	a.registerAnnotations(h)
 	// Admin
 	h("POST /scan", a.startScan)
 	h("GET /scan", a.scanStatus)

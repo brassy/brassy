@@ -9,6 +9,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Added
+
+- Favourites and history in the web UI: a heart on tracks, albums, artists and the now-playing
+  screen, 1–5 star ratings for albums, a Favourites page, and a History page with the most played
+  tracks and every play with its time and player. Home has "Most played" and "Favourite albums"
+  shelves. Stars, ratings and plays are shared with Subsonic apps, and changes show up in open
+  browsers right away. The REST API has `/starred`, `/history`, `/most-played/*` and star and
+  rating endpoints.
+
 ### Fixed
 
 - After a restart, when a WiiM had moved on to the next track by itself, the player bar showed

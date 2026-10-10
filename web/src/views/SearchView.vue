@@ -3,9 +3,9 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { api } from '@/api/client';
-import CoverArt from '@/components/common/CoverArt.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import AlbumGrid from '@/components/library/AlbumGrid.vue';
+import ArtistChips from '@/components/library/ArtistChips.vue';
 import TrackList from '@/components/library/TrackList.vue';
 import { usePlayback } from '@/composables/usePlayback';
 
@@ -39,23 +39,7 @@ const pb = usePlayback();
     <template v-else-if="r">
       <section v-if="r.artists.length">
         <h2 class="mb-3 text-lg font-semibold">Artists</h2>
-        <ul class="flex flex-wrap gap-2">
-          <li v-for="a in r.artists" :key="a.id">
-            <RouterLink
-              :to="{ name: 'artist', params: { id: a.id } }"
-              class="flex items-center gap-2 rounded-full bg-zinc-500/10 py-1 pr-4 pl-1 hover:bg-zinc-500/20"
-            >
-              <CoverArt
-                :artwork-id="a.artwork?.id"
-                :size="64"
-                class="w-8"
-                rounded="rounded-full"
-                alt=""
-              />
-              <span class="text-sm">{{ a.name }}</span>
-            </RouterLink>
-          </li>
-        </ul>
+        <ArtistChips :artists="r.artists" />
       </section>
       <section v-if="r.albums.length">
         <h2 class="mb-3 text-lg font-semibold">Albums</h2>

@@ -38,6 +38,12 @@ export const router = createRouter({
       component: () => import('@/views/PlaylistView.vue'),
       props: true,
     },
+    {
+      path: '/favourites',
+      name: 'favourites',
+      component: () => import('@/views/FavouritesView.vue'),
+    },
+    { path: '/history', name: 'history', component: () => import('@/views/HistoryView.vue') },
     { path: '/search', name: 'search', component: () => import('@/views/SearchView.vue') },
     {
       path: '/now-playing',

@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import type { Track } from '@/api/types';
 import FormatBadge from '@/components/common/FormatBadge.vue';
 import PlayMenu from '@/components/common/PlayMenu.vue';
+import StarButton from '@/components/common/StarButton.vue';
 import { formatDuration, formatQuality, isHiRes } from '@/lib/format';
 import { usePlayerStore } from '@/stores/player';
 
@@ -66,6 +67,16 @@ const currentId = computed(() => player.track?.id);
       <span v-if="showQuality" class="hidden shrink-0 sm:block">
         <FormatBadge :label="formatQuality(t)" :hires="isHiRes(t)" />
       </span>
+      <StarButton
+        kind="track"
+        :id="t.id"
+        :starred="!!t.starredAt"
+        :label="t.title"
+        size="sm"
+        :class="
+          t.starredAt ? '' : 'sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100'
+        "
+      />
       <span class="w-12 shrink-0 text-right text-sm text-zinc-500 tabular-nums">{{
         formatDuration(t.durationMs)
       }}</span>

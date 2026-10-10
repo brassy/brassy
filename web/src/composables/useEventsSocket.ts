@@ -50,6 +50,8 @@ export function startEventsSocket(queryClient: QueryClient) {
       void queryClient.invalidateQueries({ queryKey: ['queue', d.deviceId] }),
     'library.changed': () =>
       void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'queue' }),
+    'annotations.changed': () =>
+      void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'queue' }),
     'scan.progress': (p: ScanProgress) => scan.set(p),
     'browser.command': (c: BrowserCommand) => void player?.handle(c),
   };
