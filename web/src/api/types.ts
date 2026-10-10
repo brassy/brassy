@@ -10,6 +10,7 @@ export type Artist = S['Artist'];
 export type Genre = S['Genre'];
 export type Folder = S['Folder'];
 export type SearchResult = S['SearchResult'];
+export type Play = S['Play'];
 export type Stats = S['Stats'];
 export type Device = S['Device'];
 export type Session = S['Session'];
@@ -20,6 +21,9 @@ export type ScanStatus = S['ScanStatus'];
 export type Settings = S['Settings'];
 export type SystemInfo = S['SystemInfo'];
 export type Page<T> = { items: T[]; total: number; next: string | null };
+
+/** What a star or rating applies to. */
+export type StarKind = 'track' | 'album' | 'artist';
 
 export type QueueMode = 'replace' | 'append' | 'next';
 export type QueueSource =

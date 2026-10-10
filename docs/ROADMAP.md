@@ -108,7 +108,7 @@ art. Symfonium can cast to the WiiM.
 ## M8: Polish and 1.0
 
 - Playlists: m3u import, CRUD and export (implemented; browsing and playing them from the WiiM Home app and VLC works)
-- Play history, stars and ratings, and a "most played" view
+- Play history, stars and ratings, and a "most played" view (implemented)
 - ReplayGain: track and album modes, applied as a volume offset (UPnP) or as gain (Slimproto `audg`)
 - Multiple library roots with per-root enable and disable
 - Auth: users, an admin role and API tokens

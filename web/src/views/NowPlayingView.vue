@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
+import { api } from '@/api/client';
 import CoverArt from '@/components/common/CoverArt.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import FormatBadge from '@/components/common/FormatBadge.vue';
+import StarButton from '@/components/common/StarButton.vue';
 import { formatBytes, formatQuality, isHiRes } from '@/lib/format';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
@@ -10,6 +13,14 @@ import { usePlayerStore } from '@/stores/player';
 const player = usePlayerStore();
 const devices = useDevicesStore();
 const t = computed(() => player.track);
+// The session's copy of the track is not refreshed when it is starred, so ask for it.
+const trackId = computed(() => t.value?.id ?? 0);
+const current = useQuery({
+  queryKey: computed(() => ['track', trackId.value]),
+  queryFn: () => api.track(trackId.value),
+  enabled: computed(() => trackId.value > 0),
+});
+const starred = computed(() => !!(current.data.value ?? t.value)?.starredAt);
 const deviceName = computed(() =>
   devices.isBrowserActive ? 'This browser' : (devices.active?.name ?? ''),
 );
@@ -50,7 +61,10 @@ const rows = computed(() => {
         <p class="text-xs font-semibold tracking-wider text-zinc-500 uppercase">
           Playing on {{ deviceName }}
         </p>
-        <h1 class="mt-2 text-3xl font-bold tracking-tight break-words">{{ t.title }}</h1>
+        <div class="mt-2 flex items-start gap-2">
+          <h1 class="text-3xl font-bold tracking-tight break-words">{{ t.title }}</h1>
+          <StarButton kind="track" :id="t.id" :starred="starred" :label="t.title" class="mt-0.5" />
+        </div>
         <p class="mt-1 text-lg text-zinc-500">{{ t.artist }}</p>
         <RouterLink
           v-if="t.albumId"

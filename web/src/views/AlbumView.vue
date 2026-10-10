@@ -8,6 +8,8 @@ import EmptyState from '@/components/common/EmptyState.vue';
 import FormatBadge from '@/components/common/FormatBadge.vue';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import PlayMenu from '@/components/common/PlayMenu.vue';
+import RatingStars from '@/components/common/RatingStars.vue';
+import StarButton from '@/components/common/StarButton.vue';
 import TrackList from '@/components/library/TrackList.vue';
 import { usePlayback } from '@/composables/usePlayback';
 import { formatLongDuration } from '@/lib/format';
@@ -95,8 +97,21 @@ async function shuffle() {
           >
             <Shuffle class="h-4 w-4" aria-hidden="true" /> Shuffle
           </button>
+          <StarButton
+            kind="album"
+            :id="album.id"
+            :starred="!!album.starredAt"
+            :label="album.title"
+          />
           <PlayMenu :source="{ albumId: album.id }" :label="album.title" />
         </div>
+        <RatingStars
+          kind="album"
+          :id="album.id"
+          :rating="album.rating ?? 0"
+          :label="album.title"
+          class="mt-3"
+        />
       </div>
     </header>
     <section v-for="(disc, di) in album.discs" :key="disc.number" class="mt-8">

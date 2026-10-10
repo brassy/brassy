@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { accentFrom } from './color';
-import { formatDuration, formatQuality, isHiRes } from './format';
+import { formatDuration, formatPlayedAt, formatQuality, isHiRes } from './format';
 
 describe('format', () => {
   it('formats durations', () => {
@@ -24,5 +24,16 @@ describe('format', () => {
   it('derives readable accents', () => {
     expect(accentFrom('#000000', true)).not.toBe('rgb(0 0 0)');
     expect(accentFrom('bogus', true)).toBeNull();
+  });
+
+  it('formats play times relative to now', () => {
+    const now = new Date(2026, 9, 10, 15, 0);
+    const at = (d: Date) => d.getTime() / 1000;
+    expect(formatPlayedAt(at(new Date(2026, 9, 10, 14, 59, 30)), now)).toBe('Just now');
+    expect(formatPlayedAt(at(new Date(2026, 9, 10, 14, 48)), now)).toBe('12 min ago');
+    expect(formatPlayedAt(at(new Date(2026, 9, 10, 9, 5)), now)).toMatch(/^Today, /);
+    expect(formatPlayedAt(at(new Date(2026, 9, 9, 23, 30)), now)).toMatch(/^Yesterday, /);
+    expect(formatPlayedAt(at(new Date(2026, 8, 1, 12, 0)), now)).not.toMatch(/2026/);
+    expect(formatPlayedAt(at(new Date(2025, 8, 1, 12, 0)), now)).toMatch(/2025/);
   });
 });

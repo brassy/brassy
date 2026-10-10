@@ -1,4 +1,15 @@
-import { Disc3, Folder, House, Library, ListMusic, Search, Tags, Users } from '@lucide/vue';
+import {
+  Disc3,
+  Folder,
+  Heart,
+  History,
+  House,
+  Library,
+  ListMusic,
+  Search,
+  Tags,
+  Users,
+} from '@lucide/vue';
 
 export const navItems = [
   { name: 'home', label: 'Home', icon: House },
@@ -7,6 +18,8 @@ export const navItems = [
   { name: 'genres', label: 'Genres', icon: Tags },
   { name: 'folders', label: 'Folders', icon: Folder },
   { name: 'playlists', label: 'Playlists', icon: Library },
+  { name: 'favourites', label: 'Favourites', icon: Heart },
+  { name: 'history', label: 'History', icon: History },
   { name: 'queue', label: 'Queue', icon: ListMusic },
 ] as const;
 

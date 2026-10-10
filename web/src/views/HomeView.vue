@@ -8,6 +8,11 @@ import { formatLongDuration } from '@/lib/format';
 
 const added = useQuery({ queryKey: ['recent', 'added'], queryFn: () => api.recentlyAdded(20) });
 const played = useQuery({ queryKey: ['recent', 'played'], queryFn: () => api.recentlyPlayed(20) });
+const mostPlayed = useQuery({
+  queryKey: ['most-played', 'albums'],
+  queryFn: () => api.mostPlayedAlbums(20),
+});
+const starred = useQuery({ queryKey: ['starred'], queryFn: api.starred });
 const random = useQuery({
   queryKey: ['random', 'albums'],
   queryFn: () => api.randomAlbums(20),
@@ -40,6 +45,8 @@ const empty = computed(() => stats.data.value?.tracks === 0);
     <template v-else>
       <AlbumShelf title="Recently added" :albums="added.data.value?.items ?? []" />
       <AlbumShelf title="Recently played" :albums="played.data.value?.items ?? []" />
+      <AlbumShelf title="Most played" :albums="mostPlayed.data.value?.items ?? []" />
+      <AlbumShelf title="Favourite albums" :albums="starred.data.value?.albums ?? []" />
       <AlbumShelf title="Random albums" :albums="random.data.value?.items ?? []" />
     </template>
   </div>

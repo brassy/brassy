@@ -6,6 +6,7 @@ import { api } from '@/api/client';
 import EmptyState from '@/components/common/EmptyState.vue';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import PlayMenu from '@/components/common/PlayMenu.vue';
+import StarButton from '@/components/common/StarButton.vue';
 import AlbumGrid from '@/components/library/AlbumGrid.vue';
 import { usePlayback } from '@/composables/usePlayback';
 
@@ -38,6 +39,12 @@ const pb = usePlayback();
       >
         <Play class="h-4 w-4 fill-current" aria-hidden="true" /> Play all
       </button>
+      <StarButton
+        kind="artist"
+        :id="artist.id"
+        :starred="!!artist.starredAt"
+        :label="artist.name"
+      />
       <PlayMenu :source="{ artistId: artist.id }" :label="artist.name" />
     </header>
     <section v-if="artist.albums.length">
