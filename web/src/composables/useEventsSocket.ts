@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/vue-query';
-import { ref } from 'vue';
 import type { Device, Session } from '@/api/types';
+import { connected, connectedAt, disconnectedAt } from '@/lib/connection';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 import { useScanStore, type ScanProgress } from '@/stores/scan';
@@ -13,9 +13,7 @@ interface ServerEvent {
   ts: number;
 }
 
-export const connected = ref(false);
-/** When the event stream last (re)connected, in ms since the epoch; 0 before the first time. */
-export const connectedAt = ref(0);
+export { connected, connectedAt, disconnectedAt } from '@/lib/connection';
 let socket: WebSocket | null = null;
 let player: BrowserPlayer | null = null;
 
@@ -78,6 +76,7 @@ export function startEventsSocket(queryClient: QueryClient) {
       handlers[ev.type]?.(ev.data as never);
     };
     ws.onclose = () => {
+      if (connected.value) disconnectedAt.value = Date.now();
       connected.value = false;
       socket = null;
       const delay = Math.min(30000, 500 * 2 ** attempt++) * (0.75 + Math.random() / 2);

@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia';
-import { beforeEach, describe, expect, it } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
+import { connected, disconnectedAt } from '@/lib/connection';
 import type { Session } from '@/api/types';
 import { useDevicesStore } from './devices';
 import { usePlayerStore } from './player';
@@ -179,5 +180,27 @@ describe('external playback', () => {
     expect(player.external).toBeNull();
     expect(player.track?.title).toBe('Own');
     expect(player.durationMs).toBe(100_000);
+  });
+});
+
+describe('position while disconnected', () => {
+  beforeEach(() => setActivePinia(createPinia()));
+  afterEach(() => {
+    connected.value = false;
+    disconnectedAt.value = 0;
+  });
+
+  it('holds where the connection dropped', () => {
+    const devices = useDevicesStore();
+    const player = usePlayerStore();
+    devices.select('uuid:wiim');
+    // positionAt is rebased to the browser's clock when the session is stored.
+    player.setAll([
+      session('uuid:wiim', 'playing', { positionMs: 10_000, positionAt: 1, durationMs: 300_000 }),
+    ]);
+    connected.value = false;
+    disconnectedAt.value = Date.now() + 2000; // dropped 2 s after the update
+    expect(player.positionMs).toBeGreaterThanOrEqual(11_900);
+    expect(player.positionMs).toBeLessThanOrEqual(12_000);
   });
 });

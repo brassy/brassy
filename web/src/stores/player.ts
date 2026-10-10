@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, onScopeDispose, ref } from 'vue';
 import type { Session } from '@/api/types';
+import { connected, disconnectedAt } from '@/lib/connection';
 import { useDevicesStore } from './devices';
 
 export const usePlayerStore = defineStore('player', () => {
@@ -27,7 +28,10 @@ export const usePlayerStore = defineStore('player', () => {
     const s = external.value ?? session.value;
     if (!s) return 0;
     let pos = s.positionMs;
-    if (s.state === 'playing' && s.positionAt > 0) pos += Math.max(0, now.value - s.positionAt);
+    // While musicd is unreachable nothing is known about the player: hold the
+    // position where the connection dropped rather than guess.
+    const at = connected.value || !disconnectedAt.value ? now.value : disconnectedAt.value;
+    if (s.state === 'playing' && s.positionAt > 0) pos += Math.max(0, at - s.positionAt);
     return s.durationMs > 0 ? Math.min(pos, s.durationMs) : pos;
   });
 

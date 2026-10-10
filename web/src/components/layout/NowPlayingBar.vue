@@ -164,7 +164,11 @@ function setVolume(v: number) {
           <Repeat v-else class="h-4 w-4" aria-hidden="true" />
         </IconButton>
       </div>
-      <div class="hidden w-full items-center gap-2 text-xs text-zinc-500 tabular-nums md:flex">
+      <div
+        class="hidden w-full items-center gap-2 text-xs text-zinc-500 tabular-nums transition-opacity md:flex"
+        :class="{ 'opacity-40': reconnecting }"
+        :title="reconnecting ? 'Reconnecting to musicd' : undefined"
+      >
         <span class="w-10 text-right">{{ formatDuration(shownPos) }}</span>
         <SliderBar
           :value="shownPos"
