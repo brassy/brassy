@@ -49,7 +49,7 @@ async function shuffle() {
   <LoadingSpinner v-if="q.isPending.value" />
   <EmptyState v-else-if="q.isError.value" title="Album not found" />
   <article v-else-if="album" class="p-4 md:p-8">
-    <header class="flex flex-col gap-6 sm:flex-row sm:items-end">
+    <header class="flex flex-col gap-6 sm:flex-row sm:items-start">
       <CoverArt
         :artwork-id="album.artwork?.id"
         :size="600"

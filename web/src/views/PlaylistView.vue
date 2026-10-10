@@ -94,7 +94,7 @@ function drop(to: number) {
   <LoadingSpinner v-if="q.isPending.value" />
   <EmptyState v-else-if="q.isError.value" title="Playlist not found" />
   <article v-else-if="playlist" class="p-4 md:p-8">
-    <header class="flex flex-col gap-6 sm:flex-row sm:items-end">
+    <header class="flex flex-col gap-6 sm:flex-row sm:items-start">
       <CoverArt
         v-if="playlist.artwork"
         :artwork-id="playlist.artwork.id"

@@ -21,8 +21,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - The now-playing page said "Playing on" while playback was paused or stopped; it now says
   "Playing", "Paused" or "Stopped", or names playback from another app.
 - Very long album, artist and track titles took over the page; they now get a smaller font and
-  are cut at three lines, with the full title on hover. The album's location stays on one line,
-  shortened with an ellipsis.
+  are cut at three lines, with the full title on hover. The album's location stays on one short
+  line, shortened with an ellipsis, and album and playlist covers line up with the top of the
+  title.
 
 ## [0.7.0] - 2026-10-10
 

@@ -39,14 +39,14 @@ const files = computed(() => `${props.fileCount} ${props.fileCount === 1 ? 'file
           aria-label="Zip archive"
         />
         <Folder v-else class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <!-- One line: parent folders are capped, the album's own folder takes the rest. -->
+        <!-- One short line: every folder name is capped and cut with an ellipsis; the full path is on hover. -->
         <nav class="flex min-w-0 items-center gap-0.5" aria-label="Location">
           <template v-for="(c, i) in crumbs(f)" :key="c.path.join('/')">
             <ChevronRight v-if="i > 0" class="h-3 w-3 shrink-0" aria-hidden="true" />
             <RouterLink
               :to="{ name: 'folders', params: { path: c.path } }"
               class="min-w-0 truncate hover:text-zinc-800 hover:underline dark:hover:text-zinc-200"
-              :class="{ 'max-w-40 shrink-0': i < crumbs(f).length - 1 }"
+              :class="i < crumbs(f).length - 1 ? 'max-w-40 shrink-0' : 'max-w-72'"
               >{{ c.label }}</RouterLink
             >
           </template>
