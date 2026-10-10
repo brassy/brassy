@@ -50,6 +50,9 @@ func TestStarsAndRatings(t *testing.T) {
 	s.do(t, "PUT", "/tracks/21/rating", map[string]any{}, 400)
 	s.do(t, "PUT", "/tracks/99/rating", map[string]any{"rating": 3}, 404)
 	s.do(t, "PUT", "/artists/1/rating", map[string]any{"rating": 3}, 204)
+	if a := s.do(t, "GET", "/artists/1", nil, 200); a["rating"] != 3.0 {
+		t.Errorf("artist rating: %v", a["rating"])
+	}
 }
 
 func TestHistoryAndMostPlayed(t *testing.T) {

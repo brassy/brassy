@@ -6,6 +6,7 @@ import { api } from '@/api/client';
 import EmptyState from '@/components/common/EmptyState.vue';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import PlayMenu from '@/components/common/PlayMenu.vue';
+import RatingStars from '@/components/common/RatingStars.vue';
 import StarButton from '@/components/common/StarButton.vue';
 import AlbumGrid from '@/components/library/AlbumGrid.vue';
 import { usePlayback } from '@/composables/usePlayback';
@@ -31,6 +32,13 @@ const pb = usePlayback();
         <p class="mt-1 text-sm text-zinc-500">
           {{ artist.albumCount }} albums · {{ artist.trackCount }} tracks
         </p>
+        <RatingStars
+          kind="artist"
+          :id="artist.id"
+          :rating="artist.rating ?? 0"
+          :label="artist.name"
+          class="mt-2"
+        />
       </div>
       <button
         type="button"

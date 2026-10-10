@@ -936,6 +936,8 @@ export interface components {
              * @description Unix seconds; absent when not starred
              */
             starredAt?: number;
+            /** @description Absent when not rated */
+            rating?: number;
         };
         Artist: components["schemas"]["ArtistSummary"] & {
             albums: components["schemas"]["AlbumSummary"][];

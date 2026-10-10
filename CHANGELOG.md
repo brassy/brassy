@@ -13,6 +13,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 - On phones, a More item in the bottom bar opens Genres, Folders, Playlists, Favourites, History,
   Queue, Devices and Settings, which were not all reachable there before.
+- Ratings for artists (on the artist page) and tracks (on the now-playing page), as for albums.
+  Artists in the REST API carry their `rating`.
 
 ### Fixed
 

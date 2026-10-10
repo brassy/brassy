@@ -135,6 +135,7 @@ type ArtistSummary struct {
 	TrackCount int      `json:"trackCount"`
 	Artwork    *Artwork `json:"artwork,omitempty"`
 	StarredAt  int64    `json:"starredAt,omitempty"`
+	Rating     int      `json:"rating,omitempty"`
 }
 
 // Artist is an artist with their albums, grouped.

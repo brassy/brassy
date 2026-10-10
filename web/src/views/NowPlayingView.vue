@@ -6,6 +6,7 @@ import CoverArt from '@/components/common/CoverArt.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import FormatBadge from '@/components/common/FormatBadge.vue';
 import CopyButton from '@/components/common/CopyButton.vue';
+import RatingStars from '@/components/common/RatingStars.vue';
 import StarButton from '@/components/common/StarButton.vue';
 import ZipBadge from '@/components/common/ZipBadge.vue';
 import { archiveName } from '@/lib/archive';
@@ -24,6 +25,7 @@ const current = useQuery({
   enabled: computed(() => trackId.value > 0),
 });
 const starred = computed(() => !!(current.data.value ?? t.value)?.starredAt);
+const rating = computed(() => (current.data.value ?? t.value)?.rating ?? 0);
 /** What the player is doing, for the line above the title. */
 const status = computed(() => {
   if (player.external)
@@ -94,6 +96,9 @@ const rows = computed(() => {
           class="text-sm hover:underline"
           >{{ t.album }}</RouterLink
         >
+        <div class="mt-2">
+          <RatingStars kind="track" :id="t.id" :rating="rating" :label="t.title" />
+        </div>
         <div class="mt-4 flex flex-wrap gap-2">
           <FormatBadge :label="formatQuality(t)" :hires="isHiRes(t)" />
           <span

@@ -494,7 +494,8 @@ func (s *Service) queryArtists(ctx context.Context, tail string, args ...any) ([
 		(SELECT COUNT(*) FROM track_artist ta WHERE ta.artist_id = ar.id AND ta.role = 'artist'),
 		(SELECT a.artwork_id FROM album_artist aa JOIN album a ON a.id = aa.album_id
 		  WHERE aa.artist_id = ar.id AND a.artwork_id IS NOT NULL ORDER BY a.year DESC LIMIT 1),
-		IFNULL((SELECT starred_at FROM artist_stats WHERE artist_id = ar.id), 0)
+		IFNULL((SELECT starred_at FROM artist_stats WHERE artist_id = ar.id), 0),
+		IFNULL((SELECT rating FROM artist_stats WHERE artist_id = ar.id), 0)
 		FROM artist ar `+tail, args...)
 	if err != nil {
 		return nil, err
@@ -504,7 +505,7 @@ func (s *Service) queryArtists(ctx context.Context, tail string, args ...any) ([
 	for rows.Next() {
 		var a ArtistSummary
 		var art sql.NullInt64
-		if err := rows.Scan(&a.ID, &a.Name, &a.SortName, &a.AlbumCount, &a.TrackCount, &art, &a.StarredAt); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.SortName, &a.AlbumCount, &a.TrackCount, &art, &a.StarredAt, &a.Rating); err != nil {
 			return nil, err
 		}
 		if art.Valid {
