@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { EllipsisVertical, ListEnd, ListPlus, Play } from '@lucide/vue';
+import { EllipsisVertical, ListEnd, ListMusic, ListPlus, Play } from '@lucide/vue';
 import { onBeforeUnmount, ref } from 'vue';
 import type { QueueSource } from '@/api/types';
+import AddToPlaylistDialog from '@/components/playlists/AddToPlaylistDialog.vue';
 import { usePlayback } from '@/composables/usePlayback';
 
 const props = defineProps<{ source: QueueSource; label?: string }>();
 const pb = usePlayback();
 const open = ref(false);
+const picking = ref(false);
 const root = ref<HTMLElement>();
 
 function close(e: MouseEvent) {
@@ -23,6 +25,11 @@ function act(mode: 'replace' | 'next' | 'append') {
   open.value = false;
   document.removeEventListener('click', close);
   void pb.enqueue(props.source, mode);
+}
+function addToPlaylist() {
+  open.value = false;
+  document.removeEventListener('click', close);
+  picking.value = true;
 }
 </script>
 
@@ -52,7 +59,16 @@ function act(mode: 'replace' | 'next' | 'append') {
       <button role="menuitem" class="menu-item" @click="act('append')">
         <ListEnd class="h-4 w-4" aria-hidden="true" /> Add to queue
       </button>
+      <button role="menuitem" class="menu-item" @click="addToPlaylist">
+        <ListMusic class="h-4 w-4" aria-hidden="true" /> Add to playlist…
+      </button>
     </div>
+    <AddToPlaylistDialog
+      v-if="picking"
+      :source="source"
+      :label="label ?? 'tracks'"
+      @close="picking = false"
+    />
   </div>
 </template>
 

@@ -27,6 +27,7 @@ const (
 	idGenres       = "genres"
 	idDecades      = "decades"
 	idFolders      = "folders"
+	idPlaylists    = "playlists"
 	idPlayed       = "played"
 
 	prefixAlbum       = "al:"
@@ -36,6 +37,7 @@ const (
 	prefixDecade      = "d:"
 	prefixFolder      = "f:"
 	prefixTrack       = "t:"
+	prefixPlaylist    = "pl:" // a playlist; its entries are pl:<id>/<position>
 )
 
 // shortListSize caps the "recently" lists.
@@ -48,7 +50,7 @@ type topLevel struct{ id, title string }
 var topLevels = []topLevel{
 	{idAlbums, "Albums"}, {idRecent, "Recently Added"}, {idArtists, "Artists"},
 	{idAlbumArtists, "Album Artists"}, {idGenres, "Genres"}, {idDecades, "Decades"},
-	{idFolders, "Folders"}, {idPlayed, "Recently Played"},
+	{idFolders, "Folders"}, {idPlaylists, "Playlists"}, {idPlayed, "Recently Played"},
 }
 
 func parseID(id, prefix string) (int64, error) {
@@ -137,6 +139,26 @@ func (s *Server) metadata(ctx context.Context, id string) (object, error) {
 			return object{}, err
 		}
 		return s.trackObject(ctx, *t, ""), nil
+	case strings.HasPrefix(id, prefixPlaylist):
+		plID, pos, entry, err := parsePlaylistID(id)
+		if err != nil {
+			return object{}, err
+		}
+		if !entry {
+			p, err := lib.Playlist(ctx, plID)
+			if err != nil {
+				return object{}, err
+			}
+			return s.playlistObject(ctx, p.PlaylistSummary), nil
+		}
+		ts, err := lib.PlaylistTracks(ctx, plID)
+		if err != nil {
+			return object{}, err
+		}
+		if pos >= len(ts) {
+			return object{}, library.ErrNotFound
+		}
+		return s.playlistEntry(ctx, plID, pos, ts[pos]), nil
 	}
 	for _, t := range topLevels {
 		if t.id == id {
@@ -289,6 +311,39 @@ func (s *Server) children(ctx context.Context, req browseRequest) ([]object, int
 			err = library.ErrNotFound
 		}
 		return objs, total, err
+	case id == idPlaylists:
+		ps, err := lib.Playlists(ctx)
+		if err != nil {
+			return nil, 0, err
+		}
+		objs := make([]object, len(ps))
+		for i, p := range ps {
+			objs[i] = s.playlistObject(ctx, p)
+		}
+		return window(objs, req)
+	case strings.HasPrefix(id, prefixPlaylist):
+		plID, _, entry, err := parsePlaylistID(id)
+		if err != nil {
+			return nil, 0, err
+		}
+		if entry {
+			if _, err := s.metadata(ctx, id); err != nil {
+				return nil, 0, err
+			}
+			return nil, 0, nil // entries are items
+		}
+		if _, err := lib.Playlist(ctx, plID); err != nil {
+			return nil, 0, err
+		}
+		ts, err := lib.PlaylistTracks(ctx, plID)
+		if err != nil {
+			return nil, 0, err
+		}
+		objs := make([]object, len(ts))
+		for i, t := range ts {
+			objs[i] = s.playlistEntry(ctx, plID, i, t)
+		}
+		return window(objs, req)
 	case strings.HasPrefix(id, prefixTrack):
 		if _, err := s.metadata(ctx, id); err != nil {
 			return nil, 0, err
@@ -330,6 +385,35 @@ func (s *Server) artistObject(ctx context.Context, a library.ArtistSummary, pref
 	if prefix == prefixAlbumArtist {
 		o.childCount = a.AlbumCount
 	}
+	return o
+}
+
+// parsePlaylistID reads "pl:<id>" (the playlist) or "pl:<id>/<position>" (an entry).
+func parsePlaylistID(id string) (plID int64, pos int, entry bool, err error) {
+	head, tail, entry := strings.Cut(strings.TrimPrefix(id, prefixPlaylist), "/")
+	plID, err = parseID(head, "")
+	if err != nil || !entry {
+		return plID, 0, false, err
+	}
+	n, err := strconv.Atoi(tail)
+	if err != nil || n < 0 || strconv.Itoa(n) != tail {
+		return 0, 0, false, errBadID
+	}
+	return plID, n, true, nil
+}
+
+func (s *Server) playlistObject(ctx context.Context, p library.PlaylistSummary) object {
+	return object{id: prefixPlaylist + strconv.FormatInt(p.ID, 10), parentID: idPlaylists, title: p.Name,
+		class: classPlaylist, container: true, childCount: p.TrackCount, artURL: artURL(ctx, p.Artwork)}
+}
+
+// playlistEntry is a track as an entry of a playlist. A track can appear more than
+// once in a playlist, so entries have their own IDs and refer to the track.
+func (s *Server) playlistEntry(ctx context.Context, plID int64, pos int, t library.Track) object {
+	parent := prefixPlaylist + strconv.FormatInt(plID, 10)
+	o := s.trackObject(ctx, t, parent)
+	o.refID = o.id
+	o.id = parent + "/" + strconv.Itoa(pos)
 	return o
 }
 

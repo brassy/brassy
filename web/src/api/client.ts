@@ -7,6 +7,8 @@ import type {
   Folder,
   Genre,
   Page,
+  Playlist,
+  PlaylistSummary,
   QueueMode,
   QueuePage,
   QueueSource,
@@ -122,6 +124,21 @@ export const api = {
     request<Session>('PUT', `/sessions/${enc(id)}/mode`, mode),
   transfer: (id: string, toDeviceId: string) =>
     request<Session>('POST', `/sessions/${enc(id)}/transfer`, { toDeviceId }),
+
+  playlists: () => request<{ items: PlaylistSummary[] }>('GET', '/playlists'),
+  playlist: (id: number) => request<Playlist>('GET', `/playlists/${id}`),
+  createPlaylist: (name: string, source?: QueueSource) =>
+    request<Playlist>('POST', '/playlists', { name, ...source }),
+  renamePlaylist: (id: number, name: string) =>
+    request<Playlist>('PATCH', `/playlists/${id}`, { name }),
+  deletePlaylist: (id: number) => request<void>('DELETE', `/playlists/${id}`),
+  addToPlaylist: (id: number, source: QueueSource, position?: number) =>
+    request<Playlist>('POST', `/playlists/${id}/items`, { ...source, position }),
+  moveInPlaylist: (id: number, from: number, to: number) =>
+    request<Playlist>('PATCH', `/playlists/${id}/items`, { move: { from, to } }),
+  removeFromPlaylist: (id: number, positions: number[]) =>
+    request<Playlist>('PATCH', `/playlists/${id}/items`, { remove: positions }),
+  playlistExportUrl: (id: number) => `${BASE}/playlists/${id}/export.m3u8`,
 
   scanStatus: () => request<ScanStatus>('GET', '/scan'),
   startScan: (full = false) => request<ScanStatus>('POST', '/scan', { full }),

@@ -8,6 +8,13 @@ import "errors"
 // ErrNotFound is returned when an entity does not exist.
 var ErrNotFound = errors.New("not found")
 
+// ErrInvalid is returned for requests that cannot be carried out as given, such as
+// an empty playlist name or an unknown track.
+var ErrInvalid = errors.New("invalid request")
+
+// ErrReadOnly is returned when changing a playlist imported from an m3u file.
+var ErrReadOnly = errors.New("read-only")
+
 // Page is a cursor-paginated list.
 type Page[T any] struct {
 	Items []T     `json:"items"`
@@ -118,6 +125,25 @@ type Genre struct {
 type Decade struct {
 	Year       int `json:"year"` // first year of the decade, e.g. 1990
 	AlbumCount int `json:"albumCount"`
+}
+
+// PlaylistSummary is a playlist without its tracks.
+type PlaylistSummary struct {
+	ID         int64    `json:"id"`
+	Name       string   `json:"name"`
+	Comment    string   `json:"comment,omitempty"`
+	ReadOnly   bool     `json:"readOnly"` // imported from an m3u file in a music folder
+	TrackCount int      `json:"trackCount"`
+	DurationMS int64    `json:"durationMs"`
+	CreatedAt  int64    `json:"createdAt"`
+	UpdatedAt  int64    `json:"updatedAt"`
+	Artwork    *Artwork `json:"artwork,omitempty"` // the first track's
+}
+
+// Playlist is a playlist with its tracks in order.
+type Playlist struct {
+	PlaylistSummary
+	Tracks []Track `json:"tracks"`
 }
 
 // FolderEntry is a sub-folder in a folder listing.

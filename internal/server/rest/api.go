@@ -75,6 +75,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	h("GET /recent/added", a.recentAdded)
 	h("GET /recent/played", a.recentPlayed)
 	h("GET /random/albums", a.randomAlbums)
+	a.registerPlaylists(h)
 	// Admin
 	h("POST /scan", a.startScan)
 	h("GET /scan", a.scanStatus)
@@ -117,6 +118,10 @@ func (a *API) wrap(fn func(w http.ResponseWriter, r *http.Request) error) http.H
 		case errors.As(err, &ae):
 		case errors.Is(err, library.ErrNotFound):
 			ae = &apiError{http.StatusNotFound, "not_found", err.Error()}
+		case errors.Is(err, library.ErrInvalid):
+			ae = &apiError{http.StatusBadRequest, "bad_request", err.Error()}
+		case errors.Is(err, library.ErrReadOnly):
+			ae = &apiError{http.StatusForbidden, "read_only", err.Error()}
 		case errors.Is(err, r.Context().Err()) && r.Context().Err() != nil:
 			return
 		default:
