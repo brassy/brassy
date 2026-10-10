@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/rs/zerolog"
 
@@ -89,8 +90,16 @@ func TestTwins(t *testing.T) {
 		t.Errorf("unknown driver: %v", err)
 	}
 
-	// With the preferred twin offline, the other stands in.
+	// Right after the preferred twin goes offline it stays shown, as it may be
+	// reconnecting; once the grace is over, the other stands in.
 	r.Offline(upnp.info.ID, upnp)
+	if _, ok := visible(r)[upnp.info.ID]; !ok {
+		t.Errorf("during the grace: %v", visible(r))
+	}
+	r.mu.Lock()
+	r.devices[upnp.info.ID].offlineAt = time.Now().Add(-twinGrace)
+	r.started = time.Now().Add(-twinGrace)
+	r.mu.Unlock()
 	if _, ok := visible(r)[slim.info.ID]; !ok {
 		t.Errorf("fallback: %v", visible(r))
 	}

@@ -65,9 +65,15 @@ type Device struct {
 }
 
 type deviceEntry struct {
-	dev    Device
-	player Player
+	dev       Device
+	player    Player
+	offlineAt time.Time // when it last went offline
 }
+
+// twinGrace is how long the preferred twin stays the one shown after it went
+// offline, or after musicd started, before the other twin stands in: a Squeezelite
+// player reconnects a second or two after the UPnP renderer is found.
+var twinGrace = 20 * time.Second
 
 // Registry aggregates the players discovered by all drivers.
 type Registry struct {
@@ -75,6 +81,7 @@ type Registry struct {
 	bus *events.Bus
 	log zerolog.Logger
 
+	started     time.Time
 	mu          sync.RWMutex
 	devices     map[string]*deviceEntry
 	listeners   []func(id string, p Player)
@@ -83,7 +90,12 @@ type Registry struct {
 
 // NewRegistry creates a registry.
 func NewRegistry(db *store.DB, bus *events.Bus, log zerolog.Logger) *Registry {
-	return &Registry{db: db, bus: bus, log: log.With().Str("component", "devices").Logger(), devices: map[string]*deviceEntry{}}
+	r := &Registry{db: db, bus: bus, log: log.With().Str("component", "devices").Logger(),
+		devices: map[string]*deviceEntry{}, started: time.Now()}
+	// When the grace after starting ends, twins whose preferred one has not come
+	// back show the other one.
+	time.AfterFunc(twinGrace, r.publishTwins)
+	return r
 }
 
 // Load reads previously seen devices from the database; they start offline.
@@ -202,6 +214,10 @@ func (r *Registry) Offline(id string, p Player) {
 	}
 	e.dev.Online = false
 	e.player = nil
+	e.offlineAt = time.Now()
+	if r.twinOf(e) != nil {
+		time.AfterFunc(twinGrace, r.publishTwins)
+	}
 	dev := r.view(e)
 	var twinView *Device
 	if t := r.twinOf(e); t != nil {
@@ -446,10 +462,36 @@ func (r *Registry) visibleTwin(a, b *deviceEntry) string {
 	switch {
 	case preferred.dev.Online:
 		return preferred.dev.ID
-	case other.dev.Online:
+	case other.dev.Online && !r.inGrace(preferred):
 		return other.dev.ID
 	}
 	return preferred.dev.ID
+}
+
+// inGrace reports whether a player that is offline may still come back soon: it
+// went offline, or musicd started, less than twinGrace ago. Called with r.mu held.
+func (r *Registry) inGrace(e *deviceEntry) bool {
+	since := r.started
+	if e.offlineAt.After(since) {
+		since = e.offlineAt
+	}
+	return time.Since(since) < twinGrace
+}
+
+// publishTwins sends the current view of every player with a twin, after a grace
+// period ends and which twin is shown may have changed.
+func (r *Registry) publishTwins() {
+	r.mu.RLock()
+	var views []Device
+	for _, e := range r.devices {
+		if r.twinOf(e) != nil {
+			views = append(views, r.view(e))
+		}
+	}
+	r.mu.RUnlock()
+	for _, v := range views {
+		r.publish(events.DeviceUpdated, v)
+	}
 }
 
 // twinOf returns the linked twin's entry, or nil. Called with r.mu held.
