@@ -18,6 +18,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- Stopping musicd took 10 seconds while a player was fetching a track; streams now end as soon as
+  shutdown starts, so it stops at once.
 - The now-playing page said "Playing on" while playback was paused or stopped; it now says
   "Playing", "Paused" or "Stopped", or names playback from another app.
 - Very long album, artist and track titles took over the page; they now get a smaller font and

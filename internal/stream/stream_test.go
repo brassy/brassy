@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -131,5 +132,51 @@ func TestStreamFromZip(t *testing.T) {
 	if resp.StatusCode != http.StatusPartialContent || string(body) != "345" ||
 		resp.Header.Get("Content-Range") != "bytes 3-5/10" {
 		t.Errorf("range from zip: %d %q %v", resp.StatusCode, body, resp.Header)
+	}
+}
+
+// A stream ends when the server shuts down, rather than holding shutdown until the
+// player has fetched the whole track.
+func TestStreamStopsOnShutdown(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	audio := filepath.Join(dir, "big.flac")
+	if err := os.WriteFile(audio, make([]byte, 64<<20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.W.Exec(`INSERT INTO library_root(id, path, name) VALUES (1, ?, 'r')`, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.W.Exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
+		container, mime, lossless, added_at, updated_at) VALUES (1, 1, ?, '', ?, 0, 't', 'a', 1000, 'flac', 'flac',
+		'audio/flac', 1, 0, 0)`, audio, 64<<20); err != nil {
+		t.Fatal(err)
+	}
+	serverCtx, shutdown := context.WithCancel(ctx)
+	mux := http.NewServeMux()
+	mux.Handle("/stream/{id}", &Handler{Library: library.New(db), Log: zerolog.Nop()})
+	srv := httptest.NewUnstartedServer(mux)
+	srv.Config.BaseContext = func(net.Listener) context.Context { return serverCtx }
+	srv.Start()
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/stream/1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if _, err := io.ReadFull(resp.Body, make([]byte, 1<<20)); err != nil {
+		t.Fatal(err)
+	}
+	shutdown()
+	// Over loopback the rest of the file would arrive at once if the stream went on.
+	n, _ := io.Copy(io.Discard, resp.Body)
+	if n >= 63<<20 {
+		t.Errorf("the whole file was sent after shutdown (%d more bytes)", n)
 	}
 }

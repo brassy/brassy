@@ -2,7 +2,9 @@
 package stream
 
 import (
+	"context"
 	"errors"
+	"io"
 	"mime"
 	"net/http"
 	"path/filepath"
@@ -94,6 +96,21 @@ func (h *Handler) ServeTrack(w http.ResponseWriter, r *http.Request, id int64, d
 	}
 	h.Log.Debug().Int64("track", id).Str("remote", r.RemoteAddr).Str("range", r.Header.Get("Range")).
 		Str("method", r.Method).Msg("stream")
-	// ServeContent handles Range, If-Range, HEAD and Content-Length.
-	http.ServeContent(w, r, "", f.ModTime().Truncate(time.Second), f)
+	// ServeContent handles Range, If-Range, HEAD and Content-Length. The reader stops
+	// when the request's context ends, which includes the server shutting down: a
+	// player can take minutes to fetch a track, and shutdown must not wait for it.
+	http.ServeContent(w, r, "", f.ModTime().Truncate(time.Second), &ctxReader{ReadSeeker: f, ctx: r.Context()})
+}
+
+// ctxReader fails reads once ctx is done.
+type ctxReader struct {
+	io.ReadSeeker
+	ctx context.Context
+}
+
+func (r *ctxReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.ReadSeeker.Read(p)
 }
