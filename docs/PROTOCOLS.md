@@ -376,9 +376,10 @@ answers discovery and accepts players on UDP and TCP 3483.
   use an offset estimated from the file size.
 - **Position:** the frame's start time plus the elapsed time in `STAT`. The first report after
   `STMr` is ignored, since its elapsed time can include the pause.
-- **Volume:** `audg` on a 50 dB scale; 100 is unity gain. Players get full volume when they connect,
-  so the stream stays bit-perfect until musicd's volume is turned down, and the WiiM's own volume
-  sets the level.
+- **Volume:** `audg` on a 50 dB scale; 100 is unity gain. The player does not keep it, so musicd
+  saves each player's last volume (`settings.volume`) and sends it when the player connects. A new
+  player gets full volume, so the stream stays bit-perfect until musicd's volume is turned down,
+  and the WiiM's own volume sets the level.
 - **Shutdown** closes player connections at once.
 
 ### Observed on a WiiM Pro Plus (firmware 4.8.827634)

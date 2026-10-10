@@ -24,6 +24,9 @@ type DeviceSettings struct {
 	// Twin is the same physical player reached through another driver, such as a
 	// WiiM's UPnP renderer and its Squeezelite (Slimproto) player.
 	Twin string `json:"twin,omitempty"`
+	// Volume is the last volume of a player whose volume musicd applies itself
+	// (Slimproto), restored when it connects again.
+	Volume *int `json:"volume,omitempty"`
 }
 
 // Endpoint is one driver through which a physical player can be reached.
@@ -441,4 +444,32 @@ func (r *Registry) twinOf(e *deviceEntry) *deviceEntry {
 		return nil
 	}
 	return t
+}
+
+// SavedVolume returns the volume last saved for a player, if any.
+func (r *Registry) SavedVolume(id string) (int, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if e, ok := r.devices[id]; ok && e.dev.Settings.Volume != nil {
+		return *e.dev.Settings.Volume, true
+	}
+	return 0, false
+}
+
+// SaveVolume remembers a player's volume, for drivers that apply it themselves.
+func (r *Registry) SaveVolume(ctx context.Context, id string, pct int) error {
+	r.mu.Lock()
+	e, ok := r.devices[id]
+	if !ok {
+		r.mu.Unlock()
+		return fmt.Errorf("%w: %s", ErrNoDevice, id)
+	}
+	if e.dev.Settings.Volume != nil && *e.dev.Settings.Volume == pct {
+		r.mu.Unlock()
+		return nil
+	}
+	e.dev.Settings.Volume = &pct
+	dev := e.dev
+	r.mu.Unlock()
+	return r.persist(ctx, dev)
 }

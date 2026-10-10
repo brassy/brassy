@@ -15,7 +15,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   or set `slimproto.enabled: true`, then turn on Squeezelite in the WiiM Home app (Device
   Settings) and pick musicd. musicd then decides when each next track starts on the WiiM, for
   gapless playback without relying on the renderer. Seeking in FLAC files is frame-accurate.
-  Other Squeezebox-protocol players, such as squeezelite, work the same way.
+  Other Squeezebox-protocol players, such as squeezelite, work the same way. musicd remembers
+  each such player's volume across restarts.
 - A player reachable through both UPnP and Squeezelite, such as a WiiM, shows up once, under its
   own name. Squeezelite is used when it is on; the Devices page switches the protocol, moving a
   queue in progress along.

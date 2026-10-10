@@ -356,6 +356,16 @@ func TestPlayer(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+
+	// The volume is kept for the player, and restored when it connects again.
+	if v, ok := reg.SavedVolume(info.ID); !ok || v != 50 {
+		t.Errorf("saved volume: %d %v", v, ok)
+	}
+	again := dialFake(t, srv.Addr(), net.HardwareAddr{0x02, 0, 0, 0, 0, 0x01})
+	defer again.conn.Close()
+	if got := binary.BigEndian.Uint32(again.expect("audg", 0).data[10:14]); got != uint32(volumeGain(50)*65536+0.5) {
+		t.Errorf("restored gain: %d", got)
+	}
 }
 
 // Stopping the server closes player connections, rather than waiting for players

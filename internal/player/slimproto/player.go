@@ -44,6 +44,7 @@ type Player struct {
 	hello    *Hello
 	log      zerolog.Logger
 	seek     func(ctx context.Context, trackID int64, pos time.Duration) (int64, time.Duration, error)
+	volumes  volumeStore
 
 	wmu  sync.Mutex // serializes writes
 	conn net.Conn
@@ -276,12 +277,20 @@ func (p *Player) Seek(_ context.Context, pos time.Duration) error {
 func (p *Player) SetVolume(_ context.Context, pct int) error {
 	p.mu.Lock()
 	p.volume = max(0, min(pct, 100))
-	gain := volumeGain(p.volume)
+	vol := p.volume
+	gain := volumeGain(vol)
 	if p.muted {
 		gain = 0
 	}
 	p.mu.Unlock()
 	err := p.send("audg", audg(gain))
+	if p.volumes != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if serr := p.volumes.SaveVolume(ctx, p.id, vol); serr != nil {
+			p.log.Warn().Err(serr).Msg("save volume")
+		}
+		cancel()
+	}
 	p.report()
 	return err
 }

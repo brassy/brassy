@@ -37,6 +37,13 @@ type Options struct {
 	Seek func(ctx context.Context, trackID int64, pos time.Duration) (int64, time.Duration, error)
 }
 
+// volumeStore remembers each player's volume; musicd applies it as gain, so the
+// player does not keep it. The registry implements it.
+type volumeStore interface {
+	SavedVolume(id string) (int, bool)
+	SaveVolume(ctx context.Context, id string, pct int) error
+}
+
 // Server answers discovery and accepts player connections.
 type Server struct {
 	o    Options
@@ -166,9 +173,16 @@ func (s *Server) serve(ctx context.Context, c net.Conn) {
 	s.log.Info().Str("device", p.id).Str("model", h.Model()).Strs("formats", h.Codecs).
 		Int("maxSampleRate", h.MaxSampleRate()).Msg("player connected")
 
-	// Full volume: the player's own volume control sets the level, and the stream
-	// stays bit-perfect until musicd's volume is turned down.
-	_ = p.send("audg", audg(1))
+	// The volume set before, or full volume for a new player: its own volume control
+	// sets the level, and the stream stays bit-perfect until musicd's volume is
+	// turned down.
+	if s.o.Registry != nil {
+		p.volumes = s.o.Registry
+		if v, ok := s.o.Registry.SavedVolume(p.id); ok {
+			p.volume = max(0, min(v, 100))
+		}
+	}
+	_ = p.send("audg", audg(volumeGain(p.volume)))
 	if s.o.Registry != nil {
 		s.o.Registry.Online(ctx, p)
 		defer s.o.Registry.Offline(p.id, p)
