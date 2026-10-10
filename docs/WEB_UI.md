@@ -36,7 +36,9 @@ In development, Vite proxies `/api`, `/art` and `/stream` to `localhost:8080`.
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
-On mobile (under 768 px), the sidebar becomes a bottom tab bar, and the now-playing bar expands into a full-screen player.
+On mobile (under 768 px), the sidebar becomes a bottom tab bar (Home, Albums, Artists, Search and
+More, which opens a panel with the other sections, Devices and Settings), and the now-playing bar
+expands into a full-screen player.
 
 ## Views and routes
 

@@ -9,6 +9,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Added
+
+- On phones, a More item in the bottom bar opens Genres, Folders, Playlists, Favourites, History,
+  Queue, Devices and Settings, which were not all reachable there before.
+
 ## [0.7.0] - 2026-10-10
 
 ### Added
