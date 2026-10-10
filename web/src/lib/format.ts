@@ -71,3 +71,13 @@ export function formatPlayedAt(unixSeconds: number, now = new Date()): string {
   });
   return `${date}, ${time}`;
 }
+
+/**
+ * Size classes for a page heading: long titles get a smaller font, and very long
+ * ones are cut at three lines (the full title is in the element's title attribute).
+ */
+export function headingSize(text: string): string {
+  if (text.length > 60) return 'text-2xl md:text-3xl line-clamp-3';
+  if (text.length > 30) return 'text-3xl line-clamp-3';
+  return 'text-3xl md:text-4xl';
+}

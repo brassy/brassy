@@ -10,7 +10,7 @@ import RatingStars from '@/components/common/RatingStars.vue';
 import StarButton from '@/components/common/StarButton.vue';
 import ZipBadge from '@/components/common/ZipBadge.vue';
 import { archiveName } from '@/lib/archive';
-import { formatBytes, formatQuality, isHiRes } from '@/lib/format';
+import { formatBytes, formatQuality, headingSize, isHiRes } from '@/lib/format';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 
@@ -86,7 +86,13 @@ const rows = computed(() => {
           {{ status }} {{ deviceName }}
         </p>
         <div class="mt-2 flex items-start gap-2">
-          <h1 class="text-3xl font-bold tracking-tight break-words">{{ t.title }}</h1>
+          <h1
+            class="min-w-0 font-bold tracking-tight break-words"
+            :class="headingSize(t.title).replace('md:text-4xl', '')"
+            :title="t.title"
+          >
+            {{ t.title }}
+          </h1>
           <StarButton kind="track" :id="t.id" :starred="starred" :label="t.title" class="mt-0.5" />
         </div>
         <p class="mt-1 text-lg text-zinc-500">{{ t.artist }}</p>

@@ -27,19 +27,26 @@ const files = computed(() => `${props.fileCount} ${props.fileCount === 1 ? 'file
 <template>
   <div class="text-xs text-zinc-500" data-testid="album-location">
     <ul v-if="shown.length" class="space-y-1">
-      <li v-for="f in shown" :key="f.path" class="flex min-w-0 items-start gap-1.5" :title="f.path">
+      <li
+        v-for="f in shown"
+        :key="f.path"
+        class="flex min-w-0 items-center gap-1.5"
+        :title="f.path"
+      >
         <FolderArchive
           v-if="isArchive(f.dir)"
-          class="mt-px h-3.5 w-3.5 shrink-0"
+          class="h-3.5 w-3.5 shrink-0"
           aria-label="Zip archive"
         />
-        <Folder v-else class="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <nav class="flex min-w-0 flex-wrap items-center gap-0.5" aria-label="Location">
+        <Folder v-else class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <!-- One line: parent folders are capped, the album's own folder takes the rest. -->
+        <nav class="flex min-w-0 items-center gap-0.5" aria-label="Location">
           <template v-for="(c, i) in crumbs(f)" :key="c.path.join('/')">
             <ChevronRight v-if="i > 0" class="h-3 w-3 shrink-0" aria-hidden="true" />
             <RouterLink
               :to="{ name: 'folders', params: { path: c.path } }"
-              class="break-all hover:text-zinc-800 hover:underline dark:hover:text-zinc-200"
+              class="min-w-0 truncate hover:text-zinc-800 hover:underline dark:hover:text-zinc-200"
+              :class="{ 'max-w-40 shrink-0': i < crumbs(f).length - 1 }"
               >{{ c.label }}</RouterLink
             >
           </template>

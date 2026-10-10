@@ -15,7 +15,7 @@ import AlbumLocation from '@/components/library/AlbumLocation.vue';
 import TrackList from '@/components/library/TrackList.vue';
 import { usePlayback } from '@/composables/usePlayback';
 import { archiveName } from '@/lib/archive';
-import { formatLongDuration } from '@/lib/format';
+import { formatLongDuration, headingSize } from '@/lib/format';
 
 const props = defineProps<{ id: string }>();
 const albumId = computed(() => Number(props.id));
@@ -61,7 +61,11 @@ async function shuffle() {
         <p class="text-xs font-semibold tracking-wider text-zinc-500 uppercase">
           {{ album.compilation ? 'Compilation' : 'Album' }}
         </p>
-        <h1 class="mt-1 text-3xl font-bold tracking-tight break-words md:text-4xl">
+        <h1
+          class="mt-1 font-bold tracking-tight break-words"
+          :class="headingSize(album.title)"
+          :title="album.title"
+        >
           {{ album.title }}
         </h1>
         <p class="mt-2 text-sm text-zinc-500">

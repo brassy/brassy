@@ -10,6 +10,7 @@ import RatingStars from '@/components/common/RatingStars.vue';
 import StarButton from '@/components/common/StarButton.vue';
 import AlbumGrid from '@/components/library/AlbumGrid.vue';
 import { usePlayback } from '@/composables/usePlayback';
+import { headingSize } from '@/lib/format';
 
 const props = defineProps<{ id: string }>();
 const artistId = computed(() => Number(props.id));
@@ -28,7 +29,13 @@ const pb = usePlayback();
     <header class="flex flex-wrap items-end gap-4">
       <div class="mr-auto">
         <p class="text-xs font-semibold tracking-wider text-zinc-500 uppercase">Artist</p>
-        <h1 class="text-3xl font-bold tracking-tight md:text-4xl">{{ artist.name }}</h1>
+        <h1
+          class="font-bold tracking-tight break-words"
+          :class="headingSize(artist.name)"
+          :title="artist.name"
+        >
+          {{ artist.name }}
+        </h1>
         <p class="mt-1 text-sm text-zinc-500">
           {{ artist.albumCount }} albums · {{ artist.trackCount }} tracks
         </p>
