@@ -523,6 +523,28 @@ func (p *Player) report() {
 	if p.closed {
 		return
 	}
+	st := p.statusLocked()
+	p.ended = false
+	select {
+	case p.status <- st:
+	default: // the session is busy; the next report follows within a second
+	}
+}
+
+// nowPlaying returns the player's status and the track it plays, if any.
+func (p *Player) nowPlaying() (playback.PlayerStatus, *playback.StreamItem) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	st := p.statusLocked()
+	if p.cur == nil {
+		return st, nil
+	}
+	item := p.cur.item
+	return st, &item
+}
+
+// statusLocked builds the player's status; p.mu must be held.
+func (p *Player) statusLocked() playback.PlayerStatus {
 	st := playback.PlayerStatus{Volume: p.volume, Muted: p.muted, Err: p.lastErr, Ended: p.ended}
 	switch {
 	case p.cur == nil && p.orphan:
@@ -549,11 +571,7 @@ func (p *Player) report() {
 			st.Position = st.Duration
 		}
 	}
-	p.ended = false
-	select {
-	case p.status <- st:
-	default: // the session is busy; the next report follows within a second
-	}
+	return st
 }
 
 // Close disconnects the player.

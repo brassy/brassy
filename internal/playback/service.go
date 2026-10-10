@@ -254,6 +254,7 @@ func (s *Service) streamItem(info PlayerInfo, t library.Track, token string, seq
 	}
 	if t.Artwork != nil {
 		meta.ArtURL = fmt.Sprintf("%s/art/%d?size=600", base, t.Artwork.ID)
+		meta.ArtworkID = t.Artwork.ID
 	}
 	return StreamItem{
 		TrackID: t.ID, URL: StreamURL(base, t.ID, token, seq), MIME: t.MIME, Meta: meta,

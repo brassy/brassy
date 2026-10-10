@@ -29,6 +29,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   playback up when the player reconnects: the controls show it, and for FLAC the rest of the track
   follows from the exact frame the cut stream ended in, without a gap (other formats restart at
   the position, with a short gap), instead of stopping mid-song.
+- The WiiM Home app now shows the title, artist, album and cover art of what musicd plays on a
+  WiiM in Squeezelite mode. musicd answers the parts of the Squeezebox server interface the WiiM
+  asks for (a command line on TCP 9090 and JSON-RPC on the HTTP port), which also lets the app
+  find musicd in its server list. Its Next, Previous, pause, seek, repeat and shuffle buttons
+  control musicd's queue. The app shows a new track up to about 5 s late, because the WiiM asks
+  for it only every 5 s.
 
 ### Changed
 

@@ -31,6 +31,9 @@ type Options struct {
 	Version string
 	// ListenAddr overrides ":3483" for both TCP and UDP (tests use a random port).
 	ListenAddr string
+	// CLIAddr overrides where the command line listens: port 9090 on ListenAddr's
+	// host, or a random port when ListenAddr's is.
+	CLIAddr string
 	// Seek finds where a track's stream must start to play from pos: the byte
 	// offset and the time playback really starts at. Without it, or when it fails,
 	// the offset is estimated from the file size.
@@ -39,6 +42,9 @@ type Options struct {
 	// byte off: the frame it was cut in, and that frame's time. Without it, playback
 	// kept going across a restart is started again, with a short gap.
 	FrameAt func(ctx context.Context, trackID int64, off int64) (int64, time.Duration, error)
+	// Session returns a player's session, which the transport buttons of the
+	// player's app drive. Without it, they are ignored.
+	Session func(id string) (*playback.Session, error)
 }
 
 // volumeStore remembers each player's volume; musicd applies it as gain, so the
@@ -55,8 +61,10 @@ type Server struct {
 	log  zerolog.Logger
 	uuid string
 
-	mu   sync.Mutex
-	addr net.Addr // the TCP listener's address, once listening
+	mu      sync.Mutex
+	addr    net.Addr           // the TCP listener's address, once listening
+	cliAddr net.Addr           // the command line's address, once listening
+	players map[string]*Player // connected players by MAC address
 }
 
 // New creates a server.
@@ -64,12 +72,20 @@ func New(o Options) *Server {
 	if o.ListenAddr == "" {
 		o.ListenAddr = ":" + strconv.Itoa(Port)
 	}
+	if o.CLIAddr == "" {
+		host, port, _ := net.SplitHostPort(o.ListenAddr)
+		if port != "0" {
+			port = strconv.Itoa(CLIPort)
+		}
+		o.CLIAddr = net.JoinHostPort(host, port)
+	}
 	if o.Name == "" {
 		o.Name = "musicd"
 	}
 	id := make([]byte, 16)
 	_, _ = rand.Read(id)
-	return &Server{o: o, log: o.Log.With().Str("component", "slimproto").Logger(), uuid: hex.EncodeToString(id)}
+	return &Server{o: o, log: o.Log.With().Str("component", "slimproto").Logger(), uuid: hex.EncodeToString(id),
+		players: map[string]*Player{}}
 }
 
 // Addr returns the TCP listener's address once Run is listening.
@@ -77,6 +93,13 @@ func (s *Server) Addr() net.Addr {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.addr
+}
+
+// CLIAddr returns the command line's address once Run is listening on it.
+func (s *Server) CLIAddr() net.Addr {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cliAddr
 }
 
 // Run serves until ctx is cancelled.
@@ -96,13 +119,30 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	s.log.Info().Str("addr", ln.Addr().String()).Msg("Slimproto server listening")
 	go s.discovery(udp)
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	// Without the command line, a WiiM still plays but shows no track info.
+	cli, err := lc.Listen(ctx, "tcp4", s.o.CLIAddr)
+	if err != nil {
+		s.log.Warn().Err(err).Msg("command line unavailable; players such as a WiiM will not show what plays")
+	} else {
+		s.mu.Lock()
+		s.cliAddr = cli.Addr()
+		s.mu.Unlock()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.serveCLI(ctx, cli)
+		}()
+	}
 	go func() {
 		<-ctx.Done()
 		_ = ln.Close()
 		_ = udp.Close()
+		if cli != nil {
+			_ = cli.Close()
+		}
 	}()
-	var wg sync.WaitGroup
-	defer wg.Wait()
 	for {
 		c, err := ln.Accept()
 		if err != nil {
@@ -189,6 +229,17 @@ func (s *Server) serve(ctx context.Context, c net.Conn) {
 		}
 	}
 	_ = p.send("audg", audg(volumeGain(p.volume)))
+	mac := h.MAC.String()
+	s.mu.Lock()
+	s.players[mac] = p
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		if s.players[mac] == p {
+			delete(s.players, mac)
+		}
+		s.mu.Unlock()
+	}()
 	if s.o.Registry != nil {
 		s.o.Registry.Online(ctx, p)
 		defer s.o.Registry.Offline(p.id, p)
