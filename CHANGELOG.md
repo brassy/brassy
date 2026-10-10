@@ -9,6 +9,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-10-10
+
 ### Added
 
 - Favourites and history in the web UI: a heart on tracks, albums, artists and the now-playing
@@ -187,7 +189,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - `log.level` accepts `trace`, which logs every status report from the players.
 - `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.
 
-[Unreleased]: https://github.com/tallica/music-server/compare/v0.4.0...master
+[Unreleased]: https://github.com/tallica/music-server/compare/v0.5.0...master
+[0.5.0]: https://github.com/tallica/music-server/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/tallica/music-server/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/tallica/music-server/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/tallica/music-server/compare/v0.1.0...v0.2.0
