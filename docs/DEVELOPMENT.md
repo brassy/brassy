@@ -13,7 +13,8 @@
 music-server/
 ├── cmd/
 │   ├── musicd/              # main: flags, signal handling
-│   └── fakerenderer/        # simulated UPnP renderer for development
+│   ├── fakerenderer/        # simulated UPnP renderer for development
+│   └── slimprobe/           # logs what Squeezebox-protocol players send (M6 research)
 ├── internal/
 │   ├── app/                 # wiring: starts every component
 │   ├── config/              # koanf loading, defaults, validation
@@ -112,6 +113,11 @@ auth:
   `-lag 700ms` delays the effect of commands, and `-wiim` mimics quirks seen on a WiiM Pro Plus
   (a placeholder track URI, the full duration as the position while stopped, `STOPPED` while
   seeking, and the previous track's position for a moment after switching tracks).
+- **Slimproto players:** `go run ./cmd/slimprobe` answers discovery on UDP 3483, accepts players on
+  TCP 3483 and logs their messages. `-play http://<server-ip>:8080/stream/<id>,…` plays tracks
+  gaplessly on the first player that starts one (quiet, louder from 10 s to 20 s to show whether
+  `audg` works, a 3 s pause at 25 s), and `-http-log` also logs requests to the advertised HTTP port.
+  Its logs contain the player's MAC address: don't commit them.
 - **Hardware tests (manual, checklist per release):** run against a real WiiM (musicd is tested on
   a WiiM Pro Plus).
   1. Discovery. 2. Play, pause, seek, next. 3. Gapless album. 4. Hi-res 24/192 FLAC.

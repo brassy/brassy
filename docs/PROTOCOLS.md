@@ -47,7 +47,7 @@ the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
 | Switching to Spotify detaches the session | `CurrentTrackURI` changes to a foreign URI | Start Spotify Connect while musicd plays | WiiM Pro Plus: yes. It pauses, stops, reports a `spotify:track:…` URI, and the session detaches once that plays |
 | Now-playing metadata and art in the WiiM Home app | From the DIDL-Lite sent with each URI | Check the app while musicd plays | WiiM Pro Plus: yes, track info and album art shown correctly |
 | Browse and play from musicd's MediaServer in the WiiM Home app | Lists UPnP media servers and plays from them | Open the app's media server list, browse, play | WiiM Pro Plus with the iOS app: yes; the server is listed once it has content, browsing and art work, and the WiiM streams from musicd |
-| Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 | to verify |
+| Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 | WiiM Pro Plus: yes, a squeezelite 1.9.9 build; connects, reports status and played gaplessly once; when it may play is still to verify (see [Slimproto](#observed-on-a-wiim-pro-plus-firmware-48827634)) |
 | LinkPlay HTTP API | `https://<ip>/httpapi.asp?command=getStatusEx` | `curl -k` | to verify |
 | LinkPlay `getPlayerStatus` `mode` values | 31 = Spotify Connect, 40 = line in, 43 = optical (community docs) | Switch inputs and compare | to verify |
 
@@ -351,6 +351,24 @@ player) while doing so.**
 - **Gapless:** when the player sends `STMd`, the decoder is ready, so we send `strm` for the next track.
 - **Sync (multi-room):** this comes later. It uses the jiffies and timestamps in `STAT` and timed
   `strm` unpause. We start with single-player playback only.
+
+### Observed on a WiiM Pro Plus (firmware 4.8.827634)
+
+Seen with `cmd/slimprobe`, a development tool that answers discovery, accepts players on TCP 3483
+and logs their messages. Enable the player in the WiiM Home app under Device Settings →
+Squeezelite, then pick the server from the list.
+
+| Item | Observed |
+|---|---|
+| Discovery | The WiiM broadcasts a bare `e` (no TLV requests) on UDP 3483 about every 300 ms while it searches. It connects even when the reply is a bare `E`; the reply can carry `NAME`, `IPAD`, `JSON`, `VERS` and `UUID` TLVs (4-byte tag, 1-byte length, value). It did not use the `JSON` HTTP port. |
+| Reconnects | When the server restarts, the WiiM reconnects within about a second without searching again. |
+| `HELO` | 223 bytes: device ID 12, revision 0, the MAC, a zero UUID, then `Model=squeezelite,AccuratePlayPoints=1,HasDigitalOut=1,HasPolarityInversion=1,Balance=1,Firmware=v1.9.9-1432,ModelName=WiiM Player,MaxSampleRate=192000,alc,aac,ogg,ogf,flc,aif,pcm,mp3,wma`. Players are identified by MAC, since the UUID is zero. |
+| `STAT` | 53 bytes, laid out as documented (event, buffer and output sizes and fullness, bytes received, signal 65535, jiffies, elapsed seconds and milliseconds, the echoed `strm t` timestamp). Sent every second while playing. |
+| Playback | `strm s` with an HTTP request for `/stream/{id}` (a FLAC stored in a zip archive): `STMf`, `STMc`, then `STMs` 1.9 s after the command. |
+| Pause and resume | `strm p` confirmed by `STMp` in 7 ms, `strm u` by `STMr` in 17 ms. Right after resuming, elapsed time includes the pause for one report, then is corrected. |
+| Gapless | `STMd` came when the whole track was decoded, about 20 s before its end (the output buffer holds about 40 s of 44.1 kHz audio). The next `strm s` sent at once started without an underrun, exactly at the end of the first track. `STMu` marks the end of the last track. |
+| Source arbitration | **to verify.** Playback worked once, right after the server was first selected. After that test ended (`strm q` sent after `STMu`), the WiiM acknowledged `strm q`, `strm f` and `strm t` but ignored `strm s`, while its LinkPlay `getPlayerStatus` kept reporting another source as active (`mode` 2, UPnP, paused or stopped; later `mode` 31, Spotify Connect, paused). Toggling Squeezelite, re-selecting the server, a UPnP `Stop`, `aude` and the app's restart did not bring it back. How the firmware lets Squeezelite become the active source is not known yet; next, test from a cold boot. |
+| `audg` | Sent before playing; whether the WiiM applies it is not known yet (**to verify**). It decides whether ReplayGain can use `audg`. |
 
 ## 3. OpenSubsonic API, milestone M7
 
