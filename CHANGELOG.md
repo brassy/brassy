@@ -16,6 +16,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   work straight from the archive, which is only read, never changed. Archives that were already
   extracted next to themselves are skipped, and compressed archives are reported as scan errors.
 
+### Fixed
+
+- Reloading a folder page whose name contains a dot, such as "Mr. Bungle", showed "404 page not
+  found" instead of the folder.
+
 ## [0.5.0] - 2026-10-10
 
 ### Added

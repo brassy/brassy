@@ -18,8 +18,8 @@ const placeholder = `<!doctype html>
 <h1>musicd</h1><p>The web UI was not built into this binary. Run <code>make build</code>.</p>
 </body></html>`
 
-// Handler serves files from assets. Unknown paths without a file extension get
-// index.html so that client-side routes work on reload. A nil assets FS serves
+// Handler serves files from assets. Unknown paths get index.html so that
+// client-side routes work on reload, except for missing asset files. A nil assets FS serves
 // a placeholder page.
 func Handler(assets fs.FS) http.Handler {
 	if assets == nil {
@@ -45,7 +45,10 @@ func Handler(assets fs.FS) http.Handler {
 				files.ServeHTTP(w, r)
 				return
 			}
-			if path.Ext(p) != "" {
+			// A missing file is one under assets/ or at the top level, like favicon.svg.
+			// Deeper paths are client-side routes, whose folder names may have dots
+			// ("/folders/1/Mr. Bungle", "/folders/1/Album.zip").
+			if path.Ext(p) != "" && (strings.HasPrefix(p, "assets/") || !strings.Contains(p, "/")) {
 				http.NotFound(w, r)
 				return
 			}
