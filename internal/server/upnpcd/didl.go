@@ -16,6 +16,7 @@ const (
 	classArtist    = "object.container.person.musicArtist"
 	classGenre     = "object.container.genre.musicGenre"
 	classTrack     = "object.item.audioItem.musicTrack"
+	classPlaylist  = "object.container.playlistContainer"
 )
 
 // object is one DIDL-Lite container or item. Empty fields are left out.
@@ -24,7 +25,8 @@ type object struct {
 	title        string
 	class        string
 	container    bool
-	childCount   int // containers only; negative when unknown (the attribute is optional)
+	childCount   int    // containers only; negative when unknown (the attribute is optional)
+	refID        string // items only: the object this one refers to (a playlist entry's track)
 
 	artist, albumArtist, album, genre string
 	year, trackNo                     int
@@ -62,6 +64,9 @@ func (o *object) write(b *bytes.Buffer) {
 		tag = "container"
 	}
 	fmt.Fprintf(b, `<%s id="%s" parentID="%s" restricted="1"`, tag, attrEscape(o.id), attrEscape(o.parentID))
+	if o.refID != "" {
+		fmt.Fprintf(b, ` refID="%s"`, attrEscape(o.refID))
+	}
 	if o.container && o.childCount >= 0 {
 		fmt.Fprintf(b, ` childCount="%d"`, o.childCount)
 	}

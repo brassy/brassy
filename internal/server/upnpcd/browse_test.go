@@ -56,6 +56,7 @@ type didlDoc struct {
 type didlObject struct {
 	ID         string `xml:"id,attr"`
 	ParentID   string `xml:"parentID,attr"`
+	RefID      string `xml:"refID,attr"`
 	ChildCount string `xml:"childCount,attr"`
 	Title      string `xml:"title"`
 	Class      string `xml:"class"`
@@ -116,7 +117,7 @@ func TestBrowseTree(t *testing.T) {
 	e := newEnv(t)
 	seed(t, e)
 	for _, c := range []struct{ id, want string }{
-		{"0", "albums recent artists albumartists genres decades folders played"},
+		{"0", "albums recent artists albumartists genres decades folders playlists played"},
 		{"albums", "al:1 al:2"},
 		{"recent", "al:2 al:1"},
 		{"played", ""},
@@ -144,7 +145,7 @@ func TestBrowseMetadata(t *testing.T) {
 	e := newEnv(t)
 	seed(t, e)
 	for _, c := range []struct{ id, parent, title, class, childCount string }{
-		{"0", "-1", "Test Server", classContainer, "8"},
+		{"0", "-1", "Test Server", classContainer, "9"},
 		{"genres", "0", "Genres", classContainer, ""},
 		{"al:1", "albums", "Live <One>", classAlbum, "2"},
 		{"aa:2", "albumartists", "Solo & Co", classArtist, "1"},
@@ -217,7 +218,7 @@ func TestBrowsePaging(t *testing.T) {
 		want         string
 	}{
 		{"0", 2, 3, "artists albumartists genres"},
-		{"0", 7, 5, "played"},
+		{"0", 7, 5, "playlists played"},
 		{"0", 9, 5, ""},
 		{"albums", 1, 1, "al:2"},
 		{"artists", 1, 1, "ar:3"},
@@ -234,5 +235,43 @@ func TestBrowsePaging(t *testing.T) {
 	r, _ := e.browse(t, "albums", "BrowseDirectChildren", 1, 1)
 	if r.total != "2" {
 		t.Errorf("albums total = %s, want 2", r.total)
+	}
+}
+
+func TestBrowsePlaylists(t *testing.T) {
+	e := newEnv(t)
+	seed(t, e)
+	if _, err := e.db.W.Exec(`INSERT INTO playlist(id, name, created_at, updated_at) VALUES (1, 'Mix', 0, 0), (2, 'Empty', 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.W.Exec(`INSERT INTO playlist_item(playlist_id, position, track_id) VALUES (1, 0, 3), (1, 1, 1), (1, 2, 3)`); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.children(t, "playlists").ids(); got != "pl:2 pl:1" {
+		t.Errorf("playlists = %q, want them by name", got)
+	}
+	doc := e.children(t, "pl:1")
+	if got := doc.ids(); got != "pl:1/0 pl:1/1 pl:1/2" {
+		t.Fatalf("entries = %q", got)
+	}
+	// The same track twice: distinct entries, each referring to the track.
+	for i, want := range []string{"t:3", "t:1", "t:3"} {
+		it := doc.Items[i]
+		if it.RefID != want || it.ParentID != "pl:1" || it.Class != classTrack || !strings.HasSuffix(it.Res.URL, "/stream/"+want[2:]) {
+			t.Errorf("entry %d = %+v, want a reference to %s", i, it, want)
+		}
+	}
+	r, err := e.browse(t, "pl:1/2", "BrowseMetadata", 0, 0)
+	if err != nil || r.doc.ids() != "pl:1/2" || r.doc.Items[0].RefID != "t:3" {
+		t.Errorf("entry metadata = %+v, %v", r.doc, err)
+	}
+	r, err = e.browse(t, "pl:1", "BrowseMetadata", 0, 0)
+	if c := r.doc.Containers; err != nil || len(c) != 1 || c[0].Class != classPlaylist || c[0].ChildCount != "3" || c[0].ParentID != "playlists" {
+		t.Errorf("playlist metadata = %+v, %v", r.doc, err)
+	}
+	for _, id := range []string{"pl:9", "pl:x", "pl:1/3", "pl:1/01", "pl:1/-1", "pl:"} {
+		if _, err := e.browse(t, id, "BrowseMetadata", 0, 0); !upnp.IsUPnPError(err, 701) {
+			t.Errorf("metadata of %s: %v, want 701", id, err)
+		}
 	}
 }

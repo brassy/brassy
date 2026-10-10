@@ -284,10 +284,12 @@ URLs in `upnp.renderers`. These are added at start-up and re-checked on every se
   - The browse tree as built: `0` holds `albums` (A–Z), `recent` (recently added, 100 at most),
     `artists` (track artists → every album they appear on), `albumartists` (→ their own albums and
     compilations), `genres` → albums, `decades` (`d:1990`, decades without albums are left out) →
-    albums, `folders` (`f:<rootId>/<dir>` → sub-folders, then tracks) and `played` (recently
-    played albums, 100 at most). Albums (`al:`) hold tracks (`t:`). Playlists are left out until
-    musicd has them. An album's parent is always `albums` and a track's is its album (or its
-    folder when listed there), whichever path led to it.
+    albums, `folders` (`f:<rootId>/<dir>` → sub-folders, then tracks), `playlists` (`pl:<id>`,
+    class `playlistContainer`, by name) and `played` (recently played albums, 100 at most).
+    Albums (`al:`) hold tracks (`t:`). An album's parent is always `albums` and a track's is its
+    album (or its folder when listed there), whichever path led to it. A playlist can hold the same
+    track twice, so its entries have their own IDs, `pl:<id>/<position>`, with `refID` pointing at
+    the track (`t:`).
   - Children come in a fixed order; `SortCriteria` is ignored and `SortCaps` is empty. A response
     holds at most 500 objects, with `TotalMatches` giving the full count, so clients page with
     `StartingIndex`. `Filter` is ignored and all properties are returned.
