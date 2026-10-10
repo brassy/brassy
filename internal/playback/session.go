@@ -161,10 +161,13 @@ type Session struct {
 	holdUntil time.Time
 	// holdRef is the last position reported while held (if holdSeen), to tell
 	// when playback actually moves.
-	holdRef     time.Duration
-	holdSeen    bool
+	holdRef  time.Duration
+	holdSeen bool
 	// restartedAt is when Previous last restarted the track (see previousAgain).
 	restartedAt time.Time
+	// staleOrphan is set once a report of playing past the end of the current
+	// entry, after a restart, has been logged.
+	staleOrphan bool
 	scrobbled   bool
 	lastPersist time.Time
 	dirtyQueue  bool
@@ -376,6 +379,17 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	// as the old stream may have started part-way into the track.
 	if st.URI == "" && s.curURL == "" && !loading && st.State == StatePlaying && s.cur >= 0 &&
 		s.cur < len(s.queue) && s.player.Capabilities().StartAt {
+		// An elapsed time past the end of the entry is not playback of it: a WiiM
+		// left idle at the end of the queue can report one. The report is ignored,
+		// so the session does not show it as playing either.
+		if d := s.entryDuration(s.cur); d > 0 && st.Position >= d {
+			if !s.staleOrphan {
+				s.log.Debug().Dur("position", st.Position).Dur("duration", d).
+					Msg("player reports playing past the end of the current entry; not continuing it")
+				s.staleOrphan = true
+			}
+			return
+		}
 		pos := st.Position
 		if s.pos > pos+resumeSlack {
 			pos = s.pos
@@ -1589,6 +1603,18 @@ func (s *Session) publish() {
 		snap := s.Snapshot()
 		s.svc.bus.Publish(events.Event{Type: events.PlayerState, Key: events.PlayerState + ":" + s.id, Device: s.id, Data: snap})
 	}
+}
+
+// entryDuration returns the scanned duration of queue entry i, or 0 if unknown.
+func (s *Session) entryDuration(i int) time.Duration {
+	id := s.queue[i].TrackID
+	if s.curTrack != nil && s.curTrack.ID == id {
+		return time.Duration(s.curTrack.DurationMS) * time.Millisecond
+	}
+	if t, err := s.svc.lib.Track(s.svc.ctx, id); err == nil {
+		return time.Duration(t.DurationMS) * time.Millisecond
+	}
+	return 0
 }
 
 func (s *Session) publishSnapshot() {

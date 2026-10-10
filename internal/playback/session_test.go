@@ -1356,6 +1356,40 @@ func TestRestoreContinuesPlaybackWithoutURI(t *testing.T) {
 	}
 }
 
+// A player reporting an elapsed time past the end of the current entry after a
+// restart is not playing it (a WiiM idle at the end of its queue can): the entry
+// is not loaded again and the session does not show it as playing.
+func TestRestoreIgnoresPlayingPastTheEnd(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.db")
+	h := newHarness(t, path, 4)
+	p := newFake("slimproto:y", true)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 3); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	started(t, s, p, cur)
+	h.stop()
+
+	h2 := newHarness(t, path, 4)
+	defer h2.stop()
+	if err := h2.svc.Restore(ctx); err != nil {
+		t.Fatal(err)
+	}
+	p2 := newFake("slimproto:y", true)
+	p2.startAt = true
+	s2 := h2.session(p2)
+	p2.status <- PlayerStatus{State: StatePlaying, Position: 25 * time.Minute, Volume: -1}
+	sync_(t, s2)
+	if c := p2.Calls(); len(c) != 0 {
+		t.Errorf("player calls: %v", c)
+	}
+	if snap := s2.Snapshot(); snap.State == StatePlaying {
+		t.Errorf("session shows %s", snap.State)
+	}
+}
+
 // Previous restarts a track more than a few seconds in; pressed again soon
 // after, it goes back to the previous track, however long the restart took.
 func TestPreviousTwiceGoesBack(t *testing.T) {
