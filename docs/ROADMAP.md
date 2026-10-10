@@ -11,7 +11,7 @@ Each milestone ends in a working, releasable state with a `CHANGELOG.md` entry a
 | M1 | Implemented. A 10k-track synthetic library scans in about 4 s; an unchanged rescan takes well under 1 s |
 | M2 | Implemented and tested in a headless browser (play, seek, auto-advance, queue restored after restart) |
 | M4 | Implemented and tested with unit tests and against a real library. The WiiM Home app (iOS), VLC on iOS and VLC on macOS find the server, browse it, show album art and play from it; through the WiiM Home app, the WiiM Pro Plus streams straight from musicd. None of these clients used `Search` or eventing, which are covered by tests only. BubbleUPnP (Android) and Device Spy (Windows) are not tested yet |
-| M7 | Implemented and tested with unit tests and, using curl, against a synthetic library. Symfonium, Substreamer and Feishin are not tested yet (to verify) |
+| M7 | Implemented and tested with unit tests and, using curl, against a synthetic library. On iOS, Substreamer logs in over plain `http://`, browses, searches, plays and seeks, shows cover art, manages playlists, stars and rates, and downloads for offline use. Symfonium, Feishin and casting to the WiiM from an app are not tested yet (to verify) |
 | M3 | Implemented and tested against a simulated renderer. On a WiiM Pro Plus: discovery, play, pause, seek, next, previous, volume, gapless playback, moving playback between players, detaching when Spotify takes over, and track info and art in the WiiM Home app work. **All acceptance criteria pass on a WiiM Pro Plus**; `v0.1.0` can be tagged |
 
 ## M0: Project skeleton
