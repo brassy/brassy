@@ -207,7 +207,6 @@ func TestPlayer(t *testing.T) {
 		}
 	})
 	srv := New(Options{Log: zerolog.Nop(), Registry: reg, ListenAddr: "127.0.0.1:0", Version: "test",
-		NameFor: func(netip.Addr) string { return "Living Room" },
 		// Track 3 seeks exactly, to the frame starting at 9.5 s; others are estimated.
 		Seek: func(_ context.Context, id int64, _ time.Duration) (int64, time.Duration, error) {
 			if id == 3 {
@@ -229,7 +228,7 @@ func TestPlayer(t *testing.T) {
 		t.Fatal("player did not come online")
 	}
 	info := p.Info()
-	if info.ID != "slimproto:02:00:00:00:00:01" || info.Name != "Living Room (Squeezelite)" || info.Driver != "slimproto" {
+	if info.ID != "slimproto:02:00:00:00:00:01" || info.Name != "Test Player" || info.Driver != "slimproto" {
 		t.Errorf("info: %+v", info)
 	}
 	caps := p.Capabilities()

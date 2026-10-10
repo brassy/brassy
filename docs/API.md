@@ -49,7 +49,7 @@ scrobbles share one history, and stars and ratings are shared with the Subsonic 
 |---|---|---|
 | GET | `/devices` | All known players: online state, driver, model, capabilities |
 | GET | `/devices/{id}` | |
-| PATCH | `/devices/{id}` | `{ name, profile, preferredDriver, maxVolume }` |
+| PATCH | `/devices/{id}` | `{ name, profile, preferredDriver, maxVolume }`. For a player with a twin, the name and `preferredDriver` (`upnp` or `slimproto`) apply to both |
 | POST | `/devices/discover` | Trigger an SSDP M-SEARCH now |
 
 ## Sessions (playback per device)

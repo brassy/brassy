@@ -357,9 +357,11 @@ player) while doing so.**
 Off by default; turn it on with `slimproto.enabled: true` or `musicd --slimproto`. musicd then
 answers discovery and accepts players on UDP and TCP 3483.
 
-- **Identity:** each player is its own device, `slimproto:<mac>`. A player at the same IP address
-  as an online UPnP renderer is named after it, such as "WiiM Pro Plus (Squeezelite)". Linking the
-  two into one device with a preferred driver is still to do.
+- **Identity:** each player is a device `slimproto:<mac>`, named after its model. A player at the
+  same IP address as an online UPnP renderer is linked to it as its *twin* (both keep the link in
+  their settings) and takes the renderer's name. Lists show one entry per physical player: the
+  preferred driver (Squeezelite by default) when it is online, else the other. The Devices page
+  switches between them, moving a queue in progress along.
 - **Formats:** from the `HELO` codec list: FLAC, MP3, Ogg, AAC (ADTS), WAV and AIFF. MP4 files (AAC
   or ALAC in M4A) are not sent yet, since `strm` needs their container and codec.
 - **Starting:** `strm q`, then `strm s` with the `/stream` request. A start is sent again every 2 s

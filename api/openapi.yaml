@@ -929,7 +929,19 @@ components:
           properties:
             customName: { type: boolean }
             maxVolume: { type: integer }
-            preferredDriver: { type: string }
+            preferredDriver: { type: string, enum: ["", upnp, slimproto], description: "For a player with a twin: the driver to use (default slimproto)" }
+            twin: { type: string, description: "The same physical player reached through another driver" }
+        hidden: { type: boolean, description: "The twin not in use; lists show one entry per physical player" }
+        endpoints:
+          type: array
+          description: For a player with a twin, the drivers it can be reached through
+          items:
+            type: object
+            required: [id, driver, online]
+            properties:
+              id: { type: string }
+              driver: { type: string }
+              online: { type: boolean }
     Session:
       type: object
       required: [deviceId, state, index, positionMs, positionAt, durationMs, volume, muted, shuffle, repeat, track,

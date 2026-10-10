@@ -7,6 +7,7 @@ import { usePlayback } from '@/composables/usePlayback';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 import { useToastsStore } from '@/stores/toasts';
+import { driverLabel } from '@/lib/format';
 
 const devices = useDevicesStore();
 const player = usePlayerStore();
@@ -28,6 +29,36 @@ async function saveName(d: Device) {
   if (newName.value.trim() === d.name) return;
   try {
     devices.upsert(await api.updateDevice(d.id, { name: newName.value.trim() }));
+  } catch (e) {
+    toasts.push(String(e), 'error');
+  }
+}
+/** Twins listed Squeezelite first, as the default. */
+function endpointsOf(d: Device) {
+  return [...(d.endpoints ?? [])].sort(
+    (a, b) => Number(b.driver === 'slimproto') - Number(a.driver === 'slimproto'),
+  );
+}
+const driverHint: Record<string, string> = {
+  slimproto: 'musicd starts each next track itself, for gapless playback',
+  upnp: 'The player fetches the next track by itself over UPnP',
+};
+
+/**
+ * Switches a player with a twin to the other driver. A queue in progress moves along,
+ * and the twin becomes the selected player if this one was.
+ */
+async function useDriver(d: Device, driver: string) {
+  const target = d.endpoints?.find((e) => e.driver === driver);
+  if (!target || target.id === d.id) return;
+  const session = player.sessions[d.id];
+  const moving =
+    target.online && !!session && (session.state === 'playing' || session.state === 'paused');
+  const wasActive = devices.activeId === d.id;
+  try {
+    devices.upsert(await api.updateDevice(d.id, { preferredDriver: driver }));
+    if (moving) await api.transfer(d.id, target.id);
+    if (wasActive) devices.select(target.id);
   } catch (e) {
     toasts.push(String(e), 'error');
   }
@@ -114,12 +145,37 @@ function stateOf(id: string) {
           </p>
           <p class="truncate text-xs text-zinc-500">
             {{ [d.manufacturer, d.model].filter(Boolean).join(' ') || d.driver }} ·
-            {{ d.driver.toUpperCase() }}
+            {{ driverLabel(d.driver) }}
             <template v-if="d.address"> · {{ d.address }}</template>
             · {{ d.online ? 'online' : 'offline' }}
             <template v-if="d.capabilities.gapless"> · gapless</template>
           </p>
           <p v-if="stateOf(d.id)" class="truncate text-xs text-zinc-500">{{ stateOf(d.id) }}</p>
+          <div
+            v-if="d.endpoints && d.endpoints.length > 1"
+            class="mt-2 inline-flex items-center gap-2 text-xs"
+            role="group"
+            :aria-label="`Protocol for ${d.name}`"
+          >
+            <span class="text-zinc-500">Protocol</span>
+            <span
+              class="inline-flex rounded-full border border-zinc-300 p-0.5 dark:border-zinc-700"
+            >
+              <button
+                v-for="e in endpointsOf(d)"
+                :key="e.id"
+                type="button"
+                class="rounded-full px-2.5 py-0.5 disabled:opacity-40"
+                :class="e.id === d.id ? 'bg-zinc-500/20 font-medium' : 'hover:bg-zinc-500/10'"
+                :aria-pressed="e.id === d.id"
+                :disabled="!e.online && e.id !== d.id"
+                :title="e.online ? driverHint[e.driver] : `${driverLabel(e.driver)} is offline`"
+                @click="useDriver(d, e.driver)"
+              >
+                {{ driverLabel(e.driver) }}
+              </button>
+            </span>
+          </div>
         </div>
         <button v-if="d.id !== devices.activeId" class="btn" @click="devices.select(d.id)">
           Use

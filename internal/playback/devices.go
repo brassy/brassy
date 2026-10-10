@@ -21,7 +21,21 @@ type DeviceSettings struct {
 	CustomName      bool   `json:"customName,omitempty"`
 	MaxVolume       int    `json:"maxVolume,omitempty"`
 	PreferredDriver string `json:"preferredDriver,omitempty"`
+	// Twin is the same physical player reached through another driver, such as a
+	// WiiM's UPnP renderer and its Squeezelite (Slimproto) player.
+	Twin string `json:"twin,omitempty"`
 }
+
+// Endpoint is one driver through which a physical player can be reached.
+type Endpoint struct {
+	ID     string `json:"id"`
+	Driver string `json:"driver"`
+	Online bool   `json:"online"`
+}
+
+// DefaultTwinDriver is the driver used for a player reachable through two, unless
+// the user picks another: Slimproto, where musicd starts each next track itself.
+const DefaultTwinDriver = "slimproto"
 
 // Device is a known player, online or not.
 type Device struct {
@@ -31,6 +45,10 @@ type Device struct {
 	Capabilities Capabilities   `json:"capabilities"`
 	Profile      string         `json:"profile,omitempty"`
 	Settings     DeviceSettings `json:"settings"`
+	// Hidden marks the twin that is not in use; lists show one entry per physical player.
+	Hidden bool `json:"hidden,omitempty"`
+	// Endpoints lists the drivers a player with a twin can be reached through.
+	Endpoints []Endpoint `json:"endpoints,omitempty"`
 }
 
 type deviceEntry struct {
@@ -124,12 +142,24 @@ func (r *Registry) Online(ctx context.Context, p Player) {
 	e.dev.Name = name
 	old := e.player
 	e.player = p
+	linked := r.linkTwin(e)
 	dev := e.dev
+	view := r.view(e)
+	var twinView *Device
+	if t := r.twinOf(e); t != nil {
+		v := r.view(t)
+		twinView = &v
+	}
 	listeners := append([]func(string, Player){}, r.listeners...)
 	r.mu.Unlock()
 
 	if err := r.persist(ctx, dev); err != nil {
 		r.log.Warn().Err(err).Str("device", dev.ID).Msg("persist device")
+	}
+	if linked != nil {
+		if err := r.persist(ctx, linked.dev); err != nil {
+			r.log.Warn().Err(err).Str("device", linked.dev.ID).Msg("persist device")
+		}
 	}
 	if wasOnline {
 		return
@@ -141,7 +171,11 @@ func (r *Registry) Online(ctx context.Context, p Player) {
 	for _, fn := range listeners {
 		fn(dev.ID, p)
 	}
-	r.publish(events.DeviceOnline, dev)
+	r.publish(events.DeviceOnline, view)
+	if twinView != nil {
+		// Which twin is in use can change when one comes online.
+		r.publish(events.DeviceUpdated, *twinView)
+	}
 }
 
 // Offline marks a player as gone. Only the given player instance is removed, so a
@@ -155,7 +189,12 @@ func (r *Registry) Offline(id string, p Player) {
 	}
 	e.dev.Online = false
 	e.player = nil
-	dev := e.dev
+	dev := r.view(e)
+	var twinView *Device
+	if t := r.twinOf(e); t != nil {
+		v := r.view(t)
+		twinView = &v
+	}
 	listeners := append([]func(string, Player){}, r.listeners...)
 	r.mu.Unlock()
 	r.log.Info().Str("device", id).Msg("player offline")
@@ -163,6 +202,9 @@ func (r *Registry) Offline(id string, p Player) {
 		fn(id, nil)
 	}
 	r.publish(events.DeviceOffline, dev)
+	if twinView != nil {
+		r.publish(events.DeviceUpdated, *twinView)
+	}
 }
 
 func (r *Registry) publish(typ string, d Device) {
@@ -204,7 +246,7 @@ func (r *Registry) List() []Device {
 		if e.dev.Driver == "browser" && !e.dev.Online {
 			continue
 		}
-		out = append(out, e.dev)
+		out = append(out, r.view(e))
 	}
 	r.mu.RUnlock()
 	sort.Slice(out, func(i, j int) bool {
@@ -224,7 +266,7 @@ func (r *Registry) Get(id string) (Device, bool) {
 	if !ok {
 		return Device{}, false
 	}
-	return e.dev, true
+	return r.view(e), true
 }
 
 // Player returns the online player for id, or nil.
@@ -266,18 +308,40 @@ func (r *Registry) Update(ctx context.Context, id string, p DevicePatch) (Device
 		e.dev.Profile = *p.Profile
 	}
 	if p.PreferredDriver != nil {
+		if *p.PreferredDriver != "" && !twinDrivers[*p.PreferredDriver] {
+			r.mu.Unlock()
+			return Device{}, fmt.Errorf("%w: preferred driver %q", ErrUnsupported, *p.PreferredDriver)
+		}
 		e.dev.Settings.PreferredDriver = *p.PreferredDriver
 	}
 	if p.MaxVolume != nil {
 		e.dev.Settings.MaxVolume = max(0, min(100, *p.MaxVolume))
 	}
-	dev := e.dev
+	// A name and the driver preference belong to the physical player: both twins.
+	t := r.twinOf(e)
+	if t != nil {
+		if p.Name != nil {
+			t.dev.Name, t.dev.Settings.CustomName = e.dev.Name, e.dev.Settings.CustomName
+		}
+		t.dev.Settings.PreferredDriver = e.dev.Settings.PreferredDriver
+	}
+	dev, view := e.dev, r.view(e)
+	var twin, twinView Device
+	if t != nil {
+		twin, twinView = t.dev, r.view(t)
+	}
 	r.mu.Unlock()
 	if err := r.persist(ctx, dev); err != nil {
 		return Device{}, err
 	}
-	r.publish(events.DeviceUpdated, dev)
-	return dev, nil
+	r.publish(events.DeviceUpdated, view)
+	if t != nil {
+		if err := r.persist(ctx, twin); err != nil {
+			return Device{}, err
+		}
+		r.publish(events.DeviceUpdated, twinView)
+	}
+	return view, nil
 }
 
 func nullString(s string) any {
@@ -295,4 +359,86 @@ func lookupDeviceRow(ctx context.Context, q store.Querier, id string) (bool, err
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// twinDrivers are the drivers whose players can be the same physical device.
+var twinDrivers = map[string]bool{"upnp": true, "slimproto": true}
+
+// linkTwin links e with another online player at the same address through the other
+// driver. It returns the twin to persist, or nil. Called with r.mu held.
+func (r *Registry) linkTwin(e *deviceEntry) *deviceEntry {
+	d := e.dev
+	if d.Address == "" || !twinDrivers[d.Driver] {
+		return nil
+	}
+	for id, o := range r.devices {
+		if id == d.ID || !o.dev.Online || o.dev.Address != d.Address || o.dev.Driver == d.Driver ||
+			!twinDrivers[o.dev.Driver] {
+			continue
+		}
+		if e.dev.Settings.Twin == id && o.dev.Settings.Twin == d.ID {
+			return nil
+		}
+		e.dev.Settings.Twin, o.dev.Settings.Twin = id, d.ID
+		if o.dev.Settings.PreferredDriver != "" {
+			e.dev.Settings.PreferredDriver = o.dev.Settings.PreferredDriver
+		}
+		// Both carry the UPnP renderer's name, which is the streamer's own.
+		upnp, slim := e, o
+		if d.Driver != "upnp" {
+			upnp, slim = o, e
+		}
+		if !slim.dev.Settings.CustomName {
+			slim.dev.Name = upnp.dev.Name
+		}
+		r.log.Info().Str("device", d.ID).Str("twin", id).Msg("linked players at the same address")
+		return o
+	}
+	return nil
+}
+
+// view is a device as lists show it: with its endpoints, and hidden when its twin
+// is the one in use. Called with r.mu held.
+func (r *Registry) view(e *deviceEntry) Device {
+	d := e.dev
+	t, ok := r.devices[d.Settings.Twin]
+	if !ok || t.dev.Settings.Twin != d.ID {
+		return d
+	}
+	d.Endpoints = []Endpoint{{ID: d.ID, Driver: d.Driver, Online: d.Online},
+		{ID: t.dev.ID, Driver: t.dev.Driver, Online: t.dev.Online}}
+	d.Hidden = r.visibleTwin(e, t) != d.ID
+	return d
+}
+
+// visibleTwin picks which of two twins is in use: the preferred driver when it is
+// online, else whichever is online, else the preferred one.
+func (r *Registry) visibleTwin(a, b *deviceEntry) string {
+	pref := a.dev.Settings.PreferredDriver
+	if pref == "" {
+		pref = b.dev.Settings.PreferredDriver
+	}
+	if pref == "" {
+		pref = DefaultTwinDriver
+	}
+	preferred, other := a, b
+	if b.dev.Driver == pref {
+		preferred, other = b, a
+	}
+	switch {
+	case preferred.dev.Online:
+		return preferred.dev.ID
+	case other.dev.Online:
+		return other.dev.ID
+	}
+	return preferred.dev.ID
+}
+
+// twinOf returns the linked twin's entry, or nil. Called with r.mu held.
+func (r *Registry) twinOf(e *deviceEntry) *deviceEntry {
+	t, ok := r.devices[e.dev.Settings.Twin]
+	if !ok || t.dev.Settings.Twin != e.dev.ID {
+		return nil
+	}
+	return t
 }

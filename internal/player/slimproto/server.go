@@ -31,9 +31,6 @@ type Options struct {
 	Version string
 	// ListenAddr overrides ":3483" for both TCP and UDP (tests use a random port).
 	ListenAddr string
-	// NameFor names a new player from its address, for example after the UPnP
-	// renderer at the same address; empty means the model name is used.
-	NameFor func(addr netip.Addr) string
 	// Seek finds where a track's stream must start to play from pos: the byte
 	// offset and the time playback really starts at. Without it, or when it fails,
 	// the offset is estimated from the file size.
@@ -162,9 +159,10 @@ func (s *Server) serve(ctx context.Context, c net.Conn) {
 		s.log.Debug().Err(err).Msg("bad HELO")
 		return
 	}
-	p := newPlayer(c, h, "", s.log)
+	// Players are named after their model; the registry renames one built into a
+	// streamer after the streamer's UPnP renderer.
+	p := newPlayer(c, h, h.Model(), s.log)
 	p.seek = s.o.Seek
-	p.name = s.playerName(p.addr, h)
 	s.log.Info().Str("device", p.id).Str("model", h.Model()).Strs("formats", h.Codecs).
 		Int("maxSampleRate", h.MaxSampleRate()).Msg("player connected")
 
@@ -220,14 +218,4 @@ func (s *Server) tick(p *Player) {
 			p.retryStart()
 		}
 	}
-}
-
-// playerName names a player after the UPnP renderer at the same address, or its model.
-func (s *Server) playerName(addr netip.Addr, h *Hello) string {
-	if s.o.NameFor != nil {
-		if n := s.o.NameFor(addr); n != "" {
-			return n + " (Squeezelite)"
-		}
-	}
-	return h.Model()
 }
