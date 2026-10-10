@@ -117,7 +117,9 @@ auth:
   TCP 3483 and logs their messages. `-play http://<server-ip>:8080/stream/<id>,…` plays tracks
   gaplessly on the first player that starts one (quiet, louder from 10 s to 20 s to show whether
   `audg` works, a 3 s pause at 25 s); it resends the first track every 15 s until the player starts
-  it. `-http-log` also logs requests to the advertised HTTP port.
+  it. `-http-log` also logs requests to the advertised HTTP port and answers JSON-RPC there with a
+  synthetic playing track, `-cli 9090` answers the command line, and `-tcp-log 9000` logs raw data
+  sent to other TCP ports.
   Its logs contain the player's MAC address: don't commit them.
 - **Hardware tests (manual, checklist per release):** run against a real WiiM (musicd is tested on
   a WiiM Pro Plus).

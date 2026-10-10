@@ -13,6 +13,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -22,6 +23,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -36,6 +38,8 @@ func main() {
 	addr := flag.String("advertise", "", "IP address sent in discovery replies (default: auto)")
 	play := flag.String("play", "", "comma-separated http:// URLs of FLAC files to play gaplessly on the first player that connects")
 	httpLog := flag.Bool("http-log", false, "also listen on the HTTP port and log every request (answered with 404)")
+	tcpLog := flag.String("tcp-log", "", "comma-separated TCP ports to listen on and log raw data from, such as 9000")
+	cli := flag.Int("cli", 0, "TCP port to answer command-line requests on, such as 9090: serverstatus gets a minimal reply, other commands are echoed")
 	flag.BoolVar(&prepare, "prepare", false, "send aude, strm q and strm f before playing")
 	gain := flag.Float64("gain", 0.15, "linear gain sent with audg before playing (1 is full volume)")
 	flag.Parse()
@@ -59,6 +63,18 @@ func main() {
 	go discovery(*name, ip, *httpPort)
 	if *httpLog {
 		go logHTTP(*httpPort)
+	}
+	if *cli != 0 {
+		go answerCLI(*cli)
+	}
+	if *tcpLog != "" {
+		for _, p := range strings.Split(*tcpLog, ",") {
+			port, err := strconv.Atoi(strings.TrimSpace(p))
+			if err != nil {
+				log.Fatalf("-tcp-log %q: %v", p, err)
+			}
+			go logTCP(port)
+		}
 	}
 	serve()
 }
@@ -517,6 +533,10 @@ func logHTTP(port int) {
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			body, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
 			log.Printf("http from %s: %s %s %q\n  headers: %v", r.RemoteAddr, r.Method, r.URL, body, r.Header)
+			if r.URL.Path == "/jsonrpc.js" {
+				answerJSONRPC(w, r, body)
+				return
+			}
 			http.NotFound(w, r)
 		}),
 	}
@@ -524,4 +544,117 @@ func logHTTP(port int) {
 	if err := srv.ListenAndServe(); err != nil {
 		log.Printf("http: %v", err)
 	}
+}
+
+// logTCP logs connections and raw data on a TCP port, to see whether players use
+// another server interface, such as a command line on 9090. Nothing is answered.
+func logTCP(port int) {
+	ln, err := net.Listen("tcp4", fmt.Sprintf(":%d", port))
+	if err != nil {
+		log.Printf("tcp %d: %v", port, err)
+		return
+	}
+	log.Printf("tcp: logging data on :%d", port)
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			log.Printf("tcp %d: %v", port, err)
+			return
+		}
+		go func() {
+			defer c.Close()
+			log.Printf("tcp %d: connection from %s", port, c.RemoteAddr())
+			buf := make([]byte, 4096)
+			for {
+				n, err := c.Read(buf)
+				if n > 0 {
+					log.Printf("tcp %d from %s: %q", port, c.RemoteAddr(), buf[:n])
+				}
+				if err != nil {
+					log.Printf("tcp %d: %s closed: %v", port, c.RemoteAddr(), err)
+					return
+				}
+			}
+		}()
+	}
+}
+
+// answerCLI accepts line-based command-line connections and logs every request.
+// A request is answered by echoing it, with a few results added for
+// serverstatus, to see what players ask next.
+func answerCLI(port int) {
+	ln, err := net.Listen("tcp4", fmt.Sprintf(":%d", port))
+	if err != nil {
+		log.Printf("cli %d: %v", port, err)
+		return
+	}
+	log.Printf("cli: answering on :%d", port)
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			log.Printf("cli %d: %v", port, err)
+			return
+		}
+		go func() {
+			defer c.Close()
+			log.Printf("cli: connection from %s", c.RemoteAddr())
+			sc := bufio.NewScanner(c)
+			for sc.Scan() {
+				line := strings.TrimRight(sc.Text(), "\r")
+				log.Printf("cli from %s: %q", c.RemoteAddr(), line)
+				reply := line
+				if f := strings.Fields(line); len(f) > 0 && f[0] == "serverstatus" {
+					reply += " version%3A9.0.0 uuid%3A00000000-0000-0000-0000-000000000000 player%20count%3A0"
+				}
+				log.Printf("cli to %s: %q", c.RemoteAddr(), reply)
+				if _, err := io.WriteString(c, reply+"\n"); err != nil {
+					return
+				}
+			}
+			log.Printf("cli: %s closed: %v", c.RemoteAddr(), sc.Err())
+		}()
+	}
+}
+
+// answerJSONRPC answers slim.request calls: status gets a synthetic playing
+// track, volume queries get 63, and other commands an empty result.
+func answerJSONRPC(w http.ResponseWriter, r *http.Request, body []byte) {
+	var req struct {
+		ID     any    `json:"id"`
+		Method string `json:"method"`
+		Params []any  `json:"params"`
+	}
+	if err := json.Unmarshal(body, &req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	var cmd []string
+	if len(req.Params) == 2 {
+		if a, ok := req.Params[1].([]any); ok {
+			for _, v := range a {
+				cmd = append(cmd, fmt.Sprint(v))
+			}
+		}
+	}
+	result := map[string]any{}
+	switch {
+	case len(cmd) >= 3 && cmd[0] == "mixer" && cmd[1] == "volume" && cmd[2] == "?":
+		result["_volume"] = "63"
+	case len(cmd) >= 1 && cmd[0] == "status":
+		result = map[string]any{
+			"mode": "play", "time": 10.5, "duration": 240.0, "power": 1, "mixer volume": 63,
+			"playlist_cur_index": "0", "playlist_tracks": 1, "player_connected": 1,
+			"current_title": "Probe Title",
+			"remoteMeta": map[string]any{"title": "Probe Title", "artist": "Probe Artist", "album": "Probe Album",
+				"artwork_url": "/music/287/cover.jpg", "coverid": "287", "duration": 240.0},
+			"playlist_loop": []any{map[string]any{"playlist index": 0, "id": 287, "title": "Probe Title",
+				"artist": "Probe Artist", "album": "Probe Album", "coverid": "287",
+				"artwork_url": "/music/287/cover.jpg", "duration": 240.0}},
+		}
+	}
+	resp := map[string]any{"id": req.ID, "method": req.Method, "params": req.Params, "result": result}
+	b, _ := json.Marshal(resp)
+	log.Printf("http to %s: %s", r.RemoteAddr, b)
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(b)
 }
