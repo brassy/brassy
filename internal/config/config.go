@@ -34,7 +34,7 @@ type Config struct {
 	Scan      ScanConfig     `koanf:"scan"`
 	UPnP      UPnPConfig     `koanf:"upnp"`
 	Slimproto ToggleConfig   `koanf:"slimproto"`
-	Subsonic  ToggleConfig   `koanf:"subsonic"`
+	Subsonic  SubsonicConfig `koanf:"subsonic"`
 	Auth      ToggleConfig   `koanf:"auth"`
 	FFmpeg    FFmpegConfig   `koanf:"ffmpeg"`
 	Playback  PlaybackConfig `koanf:"playback"`
@@ -75,6 +75,15 @@ type ToggleConfig struct {
 	Enabled bool `koanf:"enabled"`
 }
 
+// SubsonicConfig configures the OpenSubsonic API under /rest. Clients log in with
+// Username and Password (plain or token and salt), or with APIKey.
+type SubsonicConfig struct {
+	Enabled  bool   `koanf:"enabled"`
+	Username string `koanf:"username"`
+	Password string `koanf:"password"`
+	APIKey   string `koanf:"api_key"`
+}
+
 // FFmpegConfig points at an optional ffmpeg binary.
 type FFmpegConfig struct {
 	Path string `koanf:"path"`
@@ -108,6 +117,9 @@ func Defaults() map[string]any {
 		"upnp.renderers":              []string{},
 		"slimproto.enabled":           false,
 		"subsonic.enabled":            false,
+		"subsonic.username":           "",
+		"subsonic.password":           "",
+		"subsonic.api_key":            "",
 		"auth.enabled":                false,
 		"ffmpeg.path":                 "",
 		"playback.restore":            true,
@@ -241,6 +253,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Scan.Interval < 0 {
 		errs = append(errs, errors.New("scan.interval must not be negative"))
+	}
+	if s := c.Subsonic; s.Enabled && (s.Username == "" || s.Password == "") && s.APIKey == "" {
+		errs = append(errs, errors.New("subsonic.enabled needs subsonic.username and subsonic.password, or subsonic.api_key"))
 	}
 	return errors.Join(errs...)
 }

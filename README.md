@@ -16,7 +16,7 @@
   [docs/PROTOCOLS.md](docs/PROTOCOLS.md)):
   - UPnP AV / DLNA: a MediaServer, plus a control point that drives renderers (MVP)
   - Slimproto (Squeezebox protocol), for players with a built-in Squeezebox client (planned)
-  - OpenSubsonic API, for mobile apps such as Symfonium or Substreamer (planned)
+  - OpenSubsonic API, for mobile and desktop apps such as Symfonium, Substreamer or Feishin
 
 ## Goals
 

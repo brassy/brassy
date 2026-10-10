@@ -25,8 +25,14 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "bad size", http.StatusBadRequest)
 			return
 		}
-		size = SnapSize(n)
+		size = n
 	}
+	s.Serve(w, r, id, size)
+}
+
+// Serve serves artwork id, resized to fit size pixels (0 for the original).
+func (s *Service) Serve(w http.ResponseWriter, r *http.Request, id int64, size int) {
+	size = SnapSize(size)
 	rec, err := s.lookup(r.Context(), id)
 	if errors.Is(err, sql.ErrNoRows) {
 		http.NotFound(w, r)

@@ -156,6 +156,13 @@ CREATE TABLE track_stats (
   track_id INTEGER PRIMARY KEY REFERENCES track(id) ON DELETE CASCADE,
   play_count INTEGER NOT NULL DEFAULT 0, last_played INTEGER, starred_at INTEGER, rating INTEGER
 );
+-- Stars and ratings for albums and artists. Album play counts are summed from track_stats.
+CREATE TABLE album_stats (
+  album_id INTEGER PRIMARY KEY REFERENCES album(id) ON DELETE CASCADE, starred_at INTEGER, rating INTEGER
+);
+CREATE TABLE artist_stats (
+  artist_id INTEGER PRIMARY KEY REFERENCES artist(id) ON DELETE CASCADE, starred_at INTEGER, rating INTEGER
+);
 
 CREATE TABLE device (
   id         TEXT PRIMARY KEY,          -- stable: UPnP UDN or Slimproto MAC

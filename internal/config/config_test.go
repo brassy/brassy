@@ -73,3 +73,20 @@ func TestValidate(t *testing.T) {
 		t.Error("expected error for a missing explicit config file")
 	}
 }
+
+func TestSubsonicNeedsCredentials(t *testing.T) {
+	if _, err := Load(Options{Environ: []string{"MUSICD_SUBSONIC__ENABLED=true"}}); err == nil {
+		t.Error("subsonic without credentials should not load")
+	}
+	c, err := Load(Options{Environ: []string{"MUSICD_SUBSONIC__ENABLED=true", "MUSICD_SUBSONIC__USERNAME=admin",
+		"MUSICD_SUBSONIC__PASSWORD=secret"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Subsonic.Enabled || c.Subsonic.Username != "admin" || c.Subsonic.Password != "secret" {
+		t.Errorf("subsonic = %+v", c.Subsonic)
+	}
+	if _, err := Load(Options{Environ: []string{"MUSICD_SUBSONIC__ENABLED=true", "MUSICD_SUBSONIC__API_KEY=k"}}); err != nil {
+		t.Errorf("an API key alone should do: %v", err)
+	}
+}

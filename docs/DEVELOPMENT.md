@@ -87,7 +87,10 @@ upnp:
 slimproto:
   enabled: false
 subsonic:
-  enabled: false
+  enabled: false             # OpenSubsonic API under /rest
+  username: ""
+  password: ""               # stored in plain text: Subsonic token auth needs it
+  api_key: ""                # optional; can be used instead of username and password
 ffmpeg:
   path: ""                   # auto-detect in PATH
 auth:
