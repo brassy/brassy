@@ -17,7 +17,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - "File info" in a track's menu shows its file name, full path (and zip archive), format,
   sample rate, bit depth, channels, bitrate, size, modification time, ReplayGain, genres, play
   count and MusicBrainz ID, with buttons to copy the file name, path and MusicBrainz ID. Hovering
-  a track's title shows its file name.
+  a track's title shows its file name. The now-playing page gets a ZIP badge for tracks played
+  from a zip archive and a button to copy the track's full path.
 
 ## [0.6.0] - 2026-10-10
 

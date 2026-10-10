@@ -5,7 +5,10 @@ import { api } from '@/api/client';
 import CoverArt from '@/components/common/CoverArt.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import FormatBadge from '@/components/common/FormatBadge.vue';
+import CopyButton from '@/components/common/CopyButton.vue';
 import StarButton from '@/components/common/StarButton.vue';
+import ZipBadge from '@/components/common/ZipBadge.vue';
+import { archiveName } from '@/lib/archive';
 import { formatBytes, formatQuality, isHiRes } from '@/lib/format';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
@@ -24,6 +27,9 @@ const starred = computed(() => !!(current.data.value ?? t.value)?.starredAt);
 const deviceName = computed(() =>
   devices.isBrowserActive ? 'This browser' : (devices.active?.name ?? ''),
 );
+const archive = computed(() => archiveName(t.value?.relPath));
+/** The full path on the server, once the track is loaded; the copy button copies it. */
+const fullPath = computed(() => current.data.value?.path ?? t.value?.relPath ?? '');
 const rows = computed(() => {
   const x = t.value;
   if (!x) return [];
@@ -78,6 +84,7 @@ const rows = computed(() => {
             class="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-emerald-600 uppercase ring-1 ring-emerald-500/30 dark:text-emerald-300"
             >bit-perfect</span
           >
+          <ZipBadge v-if="archive" :archive="archive" />
           <span
             v-if="player.session?.gapless"
             class="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-sky-600 uppercase ring-1 ring-sky-500/30 dark:text-sky-300"
@@ -87,7 +94,11 @@ const rows = computed(() => {
         <dl class="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
           <template v-for="[k, v] in rows" :key="k">
             <dt class="text-zinc-500">{{ k }}</dt>
-            <dd class="min-w-0 truncate" :title="v">{{ v }}</dd>
+            <dd v-if="k === 'Path'" class="flex min-w-0 items-center gap-1">
+              <span class="min-w-0 truncate" :title="fullPath">{{ v }}</span>
+              <CopyButton v-if="fullPath" :text="fullPath" label="path" class="-my-1" />
+            </dd>
+            <dd v-else class="min-w-0 truncate" :title="v">{{ v }}</dd>
           </template>
         </dl>
         <p v-if="player.session?.error" class="mt-4 text-sm text-red-500">

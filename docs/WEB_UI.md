@@ -52,7 +52,7 @@ On mobile (under 768 px), the sidebar becomes a bottom tab bar, and the now-play
 | `/favourites` | Favourites | Starred tracks, albums and artists. A heart on album, artist and now-playing pages and on track rows stars them; albums also take a 1–5 rating |
 | `/history` | History | Most played tracks, then every play with its time and player, 50 at a time |
 | `/search?q=` | Search | Grouped results (artists, albums, tracks). Instant search with a 150 ms debounce |
-| `/now-playing` | Now playing | Large art, technical info (codec, rate, depth, bitrate, "bit-perfect" or "transcoded" badge) |
+| `/now-playing` | Now playing | Large art, technical info (codec, rate, depth, bitrate, "bit-perfect" or "transcoded" badge, ZIP badge, path with a copy button for the full path) |
 | `/queue` | Queue | Drag-to-reorder, remove, clear, save as playlist |
 | `/devices` | Devices | Discovered players with status, driver, profile and rename. "Move playback here" moves whatever is playing (the selected player's session, or else any playing one) to that player |
 | `/settings` | Settings | Music folders, rescan, protocol toggles, users, about |
