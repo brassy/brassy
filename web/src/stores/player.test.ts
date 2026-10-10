@@ -31,6 +31,39 @@ function session(deviceId: string, state: Session['state'], extra: Partial<Sessi
 describe('transferSource', () => {
   beforeEach(() => setActivePinia(createPinia()));
 
+  it("does not offer the WiiM's own UPnP twin as a source", () => {
+    const devices = useDevicesStore();
+    const player = usePlayerStore();
+    const slim = 'slimproto:02:00:00:00:00:01';
+    const caps = { gapless: true, volume: true, seek: true, startAt: false };
+    devices.setAll([
+      {
+        id: slim,
+        name: 'WiiM',
+        driver: 'slimproto',
+        online: true,
+        lastSeen: 0,
+        capabilities: caps,
+        settings: { twin: 'uuid:wiim' },
+      },
+      {
+        id: 'uuid:wiim',
+        name: 'WiiM',
+        driver: 'upnp',
+        online: true,
+        lastSeen: 0,
+        capabilities: caps,
+        settings: { twin: slim },
+        hidden: true,
+      },
+    ]);
+    devices.select(slim);
+    // Its UPnP side reports playing while the Squeezelite side plays.
+    player.setAll([session(slim, 'playing'), session('uuid:wiim', 'playing')]);
+    expect(player.transferSource(slim)).toBeNull();
+    expect(player.transferSource(devices.browserId)).toBe(slim);
+  });
+
   it('never offers to move playback to the device that is already playing', () => {
     const devices = useDevicesStore();
     const player = usePlayerStore();

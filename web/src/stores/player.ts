@@ -59,7 +59,8 @@ export const usePlayerStore = defineStore('player', () => {
    *   be switched to the target before transferring, or both players can be
    *   playing different things);
    * - otherwise another online player that is actually playing. Paused sessions
-   *   of other players don't count: they are often left over from closed tabs.
+   *   of other players don't count: they are often left over from closed tabs, and
+   *   neither does the target's twin or a hidden one.
    * The target may be playing; its queue is replaced.
    */
   function transferSource(target: string): string | null {
@@ -75,8 +76,19 @@ export const usePlayerStore = defineStore('player', () => {
     ) {
       return sel.deviceId;
     }
+    // The target's twin (the same player through its other driver) and hidden
+    // twins are not "elsewhere": a WiiM's UPnP side reports playing while its
+    // Squeezelite side plays.
+    const twin = devices.devices.find((d) => d.id === target)?.settings.twin;
+    const hidden = new Set(devices.devices.filter((d) => d.hidden).map((d) => d.id));
     const playingElsewhere = Object.values(sessions.value).find(
-      (s) => s.deviceId !== target && s.online && !s.detached && isPlaying(s),
+      (s) =>
+        s.deviceId !== target &&
+        s.deviceId !== twin &&
+        !hidden.has(s.deviceId) &&
+        s.online &&
+        !s.detached &&
+        isPlaying(s),
     );
     return playingElsewhere?.deviceId ?? null;
   }
