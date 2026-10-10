@@ -1,4 +1,5 @@
 import { mount, RouterLinkStub } from '@vue/test-utils';
+import { createPinia } from 'pinia';
 import { describe, expect, it } from 'vite-plus/test';
 import AlbumLocation from './AlbumLocation.vue';
 
@@ -12,7 +13,7 @@ const folder = (dir: string) => ({
 function mountWith(folders: ReturnType<typeof folder>[]) {
   return mount(AlbumLocation, {
     props: { folders, sizeBytes: 783_243_984, fileCount: 6 },
-    global: { stubs: { RouterLink: RouterLinkStub } },
+    global: { plugins: [createPinia()], stubs: { RouterLink: RouterLinkStub } },
   });
 }
 
@@ -35,8 +36,8 @@ describe('AlbumLocation', () => {
   it('folds several folders until asked', async () => {
     const w = mountWith([folder('A'), folder('B/C')]);
     expect(w.findAll('li')).toHaveLength(0);
-    await w.get('button').trigger('click');
+    await w.get('button[aria-expanded]').trigger('click');
     expect(w.findAll('li')).toHaveLength(2);
-    expect(w.get('button').text()).toBe('2 folders');
+    expect(w.get('button[aria-expanded]').text()).toBe('2 folders');
   });
 });

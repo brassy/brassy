@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { api } from '@/api/client';
 import type { Track } from '@/api/types';
+import CopyButton from '@/components/common/CopyButton.vue';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import ModalDialog from '@/components/common/ModalDialog.vue';
 import { archiveName } from '@/lib/archive';
@@ -19,7 +20,7 @@ function gain(db: number | undefined): string | undefined {
   return db === undefined ? undefined : `${db > 0 ? '+' : ''}${db.toFixed(2)} dB`;
 }
 
-/** Label and value pairs; empty values are left out. */
+/** Rows to show, with the ones worth copying marked; empty values are left out. */
 const rows = computed(() => {
   const t: Track | undefined = q.data.value;
   if (!t) return [];
@@ -64,7 +65,10 @@ const rows = computed(() => {
     ['Plays', t.playCount ? String(t.playCount) : undefined],
     ['MusicBrainz', t.mbid || undefined],
   ];
-  return all.filter((r): r is [string, string] => !!r[1]);
+  const copyable = new Set(['File', 'Location', 'MusicBrainz']);
+  return all
+    .filter((r): r is [string, string] => !!r[1])
+    .map(([label, value]) => ({ label, value, copy: copyable.has(label) }));
 });
 </script>
 
@@ -79,16 +83,23 @@ const rows = computed(() => {
       class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm"
       data-testid="file-info"
     >
-      <template v-for="[label, value] in rows" :key="label">
-        <dt class="text-zinc-500">{{ label }}</dt>
-        <dd
-          class="min-w-0 break-words select-text"
-          :class="{
-            'font-mono text-xs leading-5 break-all':
-              label === 'Location' || label === 'MusicBrainz',
-          }"
-        >
-          {{ value }}
+      <template v-for="r in rows" :key="r.label">
+        <dt class="text-zinc-500">{{ r.label }}</dt>
+        <dd class="flex min-w-0 items-start gap-1">
+          <span
+            class="min-w-0 flex-1 break-words select-text"
+            :class="{
+              'font-mono text-xs leading-5 break-all':
+                r.label === 'Location' || r.label === 'MusicBrainz',
+            }"
+            >{{ r.value }}</span
+          >
+          <CopyButton
+            v-if="r.copy"
+            :text="r.value"
+            :label="r.label.toLowerCase()"
+            class="-my-0.5"
+          />
         </dd>
       </template>
     </dl>

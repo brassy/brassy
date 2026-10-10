@@ -1,5 +1,6 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia } from 'pinia';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 import FileInfoDialog from './FileInfoDialog.vue';
 
@@ -40,7 +41,7 @@ describe('FileInfoDialog', () => {
     );
     const w = mount(FileInfoDialog, {
       props: { trackId: 5, title: 'Hammill' },
-      global: { plugins: [[VueQueryPlugin, { queryClient: new QueryClient() }]] },
+      global: { plugins: [createPinia(), [VueQueryPlugin, { queryClient: new QueryClient() }]] },
     });
     await flushPromises();
     const dl = w.get('[data-testid="file-info"]');
@@ -60,5 +61,9 @@ describe('FileInfoDialog', () => {
       Genres: 'Progressive Rock',
     });
     expect(pairs).not.toHaveProperty('MusicBrainz');
+    expect(w.findAll('button[aria-label^="Copy"]').map((b) => b.attributes('aria-label'))).toEqual([
+      'Copy file',
+      'Copy location',
+    ]);
   });
 });

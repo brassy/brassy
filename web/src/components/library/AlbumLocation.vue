@@ -2,6 +2,7 @@
 import { ChevronRight, Folder, FolderArchive } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import type { AlbumFolder } from '@/api/types';
+import CopyButton from '@/components/common/CopyButton.vue';
 import { folderLabel, isArchive } from '@/lib/archive';
 import { formatBytes } from '@/lib/format';
 
@@ -43,6 +44,7 @@ const files = computed(() => `${props.fileCount} ${props.fileCount === 1 ? 'file
             >
           </template>
         </nav>
+        <CopyButton :text="f.path" label="path" class="-my-1" />
       </li>
     </ul>
     <p class="mt-1 flex flex-wrap items-center gap-x-1.5">

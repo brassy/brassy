@@ -12,11 +12,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 ### Added
 
 - The album page shows where the album's files are: the music folder and the album's folder or
-  zip archive, linked to the folder browser, with the full path on hover, plus the total size and
-  number of files. Albums spread over several folders list them on request.
+  zip archive, linked to the folder browser, with the full path on hover and a button to copy it,
+  plus the total size and number of files. Albums spread over several folders list them on request.
 - "File info" in a track's menu shows its file name, full path (and zip archive), format,
   sample rate, bit depth, channels, bitrate, size, modification time, ReplayGain, genres, play
-  count and MusicBrainz ID. Hovering a track's title shows its file name.
+  count and MusicBrainz ID, with buttons to copy the file name, path and MusicBrainz ID. Hovering
+  a track's title shows its file name.
 
 ## [0.6.0] - 2026-10-10
 
