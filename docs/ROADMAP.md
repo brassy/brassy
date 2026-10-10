@@ -109,7 +109,11 @@ art. Symfonium can cast to the WiiM.
 
 - Playlists: m3u import, CRUD and export (implemented; browsing and playing them from the WiiM Home app and VLC works)
 - Play history, stars and ratings, and a "most played" view (implemented)
-- ReplayGain: track and album modes, applied as a volume offset (UPnP) or as gain (Slimproto `audg`)
+- ReplayGain: track and album modes, applied as gain with Slimproto `audg` (M6), which the player
+  applies when the track starts. Postponed until then: a volume offset over UPnP would change
+  the volume only after the renderer reports a gapless switch, so track starts would play at the
+  previous level, and the dB size of a WiiM volume step is not known (to verify). The browser
+  player could apply it exactly.
 - Multiple library roots with per-root enable and disable
 - Auth: users, an admin role and API tokens
 - Packaging: Docker image (host network), a launchd plist for macOS, a systemd unit for Linux, and a Homebrew tap
