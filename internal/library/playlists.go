@@ -167,6 +167,20 @@ func (s *Service) AddPlaylistTracks(ctx context.Context, id int64, trackIDs []in
 	return s.Playlist(ctx, id)
 }
 
+// SetPlaylistTracks replaces a playlist's tracks.
+func (s *Service) SetPlaylistTracks(ctx context.Context, id int64, trackIDs []int64) (*Playlist, error) {
+	err := s.editPlaylist(ctx, id, func(tx *sql.Tx, _ []int64) ([]int64, error) {
+		if err := checkTracks(ctx, tx, trackIDs, 0); err != nil {
+			return nil, err
+		}
+		return append([]int64{}, trackIDs...), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.Playlist(ctx, id)
+}
+
 // RemovePlaylistItems removes the entries at the given positions.
 func (s *Service) RemovePlaylistItems(ctx context.Context, id int64, positions []int) (*Playlist, error) {
 	err := s.editPlaylist(ctx, id, func(_ *sql.Tx, items []int64) ([]int64, error) {

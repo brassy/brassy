@@ -232,19 +232,7 @@ func (s *Service) recordPlay(trackID int64, deviceID string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		now := time.Now().Unix()
-		err := s.db.InTx(ctx, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO play_history(track_id, device_id, played_at)
-				SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM track WHERE id = ?)`, trackID, deviceID, now, trackID); err != nil {
-				return err
-			}
-			_, err := tx.ExecContext(ctx, `INSERT INTO track_stats(track_id, play_count, last_played)
-				SELECT ?, 1, ? WHERE EXISTS (SELECT 1 FROM track WHERE id = ?)
-				ON CONFLICT(track_id) DO UPDATE SET play_count = play_count + 1, last_played = excluded.last_played`,
-				trackID, now, trackID)
-			return err
-		})
-		if err != nil {
+		if err := s.lib.RecordPlay(ctx, trackID, deviceID, time.Now()); err != nil {
 			s.log.Warn().Err(err).Msg("record play")
 		}
 	}()

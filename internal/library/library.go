@@ -113,6 +113,8 @@ type AlbumFilter struct {
 	GenreID  int64
 	Year     int
 	Decade   int    // e.g. 1990
+	YearFrom int    // inclusive; 0 for no bound
+	YearTo   int    // inclusive; 0 for no bound
 	Format   string // "", "lossless", "hires"
 	Query    string
 	Sort     string // title | artist | year | added | random
@@ -143,6 +145,14 @@ func (s *Service) Albums(ctx context.Context, f AlbumFilter) (Page[AlbumSummary]
 	if f.Year > 0 {
 		where = append(where, `a.year = ?`)
 		args = append(args, f.Year)
+	}
+	if f.YearFrom > 0 {
+		where = append(where, `a.year >= ?`)
+		args = append(args, f.YearFrom)
+	}
+	if f.YearTo > 0 {
+		where = append(where, `a.year <= ?`)
+		args = append(args, f.YearTo)
 	}
 	if f.Decade > 0 {
 		where = append(where, `a.year >= ? AND a.year < ?`)
