@@ -65,6 +65,12 @@ func TestTwins(t *testing.T) {
 	if h, _ := r.Get(upnp.info.ID); !h.Hidden {
 		t.Error("the UPnP twin should be hidden")
 	}
+	// Coming back, the Slimproto player reports its model name again; it keeps the twin's.
+	r.Offline(slim.info.ID, slim)
+	r.Online(ctx, slim)
+	if a, _ := r.Get(slim.info.ID); a.Name != "WiiM Pro Plus" {
+		t.Errorf("name after reconnecting: %q", a.Name)
+	}
 
 	// Preferring UPnP swaps them; the preference and a rename apply to both.
 	if _, err := r.Update(ctx, slim.info.ID, DevicePatch{PreferredDriver: ptr("upnp")}); err != nil {

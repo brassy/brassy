@@ -379,22 +379,27 @@ func (r *Registry) linkTwin(e *deviceEntry) *deviceEntry {
 			!twinDrivers[o.dev.Driver] {
 			continue
 		}
-		if e.dev.Settings.Twin == id && o.dev.Settings.Twin == d.ID {
-			return nil
+		linked := e.dev.Settings.Twin == id && o.dev.Settings.Twin == d.ID
+		if !linked {
+			e.dev.Settings.Twin, o.dev.Settings.Twin = id, d.ID
+			if o.dev.Settings.PreferredDriver != "" {
+				e.dev.Settings.PreferredDriver = o.dev.Settings.PreferredDriver
+			}
+			r.log.Info().Str("device", d.ID).Str("twin", id).Msg("linked players at the same address")
 		}
-		e.dev.Settings.Twin, o.dev.Settings.Twin = id, d.ID
-		if o.dev.Settings.PreferredDriver != "" {
-			e.dev.Settings.PreferredDriver = o.dev.Settings.PreferredDriver
-		}
-		// Both carry the UPnP renderer's name, which is the streamer's own.
+		// Both carry the UPnP renderer's name, which is the streamer's own; a player
+		// coming back online reports its model name again.
 		upnp, slim := e, o
 		if d.Driver != "upnp" {
 			upnp, slim = o, e
 		}
-		if !slim.dev.Settings.CustomName {
+		renamed := !slim.dev.Settings.CustomName && slim.dev.Name != upnp.dev.Name
+		if renamed {
 			slim.dev.Name = upnp.dev.Name
 		}
-		r.log.Info().Str("device", d.ID).Str("twin", id).Msg("linked players at the same address")
+		if linked && !renamed {
+			return nil
+		}
 		return o
 	}
 	return nil
