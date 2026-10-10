@@ -18,35 +18,19 @@ import FormatBadge from '@/components/common/FormatBadge.vue';
 import IconButton from '@/components/common/IconButton.vue';
 import SliderBar from '@/components/common/SliderBar.vue';
 import { useHeld } from '@/composables/useHeld';
-import { connected, connectedAt } from '@/composables/useEventsSocket';
 import { usePlayback } from '@/composables/usePlayback';
+import { useReconnecting } from '@/composables/useReconnecting';
 import { formatDuration, formatQuality, isHiRes } from '@/lib/format';
-import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 
 const player = usePlayerStore();
-const devices = useDevicesStore();
 const pb = usePlayback();
 const s = computed(() => player.session);
 const t = computed(() => player.track);
 const preview = ref<number | null>(null);
 const formatVolume = (v: number) => `${Math.round(v)}%`;
 const duration = computed(() => player.durationMs);
-// How long after musicd comes back a player that is still offline counts as reconnecting
-// (a Squeezelite player reconnects a second or two after musicd restarts).
-const reconnectGrace = 15_000;
-/**
- * Reconnecting: the event stream is down (musicd restarting), or the selected player
- * has not reconnected since it came back.
- */
-const reconnecting = computed(
-  () =>
-    !connected.value ||
-    (!!s.value &&
-      !s.value.online &&
-      !devices.isBrowserActive &&
-      player.now - connectedAt.value < reconnectGrace),
-);
+const reconnecting = useReconnecting();
 // Loading covers starting a track and moving playback to another player.
 const busy = computed(() => s.value?.state === 'loading' || reconnecting.value);
 
@@ -118,12 +102,18 @@ function setVolume(v: number) {
           class="hidden md:inline-flex"
           size="sm"
           label="Shuffle"
+          :disabled="reconnecting"
           :active="s?.shuffle"
           @click="pb.toggleShuffle()"
         >
           <Shuffle class="h-4 w-4" aria-hidden="true" />
         </IconButton>
-        <IconButton class="hidden sm:inline-flex" label="Previous track" @click="pb.previous()">
+        <IconButton
+          class="hidden sm:inline-flex"
+          label="Previous track"
+          :disabled="reconnecting"
+          @click="pb.previous()"
+        >
           <SkipBack class="h-5 w-5 fill-current" aria-hidden="true" />
         </IconButton>
         <IconButton
@@ -150,13 +140,14 @@ function setVolume(v: number) {
             aria-hidden="true"
           />
         </IconButton>
-        <IconButton label="Next track" @click="pb.next()">
+        <IconButton label="Next track" :disabled="reconnecting" @click="pb.next()">
           <SkipForward class="h-5 w-5 fill-current" aria-hidden="true" />
         </IconButton>
         <IconButton
           class="hidden md:inline-flex"
           size="sm"
           :label="`Repeat: ${s?.repeat ?? 'off'}`"
+          :disabled="reconnecting"
           :active="s?.repeat !== 'off' && !!s"
           @click="pb.cycleRepeat()"
         >
@@ -175,7 +166,7 @@ function setVolume(v: number) {
           :max="duration"
           label="Seek"
           :format="formatDuration"
-          :disabled="!!player.external"
+          :disabled="!!player.external || reconnecting"
           @preview="preview = $event"
           @change="seek"
         />
@@ -184,7 +175,12 @@ function setVolume(v: number) {
     </div>
 
     <div class="hidden items-center justify-end gap-2 md:flex">
-      <IconButton size="sm" :label="s?.muted ? 'Unmute' : 'Mute'" @click="pb.toggleMute()">
+      <IconButton
+        size="sm"
+        :label="s?.muted ? 'Unmute' : 'Mute'"
+        :disabled="reconnecting"
+        @click="pb.toggleMute()"
+      >
         <VolumeX v-if="s?.muted" class="h-4 w-4" aria-hidden="true" />
         <Volume2 v-else class="h-4 w-4" aria-hidden="true" />
       </IconButton>
@@ -194,7 +190,7 @@ function setVolume(v: number) {
           :max="100"
           label="Volume"
           :format="formatVolume"
-          :disabled="!s || s.volume < 0"
+          :disabled="!s || s.volume < 0 || reconnecting"
           @change="setVolume"
         />
       </div>

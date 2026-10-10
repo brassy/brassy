@@ -21,7 +21,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   own name. Squeezelite is used when it is on; the Devices page switches the protocol, moving a
   queue in progress along.
 - While musicd restarts, and until the selected player has reconnected, the play button shows a
-  spinner instead of play or pause, and the progress bar stops and dims rather than guess. An open
+  spinner instead of play or pause, the other playback controls and shortcuts are disabled, and
+  the progress bar stops and dims rather than guess. An open
   page reloads itself when musicd comes back as a different version (or asks to, while the
   browser itself is playing), so it does not keep running the old UI.
 - A Squeezelite player keeps playing from its buffer while musicd restarts. musicd now picks that
