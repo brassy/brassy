@@ -33,8 +33,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   WiiM in Squeezelite mode. musicd answers the parts of the Squeezebox server interface the WiiM
   asks for (a command line on TCP 9090 and JSON-RPC on the HTTP port), which also lets the app
   find musicd in its server list. Its Next, Previous, pause, seek, repeat, shuffle and volume
-  controls control musicd's queue, and switching the player off from an app pauses it. The app shows a new track up to about 5 s late, because the WiiM asks
-  for it only every 5 s.
+  controls control musicd's queue, and switching the player off from an app pauses it. The app
+  shows a new track up to about 5 s late, because the WiiM asks for it only every 5 s.
 
 ### Changed
 
