@@ -115,7 +115,7 @@ func Defaults() map[string]any {
 		"upnp.mediaserver":            true,
 		"upnp.search_interval":        "5m",
 		"upnp.renderers":              []string{},
-		"slimproto.enabled":           false,
+		"slimproto.enabled":           true,
 		"subsonic.enabled":            false,
 		"subsonic.username":           "",
 		"subsonic.password":           "",

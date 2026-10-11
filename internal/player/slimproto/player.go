@@ -1,0 +1,589 @@
+package slimproto
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rs/zerolog"
+
+	"github.com/tallica/music-server/internal/playback"
+)
+
+// IDPrefix prefixes the device id of Slimproto players, followed by the MAC address.
+const IDPrefix = "slimproto:"
+
+// Timings. Players report status every second while playing; the server asks for a
+// report when they are idle, and drops a connection that stays silent.
+var (
+	statusInterval = 5 * time.Second
+	readTimeout    = 35 * time.Second
+	writeTimeout   = 5 * time.Second
+	// A WiiM ignores a strm s sent right after it connects, so a start is resent
+	// until the player acknowledges it.
+	startRetry    = 2 * time.Second
+	startAttempts = 15
+)
+
+// track is a stream the player has been told to play.
+type track struct {
+	item   playback.StreamItem
+	offset time.Duration // where the stream starts within the track
+}
+
+// Player is one connected Slimproto player.
+type Player struct {
+	id, name string
+	addr     netip.Addr
+	hello    *Hello
+	log      zerolog.Logger
+	seek     func(ctx context.Context, trackID int64, pos time.Duration) (int64, time.Duration, error)
+	volumes  volumeStore
+
+	wmu  sync.Mutex // serializes writes
+	conn net.Conn
+
+	mu       sync.Mutex
+	cur      *track               // the stream playing (or loading)
+	next     *playback.StreamItem // the next track, sent once the decoder is ready
+	nextSent *track               // the next track, sent and buffering
+	decoded  bool                 // the current stream is fully decoded (STMd)
+	// nextDecoded is set when the next track, already sent, is fully decoded
+	// before it starts: a short track can be, while the current one still plays.
+	nextDecoded bool
+	started     bool // the current stream has started playing (STMs)
+	paused      bool
+	stopped     bool
+	ended       bool // the last track played out
+	elapsed     time.Duration
+	// skipElapsed ignores the first report after resuming, whose elapsed time
+	// can include the pause.
+	skipElapsed bool
+	volume      int
+	muted       bool
+	// orphan is playback the player was already doing when it connected (after a
+	// musicd restart): it plays on from its buffer, and reports no stream of ours.
+	orphan        bool
+	orphanSeen    bool // one report seen; a second tells playing from paused
+	orphanElapsed time.Duration
+	orphanPaused  bool
+	orphanDrained bool // its stream buffer was empty: it has decoded all it got
+	// cont continues a track whose stream was cut by a restart: the rest of it,
+	// sent as the next stream once the cut one is decoded, so it plays on without
+	// a gap.
+	cont      *track
+	contFrame []byte
+	frameAt   func(ctx context.Context, trackID int64, off int64) (int64, time.Duration, error)
+	// pending is a start the player has not acknowledged yet.
+	pending  []byte
+	attempts int
+	lastErr  error
+
+	status chan playback.PlayerStatus
+	done   chan struct{}
+	closed bool
+}
+
+func newPlayer(conn net.Conn, h *Hello, name string, log zerolog.Logger) *Player {
+	addr := netip.Addr{}
+	if ap, err := netip.ParseAddrPort(conn.RemoteAddr().String()); err == nil {
+		addr = ap.Addr().Unmap()
+	}
+	id := IDPrefix + strings.ToLower(h.MAC.String())
+	return &Player{
+		id: id, name: name, addr: addr, hello: h, conn: conn, volume: 100, stopped: true,
+		log:    log.With().Str("device", id).Logger(),
+		status: make(chan playback.PlayerStatus, 32), done: make(chan struct{}),
+	}
+}
+
+func (p *Player) ID() string { return p.id }
+
+func (p *Player) Info() playback.PlayerInfo {
+	return playback.PlayerInfo{ID: p.id, Name: p.name, Driver: "slimproto", Model: p.hello.Model(),
+		Manufacturer: p.hello.Capabilities["Model"], Address: p.addr.String()}
+}
+
+func (p *Player) Capabilities() playback.Capabilities {
+	return playback.Capabilities{Formats: p.hello.Formats(), MaxSampleRate: p.hello.MaxSampleRate(),
+		Gapless: true, Volume: true, Seek: true, StartAt: true}
+}
+
+// send writes a frame to the player.
+func (p *Player) send(op string, data []byte) error {
+	p.wmu.Lock()
+	defer p.wmu.Unlock()
+	_ = p.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+	if _, err := p.conn.Write(frame(op, data)); err != nil {
+		return &playback.PlayerError{Err: err}
+	}
+	return nil
+}
+
+// startFrame builds the strm s that plays item from offset, and returns where
+// playback will really start.
+func (p *Player) startFrame(item playback.StreamItem, offset time.Duration, autostart bool) ([]byte, time.Duration, error) {
+	if _, err := formatByte(item.MIME); err != nil {
+		return nil, 0, err
+	}
+	var from int64
+	if offset > 0 {
+		if p.seek != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			off, at, err := p.seek(ctx, item.TrackID, offset)
+			cancel()
+			if err == nil {
+				from, offset = off, at
+			} else {
+				p.log.Debug().Err(err).Int64("track", item.TrackID).Msg("exact seek unavailable; estimating")
+			}
+		}
+		if from == 0 && item.Duration > 0 && item.Meta.Size > 0 {
+			// Estimated from the position; decoders such as FLAC's find the next
+			// frame from there, a few seconds off with a variable bitrate.
+			from = int64(float64(item.Meta.Size) * float64(offset) / float64(item.Duration))
+		}
+	}
+	f, err := streamFrame(item, from, autostart)
+	return f, offset, err
+}
+
+// streamFrame builds the strm s that plays item from byte offset from.
+func streamFrame(item playback.StreamItem, from int64, autostart bool) ([]byte, error) {
+	format, err := formatByte(item.MIME)
+	if err != nil {
+		return nil, err
+	}
+	u, err := url.Parse(item.URL)
+	if err != nil {
+		return nil, err
+	}
+	server, err := netip.ParseAddrPort(u.Host)
+	if err != nil {
+		return nil, fmt.Errorf("slimproto: stream URL host %q: %w", u.Host, err)
+	}
+	auto := byte('0')
+	if autostart {
+		auto = '1'
+	}
+	return strm(cmdStart, auto, format, 0, server, httpRequest(u.RequestURI(), from)), nil
+}
+
+// start stops whatever plays and starts cur, resending until the player confirms.
+func (p *Player) start(item playback.StreamItem, offset time.Duration, autoplay bool) error {
+	f, offset, err := p.startFrame(item, offset, autoplay)
+	if err != nil {
+		return err
+	}
+	p.mu.Lock()
+	p.cur = &track{item: item, offset: offset}
+	p.orphan, p.orphanSeen = false, false
+	p.cont, p.contFrame = nil, nil
+	p.nextSent = nil
+	p.decoded, p.nextDecoded, p.started, p.ended, p.stopped = false, false, false, false, false
+	p.paused = !autoplay
+	p.elapsed = 0
+	p.pending, p.attempts = f, 1
+	p.lastErr = nil
+	p.mu.Unlock()
+	if err := p.send("strm", strm(cmdStop, '0', 'f', 0, netip.AddrPort{}, "")); err != nil {
+		return err
+	}
+	if err := p.send("strm", f); err != nil {
+		return err
+	}
+	p.report()
+	return nil
+}
+
+func (p *Player) Load(_ context.Context, item playback.StreamItem, autoplay bool) error {
+	p.mu.Lock()
+	p.next, p.cont, p.contFrame = nil, nil, nil
+	orphan := p.cur == nil && p.orphan && !p.orphanPaused
+	p.mu.Unlock()
+	if orphan && autoplay {
+		err := p.continueOrphan(item)
+		if err == nil {
+			return nil
+		}
+		p.log.Info().Err(err).Msg("cannot continue the stream from before the restart; starting it again")
+	}
+	return p.start(item, item.StartAt, autoplay)
+}
+
+// continueOrphan takes over playback the player kept going from before a restart.
+// It plays on from its buffer. If the stream it was fetching was cut off, the rest of
+// the track follows as the next stream, from the frame the cut came in, without a
+// gap; if the track had been sent whole, nothing needs to follow but the next track.
+func (p *Player) continueOrphan(item playback.StreamItem) error {
+	if p.volumes == nil {
+		return errors.New("no record of the streams sent")
+	}
+	// musicd recorded how far the last stream to this player got; the player's own
+	// counters cover only its current stream, which may not be the one that was cut.
+	d, ok := p.volumes.LastDelivered(p.id)
+	if !ok || d.TrackID != item.TrackID {
+		return errors.New("the last stream sent before the restart was for another track")
+	}
+	p.mu.Lock()
+	elapsed, drained := p.orphanElapsed, p.orphanDrained
+	p.mu.Unlock()
+	// The position comes from the session (its saved one, or the player's elapsed
+	// time); the player's elapsed time moves it on from here.
+	cur := &track{item: item, offset: max(0, item.StartAt-elapsed)}
+	var cont *track
+	var f []byte
+	if !d.Complete {
+		if p.frameAt == nil {
+			return errors.New("no frame lookup")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		off, at, err := p.frameAt(ctx, item.TrackID, d.End)
+		cancel()
+		if err != nil {
+			return err
+		}
+		// The cut must be ahead of what plays, by no more than the player buffers.
+		if at+2*time.Second < item.StartAt || at > item.StartAt+5*time.Minute {
+			return fmt.Errorf("the stream before the restart ends at %v, while %v plays", at, item.StartAt)
+		}
+		if f, err = streamFrame(item, off, true); err != nil {
+			return err
+		}
+		cont = &track{item: item, offset: at}
+		p.log.Info().Dur("from", at).Int64("byte", off).Msg("continuing the stream from before the restart")
+	} else {
+		p.log.Info().Msg("the playing track was sent whole before the restart; taking it over")
+	}
+	p.mu.Lock()
+	p.cur, p.nextSent = cur, nil
+	p.decoded, p.nextDecoded, p.ended, p.stopped, p.paused = false, false, false, false, false
+	p.started, p.elapsed = true, elapsed
+	p.orphan, p.orphanSeen = false, false
+	p.pending, p.lastErr = nil, nil
+	p.cont, p.contFrame = cont, f
+	// A drained stream buffer means the decoder has had all it got: no STMd will
+	// come for it, so what follows can be sent at once.
+	p.decoded = drained
+	p.mu.Unlock()
+	if drained {
+		if err := p.sendNext(); err != nil {
+			return err
+		}
+	}
+	p.report()
+	return nil
+}
+
+func (p *Player) SetNext(_ context.Context, item *playback.StreamItem) error {
+	p.mu.Lock()
+	if item == nil {
+		p.next = nil
+		p.mu.Unlock()
+		return nil
+	}
+	if p.nextSent != nil && p.nextSent.item.URL == item.URL {
+		p.mu.Unlock()
+		return nil
+	}
+	it := *item
+	p.next = &it
+	ready := p.decoded && p.nextSent == nil
+	p.mu.Unlock()
+	if ready {
+		return p.sendNext()
+	}
+	return nil
+}
+
+// A next track that was already sent cannot be taken back: SetNext(nil) only
+// clears one that is still waiting for the decoder.
+
+// sendNext sends the next track once the current one is fully decoded, so the
+// player starts it right after the current one (gapless).
+func (p *Player) sendNext() error {
+	p.mu.Lock()
+	if p.cont != nil && p.nextSent == nil {
+		cont, f := p.cont, p.contFrame
+		p.cont, p.contFrame = nil, nil
+		p.nextSent = cont
+		p.mu.Unlock()
+		return p.send("strm", f)
+	}
+	if p.next == nil || p.nextSent != nil {
+		p.mu.Unlock()
+		return nil
+	}
+	item := *p.next
+	p.next = nil
+	p.nextSent = &track{item: item}
+	p.mu.Unlock()
+	f, _, err := p.startFrame(item, 0, true)
+	if err != nil {
+		p.mu.Lock()
+		p.nextSent = nil
+		p.mu.Unlock()
+		return err
+	}
+	p.log.Debug().Str("url", item.URL).Msg("sending next track")
+	return p.send("strm", f)
+}
+
+func (p *Player) Play(context.Context) error {
+	p.mu.Lock()
+	cur, stopped := p.cur, p.stopped
+	p.mu.Unlock()
+	if cur == nil {
+		return playback.ErrEmptyQueue
+	}
+	if stopped {
+		return p.start(cur.item, cur.offset+p.position(), true)
+	}
+	return p.send("strm", strm(cmdUnpause, '0', 'f', 0, netip.AddrPort{}, ""))
+}
+
+func (p *Player) Pause(context.Context) error {
+	return p.send("strm", strm(cmdPause, '0', 'f', 0, netip.AddrPort{}, ""))
+}
+
+func (p *Player) Stop(context.Context) error {
+	p.mu.Lock()
+	p.stopped, p.paused, p.pending = true, false, nil
+	p.next, p.nextSent, p.cont, p.contFrame = nil, nil, nil, nil
+	p.mu.Unlock()
+	err := p.send("strm", strm(cmdStop, '0', 'f', 0, netip.AddrPort{}, ""))
+	p.report()
+	return err
+}
+
+func (p *Player) Seek(_ context.Context, pos time.Duration) error {
+	p.mu.Lock()
+	cur, paused := p.cur, p.paused
+	// A next track already sent is dropped by the restart; send it again later.
+	if p.nextSent != nil && p.next == nil {
+		it := p.nextSent.item
+		p.next = &it
+	}
+	p.mu.Unlock()
+	if cur == nil {
+		return playback.ErrEmptyQueue
+	}
+	return p.start(cur.item, pos, !paused)
+}
+
+func (p *Player) SetVolume(_ context.Context, pct int) error {
+	p.mu.Lock()
+	p.volume = max(0, min(pct, 100))
+	vol := p.volume
+	gain := volumeGain(vol)
+	if p.muted {
+		gain = 0
+	}
+	p.mu.Unlock()
+	err := p.send("audg", audg(gain))
+	if p.volumes != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if serr := p.volumes.SaveVolume(ctx, p.id, vol); serr != nil {
+			p.log.Warn().Err(serr).Msg("save volume")
+		}
+		cancel()
+	}
+	p.report()
+	return err
+}
+
+func (p *Player) SetMute(_ context.Context, on bool) error {
+	p.mu.Lock()
+	p.muted = on
+	gain := volumeGain(p.volume)
+	if on {
+		gain = 0
+	}
+	p.mu.Unlock()
+	err := p.send("audg", audg(gain))
+	p.report()
+	return err
+}
+
+func (p *Player) Status() <-chan playback.PlayerStatus { return p.status }
+
+// position is the elapsed time of the current stream.
+func (p *Player) position() time.Duration {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.elapsed
+}
+
+// handleStat updates the state from a STAT report and passes it on.
+func (p *Player) handleStat(s *Stat) {
+	var sendNext bool
+	p.mu.Lock()
+	switch s.Event {
+	case "STMc", "STMe", "STMh", "STMl":
+		p.pending = nil // the player took the start
+	case "STMs":
+		p.pending = nil
+		if p.nextSent != nil {
+			// The next track has started: the gapless switch.
+			p.cur, p.nextSent = p.nextSent, nil
+			p.decoded, p.nextDecoded = p.nextDecoded, false
+			p.elapsed = 0
+		}
+		p.started, p.stopped, p.ended = true, false, false
+	case "STMd":
+		// The decoder works ahead: once the next track is sent, its STMd can come
+		// before it starts.
+		if p.nextSent != nil {
+			p.nextDecoded = true
+		} else {
+			p.decoded = true
+			sendNext = p.next != nil || p.cont != nil
+		}
+	case "STMp":
+		p.paused = true
+	case "STMr":
+		p.paused = false
+		p.skipElapsed = true
+	case "STMu":
+		// Output underrun with nothing more to play: the end of the last track.
+		if p.nextSent == nil && p.started && !p.stopped {
+			p.ended, p.stopped = true, true
+		}
+	case "STMn":
+		p.lastErr = errors.New("the player cannot decode this stream")
+		p.pending = nil
+		p.stopped = true
+	}
+	if p.cur == nil && s.Event == "STMt" {
+		// Nothing started on this connection: is the player still playing something?
+		active := s.OutputFullness > 0 || s.BufferFullness > 0
+		el := time.Duration(s.ElapsedMS) * time.Millisecond
+		switch {
+		case !active:
+			p.orphan, p.orphanSeen = false, false
+		case p.orphanSeen:
+			// Elapsed time that moves means playing; it stands still while paused.
+			p.orphan, p.orphanPaused = true, el == p.orphanElapsed
+		}
+		if active {
+			p.orphanSeen, p.orphanElapsed = true, el
+			p.orphanDrained = s.BufferFullness == 0
+		}
+	}
+	if s.Event == "STMt" || s.Event == "STMs" || s.Event == "STMp" || s.Event == "STMr" || s.Event == "STMu" {
+		switch {
+		case p.skipElapsed && s.Event == "STMt":
+			p.skipElapsed = false
+		case p.started && !p.stopped:
+			p.elapsed = time.Duration(s.ElapsedMS) * time.Millisecond
+		}
+	}
+	p.mu.Unlock()
+	if sendNext {
+		if err := p.sendNext(); err != nil {
+			p.log.Warn().Err(err).Msg("send next track")
+		}
+	}
+	p.report()
+}
+
+// retryStart resends an unacknowledged start.
+func (p *Player) retryStart() {
+	p.mu.Lock()
+	f := p.pending
+	if f == nil {
+		p.mu.Unlock()
+		return
+	}
+	if p.attempts >= startAttempts {
+		p.pending = nil
+		p.stopped = true
+		p.lastErr = errors.New("the player did not start the stream")
+		p.mu.Unlock()
+		p.report()
+		return
+	}
+	p.attempts++
+	n := p.attempts
+	p.mu.Unlock()
+	p.log.Debug().Int("attempt", n).Msg("start not acknowledged; sending it again")
+	_ = p.send("strm", f)
+}
+
+// report sends the current status to the session.
+func (p *Player) report() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return
+	}
+	st := p.statusLocked()
+	p.ended = false
+	select {
+	case p.status <- st:
+	default: // the session is busy; the next report follows within a second
+	}
+}
+
+// nowPlaying returns the player's status and the track it plays, if any.
+func (p *Player) nowPlaying() (playback.PlayerStatus, *playback.StreamItem) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	st := p.statusLocked()
+	if p.cur == nil {
+		return st, nil
+	}
+	item := p.cur.item
+	return st, &item
+}
+
+// statusLocked builds the player's status; p.mu must be held.
+func (p *Player) statusLocked() playback.PlayerStatus {
+	st := playback.PlayerStatus{Volume: p.volume, Muted: p.muted, Err: p.lastErr, Ended: p.ended}
+	switch {
+	case p.cur == nil && p.orphan:
+		// Playing from before this connection; the session decides what it was.
+		st.State = playback.StatePlaying
+		if p.orphanPaused {
+			st.State = playback.StatePaused
+		}
+		st.Position = p.orphanElapsed
+	case p.cur == nil || p.stopped:
+		st.State = playback.StateStopped
+	case !p.started:
+		st.State = playback.StateLoading
+	case p.paused:
+		st.State = playback.StatePaused
+	default:
+		st.State = playback.StatePlaying
+	}
+	if p.cur != nil {
+		st.URI = p.cur.item.URL
+		st.Duration = p.cur.item.Duration
+		st.Position = p.cur.offset + p.elapsed
+		if st.Duration > 0 && st.Position > st.Duration {
+			st.Position = st.Duration
+		}
+	}
+	return st
+}
+
+// Close disconnects the player.
+func (p *Player) Close() error {
+	p.mu.Lock()
+	if p.closed {
+		p.mu.Unlock()
+		return nil
+	}
+	p.closed = true
+	close(p.status)
+	close(p.done)
+	p.mu.Unlock()
+	return p.conn.Close()
+}

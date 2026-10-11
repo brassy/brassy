@@ -103,8 +103,10 @@ export const api = {
     request<void>('PUT', `/${kind}s/${id}/rating`, { rating }),
 
   devices: () => request<{ items: Device[] }>('GET', '/devices'),
-  updateDevice: (id: string, patch: Partial<{ name: string; maxVolume: number }>) =>
-    request<Device>('PATCH', `/devices/${enc(id)}`, patch),
+  updateDevice: (
+    id: string,
+    patch: Partial<{ name: string; maxVolume: number; preferredDriver: string }>,
+  ) => request<Device>('PATCH', `/devices/${enc(id)}`, patch),
   discover: () => request<void>('POST', '/devices/discover'),
 
   session: (id: string) => request<Session>('GET', `/sessions/${enc(id)}`),

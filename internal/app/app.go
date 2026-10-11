@@ -96,8 +96,10 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 		}
 	}
 	defer func() {
+		start := time.Now()
 		stopPlayback()
 		pb.Wait()
+		log.Debug().Dur("took", time.Since(start)).Msg("playback stopped")
 	}()
 
 	ffmpegPath := cfg.FFmpeg.Path
@@ -122,6 +124,20 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 	}
 	api.Register(srv.Mux)
 	streams := &stream.Handler{Library: lib, Log: log}
+	if cfg.Slimproto.Enabled {
+		// Slimproto players play on across a restart from what they buffered; how far
+		// each stream got lets the driver continue it (see slimproto.continueOrphan).
+		streams.OnDone = func(d stream.Delivery) {
+			// Streams cut by shutdown end after the server's context is cancelled.
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			err := reg.SaveDelivered(ctx, d.Addr, "slimproto",
+				playback.Delivered{TrackID: d.TrackID, End: d.End(), Complete: d.Complete()})
+			if err != nil {
+				log.Warn().Err(err).Msg("save stream delivery")
+			}
+		}
+	}
 	srv.Mux.Handle("GET /stream/{id}", netutil.LANOnly(cfg.LANOnly, streams))
 	srv.Mux.Handle("HEAD /stream/{id}", netutil.LANOnly(cfg.LANOnly, streams))
 	srv.Mux.Handle("GET /art/{id}", netutil.LANOnly(cfg.LANOnly, art))
@@ -135,7 +151,11 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 	srv.Mux.Handle("/", spa.Handler(web.Assets()))
 
 	var wg sync.WaitGroup
-	defer wg.Wait()
+	defer func() {
+		start := time.Now()
+		wg.Wait()
+		log.Debug().Dur("took", time.Since(start)).Msg("drivers and scanner stopped")
+	}()
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -157,7 +177,7 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 	}
 
 	env := driverEnv{cfg: cfg, log: log, reg: reg, mux: srv.Mux, port: port, advertise: advertise, baseURL: baseURL,
-		db: db, lib: lib}
+		db: db, lib: lib, art: art, pb: pb}
 	for _, d := range drivers {
 		wg.Add(1)
 		go func(d driver) {
@@ -188,6 +208,8 @@ type driverEnv struct {
 	baseURL   func(playback.PlayerInfo) string
 	db        *store.DB
 	lib       *library.Service
+	art       *artwork.Service
+	pb        *playback.Service
 }
 
 // driver runs a player driver until ctx is cancelled.

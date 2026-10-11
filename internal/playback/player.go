@@ -57,6 +57,7 @@ type TrackMeta struct {
 	Year        int
 	Genre       string
 	ArtURL      string
+	ArtworkID   int64 // 0 without artwork
 	AlbumID     int64
 	SampleRate  int
 	BitDepth    int

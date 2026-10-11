@@ -1030,8 +1030,22 @@ export interface components {
             settings: {
                 customName?: boolean;
                 maxVolume?: number;
-                preferredDriver?: string;
+                /**
+                 * @description For a player with a twin: the driver to use (default slimproto)
+                 * @enum {string}
+                 */
+                preferredDriver?: "" | "upnp" | "slimproto";
+                /** @description The same physical player reached through another driver */
+                twin?: string;
             };
+            /** @description The twin not in use; lists show one entry per physical player */
+            hidden?: boolean;
+            /** @description For a player with a twin, the drivers it can be reached through */
+            endpoints?: {
+                id: string;
+                driver: string;
+                online: boolean;
+            }[];
         };
         Session: {
             deviceId: string;

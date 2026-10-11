@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia';
-import { beforeEach, describe, expect, it } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { connected, disconnectedAt } from '@/lib/connection';
 import type { Session } from '@/api/types';
 import { useDevicesStore } from './devices';
 import { usePlayerStore } from './player';
@@ -30,6 +31,39 @@ function session(deviceId: string, state: Session['state'], extra: Partial<Sessi
 
 describe('transferSource', () => {
   beforeEach(() => setActivePinia(createPinia()));
+
+  it("does not offer the WiiM's own UPnP twin as a source", () => {
+    const devices = useDevicesStore();
+    const player = usePlayerStore();
+    const slim = 'slimproto:02:00:00:00:00:01';
+    const caps = { gapless: true, volume: true, seek: true, startAt: false };
+    devices.setAll([
+      {
+        id: slim,
+        name: 'WiiM',
+        driver: 'slimproto',
+        online: true,
+        lastSeen: 0,
+        capabilities: caps,
+        settings: { twin: 'uuid:wiim' },
+      },
+      {
+        id: 'uuid:wiim',
+        name: 'WiiM',
+        driver: 'upnp',
+        online: true,
+        lastSeen: 0,
+        capabilities: caps,
+        settings: { twin: slim },
+        hidden: true,
+      },
+    ]);
+    devices.select(slim);
+    // Its UPnP side reports playing while the Squeezelite side plays.
+    player.setAll([session(slim, 'playing'), session('uuid:wiim', 'playing')]);
+    expect(player.transferSource(slim)).toBeNull();
+    expect(player.transferSource(devices.browserId)).toBe(slim);
+  });
 
   it('never offers to move playback to the device that is already playing', () => {
     const devices = useDevicesStore();
@@ -146,5 +180,28 @@ describe('external playback', () => {
     expect(player.external).toBeNull();
     expect(player.track?.title).toBe('Own');
     expect(player.durationMs).toBe(100_000);
+  });
+});
+
+describe('position while disconnected', () => {
+  beforeEach(() => setActivePinia(createPinia()));
+  afterEach(() => {
+    connected.value = false;
+    disconnectedAt.value = 0;
+    vi.restoreAllMocks();
+  });
+
+  it('holds where the connection dropped', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const devices = useDevicesStore();
+    const player = usePlayerStore();
+    devices.select('uuid:wiim');
+    // positionAt is rebased to the browser's clock when the session is stored.
+    player.setAll([
+      session('uuid:wiim', 'playing', { positionMs: 10_000, positionAt: 1, durationMs: 300_000 }),
+    ]);
+    connected.value = false;
+    disconnectedAt.value = Date.now() + 2000; // dropped 2 s after the update
+    expect(player.positionMs).toBe(12_000);
   });
 });

@@ -81,3 +81,8 @@ export function headingSize(text: string): string {
   if (text.length > 30) return 'text-3xl line-clamp-3';
   return 'text-3xl md:text-4xl';
 }
+
+/** How a driver is named in the UI. */
+export function driverLabel(driver: string): string {
+  return driver === 'slimproto' ? 'Squeezelite' : driver === 'upnp' ? 'UPnP' : driver;
+}

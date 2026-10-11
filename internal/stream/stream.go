@@ -6,9 +6,11 @@ import (
 	"errors"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -40,7 +42,25 @@ func ProtocolInfo(mime string, transcoded bool) string {
 type Handler struct {
 	Library *library.Service
 	Log     zerolog.Logger
+	// OnDone, if set, is told how far each GET stream got when it ends, finished or
+	// cut off (by the player, or by musicd shutting down).
+	OnDone func(Delivery)
 }
+
+// Delivery is how much of a track one stream request sent.
+type Delivery struct {
+	TrackID int64
+	Addr    string // the player's IP address
+	From    int64  // the file offset the stream started at
+	Sent    int64  // bytes written to the player
+	Size    int64  // the file's size
+}
+
+// End is the file offset after the last byte sent.
+func (d Delivery) End() int64 { return d.From + d.Sent }
+
+// Complete reports whether the stream reached the end of the file.
+func (d Delivery) Complete() bool { return d.End() >= d.Size }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -96,11 +116,56 @@ func (h *Handler) ServeTrack(w http.ResponseWriter, r *http.Request, id int64, d
 	}
 	h.Log.Debug().Int64("track", id).Str("remote", r.RemoteAddr).Str("range", r.Header.Get("Range")).
 		Str("method", r.Method).Msg("stream")
-	// ServeContent handles Range, If-Range, HEAD and Content-Length. The reader stops
-	// when the request's context ends, which includes the server shutting down: a
-	// player can take minutes to fetch a track, and shutdown must not wait for it.
-	http.ServeContent(w, r, "", f.ModTime().Truncate(time.Second), &ctxReader{ReadSeeker: f, ctx: r.Context()})
+	// A player can take minutes to fetch a track, and shutdown must not wait for it.
+	// When the request's context ends (which includes the server shutting down), a
+	// write blocked on a player that has stopped reading (its buffer is full) is cut
+	// off, and the reader stops.
+	rc := http.NewResponseController(w)
+	stop := context.AfterFunc(r.Context(), func() { _ = rc.SetWriteDeadline(time.Now()) })
+	defer stop()
+	cw := &countingWriter{ResponseWriter: w}
+	// ServeContent handles Range, If-Range, HEAD and Content-Length.
+	http.ServeContent(cw, r, "", f.ModTime().Truncate(time.Second), &ctxReader{ReadSeeker: f, ctx: r.Context()})
+	if h.OnDone != nil && r.Method == http.MethodGet && (cw.status == 0 || cw.status/100 == 2) {
+		host, _, _ := net.SplitHostPort(r.RemoteAddr)
+		h.OnDone(Delivery{TrackID: id, Addr: host, From: rangeStart(r.Header.Get("Range")), Sent: cw.n, Size: f.Size()})
+	}
 }
+
+// rangeStart is the first byte a "bytes=N-" or "bytes=N-M" Range asks for, or 0.
+func rangeStart(h string) int64 {
+	spec, ok := strings.CutPrefix(h, "bytes=")
+	if !ok || strings.Contains(spec, ",") {
+		return 0
+	}
+	first, _, _ := strings.Cut(spec, "-")
+	n, err := strconv.ParseInt(strings.TrimSpace(first), 10, 64)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
+}
+
+// countingWriter counts the body bytes written.
+type countingWriter struct {
+	http.ResponseWriter
+	n      int64
+	status int
+}
+
+func (c *countingWriter) WriteHeader(code int) {
+	c.status = code
+	c.ResponseWriter.WriteHeader(code)
+}
+
+func (c *countingWriter) Write(b []byte) (int, error) {
+	n, err := c.ResponseWriter.Write(b)
+	c.n += int64(n)
+	return n, err
+}
+
+// Unwrap lets http.ResponseController reach the connection.
+func (c *countingWriter) Unwrap() http.ResponseWriter { return c.ResponseWriter }
 
 // ctxReader fails reads once ctx is done.
 type ctxReader struct {

@@ -9,6 +9,47 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Added
+
+- Slimproto (Squeezebox protocol) player driver, on by default (turn it off with
+  `--no-slimproto` or `slimproto.enabled: false`): turn on Squeezelite in the WiiM Home app
+  (Device Settings) and pick musicd. musicd then decides when each next track starts on the WiiM, for
+  gapless playback without relying on the renderer. Seeking in FLAC files is frame-accurate.
+  Other Squeezebox-protocol players, such as squeezelite, work the same way. musicd remembers
+  each such player's volume across restarts.
+- A player reachable through both UPnP and Squeezelite, such as a WiiM, shows up once, under its
+  own name. Squeezelite is used when it is on; the Devices page switches the protocol, moving a
+  queue in progress along.
+- While musicd restarts, and until the selected player has reconnected, the play button shows a
+  spinner instead of play or pause, the other playback controls and shortcuts are disabled, and
+  the progress bar stops and dims rather than guess. An open
+  page reloads itself when musicd comes back as a different version (or asks to, while the
+  browser itself is playing), so it does not keep running the old UI.
+- A Squeezelite player keeps playing from its buffer while musicd restarts. musicd now picks that
+  playback up when the player reconnects: the controls show it, and for FLAC the rest of the track
+  follows from the exact frame the cut stream ended in, without a gap (other formats restart at
+  the position, with a short gap), instead of stopping mid-song.
+- The WiiM Home app now shows the title, artist, album and cover art of what musicd plays on a
+  WiiM in Squeezelite mode. musicd answers the parts of the Squeezebox server interface the WiiM
+  asks for (a command line on TCP 9090 and JSON-RPC on the HTTP port), which also lets the app
+  find musicd in its server list. Its Next, Previous, pause, seek, repeat, shuffle and volume
+  controls control musicd's queue, and switching the player off from an app pauses it. The app
+  shows a new track up to about 5 s late, because the WiiM asks for it only every 5 s.
+
+### Changed
+
+- Previous pressed again within 5 seconds of restarting a track now goes to the previous track,
+  and the 3 seconds after which Previous restarts a track count from when the player really
+  restarted it.
+
+### Fixed
+
+- musicd could hang on shutdown when an SSDP announcement could not be sent, for example while
+  macOS denies it Local Network access. Sending now gives up after 2 seconds.
+- Stopping musicd could still take several seconds: a player whose buffer is full stops reading,
+  and its stream stayed blocked writing to it, and connections a browser opens ahead of time held
+  the HTTP server for up to 5 seconds. Shutdown now cuts both off at once.
+
 ## [0.8.0] - 2026-10-10
 
 ### Added

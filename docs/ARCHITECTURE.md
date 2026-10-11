@@ -124,8 +124,10 @@ flowchart TB
 ### Device registry (`internal/playback/devices`)
 - Aggregates discovered players from all drivers into one list. Each player has an ID,
   name, driver, capabilities, online state and last-seen time.
-- A WiiM can appear through UPnP and through Slimproto. These are linked as one *physical device* with
-  several *endpoints*, matched by MAC or IP. The user picks a preferred driver, and the default is UPnP.
+- A WiiM can appear through UPnP and through Slimproto. Players at the same IP through these two
+  drivers are linked as *twins*: each keeps its own session and queue, they share a name and a
+  preferred driver (`settings.twin`, `settings.preferredDriver`, default Slimproto), and lists
+  mark the twin not in use as `hidden`, with both under `endpoints`.
 
 ### Playback service (`internal/playback`)
 - One **session** per target player. It holds the queue, current index, shuffle order, repeat mode,

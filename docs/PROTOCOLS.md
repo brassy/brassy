@@ -47,7 +47,7 @@ the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
 | Switching to Spotify detaches the session | `CurrentTrackURI` changes to a foreign URI | Start Spotify Connect while musicd plays | WiiM Pro Plus: yes. It pauses, stops, reports a `spotify:track:…` URI, and the session detaches once that plays |
 | Now-playing metadata and art in the WiiM Home app | From the DIDL-Lite sent with each URI | Check the app while musicd plays | WiiM Pro Plus: yes, track info and album art shown correctly |
 | Browse and play from musicd's MediaServer in the WiiM Home app | Lists UPnP media servers and plays from them | Open the app's media server list, browse, play | WiiM Pro Plus with the iOS app: yes; the server is listed once it has content, browsing and art work, and the WiiM streams from musicd |
-| Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 | to verify |
+| Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 | WiiM Pro Plus: yes, a squeezelite 1.9.9 build; connects, plays gaplessly, pauses and resumes, and applies `audg` gain; it ignores a `strm s` sent right after connecting (see [Slimproto](#observed-on-a-wiim-pro-plus-firmware-48827634)) |
 | LinkPlay HTTP API | `https://<ip>/httpapi.asp?command=getStatusEx` | `curl -k` | to verify |
 | LinkPlay `getPlayerStatus` `mode` values | 31 = Spotify Connect, 40 = line in, 43 = optical (community docs) | Switch inputs and compare | to verify |
 
@@ -352,6 +352,92 @@ player) while doing so.**
 - **Sync (multi-room):** this comes later. It uses the jiffies and timestamps in `STAT` and timed
   `strm` unpause. We start with single-player playback only.
 
+### The driver (`internal/player/slimproto`)
+
+On by default; turn it off with `slimproto.enabled: false` or `musicd --no-slimproto`. musicd
+answers discovery and accepts players on UDP and TCP 3483.
+
+- **Identity:** each player is a device `slimproto:<mac>`, named after its model. A player at the
+  same IP address as an online UPnP renderer is linked to it as its *twin* (both keep the link in
+  their settings) and takes the renderer's name. Lists show one entry per physical player: the
+  preferred driver (Squeezelite by default) when it is online, else the other, but only once the
+  preferred one has been offline for 8 s, or musicd has been running for 8 s, since the
+  Squeezelite player reconnects a few seconds after the UPnP renderer is found (a WiiM Pro Plus
+  took 3.4 s after a restart). The Devices page
+  switches between them, moving a queue in progress along.
+- **Formats:** from the `HELO` codec list: FLAC, MP3, Ogg, AAC (ADTS), WAV and AIFF. MP4 files (AAC
+  or ALAC in M4A) are not sent yet, since `strm` needs their container and codec.
+- **Starting:** `strm q`, then `strm s` with the `/stream` request. A start is sent again every 2 s
+  (up to 15 times) until the player acknowledges it with `STMc` or `STMs`, because a WiiM ignores
+  the first one after connecting.
+- **Gapless:** the next track is sent once the current one is fully decoded (`STMd`) and becomes
+  current at the next `STMs`. A short next track can be decoded before it starts; its `STMd` is
+  carried over, so the track after it is sent at once.
+- **Seeking and resuming at a position:** the stream is restarted with an HTTP `Range` request.
+  For FLAC (also inside zip archives) `internal/flacseek` finds the exact frame with a binary
+  search over the frame headers, and the position counts from that frame's time. Other formats
+  use an offset estimated from the file size.
+- **Position:** the frame's start time plus the elapsed time in `STAT`. The first report after
+  `STMr` is ignored, since its elapsed time can include the pause.
+- **Volume:** `audg` on a 50 dB scale; 100 is unity gain. The player does not keep it, so musicd
+  saves each player's last volume (`settings.volume`) and sends it when the player connects. A new
+  player gets full volume, so the stream stays bit-perfect until musicd's volume is turned down,
+  and the WiiM's own volume sets the level.
+- **Track info for the player's app:** a WiiM only registers once the server answers
+  `serverstatus` on the command line (TCP 9090), and then asks what plays over JSON-RPC
+  (`slim.request` on `/jsonrpc.js`) on the HTTP port from the discovery `JSON` field, which is
+  musicd's own. musicd answers from the driver's state: `status` (state, position, volume and the
+  playing track as a one-entry `playlist_loop` with title, artist, album, duration, `coverid`
+  and `artwork_url`), plus `time ?`, `mode ?`, `mixer volume ?`, `power ?`, `playlist repeat ?`
+  and `playlist shuffle ?`; other command-line requests are echoed with no results. The modes,
+  queue length and index come from the player's session. The buttons of the player's app drive
+  that session: `button fwd` and `button rew` (Next and Previous), `playlist index +1|-1|N`,
+  `pause [0|1]`, `play`, `time N` (seek, also `+N` and `-N`), `playlist repeat 0|1|2` (off,
+  track, all), `playlist shuffle 0|1`, and `mixer volume N` (also `+N` and `-N`) and
+  `mixer muting [0|1]`, which set the session's volume and so the `audg` gain, and `power 0`,
+  which pauses. A WiiM sends its
+  own volume when it connects, which becomes musicd's volume. Whether a WiiM also applies that
+  volume itself, which would lower it twice, is not known yet (to verify). `stop` and `power 1`
+  are ignored, since a WiiM sends them when it is pointed at the server. Covers are served at
+  `/music/{artworkId}/cover.jpg`
+  (`cover_WxH.jpg` resizes); the WiiM Home app fetches them itself. If port 9090 is taken (by a
+  Lyrion Music Server, for example), musicd logs a warning and players play without track info.
+- **Shutdown** closes player connections at once.
+- **Restarts:** a player plays on from its buffer while musicd is down, but the stream it was
+  fetching was cut. When it reconnects still playing (buffered output and an elapsed time that
+  moves across two reports), the driver reports it playing with no URI, and the restored session
+  loads its current entry again at that position (or at the persisted one, if the elapsed time
+  is more than 5 s behind it). An elapsed time past the end of the entry is ignored: a WiiM left
+  idle at the end of its queue can report one. The driver does not restart the player. The stream handler
+  records how far each stream got (track, end offset, finished or not) for the player at that
+  address, also when shutdown cuts it off. If the last stream was cut, `flacseek.FrameBefore`
+  finds the frame the cut came in, and the rest of the track from there is sent as the next
+  stream when the cut one is decoded, with no gap. If it was sent whole, the playing track is
+  simply taken over and the next one follows gaplessly. The player's own counters are not used:
+  between a cut stream and its continuation, its elapsed time and bytes received describe
+  different streams. It falls back to a restart (a short gap) when the last stream was for
+  another track, when the cut is not ahead of what plays, or for other formats.
+
+### Observed on a WiiM Pro Plus (firmware 4.8.827634)
+
+Seen with `cmd/slimprobe`, a development tool that answers discovery, accepts players on TCP 3483
+and logs their messages. Enable the player in the WiiM Home app under Device Settings →
+Squeezelite, then pick the server from the list.
+
+| Item | Observed |
+|---|---|
+| Discovery | The WiiM broadcasts a bare `e` (no TLV requests) on UDP 3483 about every 300 ms while it searches. It connects even when the reply is a bare `E`; the reply can carry `NAME`, `IPAD`, `JSON`, `VERS` and `UUID` TLVs (4-byte tag, 1-byte length, value). It did not use the `JSON` HTTP port. |
+| Reconnects | When the server restarts, the WiiM reconnects within about a second without searching again. |
+| `HELO` | 223 bytes: device ID 12, revision 0, the MAC, a zero UUID, then `Model=squeezelite,AccuratePlayPoints=1,HasDigitalOut=1,HasPolarityInversion=1,Balance=1,Firmware=v1.9.9-1432,ModelName=WiiM Player,MaxSampleRate=192000,alc,aac,ogg,ogf,flc,aif,pcm,mp3,wma`. Players are identified by MAC, since the UUID is zero. |
+| `STAT` | 53 bytes, laid out as documented (event, buffer and output sizes and fullness, bytes received, signal 65535, jiffies, elapsed seconds and milliseconds, the echoed `strm t` timestamp). Sent every second while playing. |
+| Playback | `strm s` with an HTTP request for `/stream/{id}` (a FLAC stored in a zip archive): `STMf`, `STMc`, then `STMs` 1.9 s after the command. |
+| Pause and resume | `strm p` confirmed by `STMp` in 7 ms, `strm u` by `STMr` in 17 ms. Right after resuming, elapsed time includes the pause for one report, then is corrected. |
+| Gapless | `STMd` came when the whole track was decoded, about 20 s before its end (the output buffer holds about 40 s of 44.1 kHz audio). The next `strm s` sent at once started without an underrun, exactly at the end of the first track. `STMu` marks the end of the last track. Heard as seamless, through musicd's queue and web UI. |
+| `strm s` right after connecting | **Ignored.** A `strm s` sent within milliseconds of the `HELO` got no reply at all (no `STMf`, no HTTP request), while `strm q`, `strm f` and `strm t` were answered. The same command sent again 15 s later started playback at once (`STMf`, `STMc`, `STMs` 1.3 s later). This held after a cold boot with no other source active, so the driver must wait after a connection, or resend `strm s` until `STMc` or `STMs` arrives. The shortest safe delay is not measured yet. |
+| Seeking | **Works.** `strm s` with `Range: bytes=N-` from a FLAC frame boundary starts there; playback resumed 0.2 s after the command. Restarting at an offset estimated from the size landed 7 s early on a variable-bitrate FLAC, hence the exact frame search. |
+| Command line and JSON-RPC | **Needed for track info.** With the reply to discovery carrying `JSON`, the WiiM opens TCP 9090 and sends `serverstatus` before its `HELO`; unanswered, it still connects but its app does not list the server. Once answered, it calls `/jsonrpc.js` on the `JSON` port with `GET` requests that carry a body: `mixer volume <its volume>`, `power 1`, `stop` and `mixer volume ?` on connecting, then `status 0 1 tags:acdeIlKsT`, `time ?`, `playlist repeat ?` and `playlist shuffle ?` every 5 s. The WiiM Home app showed the title and artist from `playlist_loop`, and the app (not the WiiM) fetched `artwork_url` from the server. Polls run on a fixed 5 s timer and are not repeated after the WiiM's own commands or when a stream starts: after Next, the WiiM's own `getMetaInfo` changed 3.3 s and 5.1 s later, so the app shows a new track up to about 5 s late. With a queue, the WiiM also asks for `status <playlist_cur_index> 1`. Its app sends `button fwd`, `button rew`, `pause 0|1`, `time N`, `mixer volume N`, `playlist repeat 0|1|2` and `playlist shuffle 0|1`, the last two always as a pair. |
+| `audg` | **Applied.** Raising the new-style gain from 0.15 to 0.5 and back was clearly audible, independently of the WiiM's own volume. ReplayGain can use it. |
+
 ## 3. OpenSubsonic API, milestone M7
 
 Spec: https://opensubsonic.netlify.app (an open spec). The API is served under `/rest/` (with or
@@ -460,5 +546,6 @@ The decision for each track is:
 | 8080/tcp (configurable) | HTTP | Web UI, REST, WebSocket, `/stream`, `/art`, UPnP descriptions, control and events, OpenSubsonic at `/rest` |
 | 1900/udp | SSDP | Discovery (multicast) |
 | 3483/tcp + udp | Slimproto | Squeezebox players (M6) |
+| 9090/tcp | Command line | Squeezebox server command line, with Slimproto; a WiiM needs it to show track info. JSON-RPC (`/jsonrpc.js`) and covers (`/music/…`) are on the HTTP port |
 
 On Docker this needs `network_mode: host`, because SSDP and Slimproto discovery require multicast and broadcast.

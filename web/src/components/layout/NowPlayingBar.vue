@@ -19,6 +19,7 @@ import IconButton from '@/components/common/IconButton.vue';
 import SliderBar from '@/components/common/SliderBar.vue';
 import { useHeld } from '@/composables/useHeld';
 import { usePlayback } from '@/composables/usePlayback';
+import { useReconnecting } from '@/composables/useReconnecting';
 import { formatDuration, formatQuality, isHiRes } from '@/lib/format';
 import { usePlayerStore } from '@/stores/player';
 
@@ -29,8 +30,9 @@ const t = computed(() => player.track);
 const preview = ref<number | null>(null);
 const formatVolume = (v: number) => `${Math.round(v)}%`;
 const duration = computed(() => player.durationMs);
+const reconnecting = useReconnecting();
 // Loading covers starting a track and moving playback to another player.
-const busy = computed(() => s.value?.state === 'loading');
+const busy = computed(() => s.value?.state === 'loading' || reconnecting.value);
 
 // Hold what the user chose until the player confirms it, so controls don't jump back.
 const clock = computed(() => player.now);
@@ -100,16 +102,23 @@ function setVolume(v: number) {
           class="hidden md:inline-flex"
           size="sm"
           label="Shuffle"
+          :disabled="reconnecting"
           :active="s?.shuffle"
           @click="pb.toggleShuffle()"
         >
           <Shuffle class="h-4 w-4" aria-hidden="true" />
         </IconButton>
-        <IconButton class="hidden sm:inline-flex" label="Previous track" @click="pb.previous()">
+        <IconButton
+          class="hidden sm:inline-flex"
+          label="Previous track"
+          :disabled="reconnecting"
+          @click="pb.previous()"
+        >
           <SkipBack class="h-5 w-5 fill-current" aria-hidden="true" />
         </IconButton>
         <IconButton
-          :label="playing.value.value ? 'Pause' : 'Play'"
+          :label="reconnecting ? 'Reconnecting' : playing.value.value ? 'Pause' : 'Play'"
+          :disabled="reconnecting"
           size="lg"
           class="bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
           :aria-busy="busy"
@@ -131,13 +140,14 @@ function setVolume(v: number) {
             aria-hidden="true"
           />
         </IconButton>
-        <IconButton label="Next track" @click="pb.next()">
+        <IconButton label="Next track" :disabled="reconnecting" @click="pb.next()">
           <SkipForward class="h-5 w-5 fill-current" aria-hidden="true" />
         </IconButton>
         <IconButton
           class="hidden md:inline-flex"
           size="sm"
           :label="`Repeat: ${s?.repeat ?? 'off'}`"
+          :disabled="reconnecting"
           :active="s?.repeat !== 'off' && !!s"
           @click="pb.cycleRepeat()"
         >
@@ -145,14 +155,18 @@ function setVolume(v: number) {
           <Repeat v-else class="h-4 w-4" aria-hidden="true" />
         </IconButton>
       </div>
-      <div class="hidden w-full items-center gap-2 text-xs text-zinc-500 tabular-nums md:flex">
+      <div
+        class="hidden w-full items-center gap-2 text-xs text-zinc-500 tabular-nums transition-opacity md:flex"
+        :class="{ 'opacity-40': reconnecting }"
+        :title="reconnecting ? 'Reconnecting to musicd' : undefined"
+      >
         <span class="w-10 text-right">{{ formatDuration(shownPos) }}</span>
         <SliderBar
           :value="shownPos"
           :max="duration"
           label="Seek"
           :format="formatDuration"
-          :disabled="!!player.external"
+          :disabled="!!player.external || reconnecting"
           @preview="preview = $event"
           @change="seek"
         />
@@ -161,7 +175,12 @@ function setVolume(v: number) {
     </div>
 
     <div class="hidden items-center justify-end gap-2 md:flex">
-      <IconButton size="sm" :label="s?.muted ? 'Unmute' : 'Mute'" @click="pb.toggleMute()">
+      <IconButton
+        size="sm"
+        :label="s?.muted ? 'Unmute' : 'Mute'"
+        :disabled="reconnecting"
+        @click="pb.toggleMute()"
+      >
         <VolumeX v-if="s?.muted" class="h-4 w-4" aria-hidden="true" />
         <Volume2 v-else class="h-4 w-4" aria-hidden="true" />
       </IconButton>
@@ -171,7 +190,7 @@ function setVolume(v: number) {
           :max="100"
           label="Volume"
           :format="formatVolume"
-          :disabled="!s || s.volume < 0"
+          :disabled="!s || s.volume < 0 || reconnecting"
           @change="setVolume"
         />
       </div>

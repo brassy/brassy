@@ -2,6 +2,7 @@
 import { Check, Laptop, MonitorSpeaker, RefreshCw } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { api } from '@/api/client';
+import { driverLabel } from '@/lib/format';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 
@@ -85,7 +86,8 @@ function playingOn(id: string) {
         <span class="min-w-0 flex-1 text-left">
           <span class="block truncate">{{ d.name }}</span>
           <span class="block truncate text-xs text-zinc-500">
-            {{ d.online ? (playingOn(d.id) ? 'Playing' : (d.model ?? d.driver)) : 'Offline' }}
+            {{ d.online ? (playingOn(d.id) ? 'Playing' : (d.model ?? d.driver)) : 'Offline'
+            }}<template v-if="d.endpoints"> · {{ driverLabel(d.driver) }}</template>
           </span>
         </span>
         <Check v-if="d.id === devices.activeId" class="h-4 w-4 text-accent" aria-hidden="true" />

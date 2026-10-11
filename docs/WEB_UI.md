@@ -56,7 +56,7 @@ expands into a full-screen player.
 | `/search?q=` | Search | Grouped results (artists, albums, tracks). Instant search with a 150 ms debounce |
 | `/now-playing` | Now playing | Large art, technical info (codec, rate, depth, bitrate, "bit-perfect" or "transcoded" badge, ZIP badge, path with a copy button for the full path) |
 | `/queue` | Queue | Drag-to-reorder, remove, clear, save as playlist |
-| `/devices` | Devices | Discovered players with status, driver, profile and rename. "Move playback here" moves whatever is playing (the selected player's session, or else any playing one) to that player |
+| `/devices` | Devices | Discovered players with status, driver, profile and rename. A player reachable through UPnP and Squeezelite shows once, with a Protocol switch. "Move playback here" moves whatever is playing (the selected player's session, or else any playing one) to that player |
 | `/settings` | Settings | Music folders, rescan, protocol toggles, users, about |
 
 ## State (Pinia stores)

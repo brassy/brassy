@@ -6,7 +6,7 @@ export default {
       'always',
       [
         'config', 'scanner', 'library', 'store', 'stream', 'transcode', 'artwork', 'playback',
-        'upnp', 'slimproto', 'linkplay', 'subsonic', 'api', 'events', 'web', 'deps', 'release',
+        'devices', 'server', 'upnp', 'slimproto', 'linkplay', 'subsonic', 'api', 'events', 'web', 'deps', 'release',
         'docs', 'protocols', 'ci',
       ],
     ],

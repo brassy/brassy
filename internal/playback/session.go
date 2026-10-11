@@ -55,6 +55,11 @@ const (
 	// holdGrace is how long a held position waits for the player to confirm or
 	// catch up with it once playing.
 	holdGrace = commandGrace + seekTolerance
+	// previousRestarts is how far into a track Previous restarts it instead of
+	// going back; previousAgain is how soon after such a restart another Previous
+	// goes back anyway, as pressing twice means to.
+	previousRestarts = 3 * time.Second
+	previousAgain    = 5 * time.Second
 )
 
 // QueueItem is one queue entry. Orig is its position in unshuffled order.
@@ -156,8 +161,13 @@ type Session struct {
 	holdUntil time.Time
 	// holdRef is the last position reported while held (if holdSeen), to tell
 	// when playback actually moves.
-	holdRef     time.Duration
-	holdSeen    bool
+	holdRef  time.Duration
+	holdSeen bool
+	// restartedAt is when Previous last restarted the track (see previousAgain).
+	restartedAt time.Time
+	// staleOrphan is set once a report of playing past the end of the current
+	// entry, after a restart, has been logged.
+	staleOrphan bool
 	scrobbled   bool
 	lastPersist time.Time
 	dirtyQueue  bool
@@ -296,6 +306,10 @@ func (s *Session) ourURL(uri string) bool {
 	return ok && token == s.token
 }
 
+// resumeSlack is how far a player's elapsed time may lag the persisted position
+// before the persisted one is trusted instead (see handleStatus).
+const resumeSlack = 5 * time.Second
+
 func (s *Session) handleStatus(st PlayerStatus) {
 	s.log.Trace().Str("state", string(st.State)).Str("uri", st.URI).Dur("pos", st.Position).
 		Dur("dur", st.Duration).Int("vol", st.Volume).Bool("muted", st.Muted).Str("ours", string(s.state)).
@@ -354,6 +368,37 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		}
 		s.state = StateStopped
 		s.curURL, s.nextURL, s.nextPos = "", "", -1
+		s.publish()
+		return
+	}
+
+	// A player still playing from before musicd restarted, which reports no URI (a
+	// Slimproto player plays on from its buffer, but the stream it was fetching was
+	// cut): continue the current entry there, so the rest streams from this server.
+	// The persisted position is used when the player's elapsed time is far behind it,
+	// as the old stream may have started part-way into the track.
+	if st.URI == "" && s.curURL == "" && !loading && st.State == StatePlaying && s.cur >= 0 &&
+		s.cur < len(s.queue) && s.player.Capabilities().StartAt {
+		// An elapsed time past the end of the entry is not playback of it: a WiiM
+		// left idle at the end of the queue can report one. The report is ignored,
+		// so the session does not show it as playing either.
+		if d := s.entryDuration(s.cur); d > 0 && st.Position >= d {
+			if !s.staleOrphan {
+				s.log.Debug().Dur("position", st.Position).Dur("duration", d).
+					Msg("player reports playing past the end of the current entry; not continuing it")
+				s.staleOrphan = true
+			}
+			return
+		}
+		pos := st.Position
+		if s.pos > pos+resumeSlack {
+			pos = s.pos
+		}
+		s.log.Info().Int("index", s.cur).Dur("position", pos).
+			Msg("player still plays from before the restart; continuing the current entry")
+		if err := s.loadAt(s.cur, true, pos); err != nil {
+			s.log.Warn().Err(err).Msg("continue playback after restart")
+		}
 		s.publish()
 		return
 	}
@@ -1069,13 +1114,27 @@ func (s *Session) Previous(ctx context.Context) error {
 		if len(s.queue) == 0 {
 			return ErrEmptyQueue
 		}
-		if s.position() > 3*time.Second && s.player != nil && s.curURL != "" && s.player.Capabilities().Seek {
+		again := time.Since(s.restartedAt) < previousAgain
+		s.restartedAt = time.Time{}
+		if s.position() > previousRestarts && !again && s.player != nil && s.curURL != "" &&
+			s.player.Capabilities().Seek {
 			c, cancel := s.playerCtx()
 			defer cancel()
 			if err := s.player.Seek(c, 0); err != nil {
 				return &PlayerError{err}
 			}
-			s.setPos(0)
+			// As with Seek, the position waits for the player to restart, so a
+			// second press counts from what is heard.
+			if s.state == StatePlaying {
+				s.holdPos(0)
+			} else {
+				s.setPos(0)
+			}
+			s.expPosUntil = time.Now().Add(commandGrace)
+			if s.state == StatePlaying || s.state == StatePaused {
+				s.expect(s.state)
+			}
+			s.restartedAt = time.Now()
 			s.publish()
 			return nil
 		}
@@ -1544,6 +1603,18 @@ func (s *Session) publish() {
 		snap := s.Snapshot()
 		s.svc.bus.Publish(events.Event{Type: events.PlayerState, Key: events.PlayerState + ":" + s.id, Device: s.id, Data: snap})
 	}
+}
+
+// entryDuration returns the scanned duration of queue entry i, or 0 if unknown.
+func (s *Session) entryDuration(i int) time.Duration {
+	id := s.queue[i].TrackID
+	if s.curTrack != nil && s.curTrack.ID == id {
+		return time.Duration(s.curTrack.DurationMS) * time.Millisecond
+	}
+	if t, err := s.svc.lib.Track(s.svc.ctx, id); err == nil {
+		return time.Duration(t.DurationMS) * time.Millisecond
+	}
+	return 0
 }
 
 func (s *Session) publishSnapshot() {

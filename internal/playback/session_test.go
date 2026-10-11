@@ -20,6 +20,8 @@ import (
 type fakePlayer struct {
 	id      string
 	gapless bool
+	startAt bool // Load honours StartAt
+	lastAt  time.Duration
 	mu      sync.Mutex
 	calls   []string
 	loaded  string
@@ -54,11 +56,11 @@ func (f *fakePlayer) Info() PlayerInfo {
 	return PlayerInfo{ID: f.id, Name: "Fake", Driver: "upnp", Address: "192.168.1.20"}
 }
 func (f *fakePlayer) Capabilities() Capabilities {
-	return Capabilities{Gapless: f.gapless, Volume: true, Seek: true}
+	return Capabilities{Gapless: f.gapless, Volume: true, Seek: true, StartAt: f.startAt}
 }
 func (f *fakePlayer) Load(_ context.Context, it StreamItem, autoplay bool) error {
 	f.mu.Lock()
-	f.loaded, f.next = it.URL, ""
+	f.loaded, f.next, f.lastAt = it.URL, "", it.StartAt
 	f.mu.Unlock()
 	f.record(fmt.Sprintf("load %d %v", it.TrackID, autoplay))
 	return nil
@@ -1311,5 +1313,112 @@ func TestHandoverToSpotifyKeepsPosition(t *testing.T) {
 	sync_(t, s)
 	if !strings.Contains(strings.Join(p.Calls(), ","), "seek 8") {
 		t.Fatalf("play did not resume where it stopped: %v", p.Calls())
+	}
+}
+
+// A Slimproto player keeps playing from its buffer while musicd restarts, and then
+// reports playing without a URI. The restored session continues its current entry
+// at the player's position, so the rest of the track streams from the new server.
+func TestRestoreContinuesPlaybackWithoutURI(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.db")
+	h := newHarness(t, path, 4)
+	p := newFake("slimproto:x", true)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 1); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	started(t, s, p, cur)
+	h.stop()
+
+	h2 := newHarness(t, path, 4)
+	defer h2.stop()
+	if err := h2.svc.Restore(ctx); err != nil {
+		t.Fatal(err)
+	}
+	p2 := newFake("slimproto:x", true)
+	p2.startAt = true
+	s2 := h2.session(p2)
+	p2.status <- PlayerStatus{State: StatePlaying, Position: 42 * time.Second, Volume: -1}
+	waitFor(t, "the current entry is loaded again", func() bool {
+		c := p2.Calls()
+		return len(c) > 0 && c[0] == "load 2 true"
+	})
+	p2.mu.Lock()
+	at := p2.lastAt
+	p2.mu.Unlock()
+	if at != 42*time.Second {
+		t.Errorf("continued at %v, want 42s", at)
+	}
+	if snap := s2.Snapshot(); snap.Index != 1 {
+		t.Errorf("index %d", snap.Index)
+	}
+}
+
+// A player reporting an elapsed time past the end of the current entry after a
+// restart is not playing it (a WiiM idle at the end of its queue can): the entry
+// is not loaded again and the session does not show it as playing.
+func TestRestoreIgnoresPlayingPastTheEnd(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.db")
+	h := newHarness(t, path, 4)
+	p := newFake("slimproto:y", true)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 3); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	started(t, s, p, cur)
+	h.stop()
+
+	h2 := newHarness(t, path, 4)
+	defer h2.stop()
+	if err := h2.svc.Restore(ctx); err != nil {
+		t.Fatal(err)
+	}
+	p2 := newFake("slimproto:y", true)
+	p2.startAt = true
+	s2 := h2.session(p2)
+	p2.status <- PlayerStatus{State: StatePlaying, Position: 25 * time.Minute, Volume: -1}
+	sync_(t, s2)
+	if c := p2.Calls(); len(c) != 0 {
+		t.Errorf("player calls: %v", c)
+	}
+	if snap := s2.Snapshot(); snap.State == StatePlaying {
+		t.Errorf("session shows %s", snap.State)
+	}
+}
+
+// Previous restarts a track more than a few seconds in; pressed again soon
+// after, it goes back to the previous track, however long the restart took.
+func TestPreviousTwiceGoesBack(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 3)
+	defer h.stop()
+	p := newFake("uuid:prev", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 1); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	started(t, s, p, cur)
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 10 * time.Second, Volume: -1}
+	sync_(t, s)
+
+	if err := s.Previous(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if calls := p.Calls(); calls[len(calls)-1] != "seek 0" {
+		t.Fatalf("first Previous: %v", calls)
+	}
+	if snap := s.Snapshot(); snap.Index != 1 {
+		t.Fatalf("restarting moved to index %d", snap.Index)
+	}
+	if err := s.Previous(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if snap := s.Snapshot(); snap.Index != 0 {
+		t.Fatalf("second Previous: index %d, calls %v", snap.Index, p.Calls())
 	}
 }

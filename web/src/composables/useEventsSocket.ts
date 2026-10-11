@@ -1,9 +1,10 @@
 import type { QueryClient } from '@tanstack/vue-query';
-import { ref } from 'vue';
 import type { Device, Session } from '@/api/types';
+import { connected, connectedAt, disconnectedAt } from '@/lib/connection';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 import { useScanStore, type ScanProgress } from '@/stores/scan';
+import { useToastsStore } from '@/stores/toasts';
 import { browserName, clientId } from '@/lib/storage';
 import { BrowserPlayer, type BrowserCommand } from './useBrowserPlayer';
 
@@ -13,7 +14,7 @@ interface ServerEvent {
   ts: number;
 }
 
-export const connected = ref(false);
+export { connected, connectedAt, disconnectedAt } from '@/lib/connection';
 let socket: WebSocket | null = null;
 let player: BrowserPlayer | null = null;
 
@@ -34,13 +35,30 @@ export function startEventsSocket(queryClient: QueryClient) {
   const devices = useDevicesStore();
   const playerStore = usePlayerStore();
   const scan = useScanStore();
+  const toasts = useToastsStore();
+  // The version of musicd this page was loaded from, from the first hello.
+  let serverVersion: string | null = null;
   player = new BrowserPlayer((status) => send({ type: 'browser.status', data: status }));
   let attempt = 0;
 
   const handlers: Record<string, (data: never) => void> = {
-    hello: (d: { devices?: Device[]; sessions?: Session[] }) => {
+    hello: (d: { version?: string; devices?: Device[]; sessions?: Session[] }) => {
       if (d.devices) devices.setAll(d.devices);
       if (d.sessions) playerStore.setAll(d.sessions, true);
+      // musicd was restarted with another build: this page still runs the old UI.
+      if (d.version && serverVersion && d.version !== serverVersion) {
+        if (playerStore.sessions[devices.browserId]?.state === 'playing') {
+          toasts.push(
+            'musicd was updated. Reload the page to use the new version.',
+            'info',
+            15_000,
+          );
+        } else {
+          location.reload();
+          return;
+        }
+      }
+      serverVersion = d.version ?? serverVersion;
     },
     'device.online': (d: Device) => devices.upsert(d),
     'device.updated': (d: Device) => devices.upsert(d),
@@ -64,6 +82,7 @@ export function startEventsSocket(queryClient: QueryClient) {
     ws.onopen = () => {
       attempt = 0;
       connected.value = true;
+      connectedAt.value = Date.now();
     };
     ws.onmessage = (msg) => {
       let ev: ServerEvent;
@@ -75,6 +94,7 @@ export function startEventsSocket(queryClient: QueryClient) {
       handlers[ev.type]?.(ev.data as never);
     };
     ws.onclose = () => {
+      if (connected.value) disconnectedAt.value = Date.now();
       connected.value = false;
       socket = null;
       const delay = Math.min(30000, 500 * 2 ** attempt++) * (0.75 + Math.random() / 2);

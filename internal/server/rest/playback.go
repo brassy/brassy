@@ -43,7 +43,7 @@ func mapPlaybackError(err error) *apiError {
 		return &apiError{http.StatusConflict, "offline", err.Error()}
 	case errors.Is(err, playback.ErrEmptyQueue):
 		return &apiError{http.StatusConflict, "empty_queue", err.Error()}
-	case errors.Is(err, playback.ErrBadIndex):
+	case errors.Is(err, playback.ErrBadIndex), errors.Is(err, playback.ErrUnsupported):
 		return &apiError{http.StatusBadRequest, "bad_request", err.Error()}
 	case errors.As(err, &pe):
 		return &apiError{http.StatusBadGateway, "player_error", err.Error()}

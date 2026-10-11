@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"runtime/debug"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -21,11 +22,17 @@ type Server struct {
 	srv    *http.Server
 	ln     net.Listener
 	listen string
+
+	// fresh holds connections that have not sent a request yet. http.Server waits
+	// up to 5 s for those on shutdown, and browsers open spare connections ahead of
+	// time, so they are closed at once instead.
+	mu    sync.Mutex
+	fresh map[net.Conn]struct{}
 }
 
 // New creates a server that will listen on addr (for example ":8080").
 func New(addr string, log zerolog.Logger) *Server {
-	s := &Server{Mux: http.NewServeMux(), log: log, listen: addr}
+	s := &Server{Mux: http.NewServeMux(), log: log, listen: addr, fresh: map[net.Conn]struct{}{}}
 	s.Mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write([]byte("ok\n"))
@@ -35,6 +42,7 @@ func New(addr string, log zerolog.Logger) *Server {
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          stdlog.New(log.With().Str("component", "http").Logger().Level(zerolog.DebugLevel), "", 0),
+		ConnState:         s.trackConn,
 	}
 	return s
 }
@@ -86,7 +94,10 @@ func (s *Server) Serve(ctx context.Context) error {
 	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	start := time.Now()
+	go s.closeFresh()
 	err := s.srv.Shutdown(shutdownCtx)
+	s.log.Debug().Dur("took", time.Since(start)).Msg("http server stopped")
 	if errors.Is(err, context.DeadlineExceeded) {
 		err = s.srv.Close()
 	}
@@ -106,4 +117,23 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 		}()
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) trackConn(c net.Conn, state http.ConnState) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if state == http.StateNew {
+		s.fresh[c] = struct{}{}
+	} else {
+		delete(s.fresh, c)
+	}
+}
+
+// closeFresh closes connections that have not sent a request.
+func (s *Server) closeFresh() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for c := range s.fresh {
+		_ = c.Close()
+	}
 }

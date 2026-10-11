@@ -2,6 +2,7 @@ import { onBeforeUnmount, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { usePlayerStore } from '@/stores/player';
 import { usePlayback } from './usePlayback';
+import { useReconnecting } from './useReconnecting';
 
 function typing(e: KeyboardEvent): boolean {
   const t = e.target as HTMLElement | null;
@@ -13,9 +14,16 @@ export function useKeyboard() {
   const pb = usePlayback();
   const player = usePlayerStore();
   const router = useRouter();
+  const reconnecting = useReconnecting();
+  const playbackKeys = new Set([' ', 'ArrowLeft', 'ArrowRight']);
 
   function onKey(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
+    // Like the controls, playback shortcuts wait while musicd or the player reconnects.
+    if (playbackKeys.has(e.key) && reconnecting.value) {
+      e.preventDefault();
+      return;
+    }
     switch (e.key) {
       case ' ':
         e.preventDefault();
