@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia';
-import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { connected, disconnectedAt } from '@/lib/connection';
 import type { Session } from '@/api/types';
 import { useDevicesStore } from './devices';
@@ -188,9 +188,11 @@ describe('position while disconnected', () => {
   afterEach(() => {
     connected.value = false;
     disconnectedAt.value = 0;
+    vi.restoreAllMocks();
   });
 
   it('holds where the connection dropped', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
     const devices = useDevicesStore();
     const player = usePlayerStore();
     devices.select('uuid:wiim');
@@ -200,7 +202,6 @@ describe('position while disconnected', () => {
     ]);
     connected.value = false;
     disconnectedAt.value = Date.now() + 2000; // dropped 2 s after the update
-    expect(player.positionMs).toBeGreaterThanOrEqual(11_900);
-    expect(player.positionMs).toBeLessThanOrEqual(12_000);
+    expect(player.positionMs).toBe(12_000);
   });
 });
