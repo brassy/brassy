@@ -48,7 +48,7 @@ func run(args []string, stderr io.Writer) error {
 		logFormat = fs.String("log-format", "", "text or json")
 		noUPnP    = fs.Bool("no-upnp", false, "disable the UPnP control point and MediaServer")
 		noWatch   = fs.Bool("no-watch", false, "disable watching music folders for changes")
-		slimOn    = fs.Bool("slimproto", false, "enable the Slimproto server for Squeezebox-protocol players")
+		noSlim    = fs.Bool("no-slimproto", false, "disable the Slimproto server for Squeezebox-protocol players")
 		showVer   = fs.Bool("version", false, "print the version and exit")
 	)
 	fs.Var(&music, "music", "music folder (repeatable)")
@@ -84,8 +84,8 @@ func run(args []string, stderr io.Writer) error {
 	if *noWatch {
 		overrides["scan.watch"] = false
 	}
-	if *slimOn {
-		overrides["slimproto.enabled"] = true
+	if *noSlim {
+		overrides["slimproto.enabled"] = false
 	}
 
 	cfg, err := config.Load(config.Options{File: *cfgFile, Environ: os.Environ(), Overrides: overrides})

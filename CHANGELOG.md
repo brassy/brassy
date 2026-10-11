@@ -11,9 +11,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Added
 
-- Slimproto (Squeezebox protocol) player driver, off by default: start musicd with `--slimproto`
-  or set `slimproto.enabled: true`, then turn on Squeezelite in the WiiM Home app (Device
-  Settings) and pick musicd. musicd then decides when each next track starts on the WiiM, for
+- Slimproto (Squeezebox protocol) player driver, on by default (turn it off with
+  `--no-slimproto` or `slimproto.enabled: false`): turn on Squeezelite in the WiiM Home app
+  (Device Settings) and pick musicd. musicd then decides when each next track starts on the WiiM, for
   gapless playback without relying on the renderer. Seeking in FLAC files is frame-accurate.
   Other Squeezebox-protocol players, such as squeezelite, work the same way. musicd remembers
   each such player's volume across restarts.
