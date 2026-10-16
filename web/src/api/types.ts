@@ -20,6 +20,7 @@ export type PlaylistSummary = S['PlaylistSummary'];
 export type Playlist = S['Playlist'];
 export type ScanStatus = S['ScanStatus'];
 export type Settings = S['Settings'];
+export type ReplayGain = S['ReplayGain'];
 export type SystemInfo = S['SystemInfo'];
 export type Page<T> = { items: T[]; total: number; next: string | null };
 

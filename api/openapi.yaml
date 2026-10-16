@@ -641,6 +641,7 @@ paths:
               type: object
               properties:
                 musicDirs: { type: array, items: { type: string }, description: "Absolute paths; folders not listed are removed" }
+                replayGain: { $ref: "#/components/schemas/ReplayGain" }
       responses:
         "200": { description: Settings, content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } }
         "400": { $ref: "#/components/responses/Error" }
@@ -803,6 +804,8 @@ components:
         artwork: { $ref: "#/components/schemas/Artwork" }
         rgTrackGain: { type: number }
         rgAlbumGain: { type: number }
+        rgTrackPeak: { type: number }
+        rgAlbumPeak: { type: number }
         mbid: { type: string }
         relPath: { type: string }
         genres: { type: array, items: { type: string } }
@@ -1017,7 +1020,7 @@ components:
         finishedAt: { type: string, format: date-time }
     Settings:
       type: object
-      required: [musicDirs, serverName, upnp, mediaServer, slimproto, subsonic, watch]
+      required: [musicDirs, serverName, upnp, mediaServer, slimproto, subsonic, watch, replayGain]
       properties:
         musicDirs:
           type: array
@@ -1035,6 +1038,20 @@ components:
         slimproto: { type: boolean }
         subsonic: { type: boolean }
         watch: { type: boolean }
+        replayGain: { $ref: "#/components/schemas/ReplayGain" }
+    ReplayGain:
+      type: object
+      description: >-
+        How ReplayGain tags are applied. Squeezelite (Slimproto) players and the browser
+        player apply it; UPnP renderers do not.
+      required: [mode, preamp, preventClipping]
+      properties:
+        mode:
+          type: string
+          enum: ["off", track, album, auto]
+          description: "auto uses album gain, or track gain while the queue is shuffled"
+        preamp: { type: number, minimum: -15, maximum: 15, description: "dB added to the tagged gain" }
+        preventClipping: { type: boolean, description: "Lower the gain so the tagged peak stays at or below full scale" }
     SystemInfo:
       type: object
       required: [version, commit, startedAt, uptimeSeconds, advertiseAddress, serverName, dataDir]

@@ -775,7 +775,7 @@ func (s *Session) item(pos int) (StreamItem, error) {
 	if s.player != nil {
 		info = s.player.Info()
 	}
-	return s.svc.streamItem(info, ts[0], s.token, s.seq), nil
+	return s.svc.streamItem(info, ts[0], s.token, s.seq, s.shuffle), nil
 }
 
 // load starts playing queue position pos.

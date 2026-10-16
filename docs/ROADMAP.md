@@ -11,7 +11,7 @@ Each milestone ends in a working, releasable state with a `CHANGELOG.md` entry a
 | M1 | Implemented. A 10k-track synthetic library scans in about 4 s; an unchanged rescan takes well under 1 s |
 | M2 | Implemented and tested in a headless browser (play, seek, auto-advance, queue restored after restart) |
 | M4 | Implemented and tested with unit tests and against a real library. The WiiM Home app (iOS), VLC on iOS and VLC on macOS find the server, browse it, show album art and play from it; through the WiiM Home app, the WiiM Pro Plus streams straight from musicd. None of these clients used `Search` or eventing, which are covered by tests only. BubbleUPnP (Android) and Device Spy (Windows) are not tested yet |
-| M6 | Driver implemented (on by default, `--no-slimproto` turns it off) and tested with unit tests and a fake player. On a WiiM Pro Plus in Squeezelite mode: play, gapless switches (including short tracks, and seamless by ear), pause, resume, stop, frame-accurate FLAC seeking and `audg` gain work, and playback continues without a gap across a musicd restart. The WiiM Home app shows track info and art, and its buttons, volume and power control musicd. The UPnP and Slimproto twins of a WiiM show as one device with a protocol switch. On a Mac, a Go Squeezebox-protocol menu bar client connects and plays; squeezelite itself on a laptop is not tested yet (to verify). ReplayGain and multi-room sync are still to do |
+| M6 | Driver implemented (on by default, `--no-slimproto` turns it off) and tested with unit tests and a fake player. On a WiiM Pro Plus in Squeezelite mode: play, gapless switches (including short tracks, and seamless by ear), pause, resume, stop, frame-accurate FLAC seeking and `audg` gain work, and playback continues without a gap across a musicd restart. The WiiM Home app shows track info and art, and its buttons, volume and power control musicd. The UPnP and Slimproto twins of a WiiM show as one device with a protocol switch. On a Mac, a Go Squeezebox-protocol menu bar client connects and plays; squeezelite itself on a laptop is not tested yet (to verify). ReplayGain is implemented (sent in `strm s`; whether a WiiM applies it is to verify). Multi-room sync is still to do |
 | M7 | Implemented and tested with unit tests and, using curl, against a synthetic library. On iOS, Substreamer logs in over plain `http://`, browses, searches, plays and seeks, shows cover art, manages playlists, stars and rates, and downloads for offline use. Symfonium, Feishin and casting to the WiiM from an app are not tested yet (to verify) |
 | M3 | Implemented and tested against a simulated renderer. On a WiiM Pro Plus: discovery, play, pause, seek, next, previous, volume, gapless playback, moving playback between players, detaching when Spotify takes over, and track info and art in the WiiM Home app work. **All acceptance criteria pass on a WiiM Pro Plus**; `v0.1.0` can be tagged |
 
@@ -110,11 +110,13 @@ art. Symfonium can cast to the WiiM.
 
 - Playlists: m3u import, CRUD and export (implemented; browsing and playing them from the WiiM Home app and VLC works)
 - Play history, stars and ratings, and a "most played" view (implemented)
-- ReplayGain: track and album modes, applied as gain with Slimproto `audg` (M6), which the player
-  applies when the track starts. A WiiM Pro Plus applies `audg` (verified). Postponed until then: a volume offset over UPnP would change
-  the volume only after the renderer reports a gapless switch, so track starts would play at the
-  previous level, and the dB size of a WiiM volume step is not known (to verify). The browser
-  player could apply it exactly.
+- ReplayGain (implemented): off, track, album and auto (album gain unless shuffled) modes, a
+  preamp and clipping prevention from the tagged peaks, set on the Settings page. Squeezelite
+  players get it in each `strm s`, which applies at the start of the track, so it holds across
+  gapless switches (whether a WiiM honours it is to verify); the browser player applies it with
+  Web Audio. UPnP renderers play without it: a volume offset would change the volume only after
+  the renderer reports a gapless switch, so track starts would play at the previous level, and
+  the dB size of a WiiM volume step is not known.
 - Multiple library roots with per-root enable and disable
 - Auth: users, an admin role and API tokens
 - Packaging: Docker image (host network), a launchd plist for macOS, a systemd unit for Linux, and a Homebrew tap

@@ -190,7 +190,8 @@ const (
 )
 
 // strm builds a strm frame body: 24 bytes of parameters, then (for start) the HTTP
-// request the player sends to fetch the audio.
+// request the player sends to fetch the audio. value is the replay gain for start
+// and a time for the other commands.
 func strm(cmd byte, autostart byte, format byte, value uint32, server netip.AddrPort, request string) []byte {
 	b := make([]byte, 24, 24+len(request))
 	b[0] = cmd
@@ -237,6 +238,19 @@ func httpRequest(path string, from int64) string {
 	}
 	b.WriteString("\r\n")
 	return b.String()
+}
+
+// maxReplayGain bounds the replay gain sent to a player (+24 dB).
+const maxReplayGain = 16
+
+// replayGain encodes a linear ReplayGain factor as the strm s field: 16.16 fixed
+// point, where 0 means none. The player applies it on top of the volume from the
+// moment the track starts playing, so it holds across gapless transitions.
+func replayGain(gain float64) uint32 {
+	if !(gain > 0) {
+		return 0
+	}
+	return uint32(math.Round(math.Min(gain, maxReplayGain) * 65536))
 }
 
 // audg builds a volume frame body: old-style 0-128 levels, digital volume control

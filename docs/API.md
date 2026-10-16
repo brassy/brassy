@@ -101,7 +101,7 @@ Play one with `POST /sessions/{deviceId}/queue` `{ playlistId }`.
 |---|---|---|
 | POST | `/scan` | `{ full: bool }` |
 | GET | `/scan` | Progress: `{ running, scanned, total, errors[] }` |
-| GET/PUT | `/settings` | Runtime-editable config: music dirs, toggles for UPnP, Slimproto and Subsonic |
+| GET/PUT | `/settings` | Runtime-editable config: music dirs and ReplayGain (`mode`, `preamp`, `preventClipping`); toggles for UPnP, Slimproto and Subsonic are read-only |
 | GET | `/system` | Version, uptime, ffmpeg found or not, advertise address |
 | GET/POST/DELETE | `/users`, `/tokens` | When auth is enabled |
 

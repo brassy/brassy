@@ -114,6 +114,8 @@ type Track struct {
 	Artwork     *Artwork    `json:"artwork,omitempty"`
 	RGTrackGain *float64    `json:"rgTrackGain,omitempty"`
 	RGAlbumGain *float64    `json:"rgAlbumGain,omitempty"`
+	RGTrackPeak *float64    `json:"rgTrackPeak,omitempty"`
+	RGAlbumPeak *float64    `json:"rgAlbumPeak,omitempty"`
 	MBID        string      `json:"mbid,omitempty"`
 	RelPath     string      `json:"relPath,omitempty"`
 	Genres      []string    `json:"genres,omitempty"`

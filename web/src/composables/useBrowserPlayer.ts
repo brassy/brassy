@@ -14,6 +14,8 @@ export interface BrowserCommand {
   artist?: string;
   album?: string;
   artUrl?: string;
+  /** ReplayGain factor (linear, 1 is unity); absent for none. */
+  gain?: number;
 }
 
 export interface BrowserStatus {
@@ -34,6 +36,10 @@ export class BrowserPlayer {
   private url = '';
   private stopped = true;
   private lastReport = 0;
+  // ReplayGain goes through Web Audio, set up the first time a track needs it: once
+  // routed there, the element plays only through the context.
+  private ctx?: AudioContext;
+  private gainNode?: GainNode;
 
   constructor(private report: Reporter) {
     this.audio = new Audio();
@@ -88,6 +94,7 @@ export class BrowserPlayer {
       case 'load':
         this.url = c.url ?? '';
         this.stopped = false;
+        this.setGain(c.gain);
         a.src = this.url;
         // Start at the requested position before playing, so the beginning of the
         // track is never heard (the media element applies it once metadata loads).
@@ -121,8 +128,30 @@ export class BrowserPlayer {
     }
   }
 
+  /** Applies a track's ReplayGain factor, or unity for none. */
+  private setGain(gain?: number) {
+    const g = gain && gain > 0 ? gain : 1;
+    if (!this.gainNode) {
+      if (g === 1 || typeof AudioContext === 'undefined') return;
+      try {
+        this.ctx = new AudioContext();
+        this.gainNode = this.ctx.createGain();
+        this.ctx.createMediaElementSource(this.audio).connect(this.gainNode);
+        this.gainNode.connect(this.ctx.destination);
+      } catch {
+        this.ctx = undefined;
+        this.gainNode = undefined;
+        return;
+      }
+    }
+    this.gainNode.gain.value = g;
+  }
+
   private async tryPlay() {
     try {
+      // A context created without a user gesture starts suspended; resuming can
+      // wait for one, so it is not awaited.
+      if (this.ctx?.state === 'suspended') void this.ctx.resume().catch(() => {});
       await this.audio.play();
     } catch (e) {
       // Usually the autoplay policy: report paused so the UI shows a play button.

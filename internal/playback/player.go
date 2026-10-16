@@ -76,6 +76,9 @@ type StreamItem struct {
 	// StartAt asks the player to begin at this position. Players that cannot are
 	// sought by the session once they report that playback has started.
 	StartAt time.Duration
+	// Gain is the ReplayGain factor to play the track at (linear, 1 is unity), or
+	// 0 for none. Players that cannot apply it at the start of the track ignore it.
+	Gain float64
 }
 
 // PlayerStatus is pushed by drivers whenever something changes.

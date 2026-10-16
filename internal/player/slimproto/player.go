@@ -172,7 +172,7 @@ func streamFrame(item playback.StreamItem, from int64, autostart bool) ([]byte, 
 	if autostart {
 		auto = '1'
 	}
-	return strm(cmdStart, auto, format, 0, server, httpRequest(u.RequestURI(), from)), nil
+	return strm(cmdStart, auto, format, replayGain(item.Gain), server, httpRequest(u.RequestURI(), from)), nil
 }
 
 // start stops whatever plays and starts cur, resending until the player confirms.

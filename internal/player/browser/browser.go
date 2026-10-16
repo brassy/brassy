@@ -28,6 +28,8 @@ type Command struct {
 	Artist     string `json:"artist,omitempty"`
 	Album      string `json:"album,omitempty"`
 	ArtURL     string `json:"artUrl,omitempty"`
+	// Gain is the track's ReplayGain factor (linear), or 0 for none.
+	Gain float64 `json:"gain,omitempty"`
 }
 
 // Status is reported by the browser in "browser.status" messages.
@@ -96,7 +98,7 @@ func (p *Player) cmd(c Command) error {
 
 func (p *Player) Load(_ context.Context, item playback.StreamItem, autoplay bool) error {
 	return p.cmd(Command{Cmd: "load", URL: item.URL, MIME: item.MIME, Autoplay: autoplay, PositionMS: item.StartAt.Milliseconds(),
-		Title: item.Meta.Title, Artist: item.Meta.Artist, Album: item.Meta.Album, ArtURL: item.Meta.ArtURL})
+		Title: item.Meta.Title, Artist: item.Meta.Artist, Album: item.Meta.Album, ArtURL: item.Meta.ArtURL, Gain: item.Gain})
 }
 
 func (p *Player) SetNext(context.Context, *playback.StreamItem) error { return nil }

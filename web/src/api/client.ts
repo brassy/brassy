@@ -17,6 +17,7 @@ import type {
   SearchResult,
   Session,
   StarKind,
+  ReplayGain,
   Settings,
   Stats,
   SystemInfo,
@@ -159,5 +160,6 @@ export const api = {
   startScan: (full = false) => request<ScanStatus>('POST', '/scan', { full }),
   settings: () => request<Settings>('GET', '/settings'),
   updateSettings: (musicDirs: string[]) => request<Settings>('PUT', '/settings', { musicDirs }),
+  setReplayGain: (replayGain: ReplayGain) => request<Settings>('PUT', '/settings', { replayGain }),
   system: () => request<SystemInfo>('GET', '/system'),
 };

@@ -27,6 +27,7 @@ type Service struct {
 
 	mu       sync.Mutex
 	sessions map[string]*Session
+	rg       ReplayGain
 	wg       sync.WaitGroup
 }
 
@@ -37,6 +38,11 @@ func NewService(ctx context.Context, db *store.DB, lib *library.Service, reg *Re
 	log zerolog.Logger, baseURL func(PlayerInfo) string) *Service {
 	s := &Service{ctx: ctx, db: db, lib: lib, reg: reg, bus: bus, log: log.With().Str("component", "playback").Logger(),
 		baseURL: baseURL, sessions: map[string]*Session{}}
+	rg, err := loadReplayGain(ctx, db.R)
+	if err != nil {
+		s.log.Warn().Err(err).Msg("load replaygain settings; using the defaults")
+	}
+	s.rg = rg
 	reg.OnChange(func(id string, p Player) {
 		s.mu.Lock()
 		sess, ok := s.sessions[id]
@@ -239,7 +245,8 @@ func (s *Service) recordPlay(trackID int64, deviceID string) {
 }
 
 // streamItem builds what a player needs to play a track.
-func (s *Service) streamItem(info PlayerInfo, t library.Track, token string, seq int) StreamItem {
+// shuffled picks track gain in ReplayGain's auto mode.
+func (s *Service) streamItem(info PlayerInfo, t library.Track, token string, seq int, shuffled bool) StreamItem {
 	base := ""
 	if s.baseURL != nil {
 		base = s.baseURL(info)
@@ -258,7 +265,7 @@ func (s *Service) streamItem(info PlayerInfo, t library.Track, token string, seq
 	}
 	return StreamItem{
 		TrackID: t.ID, URL: StreamURL(base, t.ID, token, seq), MIME: t.MIME, Meta: meta,
-		Duration: time.Duration(t.DurationMS) * time.Millisecond,
+		Duration: time.Duration(t.DurationMS) * time.Millisecond, Gain: s.ReplayGain().Gain(t, shuffled),
 	}
 }
 

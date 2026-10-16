@@ -9,6 +9,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Added
+
+- ReplayGain: the Settings page picks track, album or auto mode (album gain, or track gain while
+  the queue is shuffled), a preamp, and whether to lower the gain so tagged peaks do not clip.
+  Squeezelite players get the gain with each track and apply it as that track starts, so the
+  level changes exactly at a gapless transition; the browser player applies it too. UPnP players
+  play without it. Changes apply from the next track. Off by default.
+
 ## [0.9.0] - 2026-10-11
 
 ### Added

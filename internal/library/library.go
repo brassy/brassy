@@ -319,7 +319,8 @@ const trackCols = `t.id, t.title, t.artist, IFNULL(t.album_id, 0), IFNULL(a.titl
 	IFNULL(t.track_no, 0), IFNULL(t.disc_no, 0), IFNULL(t.year, 0), t.duration_ms, t.codec, t.container, t.mime,
 	IFNULL(t.sample_rate, 0), IFNULL(t.bit_depth, 0), IFNULL(t.channels, 0), IFNULL(t.bitrate, 0), t.lossless,
 	t.size, IFNULL(t.artwork_id, a.artwork_id), IFNULL(w.color, ''), t.rg_track_gain, t.rg_album_gain,
-	IFNULL(t.mbid, ''), t.rel_dir, t.path, IFNULL(tst.starred_at, 0), IFNULL(tst.rating, 0), IFNULL(tst.play_count, 0)`
+	t.rg_track_peak, t.rg_album_peak, IFNULL(t.mbid, ''), t.rel_dir, t.path, IFNULL(tst.starred_at, 0),
+	IFNULL(tst.rating, 0), IFNULL(tst.play_count, 0)`
 
 const trackFrom = ` FROM track t LEFT JOIN album a ON a.id = t.album_id
 	LEFT JOIN artwork w ON w.id = IFNULL(t.artwork_id, a.artwork_id)
@@ -331,7 +332,7 @@ func scanTrack(sc interface{ Scan(...any) error }) (Track, error) {
 	var color, relDir, path string
 	err := sc.Scan(&t.ID, &t.Title, &t.Artist, &t.AlbumID, &t.Album, &t.AlbumArtist, &t.TrackNo, &t.DiscNo,
 		&t.Year, &t.DurationMS, &t.Codec, &t.Container, &t.MIME, &t.SampleRate, &t.BitDepth, &t.Channels,
-		&t.Bitrate, &t.Lossless, &t.Size, &artID, &color, &t.RGTrackGain, &t.RGAlbumGain, &t.MBID, &relDir, &path,
+		&t.Bitrate, &t.Lossless, &t.Size, &artID, &color, &t.RGTrackGain, &t.RGAlbumGain, &t.RGTrackPeak, &t.RGAlbumPeak, &t.MBID, &relDir, &path,
 		&t.StarredAt, &t.Rating, &t.PlayCount)
 	if artID.Valid {
 		t.Artwork = &Artwork{ID: artID.Int64, Color: color}

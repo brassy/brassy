@@ -344,3 +344,21 @@ func TestPlaylistEndpoints(t *testing.T) {
 		t.Fatalf("empty playlist: %v", p)
 	}
 }
+
+func TestReplayGainSettings(t *testing.T) {
+	s := newTestServer(t)
+	rg := s.do(t, "GET", "/settings", nil, 200)["replayGain"].(map[string]any)
+	if rg["mode"] != "off" || rg["preventClipping"] != true {
+		t.Fatalf("defaults: %v", rg)
+	}
+	set := s.do(t, "PUT", "/settings", map[string]any{
+		"replayGain": map[string]any{"mode": "album", "preamp": 3, "preventClipping": false}}, 200)
+	if rg := set["replayGain"].(map[string]any); rg["mode"] != "album" || rg["preamp"] != 3.0 || rg["preventClipping"] != false {
+		t.Errorf("after update: %v", rg)
+	}
+	s.do(t, "PUT", "/settings", map[string]any{"replayGain": map[string]any{"mode": "loud"}}, 400)
+	s.do(t, "PUT", "/settings", map[string]any{"replayGain": map[string]any{"mode": "track", "preamp": 99}}, 400)
+	if rg := s.do(t, "GET", "/settings", nil, 200)["replayGain"].(map[string]any); rg["mode"] != "album" {
+		t.Errorf("a rejected update changed the settings: %v", rg)
+	}
+}

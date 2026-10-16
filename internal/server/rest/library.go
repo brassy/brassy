@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/tallica/music-server/internal/library"
+	"github.com/tallica/music-server/internal/playback"
 	"github.com/tallica/music-server/internal/scanner"
 )
 
@@ -228,13 +229,14 @@ func (a *API) scanStatus(w http.ResponseWriter, r *http.Request) error {
 
 // Settings is the runtime-editable configuration.
 type Settings struct {
-	MusicDirs   []scanner.Root `json:"musicDirs"`
-	ServerName  string         `json:"serverName"`
-	UPnP        bool           `json:"upnp"`
-	MediaServer bool           `json:"mediaServer"`
-	Slimproto   bool           `json:"slimproto"`
-	Subsonic    bool           `json:"subsonic"`
-	Watch       bool           `json:"watch"`
+	MusicDirs   []scanner.Root      `json:"musicDirs"`
+	ServerName  string              `json:"serverName"`
+	UPnP        bool                `json:"upnp"`
+	MediaServer bool                `json:"mediaServer"`
+	Slimproto   bool                `json:"slimproto"`
+	Subsonic    bool                `json:"subsonic"`
+	Watch       bool                `json:"watch"`
+	ReplayGain  playback.ReplayGain `json:"replayGain"`
 }
 
 func (a *API) settings(r *http.Request) (*Settings, error) {
@@ -249,6 +251,7 @@ func (a *API) settings(r *http.Request) (*Settings, error) {
 	return &Settings{
 		MusicDirs: roots, ServerName: c.ServerName, UPnP: c.UPnP.Enabled, MediaServer: c.UPnP.MediaServer,
 		Slimproto: c.Slimproto.Enabled, Subsonic: c.Subsonic.Enabled, Watch: c.Scan.Watch,
+		ReplayGain: a.Playback.ReplayGain(),
 	}, nil
 }
 
@@ -260,14 +263,23 @@ func (a *API) getSettings(w http.ResponseWriter, r *http.Request) error {
 	return ok(w, s)
 }
 
-// putSettings updates the music folders. Protocol toggles are read from the
-// config file at start-up and are reported here but not changed.
+// putSettings updates the music folders and ReplayGain. Protocol toggles are read
+// from the config file at start-up and are reported here but not changed.
 func (a *API) putSettings(w http.ResponseWriter, r *http.Request) error {
 	var body struct {
-		MusicDirs *[]string `json:"musicDirs"`
+		MusicDirs  *[]string            `json:"musicDirs"`
+		ReplayGain *playback.ReplayGain `json:"replayGain"`
 	}
 	if err := decode(r, &body); err != nil {
 		return err
+	}
+	if body.ReplayGain != nil {
+		if err := body.ReplayGain.Validate(); err != nil {
+			return errBadRequest(err.Error())
+		}
+		if err := a.Playback.SetReplayGain(r.Context(), *body.ReplayGain); err != nil {
+			return err
+		}
 	}
 	if body.MusicDirs != nil {
 		ctx := r.Context()

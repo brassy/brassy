@@ -900,6 +900,8 @@ export interface components {
             artwork?: components["schemas"]["Artwork"];
             rgTrackGain?: number;
             rgAlbumGain?: number;
+            rgTrackPeak?: number;
+            rgAlbumPeak?: number;
             mbid?: string;
             relPath?: string;
             genres?: string[];
@@ -1142,6 +1144,19 @@ export interface components {
             slimproto: boolean;
             subsonic: boolean;
             watch: boolean;
+            replayGain: components["schemas"]["ReplayGain"];
+        };
+        /** @description How ReplayGain tags are applied. Squeezelite (Slimproto) players and the browser player apply it; UPnP renderers do not. */
+        ReplayGain: {
+            /**
+             * @description auto uses album gain, or track gain while the queue is shuffled
+             * @enum {string}
+             */
+            mode: "off" | "track" | "album" | "auto";
+            /** @description dB added to the tagged gain */
+            preamp: number;
+            /** @description Lower the gain so the tagged peak stays at or below full scale */
+            preventClipping: boolean;
         };
         SystemInfo: {
             version: string;
@@ -2480,6 +2495,7 @@ export interface operations {
                 "application/json": {
                     /** @description Absolute paths; folders not listed are removed */
                     musicDirs?: string[];
+                    replayGain?: components["schemas"]["ReplayGain"];
                 };
             };
         };

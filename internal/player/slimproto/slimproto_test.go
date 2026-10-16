@@ -87,6 +87,13 @@ func TestProto(t *testing.T) {
 		string(b[24:]) != "GET /stream/1?s=a HTTP/1.0\r\nRange: bytes=500-\r\n\r\n" {
 		t.Errorf("strm: %q", b)
 	}
+	if replayGain(0) != 0 || replayGain(1) != 65536 || replayGain(0.5) != 32768 || replayGain(100) != 16*65536 {
+		t.Error("replay gain encoding")
+	}
+	item := playback.StreamItem{TrackID: 1, URL: "http://192.168.1.10:8080/stream/1", MIME: "audio/flac", Gain: 0.5}
+	if f, err := streamFrame(item, 0, true); err != nil || binary.BigEndian.Uint32(f[14:18]) != 32768 {
+		t.Errorf("strm s replay gain: %x, %v", f, err)
+	}
 	if volumeGain(0) != 0 || volumeGain(100) != 1 || !(volumeGain(50) > volumeGain(10) && volumeGain(50) < 1) {
 		t.Error("volume curve")
 	}
