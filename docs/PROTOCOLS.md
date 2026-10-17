@@ -385,8 +385,9 @@ answers discovery and accepts players on UDP and TCP 3483.
   and the WiiM's own volume sets the level.
 - **ReplayGain:** sent in the replay gain field of each `strm s` (bytes 14–17, 16.16 fixed point,
   0 for none), which the player applies on top of the `audg` volume from the moment that track
-  starts playing, so the level changes exactly at a gapless transition. Whether a WiiM honours
-  the field is not verified yet (to verify); it does apply `audg`.
+  starts playing, so the level changes exactly at a gapless transition. A WiiM Pro Plus honours
+  the field: identical tracks tagged 12 dB apart play at audibly different levels across gapless
+  switches.
 - **Track info for the player's app:** a WiiM only registers once the server answers
   `serverstatus` on the command line (TCP 9090), and then asks what plays over JSON-RPC
   (`slim.request` on `/jsonrpc.js`) on the HTTP port from the discovery `JSON` field, which is
@@ -441,7 +442,7 @@ Squeezelite, then pick the server from the list.
 | Seeking | **Works.** `strm s` with `Range: bytes=N-` from a FLAC frame boundary starts there; playback resumed 0.2 s after the command. Restarting at an offset estimated from the size landed 7 s early on a variable-bitrate FLAC, hence the exact frame search. |
 | Command line and JSON-RPC | **Needed for track info.** With the reply to discovery carrying `JSON`, the WiiM opens TCP 9090 and sends `serverstatus` before its `HELO`; unanswered, it still connects but its app does not list the server. Once answered, it calls `/jsonrpc.js` on the `JSON` port with `GET` requests that carry a body: `mixer volume <its volume>`, `power 1`, `stop` and `mixer volume ?` on connecting, then `status 0 1 tags:acdeIlKsT`, `time ?`, `playlist repeat ?` and `playlist shuffle ?` every 5 s. The WiiM Home app showed the title and artist from `playlist_loop`, and the app (not the WiiM) fetched `artwork_url` from the server. Polls run on a fixed 5 s timer and are not repeated after the WiiM's own commands or when a stream starts: after Next, the WiiM's own `getMetaInfo` changed 3.3 s and 5.1 s later, so the app shows a new track up to about 5 s late. With a queue, the WiiM also asks for `status <playlist_cur_index> 1`. Its app sends `button fwd`, `button rew`, `pause 0|1`, `time N`, `mixer volume N`, `playlist repeat 0|1|2` and `playlist shuffle 0|1`, the last two always as a pair. |
 | `audg` | **Applied.** Raising the new-style gain from 0.15 to 0.5 and back was clearly audible, independently of the WiiM's own volume. |
-| `strm s` replay gain | Not tested yet (to verify): musicd's ReplayGain uses this field rather than `audg`, since `audg` takes effect at once rather than when the next track starts. |
+| `strm s` replay gain | Works on a WiiM Pro Plus: identical tracks tagged 12 dB apart play at different levels across gapless switches. musicd's ReplayGain uses this field rather than `audg`, since `audg` takes effect at once rather than when the next track starts. |
 
 ## 3. OpenSubsonic API, milestone M7
 
