@@ -11,7 +11,7 @@ LDFLAGS   := -s -w \
 ALLOWED_GO_LICENSES  := MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,MPL-2.0
 ALLOWED_WEB_LICENSES := MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0;0BSD;MPL-2.0
 
-.PHONY: all dev web web-deps build test test-go test-web lint licenses licenses-go licenses-web check fixtures changelog-draft release-snapshot clean
+.PHONY: all dev run web web-deps build test test-go test-web lint licenses licenses-go licenses-web check fixtures changelog-draft release-snapshot clean
 
 all: build
 
@@ -24,6 +24,9 @@ web: web-deps
 build: web
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/musicd
 	@ln -sf $(BIN) musicd
+
+run: build
+	./$(BIN) $(ARGS)
 
 dev:
 	@echo "UI on http://localhost:5173 (proxied to :8080)"

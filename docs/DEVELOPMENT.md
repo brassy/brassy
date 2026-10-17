@@ -61,6 +61,7 @@ Dependency direction is `cmd → server/* → playback, library → store`. Driv
 | `make dev` | Runs `vp dev` (port 5173, with a proxy) and `go run ./cmd/musicd`. Pass server flags with `ARGS="--music /path/to/music"` |
 | `make web` | `pnpm -C web build` (`vp build`), which produces `web/dist/app` |
 | `make build` | `make web`, then `go build -o bin/musicd ./cmd/musicd` |
+| `make run` | `make build`, then runs `bin/musicd`, which serves the built UI on port 8080. Pass server flags with `ARGS="--music /path/to/music"` |
 | `make test` | `go test -race ./...` and `pnpm -C web test` (`vp test`) |
 | `make lint` | `go vet`, `golangci-lint run`, `vp check` (Oxfmt + Oxlint) and `vue-tsc` |
 | `make licenses` | `go-licenses check` and the web license checker |
