@@ -12,7 +12,7 @@ import {
   Volume2,
   VolumeX,
 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import CoverArt from '@/components/common/CoverArt.vue';
 import FormatBadge from '@/components/common/FormatBadge.vue';
 import IconButton from '@/components/common/IconButton.vue';
@@ -32,14 +32,22 @@ const formatVolume = (v: number) => `${Math.round(v)}%`;
 const duration = computed(() => player.durationMs);
 const reconnecting = useReconnecting();
 // Loading covers starting a track and moving playback to another player.
-const busy = computed(() => s.value?.state === 'loading' || reconnecting.value);
+const loading = computed(() => s.value?.state === 'loading');
+// Most loads finish within a few tens of milliseconds (skipping to the next track), so the
+// spinner only shows once a load has taken a while; a brief one would just flicker.
+const spinnerDelay = 400;
+const loadingSince = ref(0);
+watch(loading, (l) => (loadingSince.value = l ? Date.now() : 0), { immediate: true });
+const busy = computed(
+  () => (loading.value && player.now - loadingSince.value >= spinnerDelay) || reconnecting.value,
+);
 
 // Hold what the user chose until the player confirms it, so controls don't jump back.
 const clock = computed(() => player.now);
 const same = <T>(a: T, b: T) => a === b;
 // A player that is loading is about to play, so it shows the pause button.
 const playing = useHeld(
-  () => player.playing || busy.value,
+  () => player.playing || loading.value || reconnecting.value,
   (v) => v,
   same,
   clock,

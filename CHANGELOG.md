@@ -19,6 +19,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - The device picker in the top bar can move playback to another player, keeping the position,
   as "Move playback here" on the Devices page does.
 
+### Fixed
+
+- The play button no longer flickers to a loading spinner when skipping tracks; the spinner now
+  only shows when starting a track takes a moment.
+
 ## [0.9.0] - 2026-10-11
 
 ### Added
