@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { Check, Laptop, MonitorSpeaker, RefreshCw } from '@lucide/vue';
+import { ArrowLeftRight, Check, Laptop, MonitorSpeaker, RefreshCw } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { api } from '@/api/client';
+import { usePlayback } from '@/composables/usePlayback';
 import { driverLabel } from '@/lib/format';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 
 const devices = useDevicesStore();
 const player = usePlayerStore();
+const pb = usePlayback();
 const open = ref(false);
 const root = ref<HTMLElement>();
 
@@ -32,6 +34,10 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
 function pick(id: string) {
   devices.select(id);
   close();
+}
+function move(id: string) {
+  close();
+  void pb.transferTo(id);
 }
 function playingOn(id: string) {
   return player.sessions[id]?.state === 'playing';
@@ -63,35 +69,55 @@ function playingOn(id: string) {
       role="listbox"
       aria-label="Output devices"
     >
-      <button
-        role="option"
-        :aria-selected="devices.isBrowserActive"
-        class="device-row"
-        @click="pick(devices.browserId)"
-      >
-        <Laptop class="h-5 w-5" aria-hidden="true" />
-        <span class="flex-1 text-left">This browser</span>
-        <Check v-if="devices.isBrowserActive" class="h-4 w-4 text-accent" aria-hidden="true" />
-      </button>
-      <button
-        v-for="d in devices.pickable"
-        :key="d.id"
-        role="option"
-        :aria-selected="d.id === devices.activeId"
-        class="device-row"
-        :class="{ 'opacity-50': !d.online }"
-        @click="pick(d.id)"
-      >
-        <MonitorSpeaker class="h-5 w-5" aria-hidden="true" />
-        <span class="min-w-0 flex-1 text-left">
-          <span class="block truncate">{{ d.name }}</span>
-          <span class="block truncate text-xs text-zinc-500">
-            {{ d.online ? (playingOn(d.id) ? 'Playing' : (d.model ?? d.driver)) : 'Offline'
-            }}<template v-if="d.endpoints"> · {{ driverLabel(d.driver) }}</template>
+      <div class="flex">
+        <button
+          role="option"
+          :aria-selected="devices.isBrowserActive"
+          class="device-row"
+          @click="pick(devices.browserId)"
+        >
+          <Laptop class="h-5 w-5" aria-hidden="true" />
+          <span class="flex-1 text-left">This browser</span>
+          <Check v-if="devices.isBrowserActive" class="h-4 w-4 text-accent" aria-hidden="true" />
+        </button>
+        <button
+          v-if="player.transferSource(devices.browserId)"
+          class="move-btn"
+          :title="`Move playback from ${devices.nameOf(player.transferSource(devices.browserId))}`"
+          :aria-label="`Move playback from ${devices.nameOf(player.transferSource(devices.browserId))} to this browser`"
+          @click="move(devices.browserId)"
+        >
+          <ArrowLeftRight class="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+      <div v-for="d in devices.pickable" :key="d.id" class="flex">
+        <button
+          role="option"
+          :aria-selected="d.id === devices.activeId"
+          class="device-row"
+          :class="{ 'opacity-50': !d.online }"
+          @click="pick(d.id)"
+        >
+          <MonitorSpeaker class="h-5 w-5" aria-hidden="true" />
+          <span class="min-w-0 flex-1 text-left">
+            <span class="block truncate">{{ d.name }}</span>
+            <span class="block truncate text-xs text-zinc-500">
+              {{ d.online ? (playingOn(d.id) ? 'Playing' : (d.model ?? d.driver)) : 'Offline'
+              }}<template v-if="d.endpoints"> · {{ driverLabel(d.driver) }}</template>
+            </span>
           </span>
-        </span>
-        <Check v-if="d.id === devices.activeId" class="h-4 w-4 text-accent" aria-hidden="true" />
-      </button>
+          <Check v-if="d.id === devices.activeId" class="h-4 w-4 text-accent" aria-hidden="true" />
+        </button>
+        <button
+          v-if="d.online && player.transferSource(d.id)"
+          class="move-btn"
+          :title="`Move playback from ${devices.nameOf(player.transferSource(d.id))}`"
+          :aria-label="`Move playback from ${devices.nameOf(player.transferSource(d.id))} to ${d.name}`"
+          @click="move(d.id)"
+        >
+          <ArrowLeftRight class="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
       <p v-if="devices.pickable.length === 0" class="px-4 py-3 text-xs text-zinc-500">
         No network players found yet.
       </p>
@@ -109,5 +135,8 @@ function playingOn(id: string) {
 @reference '../../styles/main.css';
 .device-row {
   @apply flex w-full items-center gap-3 px-4 py-2.5 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800;
+}
+.move-btn {
+  @apply flex shrink-0 items-center px-4 text-zinc-500 hover:bg-zinc-100 hover:text-accent dark:hover:bg-zinc-800;
 }
 </style>

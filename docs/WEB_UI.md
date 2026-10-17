@@ -74,7 +74,8 @@ expands into a full-screen player.
 - **The server is the brain.** Switching the device in the top bar shows *that player's* queue and state.
 - "Play next", "Add to end" and "Play now (replace queue)" are always available on any album,
   artist, track or folder.
-- **Transfer and sync.** Move playback from one player to another while keeping the position.
+- **Transfer and sync.** Move playback from one player to another while keeping the position,
+  from the Devices page or with the move button next to a player in the top bar's device picker.
   Multi-room sync comes later with Slimproto.
 - Show technical quality prominently: `FLAC 24/192` badges, plus a "bit-perfect" indicator.
 - The folder view is a first-class citizen for people with well-organized folder trees.

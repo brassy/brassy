@@ -48,6 +48,14 @@ export const useDevicesStore = defineStore('devices', () => {
     activeId.value = id;
   }
 
+  /** A player's name for use in a sentence ("Move playback from …"). */
+  function nameOf(id: string | null) {
+    if (!id) return '';
+    if (id === browserId) return 'this browser';
+    if (id.startsWith('browser:')) return 'another browser';
+    return devices.value.find((d) => d.id === id)?.name ?? id;
+  }
+
   return {
     devices,
     activeId,
@@ -58,5 +66,6 @@ export const useDevicesStore = defineStore('devices', () => {
     setAll,
     upsert,
     select,
+    nameOf,
   };
 });

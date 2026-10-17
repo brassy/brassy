@@ -16,6 +16,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   Squeezelite players get the gain with each track and apply it as that track starts, so the
   level changes exactly at a gapless transition; the browser player applies it too. UPnP players
   play without it. Changes apply from the next track. Off by default.
+- The device picker in the top bar can move playback to another player, keeping the position,
+  as "Move playback here" on the Devices page does.
 
 ## [0.9.0] - 2026-10-11
 

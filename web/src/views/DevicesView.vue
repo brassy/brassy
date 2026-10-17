@@ -63,12 +63,6 @@ async function useDriver(d: Device, driver: string) {
     toasts.push(String(e), 'error');
   }
 }
-function nameOf(id: string | null) {
-  if (!id) return '';
-  if (id === devices.browserId) return 'this browser';
-  if (id.startsWith('browser:')) return 'another browser';
-  return devices.devices.find((d) => d.id === id)?.name ?? id;
-}
 function stateOf(id: string) {
   const s = player.sessions[id];
   if (!s) return '';
@@ -110,7 +104,7 @@ function stateOf(id: string) {
         <button
           v-if="player.transferSource(devices.browserId)"
           class="btn"
-          :title="`Move playback from ${nameOf(player.transferSource(devices.browserId))}`"
+          :title="`Move playback from ${devices.nameOf(player.transferSource(devices.browserId))}`"
           @click="pb.transferTo(devices.browserId)"
         >
           <ArrowLeftRight class="h-4 w-4" aria-hidden="true" /> Move playback here
@@ -183,7 +177,7 @@ function stateOf(id: string) {
         <button
           v-if="d.online && player.transferSource(d.id)"
           class="btn"
-          :title="`Move playback from ${nameOf(player.transferSource(d.id))}`"
+          :title="`Move playback from ${devices.nameOf(player.transferSource(d.id))}`"
           @click="pb.transferTo(d.id)"
         >
           <ArrowLeftRight class="h-4 w-4" aria-hidden="true" /> Move playback here
