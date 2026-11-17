@@ -271,7 +271,8 @@ stop accepting connections, unsubscribe GENA, send `BYE` to players, and checkpo
 ## Security
 
 - The web UI and API use optional auth: local users with argon2id password hashes, session cookies
-  and API tokens. It can be disabled for trusted LANs, which is the default for MVP.
+  and API tokens. It can be disabled for trusted LANs, which is the default for MVP. The design is
+  in [AUTH.md](AUTH.md).
 - `/stream` and `/art` must stay reachable by renderers without auth. Unguessable session tokens and
   a "LAN-only" option (by default, reject requests from non-RFC1918 source IPs) limit exposure.
 - Never serve paths outside `music_dirs`. Tracks are always resolved by ID, never by a client-supplied path.
