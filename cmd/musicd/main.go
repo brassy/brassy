@@ -50,6 +50,7 @@ func run(args []string, stderr io.Writer) error {
 		noWatch   = fs.Bool("no-watch", false, "disable watching music folders for changes")
 		noSlim    = fs.Bool("no-slimproto", false, "disable the Slimproto server for Squeezebox-protocol players")
 		showVer   = fs.Bool("version", false, "print the version and exit")
+		health    = fs.Bool("healthcheck", false, "check that a running musicd answers on /healthz, then exit 0 or 1")
 	)
 	fs.Var(&music, "music", "music folder (repeatable)")
 	if err := fs.Parse(args); err != nil {
@@ -91,6 +92,9 @@ func run(args []string, stderr io.Writer) error {
 	cfg, err := config.Load(config.Options{File: *cfgFile, Environ: os.Environ(), Overrides: overrides})
 	if err != nil {
 		return err
+	}
+	if *health {
+		return healthcheck(context.Background(), cfg.HTTP.Listen)
 	}
 	log := logging.New(cfg.Log.Level, cfg.Log.Format, stderr)
 

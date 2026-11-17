@@ -138,6 +138,8 @@ auth:
   is above 1024.
 - **macOS:** use `deploy/com.musicd.plist` in `~/Library/LaunchAgents`. Allow "Local Network" access on first run.
 - **Docker:** run `docker run --network host -v /music:/music:ro -v musicd:/data ghcr.io/tallica/musicd`.
+  The image's `HEALTHCHECK` runs `musicd -healthcheck`, which requests `/healthz` on the configured
+  `http.listen` port.
 
 ## Commit and changelog workflow
 

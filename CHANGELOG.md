@@ -9,6 +9,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Added
+
+- `musicd -healthcheck` asks a running musicd for `/healthz` and exits 0 or 1, using the same
+  config file, `MUSICD_*` variables and flags as the server. The Docker images run it as their
+  `HEALTHCHECK`, so `docker ps` shows whether musicd is healthy.
+
 ## [0.10.0] - 2026-11-11
 
 ### Added
