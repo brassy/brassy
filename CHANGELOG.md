@@ -14,6 +14,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - `musicd -healthcheck` asks a running musicd for `/healthz` and exits 0 or 1, using the same
   config file, `MUSICD_*` variables and flags as the server. The Docker images run it as their
   `HEALTHCHECK`, so `docker ps` shows whether musicd is healthy.
+- Service files for running musicd in the background: a systemd unit (`deploy/musicd.service`),
+  a launchd agent for macOS (`deploy/io.github.tallica.musicd.plist`) and a Compose file
+  (`deploy/compose.yaml`). Release archives include them.
+
+### Changed
+
+- The container build files are now `deploy/Containerfile` and `deploy/Containerfile.release`,
+  so they work with Podman as well as Docker.
 
 ## [0.10.0] - 2026-11-11
 

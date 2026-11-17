@@ -41,7 +41,7 @@ music-server/
 │   └── netutil/             # advertise address detection, LAN guard
 ├── web/                     # Vue 3 + Vite + Tailwind app (see WEB_UI.md), embed.go
 ├── api/openapi.yaml
-├── deploy/                  # Dockerfile, launchd plist, systemd unit, sample config.yaml
+├── deploy/                  # Containerfiles, compose.yaml, launchd plist, systemd unit, sample config.yaml
 ├── testdata/                # generated fixtures (gitignored) + fixture generator script
 ├── docs/
 ├── Makefile
@@ -133,13 +133,19 @@ auth:
 
 ## Running on a server
 
-- **Linux:** run the systemd unit in `deploy/musicd.service` as user `musicd` with
-  `AmbientCapabilities=` empty. No root is needed, because every port used (8080, 1900, 3483)
-  is above 1024.
-- **macOS:** use `deploy/com.musicd.plist` in `~/Library/LaunchAgents`. Allow "Local Network" access on first run.
-- **Docker:** run `docker run --network host -v /music:/music:ro -v musicd:/data ghcr.io/tallica/musicd`.
-  The image's `HEALTHCHECK` runs `musicd -healthcheck`, which requests `/healthz` on the configured
-  `http.listen` port.
+Release archives include the files below, and each one has install steps in its header comment.
+
+- **Linux:** `deploy/musicd.service` is a systemd unit that runs musicd as the system user `musicd`,
+  reads `/etc/musicd/config.yaml` and keeps its data in `/var/lib/musicd`. It needs no
+  capabilities or root, because every port used (8080, 1900, 3483) is above 1024.
+- **macOS:** `deploy/io.github.tallica.musicd.plist` is a launchd agent for `~/Library/LaunchAgents`.
+  It runs as your user, so allow "Local Network" access when macOS asks.
+- **Containers:** `deploy/compose.yaml` runs the `ghcr.io/tallica/musicd` image with Docker Compose
+  or Podman Compose, or use `docker run --network host -v /path/to/music:/music:ro -v musicd:/data
+  ghcr.io/tallica/musicd`. The host network is required for discovery. The image's `HEALTHCHECK`
+  runs `musicd -healthcheck`, which requests `/healthz` on the configured `http.listen` port.
+  To build the image from source, run `docker build -f deploy/Containerfile -t musicd .`;
+  `deploy/Containerfile.release` is the variant goreleaser uses.
 
 ## Commit and changelog workflow
 

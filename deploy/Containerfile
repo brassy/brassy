@@ -1,4 +1,4 @@
-# Multi-stage build from source: docker build -f deploy/Dockerfile -t musicd .
+# Multi-stage build from source (Docker or Podman): docker build -f deploy/Containerfile -t musicd .
 FROM node:22-alpine AS web
 WORKDIR /src/web
 RUN corepack enable

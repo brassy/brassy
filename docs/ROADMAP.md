@@ -119,7 +119,9 @@ art. Symfonium can cast to the WiiM.
   the dB size of a WiiM volume step is not known.
 - Multiple library roots with per-root enable and disable
 - Auth: users, an admin role and API tokens
-- Packaging: Docker image (host network), a launchd plist for macOS, a systemd unit for Linux, and a Homebrew tap
+- Packaging: a container image (host network) with a health check, a Compose file, a launchd plist
+  for macOS and a systemd unit for Linux (implemented); a Homebrew formula in the `tallica/tap` tap
+  (to do: the release downloads must be public first)
 - Docs: user guide and troubleshooting (multicast, firewalls, macOS Local Network permission)
 - Optional: Last.fm and ListenBrainz scrobbling, and lyrics display
 
