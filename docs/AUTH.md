@@ -11,8 +11,12 @@ when `auth.enabled` is on. Once it is built, this file becomes the reference, an
 - Upgrading must not lock anyone out. `auth.enabled` stays `false` by default, and with it off,
   musicd behaves exactly as it does today.
 - Recovering from a forgotten password must not need SQL.
-- The only new dependencies are `golang.org/x/crypto` (argon2id) and `golang.org/x/term` (hidden
-  password prompt). Both are BSD-3-Clause and maintained by the Go team.
+- Use maintained libraries where they fit instead of writing our own: `golang.org/x/crypto`
+  (argon2id) and `golang.org/x/term` (hidden password prompt), both BSD-3-Clause from the Go team,
+  [SCS](https://github.com/alexedwards/scs) (MIT) for web UI sessions, and `golang.org/x/time/rate`
+  (BSD-3-Clause) for the login limits. Frameworks such as Authboss were considered and left out:
+  they are built around email sign-up and recovery and server-rendered pages, and do not cover
+  Subsonic app passwords.
 
 Not goals for now: OIDC, LDAP, logins via a reverse proxy's auth header, per-user libraries, and
 per-user stars, ratings, history and playlists (see [Open questions](#open-questions)).
@@ -67,14 +71,23 @@ logins, and long minimums mostly lead to passwords written on a note next to the
 
 ## Web UI sessions
 
+Sessions are handled by SCS (`github.com/alexedwards/scs/v2`), with a small store of our own on
+the `login_session` table, because SCS's SQLite stores need CGO.
+
 - `POST /api/v1/auth/login` with `{ username, password }` creates a session and sets the cookie
   `musicd_session`: 32 random bytes, base64url-encoded, with `HttpOnly`, `SameSite=Lax` and `Path=/`.
   musicd serves plain HTTP, so the cookie gets `Secure` only when a reverse proxy sends
   `X-Forwarded-Proto: https`. A forged header can only stop that client's own cookie from being sent, so the proxy need not be trusted.
-- The database stores only the SHA-256 of the token, so a copy of the database cannot be used to log in.
-- A session expires after **30 days without use**, and in any case **1 year after login**.
-  `last_seen_at` is written at most once an hour. There is no "remember me" choice.
-- A login always creates a new session token; a cookie sent with the login request is ignored.
+- The database stores only the SHA-256 of the token (SCS `HashTokenInStore`), so a copy of the
+  database cannot be used to log in.
+- A session expires after **30 days without use** (SCS `IdleTimeout`), and in any case **1 year
+  after login** (SCS `Lifetime`). SCS saves the session on every request to move the idle
+  deadline; the store rewrites the row only when the session data changed or the deadline moved by
+  at least an hour, so ordinary requests do not each write to the database. There is no "remember me" choice.
+- A login always creates a new session token (SCS `RenewToken`); a token sent with the login
+  request is discarded, not promoted.
+- The session data holds the user ID, the user agent and the IP at login. The store copies the user
+  ID into its own column, so a user's sessions can be listed and signed out together.
 - `POST /api/v1/auth/logout` deletes the current session. The account page lists sessions (device,
   IP, last used) and can sign any of them out.
 - Sessions are server-side, not JWTs: there is one server and it already has a database, and
@@ -89,8 +102,8 @@ request to `/api/v1`, logged in or not:
 - Every method except `GET`, `HEAD` and `OPTIONS` is refused with `403` unless `Sec-Fetch-Site` is
   `same-origin` or `none`. Browsers that do not send that header must send an `Origin` whose host
   matches `Host`. Requests with neither header come from non-browser clients and are allowed.
-  This is what Go's `http.CrossOriginProtection` (Go 1.25) does, so musicd uses it rather than its
-  own check, which means raising the `go` directive in `go.mod` to 1.25. The dev server's
+  This is what Go's `http.CrossOriginProtection` (added in Go 1.25) does, so musicd uses it rather
+  than its own check. The dev server's
   `localhost` origins are added as trusted origins.
 - The WebSocket upgrade checks `Origin` the same way.
 - `GET` handlers never change state, so the check above is enough.
@@ -177,6 +190,8 @@ requires them.
   the same config as the server, so `--config`, `--data` and `MUSICD_*` apply.
 
   The current CLI takes flags only. A first argument of `user` switches to these subcommands.
+  The CLI never creates `secret.key`; only the server does, so a `docker exec` as another user
+  cannot leave a key file the server cannot read.
 - The last admin cannot be deleted or made a plain user.
 - As a last resort, `auth.enabled: false` turns logins off without touching the accounts.
 
@@ -221,10 +236,11 @@ CREATE TABLE user (
   password_changed_at INTEGER NOT NULL
 );
 CREATE TABLE login_session (
-  token_hash BLOB PRIMARY KEY,                -- SHA-256 of the cookie value
-  user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
-  created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL,
-  user_agent TEXT, ip TEXT
+  token_hash TEXT PRIMARY KEY,                -- SHA-256 of the cookie value, base64url (as SCS hashes it)
+  user_id INTEGER REFERENCES user(id) ON DELETE CASCADE, -- copied out of data
+  data BLOB NOT NULL,                         -- SCS session data (gob): user ID, user agent, IP
+  expiry INTEGER NOT NULL,                    -- the earlier of the idle and the absolute deadline
+  created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL
 );
 CREATE TABLE api_token (
   id INTEGER PRIMARY KEY,
@@ -280,7 +296,7 @@ rows in API.md, and `api/openapi.yaml` gains the new endpoints.
 
 1. Migration, password hashing (with the concurrency cap and the common-password list), the store
    layer and the `musicd user` CLI, with tests.
-2. Raise `go.mod` to Go 1.25. Middleware for `/api/v1` and the WebSocket (session cookie, bearer
+2. Middleware for `/api/v1` and the WebSocket (session cookie, bearer
    token, roles, `http.CrossOriginProtection`, response headers), `http.trusted_proxies`, the rate
    limiter, the setup code, `/auth/*` and `/me/*`. Tests run the existing REST suite with auth both on and off.
 3. App passwords and tokens in `/rest`. Tests cover each login method, and a known-good

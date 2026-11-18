@@ -35,6 +35,9 @@ func main() {
 }
 
 func run(args []string, stderr io.Writer) error {
+	if len(args) > 0 && args[0] == "user" {
+		return runUser(context.Background(), args[1:], userIO{stdin: os.Stdin, stdout: os.Stdout, stderr: stderr}, os.Environ())
+	}
 	fs := flag.NewFlagSet("musicd", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var (

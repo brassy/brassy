@@ -192,9 +192,25 @@ CREATE TABLE queue_item (
   PRIMARY KEY (device_id, position)
 );
 
+-- Accounts, logins, API tokens and app passwords (migration 00006; see AUTH.md for details).
 CREATE TABLE user (
-  id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
-  is_admin INTEGER NOT NULL DEFAULT 0, subsonic_api_key TEXT UNIQUE, created_at INTEGER NOT NULL
+  id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL,               -- argon2id PHC string
+  is_admin INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, password_changed_at INTEGER NOT NULL
+);
+CREATE TABLE login_session (               -- web UI sessions (SCS)
+  token_hash TEXT PRIMARY KEY, user_id INTEGER REFERENCES user(id) ON DELETE CASCADE,
+  data BLOB NOT NULL, expiry INTEGER NOT NULL, created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL
+);
+CREATE TABLE api_token (
+  id INTEGER PRIMARY KEY, token_hash BLOB NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, created_at INTEGER NOT NULL, last_used_at INTEGER
+);
+CREATE TABLE app_password (
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, secret BLOB NOT NULL,  -- AES-256-GCM: nonce || ciphertext
+  created_at INTEGER NOT NULL, last_used_at INTEGER
 );
 
 CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL); -- system_update_id, schema info, etc.
