@@ -15,7 +15,8 @@ accounts and logins will work when `auth.enabled` is on. Once it is built, this 
 - Recovering from a forgotten password must not need SQL.
 - Use maintained libraries where they fit instead of writing our own: `golang.org/x/crypto`
   (argon2id) and `golang.org/x/term` (hidden password prompt), both BSD-3-Clause from the Go team,
-  [SCS](https://github.com/alexedwards/scs) (MIT) for web UI sessions, and `golang.org/x/time/rate`
+  [SCS](https://github.com/alexedwards/scs) (MIT) for web UI sessions, httpsnoop (MIT) for wrapping
+  response writers, and `golang.org/x/time/rate`
   (BSD-3-Clause) for the login limits. Frameworks such as Authboss were considered and left out:
   they are built around email sign-up and recovery and server-rendered pages, and do not cover
   Subsonic app passwords.
@@ -99,8 +100,10 @@ cookie's `Secure` flag from a fixed setting, and musicd decides it per request.
   always encodes to the same bytes, which is what "the data changed" compares. A row that does
   not decode (from an older or newer encoding) is deleted and the user is asked to log in again.
 - The session middleware wraps `/api/v1` and its WebSocket only; `/stream`, `/art`, UPnP,
-  Slimproto and `/rest` never see it. Its response writer passes `Flush`, `ReadFrom` and `Hijack`
-  through, saving the session first.
+  Slimproto and `/rest` never see it. Its response writer is wrapped with
+  [httpsnoop](https://github.com/felixge/httpsnoop) (MIT), which saves the session before any
+  write, flush, `ReadFrom` or hijack, and offers exactly the optional interfaces
+  (`http.Flusher`, `http.Hijacker`, …) that the writer underneath has.
 - `POST /api/v1/auth/logout` deletes the current session. The account page lists sessions (device,
   IP, last used) and can sign any of them out.
 - Sessions are server-side, not JWTs: there is one server and it already has a database, and
@@ -172,8 +175,10 @@ user ID, not the username).
 
 The key is written to a temporary file and hard-linked into place, which fails if it already
 exists, so two processes starting at once on the same data directory end up with the same key.
-On filesystems without hard links (FAT, exFAT, some network mounts) it is created with an
-exclusive create instead, and a process that finds it still being written waits briefly.
+On filesystems without hard links (FAT, exFAT, some network mounts: the link fails with
+`ENOTSUP`, `EOPNOTSUPP`, `ENOSYS` or `EPERM`) it is created with an exclusive create instead; any
+other link error is reported as it is. A process that finds the key still being written waits
+briefly, and creates the key itself if the other process gives up and removes the file.
 
 Subsonic credentials arrive in the query string (`p`, `t`, `s`, `apiKey`). Request logs record
 only the path, never the query string, so they never contain credentials.

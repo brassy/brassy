@@ -919,3 +919,76 @@ func TestUndecryptableWarnedOnce(t *testing.T) {
 		t.Errorf("username in the log: %s", logs.String())
 	}
 }
+
+// The middleware's writer has an optional interface only when the writer underneath does.
+func TestSessionWriterHonestInterfaces(t *testing.T) {
+	s, _, _ := newTest(t)
+	var hijacker, flusher bool
+	h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, hijacker = w.(http.Hijacker)
+		_, flusher = w.(http.Flusher)
+	}), nil)
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil)) // a recorder cannot hijack
+	if hijacker || !flusher {
+		t.Fatalf("recorder: hijacker=%v flusher=%v, want false, true", hijacker, flusher)
+	}
+	srv := httptest.NewServer(h) // HTTP/1.1 can
+	defer srv.Close()
+	resp, err := http.Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if !hijacker || !flusher {
+		t.Fatalf("HTTP/1.1: hijacker=%v flusher=%v, want true, true", hijacker, flusher)
+	}
+}
+
+// Only "hard links are not supported" errors fall back to creating the key in place.
+func TestLoadKeyLinkFailure(t *testing.T) {
+	ctx := context.Background()
+	defer func(f func(string, string) error) { linkFile = f }(linkFile)
+	linkFile = func(oldname, newname string) error {
+		return &os.LinkError{Op: "link", Old: oldname, New: newname, Err: syscall.ENOSPC}
+	}
+	_, db, _ := newTest(t)
+	dir := t.TempDir()
+	_, err := New(db, WithParams(cheap)).LoadKey(ctx, filepath.Join(dir, KeyFile))
+	if !errors.Is(err, syscall.ENOSPC) {
+		t.Fatalf("err = %v, want the link error", err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("files left: %v", entries)
+	}
+	for _, e := range []error{syscall.ENOTSUP, syscall.EOPNOTSUPP, syscall.ENOSYS, syscall.EPERM} {
+		if !linksUnsupported(&os.LinkError{Err: e}) {
+			t.Errorf("%v not treated as unsupported", e)
+		}
+	}
+	for _, e := range []error{syscall.ENOSPC, syscall.EACCES, syscall.ENOENT} {
+		if linksUnsupported(&os.LinkError{Err: e}) {
+			t.Errorf("%v treated as unsupported", e)
+		}
+	}
+}
+
+// If the process that created the key file fails and removes it, the waiting one creates it.
+func TestLoadKeyCreatorGivesUp(t *testing.T) {
+	ctx := context.Background()
+	_, db, _ := newTest(t)
+	path := filepath.Join(t.TempDir(), KeyFile)
+	if err := os.WriteFile(path, nil, 0o600); err != nil { // half-written by another process
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(120 * time.Millisecond)
+		_ = os.Remove(path) // ...which then fails and cleans up
+	}()
+	created, err := New(db, WithParams(cheap)).LoadKey(ctx, path)
+	if err != nil || !created {
+		t.Fatalf("LoadKey = %v, %v", created, err)
+	}
+	if fi, err := os.Stat(path); err != nil || fi.Size() != 32 {
+		t.Fatalf("key file: %v %v", fi, err)
+	}
+}

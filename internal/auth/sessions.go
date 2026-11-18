@@ -14,9 +14,11 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/alexedwards/scs/v2"
+	"github.com/felixge/httpsnoop"
 
 	"github.com/tallica/music-server/internal/store"
 )
@@ -63,9 +65,43 @@ func (s *Service) LoadAndSave(next http.Handler, secure func(*http.Request) bool
 			return
 		}
 		r = r.WithContext(ctx)
-		sw := &sessionWriter{ResponseWriter: w, save: func() { s.saveSession(w, r, secure != nil && secure(r)) }}
-		next.ServeHTTP(sw, r)
-		sw.saveOnce()
+		var once sync.Once
+		save := func() { once.Do(func() { s.saveSession(w, r, secure != nil && secure(r)) }) }
+		next.ServeHTTP(wrapSaving(w, save), r)
+		save()
+	})
+}
+
+// wrapSaving returns w with save called before anything that can send the header: writing,
+// flushing, copying with ReadFrom and hijacking. httpsnoop gives the wrapper exactly the
+// optional interfaces (http.Flusher, http.Hijacker, io.ReaderFrom, ...) that w has, so checks
+// such as w.(http.Hijacker) keep answering honestly, and it implements Unwrap for
+// http.ResponseController.
+func wrapSaving(w http.ResponseWriter, save func()) http.ResponseWriter {
+	return httpsnoop.Wrap(w, httpsnoop.Hooks{
+		WriteHeader: func(next httpsnoop.WriteHeaderFunc) httpsnoop.WriteHeaderFunc {
+			return func(code int) { save(); next(code) }
+		},
+		Write: func(next httpsnoop.WriteFunc) httpsnoop.WriteFunc {
+			return func(b []byte) (int, error) { save(); return next(b) }
+		},
+		WriteString: func(next httpsnoop.WriteStringFunc) httpsnoop.WriteStringFunc {
+			return func(str string) (int, error) { save(); return next(str) }
+		},
+		ReadFrom: func(next httpsnoop.ReadFromFunc) httpsnoop.ReadFromFunc {
+			return func(src io.Reader) (int64, error) { save(); return next(src) }
+		},
+		Flush: func(next httpsnoop.FlushFunc) httpsnoop.FlushFunc {
+			return func() { save(); next() }
+		},
+		FlushError: func(next httpsnoop.FlushErrorFunc) httpsnoop.FlushErrorFunc {
+			return func() error { save(); return next() }
+		},
+		// A hijacking handler writes its own response, so the cookie reaches the client only if
+		// the header was sent first, as WebSocket upgrades do; the session is stored either way.
+		Hijack: func(next httpsnoop.HijackFunc) httpsnoop.HijackFunc {
+			return func() (net.Conn, *bufio.ReadWriter, error) { save(); return next() }
+		},
 	})
 }
 
@@ -92,61 +128,6 @@ func (s *Service) saveSession(w http.ResponseWriter, r *http.Request, secure boo
 	w.Header().Add("Set-Cookie", cookie.String())
 	w.Header().Add("Cache-Control", `no-cache="Set-Cookie"`)
 }
-
-// sessionWriter saves the session just before the response header goes out.
-type sessionWriter struct {
-	http.ResponseWriter
-	save  func()
-	saved bool
-}
-
-func (sw *sessionWriter) saveOnce() {
-	if !sw.saved {
-		sw.saved = true
-		sw.save()
-	}
-}
-
-func (sw *sessionWriter) WriteHeader(code int) {
-	sw.saveOnce()
-	sw.ResponseWriter.WriteHeader(code)
-}
-
-func (sw *sessionWriter) Write(b []byte) (int, error) {
-	sw.saveOnce()
-	return sw.ResponseWriter.Write(b)
-}
-
-// The methods below pass the optional ResponseWriter interfaces through, saving the session
-// first wherever the header could go out. http.ResponseController looks for FlushError and
-// Hijack on the writer itself before it unwraps, so it goes through these too.
-
-// ReadFrom keeps io.Copy's fast path (sendfile) for handlers that copy files.
-func (sw *sessionWriter) ReadFrom(r io.Reader) (int64, error) {
-	sw.saveOnce()
-	if rf, ok := sw.ResponseWriter.(io.ReaderFrom); ok {
-		return rf.ReadFrom(r)
-	}
-	return io.Copy(struct{ io.Writer }{sw.ResponseWriter}, r)
-}
-
-func (sw *sessionWriter) Flush() { _ = sw.FlushError() }
-
-func (sw *sessionWriter) FlushError() error {
-	sw.saveOnce()
-	return http.NewResponseController(sw.ResponseWriter).Flush()
-}
-
-// Hijack saves the session (to the store; a hijacking handler writes its own response, so the
-// cookie reaches the client only if that handler sent the header first, as WebSocket upgrades do).
-func (sw *sessionWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
-	sw.saveOnce()
-	return http.NewResponseController(sw.ResponseWriter).Hijack()
-}
-
-// Unwrap lets http.ResponseController reach the underlying writer for everything else
-// (deadlines, full duplex).
-func (sw *sessionWriter) Unwrap() http.ResponseWriter { return sw.ResponseWriter }
 
 // Session describes a web UI login for the session list. ID is the start of the stored token
 // hash, enough to name the session without revealing anything that could be used to log in.

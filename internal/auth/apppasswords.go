@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"syscall"
 	"time"
 )
 
@@ -43,24 +44,31 @@ type AppPassword struct {
 // being written waits briefly for it. A new key while app passwords exist is logged, because
 // those passwords no longer work.
 func (s *Service) LoadKey(ctx context.Context, path string) (created bool, err error) {
-	key, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		if created, err = createKey(path); err != nil {
+	var key []byte
+	for attempt := 0; ; attempt++ {
+		key, err = os.ReadFile(path)
+		switch {
+		case errors.Is(err, fs.ErrNotExist) && attempt < keyAttempts:
+			// No key yet, or another process created one and removed it again after failing to
+			// write it: create it ourselves.
+			c, err := createKey(path)
+			if err != nil {
+				return false, err
+			}
+			created = created || c
+			continue
+		case err != nil:
 			return false, err
+		case len(key) < 32 && !created && attempt < keyAttempts:
+			// Another process created the file and is still writing it.
+			select {
+			case <-ctx.Done():
+				return false, ctx.Err()
+			case <-time.After(50 * time.Millisecond):
+			}
+			continue
 		}
-		key, err = os.ReadFile(path)
-	}
-	// Another process may have created the file and not finished writing it.
-	for i := 0; err == nil && len(key) < 32 && !created && i < 20; i++ {
-		select {
-		case <-ctx.Done():
-			return false, ctx.Err()
-		case <-time.After(50 * time.Millisecond):
-		}
-		key, err = os.ReadFile(path)
-	}
-	if err != nil {
-		return false, err
+		break
 	}
 	if len(key) != 32 {
 		return false, fmt.Errorf("%s: want 32 bytes, found %d", path, len(key))
@@ -109,10 +117,22 @@ func createKey(path string) (created bool, err error) {
 		return true, nil
 	case errors.Is(err, fs.ErrExist):
 		return false, nil // another process won
-	default:
+	case linksUnsupported(err):
 		// No hard links here: create the file exclusively and write it in place.
 		return createKeyInPlace(path)
+	default:
+		return false, fmt.Errorf("create %s: %w", path, err)
 	}
+}
+
+// keyAttempts bounds LoadKey's retries: about a second of waiting for another process.
+const keyAttempts = 20
+
+// linksUnsupported reports whether a link error means the filesystem has no hard links:
+// ENOTSUP, EOPNOTSUPP and ENOSYS (errors.ErrUnsupported), or EPERM, which Linux returns for
+// FAT and exFAT. Other errors (no space, no permission, no directory) are real failures.
+func linksUnsupported(err error) bool {
+	return errors.Is(err, errors.ErrUnsupported) || errors.Is(err, syscall.EPERM)
 }
 
 // linkFile is os.Link, replaceable in tests.
