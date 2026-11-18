@@ -69,3 +69,15 @@ func TestUserPasswordMismatch(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestRunUserSubcommandArgs(t *testing.T) {
+	data := t.TempDir()
+	var stderr bytes.Buffer
+	// Global flags before "user" are passed on (this must not start the server).
+	if err := run([]string{"--data", data, "user", "list"}, &stderr); err != nil {
+		t.Fatalf("musicd --data x user list: %v", err)
+	}
+	if err := run([]string{"--data", data, "bogus"}, &stderr); err == nil || !strings.Contains(err.Error(), "unexpected argument") {
+		t.Fatalf("unknown positional err = %v", err)
+	}
+}

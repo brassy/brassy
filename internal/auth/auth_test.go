@@ -1,8 +1,10 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alexedwards/scs/v2"
+	"github.com/rs/zerolog"
 
 	"github.com/tallica/music-server/internal/store"
 )
@@ -269,11 +271,11 @@ func TestRehashOnLogin(t *testing.T) {
 // login runs a request through the session middleware that logs u in, and returns the cookie.
 func login(t *testing.T, s *Service, u User) *http.Cookie {
 	t.Helper()
-	h := s.SessionManager().LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := s.Login(r.Context(), u, "test-agent", "192.0.2.1"); err != nil {
 			t.Error(err)
 		}
-	}))
+	}), nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil))
 	for _, c := range rec.Result().Cookies() {
@@ -287,10 +289,10 @@ func login(t *testing.T, s *Service, u User) *http.Cookie {
 
 // whoami sends a request with cookie and returns the logged-in user and session ID.
 func whoami(s *Service, cookie *http.Cookie) (u User, id string, err error) {
-	h := s.SessionManager().LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u, err = s.SessionUser(r.Context())
 		id = s.CurrentSessionID(r.Context())
-	}))
+	}), nil)
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
 	req.AddCookie(cookie)
 	h.ServeHTTP(httptest.NewRecorder(), req)
@@ -351,7 +353,7 @@ func TestSessions(t *testing.T) {
 	if d := time.Until(time.Unix(expiry, 0)); d < SessionIdleTimeout-time.Minute || d > SessionIdleTimeout {
 		t.Errorf("expiry in %v", d)
 	}
-	deadline, _, err := scs.GobCodec{}.Decode(data)
+	deadline, _, err := sessionCodec{}.Decode(data)
 	if d := time.Until(deadline); err != nil || d < SessionMaxAge-time.Minute || d > SessionMaxAge {
 		t.Errorf("deadline in %v (%v)", d, err)
 	}
@@ -406,11 +408,11 @@ func TestSessions(t *testing.T) {
 	if _, _, err := whoami(s, c1); !errors.Is(err, ErrNotFound) {
 		t.Fatal("deleted session still valid")
 	}
-	h := s.SessionManager().LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := s.Logout(r.Context()); err != nil {
 			t.Error(err)
 		}
-	}))
+	}), nil)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
 	req.AddCookie(c2)
 	h.ServeHTTP(httptest.NewRecorder(), req)
@@ -424,9 +426,9 @@ func TestLoginRenewsToken(t *testing.T) {
 	s, _, _ := newTest(t)
 	u := mustUser(t, s, "frida", false)
 	planted := login(t, s, u)
-	h := s.SessionManager().LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = s.Login(r.Context(), u, "", "")
-	}))
+	}), nil)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
 	req.AddCookie(planted)
 	rec := httptest.NewRecorder()
@@ -494,7 +496,7 @@ func TestAppPasswords(t *testing.T) {
 	}
 	dir := t.TempDir()
 	keyPath := filepath.Join(dir, KeyFile)
-	if created, err := s.LoadKey(keyPath); err != nil || !created {
+	if created, err := s.LoadKey(ctx, keyPath); err != nil || !created {
 		t.Fatalf("LoadKey = %v, %v", created, err)
 	}
 	if fi, err := os.Stat(keyPath); err != nil || fi.Mode().Perm() != 0o600 || fi.Size() != 32 {
@@ -517,7 +519,7 @@ func TestAppPasswords(t *testing.T) {
 
 	// Re-opening with the same key decrypts both.
 	s2 := New(db, WithParams(cheap))
-	if created, err := s2.LoadKey(keyPath); err != nil || created {
+	if created, err := s2.LoadKey(ctx, keyPath); err != nil || created {
 		t.Fatalf("reload = %v, %v", created, err)
 	}
 	got, secrets, err := s2.AppPasswordSecrets(ctx, "HEIDI")
@@ -536,7 +538,7 @@ func TestAppPasswords(t *testing.T) {
 
 	// A different key decrypts nothing.
 	s3 := New(db, WithParams(cheap))
-	if _, err := s3.LoadKey(filepath.Join(dir, "other.key")); err != nil {
+	if _, err := s3.LoadKey(ctx, filepath.Join(dir, "other.key")); err != nil {
 		t.Fatal(err)
 	}
 	if _, secrets, _ = s3.AppPasswordSecrets(ctx, "heidi"); len(secrets) != 0 {
@@ -557,7 +559,7 @@ func TestAppPasswords(t *testing.T) {
 	// A key file of the wrong size is refused.
 	bad := filepath.Join(dir, "bad.key")
 	_ = os.WriteFile(bad, []byte("short"), 0o600)
-	if _, err := s3.LoadKey(bad); err == nil {
+	if _, err := s3.LoadKey(ctx, bad); err == nil {
 		t.Fatal("short key accepted")
 	}
 }
@@ -567,7 +569,7 @@ func TestDeleteUserCascades(t *testing.T) {
 	s, db, _ := newTest(t)
 	mustUser(t, s, "admin", true)
 	u := mustUser(t, s, "ivan", false)
-	_, _ = s.LoadKey(filepath.Join(t.TempDir(), KeyFile))
+	_, _ = s.LoadKey(ctx, filepath.Join(t.TempDir(), KeyFile))
 	login(t, s, u)
 	_, _, _ = s.CreateToken(ctx, u.ID, "t")
 	_, _, _ = s.CreateAppPassword(ctx, u.ID, "a")
@@ -592,5 +594,171 @@ func TestRandomString(t *testing.T) {
 	}
 	if len(seen) != 2 || seen['a'] < 1500 || seen['b'] < 1500 {
 		t.Fatalf("distribution %v", seen)
+	}
+}
+
+// Gob writes maps in random order; the codec must not, or every request rewrites the row.
+func TestSessionCodecDeterministic(t *testing.T) {
+	deadline := time.Unix(1_800_000_000, 0).UTC()
+	values := map[string]any{keyUserID: int64(7), keyUserAgent: "ua", keyIP: "192.0.2.1", "a": "x", "z": true}
+	first, err := sessionCodec{}.Encode(deadline, values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 200 {
+		b, _ := sessionCodec{}.Encode(deadline, values)
+		if !bytes.Equal(b, first) {
+			t.Fatal("same session encoded to different bytes")
+		}
+	}
+	d, got, err := sessionCodec{}.Decode(first)
+	if err != nil || !d.Equal(deadline) || got[keyUserID] != int64(7) || got["z"] != true || len(got) != len(values) {
+		t.Fatalf("round trip = %v %v %v", d, got, err)
+	}
+}
+
+func TestSecureCookiePerRequest(t *testing.T) {
+	s, _, _ := newTest(t)
+	u := mustUser(t, s, "secure", false)
+	h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = s.Login(r.Context(), u, "", "")
+		w.WriteHeader(http.StatusNoContent) // the cookie must be set before the header goes out
+	}), func(r *http.Request) bool { return r.Header.Get("X-Forwarded-Proto") == "https" })
+	for _, https := range []bool{false, true} {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+		if https {
+			req.Header.Set("X-Forwarded-Proto", "https")
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		cs := rec.Result().Cookies()
+		if len(cs) != 1 || cs[0].Secure != https || !cs[0].HttpOnly || cs[0].SameSite != http.SameSiteLaxMode {
+			t.Errorf("https=%v: cookies %+v", https, cs)
+		}
+	}
+}
+
+func TestSessionStoreRequiresUser(t *testing.T) {
+	s, _, _ := newTest(t)
+	h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.sessions.Put(r.Context(), "x", "y") // no user: must not be stored
+	}), nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if len(rec.Result().Cookies()) != 0 {
+		t.Fatal("a session without a user was saved")
+	}
+	if err := s.DeleteOtherSessions(context.Background(), 1, ""); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("DeleteOtherSessions with no ID kept = %v", err)
+	}
+}
+
+func TestUsernameCaseFolding(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := newTest(t)
+	u := mustUser(t, s, "Zoé", false)
+	if _, err := s.CreateUser(ctx, "ZOÉ", "another password", false); !errors.Is(err, ErrUsernameTaken) {
+		t.Fatalf("non-ASCII case duplicate err = %v", err)
+	}
+	if _, err := s.CreateUser(ctx, "Zoé", "another password", false); !errors.Is(err, ErrUsernameTaken) {
+		t.Fatalf("decomposed duplicate err = %v", err)
+	}
+	if got, err := s.UserByName(ctx, "zoé"); err != nil || got.ID != u.ID || got.Username != "Zoé" {
+		t.Fatalf("UserByName = %+v, %v", got, err)
+	}
+	if _, err := s.Authenticate(ctx, "ZOÉ", "correct horse Zoé"); err != nil {
+		t.Fatalf("Authenticate with other case: %v", err)
+	}
+	other := mustUser(t, s, "Straße", false)
+	if err := s.RenameUser(ctx, other.ID, "zoÉ"); !errors.Is(err, ErrUsernameTaken) {
+		t.Fatalf("rename onto a folded duplicate err = %v", err)
+	}
+}
+
+func TestNameLimits(t *testing.T) {
+	s, _, _ := newTest(t)
+	u := mustUser(t, s, "names", false)
+	ctx := context.Background()
+	if _, _, err := s.CreateToken(ctx, u.ID, strings.Repeat("é", MaxNameLen)); err != nil {
+		t.Fatalf("100-character name refused: %v", err)
+	}
+	var pe *PolicyError
+	if _, _, err := s.CreateToken(ctx, u.ID, strings.Repeat("é", MaxNameLen+1)); !errors.As(err, &pe) {
+		t.Fatalf("101-character name err = %v", err)
+	}
+}
+
+// gen_common_passwords.go cannot import this package, so check its copy of the constant.
+func TestGeneratorMinLenInSync(t *testing.T) {
+	src, err := os.ReadFile("gen_common_passwords.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("const minLen = %d ", MinPasswordLen); !strings.Contains(string(src), want) {
+		t.Fatalf("gen_common_passwords.go does not contain %q", want)
+	}
+}
+
+func TestLoadKeyConcurrent(t *testing.T) {
+	ctx := context.Background()
+	_, db, _ := newTest(t)
+	path := filepath.Join(t.TempDir(), KeyFile)
+	var created atomic.Int32
+	var wg sync.WaitGroup
+	svcs := make([]*Service, 8)
+	for i := range svcs {
+		svcs[i] = New(db, WithParams(cheap))
+		wg.Go(func() {
+			c, err := svcs[i].LoadKey(ctx, path)
+			if err != nil {
+				t.Error(err)
+			}
+			if c {
+				created.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if created.Load() != 1 {
+		t.Fatalf("%d processes created the key", created.Load())
+	}
+	// All of them use the same key: what one encrypts, another decrypts.
+	u := mustUser(t, svcs[0], "kim", false)
+	p, _, err := svcs[0].CreateAppPassword(ctx, u.ID, "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, secrets, _ := svcs[7].AppPasswordSecrets(ctx, "kim"); len(secrets) != 1 || secrets[0].Secret != p {
+		t.Fatalf("keys differ: %+v", secrets)
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(path)); len(entries) != 1 {
+		t.Fatalf("temporary files left: %v", entries)
+	}
+}
+
+func TestAppPasswordKeyLossIsLogged(t *testing.T) {
+	ctx := context.Background()
+	var logs bytes.Buffer
+	_, db, _ := newTest(t)
+	s := New(db, WithParams(cheap), WithLogger(zerolog.New(&logs)))
+	u := mustUser(t, s, "lou", false)
+	dir := t.TempDir()
+	if _, err := s.LoadKey(ctx, filepath.Join(dir, "a.key")); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _ = s.CreateAppPassword(ctx, u.ID, "app")
+	// Starting with a new key while app passwords exist is a warning at startup...
+	s2 := New(db, WithParams(cheap), WithLogger(zerolog.New(&logs)))
+	if _, err := s2.LoadKey(ctx, filepath.Join(dir, "b.key")); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(logs.String(), "existing app passwords no longer work") {
+		t.Errorf("no startup warning: %s", logs.String())
+	}
+	// ...and each login attempt that meets an undecryptable one says so too.
+	logs.Reset()
+	_, _, _ = s2.AppPasswordSecrets(ctx, "lou")
+	if !strings.Contains(logs.String(), "does not decrypt") {
+		t.Errorf("no decrypt warning: %s", logs.String())
 	}
 }

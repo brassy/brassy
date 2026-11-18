@@ -13,6 +13,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/alexedwards/scs/v2"
+	"github.com/rs/zerolog"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/tallica/music-server/internal/store"
 )
@@ -41,9 +46,9 @@ type Service struct {
 	hasher *Hasher
 	now    func() time.Time
 	aead   cipher.AEAD // nil until LoadKey; needed only for app passwords
+	log    zerolog.Logger
 
-	sessionStore *sessionStore
-	sessions     *scs.SessionManager
+	sessions *scs.SessionManager
 }
 
 // Option configures a Service.
@@ -54,17 +59,22 @@ func WithParams(p Params) Option {
 	return func(s *Service) { s.hasher = NewHasher(p, 0) }
 }
 
+// WithLogger sets the logger. The default discards everything.
+func WithLogger(log zerolog.Logger) Option { return func(s *Service) { s.log = log } }
+
 // WithClock sets the clock, for tests.
 func WithClock(now func() time.Time) Option { return func(s *Service) { s.now = now } }
 
 // New returns a Service backed by db.
 func New(db *store.DB, opts ...Option) *Service {
-	s := &Service{db: db, hasher: NewHasher(DefaultParams, 0), now: time.Now}
+	s := &Service{db: db, now: time.Now, log: zerolog.Nop()}
 	for _, o := range opts {
 		o(s)
 	}
-	s.sessionStore = &sessionStore{db: db, codec: scs.GobCodec{}, now: func() time.Time { return s.now() }}
-	s.sessions = newSessionManager(s.sessionStore)
+	if s.hasher == nil {
+		s.hasher = NewHasher(DefaultParams, 0)
+	}
+	s.sessions = newSessionManager(&sessionStore{db: db, now: func() time.Time { return s.now() }})
 	return s
 }
 
@@ -135,11 +145,32 @@ func truncate(s string, n int) string {
 	return s[:n]
 }
 
-// checkName trims a token or app password name and checks that it is 1–100 bytes long.
+// MaxNameLen is the longest name of an API token or app password, in characters.
+const MaxNameLen = 100
+
+// checkName trims a token or app password name and checks that it is 1–100 characters long.
 func checkName(name string) (string, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
+	name = strings.TrimSpace(norm.NFC.String(name))
+	switch n := utf8.RuneCountInString(name); {
+	case !utf8.ValidString(name):
+		return "", &PolicyError{"The name is not valid UTF-8."}
+	case n == 0:
 		return "", &PolicyError{"The name is empty."}
+	case n > MaxNameLen:
+		return "", &PolicyError{"The name is longer than 100 characters."}
 	}
-	return truncate(name, 100), nil
+	return name, nil
+}
+
+// isUniqueViolation reports whether err is SQLite's UNIQUE constraint error.
+func isUniqueViolation(err error) bool {
+	var se *sqlite.Error
+	return errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
+}
+
+// usernameKey is the form of a username that must be unique and that lookups compare: Unicode
+// case folding of the NFC form, so "Zoé" and "ZOÉ" are the same account. SQLite's NOCASE
+// collation would only fold ASCII.
+func usernameKey(name string) string {
+	return norm.NFC.String(cases.Fold().String(norm.NFC.String(name)))
 }

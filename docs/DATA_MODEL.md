@@ -194,13 +194,15 @@ CREATE TABLE queue_item (
 
 -- Accounts, logins, API tokens and app passwords (migration 00006; see AUTH.md for details).
 CREATE TABLE user (
-  id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  id INTEGER PRIMARY KEY, username TEXT NOT NULL,
+  username_key TEXT NOT NULL UNIQUE,         -- Unicode case folding, computed in Go (NOCASE folds only ASCII)
   password_hash TEXT NOT NULL,               -- argon2id PHC string
   is_admin INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, password_changed_at INTEGER NOT NULL
 );
 CREATE TABLE login_session (               -- web UI sessions (SCS)
-  token_hash TEXT PRIMARY KEY, user_id INTEGER REFERENCES user(id) ON DELETE CASCADE,
-  data BLOB NOT NULL, expiry INTEGER NOT NULL, created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  data BLOB NOT NULL, expiry INTEGER NOT NULL, created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL,
+  user_agent TEXT NOT NULL, ip TEXT NOT NULL
 );
 CREATE TABLE api_token (
   id INTEGER PRIMARY KEY, token_hash BLOB NOT NULL UNIQUE,

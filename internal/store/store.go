@@ -32,7 +32,24 @@ type DB struct {
 
 // Open opens (creating if needed) the database at path and applies migrations.
 // The special path ":memory:" opens a shared in-memory database for tests.
-func Open(ctx context.Context, path string) (*DB, error) {
+func Open(ctx context.Context, path string) (*DB, error) { return open(ctx, path, true) }
+
+// ErrSchemaMismatch is returned by OpenTool when the database schema is not the one this binary expects.
+var ErrSchemaMismatch = errors.New("store: database schema version does not match this musicd")
+
+// OpenTool opens the database for a command-line tool that may run next to the server. A database
+// that does not exist yet is created and migrated, as there is no server using it. An existing
+// one is never migrated: its schema must match this binary exactly, otherwise ErrSchemaMismatch
+// is returned, so that a newer CLI cannot change the schema under an older running server and an
+// older CLI cannot write to a schema it does not know.
+func OpenTool(ctx context.Context, path string) (*DB, error) {
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return open(ctx, path, true)
+	}
+	return open(ctx, path, false)
+}
+
+func open(ctx context.Context, path string, doMigrate bool) (*DB, error) {
 	if path != ":memory:" {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return nil, fmt.Errorf("create db dir: %w", err)
@@ -49,7 +66,12 @@ func Open(ctx context.Context, path string) (*DB, error) {
 		_ = w.Close()
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
-	if err := migrate(ctx, w); err != nil {
+	if doMigrate {
+		err = migrate(ctx, w)
+	} else {
+		err = checkSchema(ctx, w)
+	}
+	if err != nil {
 		_ = w.Close()
 		return nil, err
 	}
@@ -82,17 +104,41 @@ func dsn(path string, readOnly bool) string {
 	return "file:" + filepath.ToSlash(path) + "?" + q.Encode()
 }
 
-func migrate(ctx context.Context, db *sql.DB) error {
+func provider(db *sql.DB) (*goose.Provider, error) {
 	sub, err := fs.Sub(migrations, "migrations")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	p, err := goose.NewProvider(goose.DialectSQLite3, db, sub)
 	if err != nil {
-		return fmt.Errorf("migrations: %w", err)
+		return nil, fmt.Errorf("migrations: %w", err)
+	}
+	return p, nil
+}
+
+func migrate(ctx context.Context, db *sql.DB) error {
+	p, err := provider(db)
+	if err != nil {
+		return err
 	}
 	if _, err := p.Up(ctx); err != nil {
 		return fmt.Errorf("migrate: %w", err)
+	}
+	return nil
+}
+
+func checkSchema(ctx context.Context, db *sql.DB) error {
+	p, err := provider(db)
+	if err != nil {
+		return err
+	}
+	current, target, err := p.GetVersions(ctx)
+	if err != nil {
+		return fmt.Errorf("schema version: %w", err)
+	}
+	if current != target {
+		return fmt.Errorf("%w: the database is at version %d, this musicd expects %d; "+
+			"start the matching musicd server once, or use the musicd binary of the running server", ErrSchemaMismatch, current, target)
 	}
 	return nil
 }

@@ -4,9 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
-
-	"golang.org/x/text/unicode/norm"
 )
 
 // CreateUser adds an account. The username and password must pass NormalizeUsername and CheckPassword.
@@ -44,11 +41,11 @@ func (s *Service) createUser(ctx context.Context, username, password string, adm
 				return ErrSetupDone
 			}
 		}
-		row := tx.QueryRowContext(ctx, `INSERT INTO user(username, password_hash, is_admin, created_at, password_changed_at)
-			VALUES (?, ?, ?, ?, ?) RETURNING `+userCols, name, hash, admin, now, now)
+		row := tx.QueryRowContext(ctx, `INSERT INTO user(username, username_key, password_hash, is_admin, created_at, password_changed_at)
+			VALUES (?, ?, ?, ?, ?, ?) RETURNING `+userCols, name, usernameKey(name), hash, admin, now, now)
 		var err error
 		u, err = scanUser(row)
-		if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		if isUniqueViolation(err) {
 			return ErrUsernameTaken
 		}
 		return err
@@ -70,8 +67,8 @@ func (s *Service) User(ctx context.Context, id int64) (User, error) {
 
 // UserByName returns the account with username, compared case-insensitively.
 func (s *Service) UserByName(ctx context.Context, username string) (User, error) {
-	return scanUser(s.db.R.QueryRowContext(ctx, `SELECT `+userCols+` FROM user WHERE username = ?`,
-		norm.NFC.String(username)))
+	return scanUser(s.db.R.QueryRowContext(ctx, `SELECT `+userCols+` FROM user WHERE username_key = ?`,
+		usernameKey(username)))
 }
 
 // Users returns all accounts, ordered by username.
@@ -99,7 +96,7 @@ func (s *Service) Authenticate(ctx context.Context, username, password string) (
 	password = NormalizePassword(password)
 	var hash string
 	u, err := scanUser(s.db.R.QueryRowContext(ctx,
-		`SELECT `+userCols+`, password_hash FROM user WHERE username = ?`, norm.NFC.String(username)), &hash)
+		`SELECT `+userCols+`, password_hash FROM user WHERE username_key = ?`, usernameKey(username)), &hash)
 	if errors.Is(err, ErrNotFound) {
 		if err := s.hasher.VerifyDummy(ctx, password); err != nil {
 			return User{}, err
@@ -127,8 +124,8 @@ func (s *Service) Authenticate(ctx context.Context, username, password string) (
 }
 
 // ChangePassword sets a new password after checking the current one, and signs out every
-// session of the account except keepSession (a session ID, as from CurrentSessionID; ""
-// signs out all of them).
+// session of the account except keepSession (a session ID, as from CurrentSessionID; pass
+// "" to sign out all of them, for example when there is no current session).
 func (s *Service) ChangePassword(ctx context.Context, id int64, current, password, keepSession string) error {
 	u, err := s.User(ctx, id)
 	if err != nil {
@@ -141,7 +138,8 @@ func (s *Service) ChangePassword(ctx context.Context, id int64, current, passwor
 }
 
 // SetPassword sets a new password without checking the current one (for admins and the CLI),
-// and signs out every session of the account except keepSession.
+// and signs out every session of the account except keepSession ("" signs out all of them).
+// password_changed_at records this; a re-hash of the same password on login does not.
 func (s *Service) SetPassword(ctx context.Context, id int64, password, keepSession string) error {
 	u, err := s.User(ctx, id)
 	if err != nil {
@@ -163,7 +161,11 @@ func (s *Service) SetPassword(ctx context.Context, id int64, password, keepSessi
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound
 		}
-		return deleteUserSessions(ctx, tx, id, keepSession)
+		if keepSession == "" {
+			_, err = tx.ExecContext(ctx, `DELETE FROM login_session WHERE user_id = ?`, id)
+			return err
+		}
+		return deleteOtherSessions(ctx, tx, id, keepSession)
 	})
 }
 
@@ -173,9 +175,10 @@ func (s *Service) RenameUser(ctx context.Context, id int64, username string) err
 	if err != nil {
 		return err
 	}
-	res, err := s.db.W.ExecContext(ctx, `UPDATE user SET username = ? WHERE id = ?`, name, id)
+	res, err := s.db.W.ExecContext(ctx, `UPDATE user SET username = ?, username_key = ? WHERE id = ?`,
+		name, usernameKey(name), id)
 	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		if isUniqueViolation(err) {
 			return ErrUsernameTaken
 		}
 		return err

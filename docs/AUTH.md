@@ -1,7 +1,9 @@
 # Authentication
 
-Status: **design, not implemented.** This note describes how user accounts and logins will work
-when `auth.enabled` is on. Once it is built, this file becomes the reference, and
+Status: **partly implemented.** Step 1 of the [implementation order](#implementation-order) is
+done: the schema, password hashing, the account store and the `musicd user` CLI. Logins over
+HTTP (steps 2–4) are not, so `auth.enabled` has no effect yet. This note describes how user
+accounts and logins will work when `auth.enabled` is on. Once it is built, this file becomes the reference, and
 [API.md](API.md), [DATA_MODEL.md](DATA_MODEL.md) and [PROTOCOLS.md](PROTOCOLS.md) take over the details.
 
 ## Goals
@@ -48,7 +50,10 @@ There are two roles:
 The library, stars, ratings, play history and playlists are shared by all users, as they are today.
 Roles control what someone may change, not what they see.
 
-Usernames are 1–64 characters, case-insensitive (stored NFC-normalized, compared with `COLLATE NOCASE`).
+Usernames are 1–64 characters and case-insensitive. They are stored NFC-normalized as typed, and
+compared through `username_key`: the Unicode case folding of the NFC form, computed in Go,
+because SQLite's `COLLATE NOCASE` folds only ASCII (it would let "Zoé" and "ZOÉ" be two accounts).
+Names of API tokens and app passwords are 1–100 characters; longer ones are refused, not cut.
 
 Passwords are 8–1024 characters (counted after NFC normalization), with no composition rules. A
 password is refused if it equals the username or appears on a built-in list of common passwords
@@ -72,7 +77,9 @@ logins, and long minimums mostly lead to passwords written on a note next to the
 ## Web UI sessions
 
 Sessions are handled by SCS (`github.com/alexedwards/scs/v2`), with a small store of our own on
-the `login_session` table, because SCS's SQLite stores need CGO.
+the `login_session` table, because SCS's SQLite stores need CGO. musicd wraps handlers in its own
+`LoadAndSave` (built on SCS's `Load` and `Commit`) rather than SCS's, because SCS takes the
+cookie's `Secure` flag from a fixed setting, and musicd decides it per request.
 
 - `POST /api/v1/auth/login` with `{ username, password }` creates a session and sets the cookie
   `musicd_session`: 32 random bytes, base64url-encoded, with `HttpOnly`, `SameSite=Lax` and `Path=/`.
@@ -86,8 +93,10 @@ the `login_session` table, because SCS's SQLite stores need CGO.
   at least an hour, so ordinary requests do not each write to the database. There is no "remember me" choice.
 - A login always creates a new session token (SCS `RenewToken`); a token sent with the login
   request is discarded, not promoted.
-- The session data holds the user ID, the user agent and the IP at login. The store copies the user
-  ID into its own column, so a user's sessions can be listed and signed out together.
+- The session data holds the user ID, the user agent and the IP at login. The store copies them
+  into columns, so a user's sessions can be listed and signed out together. Gob writes maps in
+  random order, so the session data is encoded with its keys sorted: an unchanged session then
+  always encodes to the same bytes, which is what "the data changed" compares.
 - `POST /api/v1/auth/logout` deletes the current session. The account page lists sessions (device,
   IP, last used) and can sign any of them out.
 - Sessions are server-side, not JWTs: there is one server and it already has a database, and
@@ -153,7 +162,11 @@ read the whole data directory can, which is no worse than what they could alread
 
 `secret.key` must be backed up together with the database. If it is lost, musicd creates a new
 key, every app password stops working, and users have to create new ones. Accounts, sessions and
-API tokens are not affected.
+API tokens are not affected. musicd logs a warning at startup when it creates a key while app
+passwords exist, and each time a login meets an app password that does not decrypt.
+
+The key is written to a temporary file and hard-linked into place, which fails if it already
+exists, so two processes starting at once on the same data directory end up with the same key.
 
 Subsonic credentials arrive in the query string (`p`, `t`, `s`, `apiKey`). Request logs record
 only the path, never the query string, so they never contain credentials.
@@ -189,9 +202,14 @@ requires them.
   Without a terminal, the password is read from the first line of standard input. The commands load
   the same config as the server, so `--config`, `--data` and `MUSICD_*` apply.
 
-  The current CLI takes flags only. A first argument of `user` switches to these subcommands.
+  The server takes flags only; the one positional argument is `user`, which switches to these
+  subcommands. `--config` and `--data` work before or after it (`musicd --config x user list`).
   The CLI never creates `secret.key`; only the server does, so a `docker exec` as another user
   cannot leave a key file the server cannot read.
+
+  The CLI never migrates an existing database, because a server may be running on it. If the
+  database's schema version differs from the binary's, it stops with an error that says to use
+  the musicd binary of the running server. A database that does not exist yet is created.
 - The last admin cannot be deleted or made a plain user.
 - As a last resort, `auth.enabled: false` turns logins off without touching the accounts.
 
@@ -223,24 +241,27 @@ address, as it does today.
 
 ## Data model
 
-The `user` table from the first migration is not used yet, so migration `00006_auth.sql` replaces it.
+The `user` table from the first migration was never written to, so migration `00006_auth.sql`
+drops and recreates it rather than altering it (SQLite cannot drop its `UNIQUE subsonic_api_key` column).
 `session` is taken by playback sessions, so login sessions are `login_session`.
 
 ```sql
 CREATE TABLE user (
   id INTEGER PRIMARY KEY,
-  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  username TEXT NOT NULL,                     -- NFC, as typed
+  username_key TEXT NOT NULL UNIQUE,          -- Unicode case-folded username, for uniqueness and lookups
   password_hash TEXT NOT NULL,                -- argon2id PHC string
   is_admin INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
-  password_changed_at INTEGER NOT NULL
+  password_changed_at INTEGER NOT NULL        -- when the password last changed (not when it was re-hashed)
 );
 CREATE TABLE login_session (
   token_hash TEXT PRIMARY KEY,                -- SHA-256 of the cookie value, base64url (as SCS hashes it)
-  user_id INTEGER REFERENCES user(id) ON DELETE CASCADE, -- copied out of data
-  data BLOB NOT NULL,                         -- SCS session data (gob): user ID, user agent, IP
+  user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  data BLOB NOT NULL,                         -- SCS session data (gob, keys sorted)
   expiry INTEGER NOT NULL,                    -- the earlier of the idle and the absolute deadline
-  created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL,
+  user_agent TEXT NOT NULL, ip TEXT NOT NULL  -- user_id, user_agent and ip are copied out of data
 );
 CREATE TABLE api_token (
   id INTEGER PRIMARY KEY,

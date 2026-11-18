@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
@@ -10,7 +9,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"sync"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -27,8 +25,10 @@ type Params struct {
 // DefaultParams are the OWASP minimum for argon2id: 19 MiB, 2 iterations, 1 thread.
 var DefaultParams = Params{Memory: 19 * 1024, Time: 2, Threads: 1, SaltLen: 16, KeyLen: 32}
 
-// maxMemory bounds the memory a stored hash may ask for, so a corrupt row cannot exhaust memory.
-const maxMemory = 1 << 20 // 1 GiB in KiB
+// maxMemory bounds the memory a stored hash may ask for: 16 times the default (304 MiB), room
+// to raise the defaults later. A damaged or hand-edited password_hash with a huge m would
+// otherwise make every login for that account allocate that much, and could crash musicd.
+var maxMemory = 16 * DefaultParams.Memory
 
 var errBadHash = errors.New("auth: malformed password hash")
 
@@ -38,25 +38,28 @@ type Hasher struct {
 	params Params
 	slots  chan struct{}
 
-	dummyMu sync.Mutex
-	dummy   string
+	dummy string // a hash with params, checked for unknown usernames
 }
 
 // NewHasher returns a Hasher with params that runs at most concurrency hashes at once
-// (GOMAXPROCS when concurrency <= 0).
+// (GOMAXPROCS when concurrency <= 0). It hashes a random password once up front, so that
+// logins with an unknown username cost exactly one hash from the first one on.
 func NewHasher(params Params, concurrency int) *Hasher {
 	if concurrency <= 0 {
 		concurrency = runtime.GOMAXPROCS(0)
 	}
-	return &Hasher{params: params, slots: make(chan struct{}, concurrency)}
+	h := &Hasher{params: params, slots: make(chan struct{}, concurrency)}
+	dummy, err := h.Hash(context.Background(), string(randomBytes(16)))
+	if err != nil {
+		panic(err) // only fails on a cancelled context, which Background never is
+	}
+	h.dummy = dummy
+	return h
 }
 
 // Hash returns the PHC string for password, with a new random salt.
 func (h *Hasher) Hash(ctx context.Context, password string) (string, error) {
-	salt := make([]byte, h.params.SaltLen)
-	if _, err := rand.Read(salt); err != nil {
-		return "", err
-	}
+	salt := randomBytes(h.params.SaltLen)
 	key, err := h.derive(ctx, password, salt, h.params.Time, h.params.Memory, h.params.Threads, h.params.KeyLen)
 	if err != nil {
 		return "", err
@@ -83,20 +86,7 @@ func (h *Hasher) Verify(ctx context.Context, password, encoded string) (ok, reha
 
 // VerifyDummy spends as long as Verify on a real hash, for logins with an unknown username.
 func (h *Hasher) VerifyDummy(ctx context.Context, password string) error {
-	h.dummyMu.Lock()
-	if h.dummy == "" {
-		pw := make([]byte, 16)
-		_, _ = rand.Read(pw)
-		d, err := h.Hash(ctx, string(pw))
-		if err != nil {
-			h.dummyMu.Unlock()
-			return err
-		}
-		h.dummy = d
-	}
-	dummy := h.dummy
-	h.dummyMu.Unlock()
-	_, _, err := h.Verify(ctx, password, dummy)
+	_, _, err := h.Verify(ctx, password, h.dummy)
 	return err
 }
 

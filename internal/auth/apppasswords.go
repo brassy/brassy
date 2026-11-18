@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 )
@@ -34,23 +35,20 @@ type AppPassword struct {
 
 // LoadKey reads the app password key from path, creating it (32 random bytes, mode 0600) if it
 // does not exist. Only the server calls it, so the CLI never creates the key as another user.
-func (s *Service) LoadKey(path string) (created bool, err error) {
+//
+// The key is written to a temporary file and then hard-linked into place, which fails if path
+// already exists. So when two processes start at once, one creates the key, the other reads it,
+// and neither can see a half-written file. A new key while app passwords exist is logged,
+// because those passwords no longer work.
+func (s *Service) LoadKey(ctx context.Context, path string) (created bool, err error) {
 	key, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		key = randomBytes(32)
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if err != nil {
-			return false, fmt.Errorf("create %s: %w", path, err)
+		if created, err = createKey(path); err != nil {
+			return false, err
 		}
-		if _, err := f.Write(key); err != nil {
-			_ = f.Close()
-			return false, fmt.Errorf("write %s: %w", path, err)
-		}
-		if err := f.Close(); err != nil {
-			return false, fmt.Errorf("write %s: %w", path, err)
-		}
-		created = true
-	} else if err != nil {
+		key, err = os.ReadFile(path)
+	}
+	if err != nil {
 		return false, err
 	}
 	if len(key) != 32 {
@@ -60,8 +58,49 @@ func (s *Service) LoadKey(path string) (created bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	s.aead, err = cipher.NewGCM(block)
-	return created, err
+	if s.aead, err = cipher.NewGCM(block); err != nil {
+		return false, err
+	}
+	if created {
+		var n int
+		if err := s.db.R.QueryRowContext(ctx, `SELECT count(*) FROM app_password`).Scan(&n); err == nil && n > 0 {
+			s.log.Warn().Str("path", path).Int("app_passwords", n).
+				Msg("created a new secret.key, so existing app passwords no longer work; users must create new ones")
+		}
+	}
+	return created, nil
+}
+
+// createKey writes a new key to path unless one appeared meanwhile; created reports which.
+func createKey(path string) (created bool, err error) {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".secret.key-*")
+	if err != nil {
+		return false, err
+	}
+	defer os.Remove(tmp.Name())
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return false, err
+	}
+	if _, err := tmp.Write(randomBytes(32)); err != nil {
+		_ = tmp.Close()
+		return false, err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return false, err
+	}
+	if err := tmp.Close(); err != nil {
+		return false, err
+	}
+	switch err := os.Link(tmp.Name(), path); {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, fs.ErrExist):
+		return false, nil // another process won
+	default:
+		return false, fmt.Errorf("create %s: %w", path, err)
+	}
 }
 
 // appPasswordAD binds a ciphertext to its row, so it cannot be moved to another row or user.
@@ -132,7 +171,7 @@ type AppPasswordSecret struct {
 }
 
 // AppPasswordSecrets returns the user and all of their app passwords in plain text. Rows that do
-// not decrypt (for example after secret.key was replaced) are skipped.
+// not decrypt (for example after secret.key was replaced) are skipped and logged as warnings.
 func (s *Service) AppPasswordSecrets(ctx context.Context, username string) (User, []AppPasswordSecret, error) {
 	if s.aead == nil {
 		return User{}, nil, ErrNoKey
@@ -154,11 +193,14 @@ func (s *Service) AppPasswordSecrets(ctx context.Context, username string) (User
 			return User{}, nil, err
 		}
 		ns := s.aead.NonceSize()
-		if len(sealed) < ns {
-			continue
+		var plain []byte
+		err := errors.New("too short")
+		if len(sealed) >= ns {
+			plain, err = s.aead.Open(nil, sealed[:ns], sealed[ns:], appPasswordAD(u.ID, id))
 		}
-		plain, err := s.aead.Open(nil, sealed[:ns], sealed[ns:], appPasswordAD(u.ID, id))
 		if err != nil {
+			s.log.Warn().Int64("app_password", id).Str("user", u.Username).
+				Msg("app password does not decrypt; secret.key may have been replaced. Delete it and create a new one")
 			continue
 		}
 		out = append(out, AppPasswordSecret{ID: id, Secret: string(plain)})

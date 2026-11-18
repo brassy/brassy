@@ -89,7 +89,7 @@ func runUser(ctx context.Context, args []string, uio userIO, environ []string) e
 	if err != nil {
 		return err
 	}
-	db, err := store.Open(ctx, filepath.Join(cfg.DataDir, "musicd.db"))
+	db, err := store.OpenTool(ctx, filepath.Join(cfg.DataDir, "musicd.db"))
 	if err != nil {
 		return err
 	}
