@@ -17,9 +17,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - Service files for running musicd in the background: a systemd unit (`deploy/musicd.service`),
   a launchd agent for macOS (`deploy/io.github.tallica.musicd.plist`) and a Compose file
   (`deploy/compose.yaml`). Release archives include them.
+- `musicd user add|passwd|list|delete` manages user accounts from the command line, including in a
+  container with `docker exec`. Accounts are not used for logins yet: that follows with
+  `auth.enabled` (see [docs/AUTH.md](docs/AUTH.md)). The command never migrates an existing
+  database, because a server may be running on it: if the database is from another musicd
+  version, it stops and says to use the binary of the running server.
 
 ### Changed
 
+- Building from source needs Go 1.27 or later.
 - The container build files are now `deploy/Containerfile` and `deploy/Containerfile.release`,
   so they work with Podman as well as Docker.
 

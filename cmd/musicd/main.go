@@ -56,14 +56,30 @@ func run(args []string, stderr io.Writer) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	// The only positional argument is the "user" subcommand. Flags before it that it also
+	// understands (--config, --data) are passed on, so "musicd --config x user list" works.
+	if fs.NArg() > 0 {
+		if fs.Arg(0) != "user" {
+			return fmt.Errorf("unexpected argument %q (the only subcommand is \"user\")", fs.Arg(0))
+		}
+		var userArgs []string
+		if set["config"] {
+			userArgs = append(userArgs, "--config", *cfgFile)
+		}
+		if set["data"] {
+			userArgs = append(userArgs, "--data", *dataDir)
+		}
+		userArgs = append(userArgs, fs.Args()[1:]...)
+		return runUser(context.Background(), userArgs, userIO{stdin: os.Stdin, stdout: os.Stdout, stderr: stderr}, os.Environ())
+	}
 	if *showVer {
 		fmt.Fprintf(stderr, "musicd %s (%s, %s)\n", version.Version, version.Commit, version.Date)
 		return nil
 	}
 
 	overrides := map[string]any{}
-	set := map[string]bool{}
-	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	str := func(flagName, key, val string) {
 		if set[flagName] {
 			overrides[key] = val

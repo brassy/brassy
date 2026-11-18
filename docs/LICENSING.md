@@ -55,18 +55,28 @@ for `web/` (both via `make licenses`). MPL-2.0 is allowed for build tools such a
 | `github.com/disintegration/imaging` | Image resize | MIT |
 | `golang.org/x/text` | Unicode normalization | BSD-3-Clause |
 | `golang.org/x/crypto/argon2` | Password hashing | BSD-3-Clause |
+| `golang.org/x/term` | Hidden password prompt in the CLI | BSD-3-Clause |
+| `github.com/alexedwards/scs/v2` | Web UI sessions | MIT |
+| `github.com/felixge/httpsnoop` | Wrapping response writers without hiding optional interfaces | MIT |
+| `golang.org/x/time/rate` | Login rate limits | BSD-3-Clause |
 | Vue, Vite, Pinia, Vue Router, Tailwind CSS | Frontend | MIT |
 | `@tanstack/vue-query`, `@tanstack/vue-virtual` | Frontend | MIT |
 | `lucide-vue-next` | Icons | ISC |
 
-## 4. ffmpeg
+## 4. Bundled data
+
+| Data | Source | License |
+|---|---|---|
+| `internal/auth/common_passwords.txt` (hashes of common passwords, to refuse them) | [SecLists](https://github.com/danielmiessler/SecLists) `Passwords/Common-Credentials/10k-most-common.txt` | MIT (notice kept in the file) |
+
+## 5. ffmpeg
 
 ffmpeg is LGPL or GPL depending on the build. We **never link or bundle it**. We call a user-installed
 `ffmpeg` binary as a separate process over pipes, which is ordinary "mere aggregation". The Docker
 image may include the distribution's ffmpeg package as a separate program. The image notes that ffmpeg
 keeps its own license, and the image ships the ffmpeg license text.
 
-## 5. Trademarks
+## 6. Trademarks
 
 "WiiM", "LinkPlay", "Squeezebox", "Subsonic", "DLNA" and "UPnP" are trademarks of
 their respective owners. We use them only descriptively, to say what we are compatible with. We don't

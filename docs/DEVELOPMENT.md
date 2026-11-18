@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Go 1.24+
+- Go 1.27+
 - Node.js 22 LTS with pnpm (or npm)
 - Optional: `ffmpeg` and `ffprobe` (needed for transcoding and for generating test fixtures)
 - Optional: `golangci-lint`, `go-licenses`, `goreleaser`, `git-cliff`

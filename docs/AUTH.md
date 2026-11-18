@@ -1,0 +1,352 @@
+# Authentication
+
+Status: **partly implemented.** Step 1 of the [implementation order](#implementation-order) is
+done: the schema, password hashing, the account store and the `musicd user` CLI. Logins over
+HTTP (steps 2–4) are not, so `auth.enabled` has no effect yet. This note describes how user
+accounts and logins will work when `auth.enabled` is on. Once it is built, this file becomes the reference, and
+[API.md](API.md), [DATA_MODEL.md](DATA_MODEL.md) and [PROTOCOLS.md](PROTOCOLS.md) take over the details.
+
+## Goals
+
+- Stop anyone on the network from using the web UI, the REST API and the OpenSubsonic API without logging in.
+- Keep every network player working: UPnP renderers, Slimproto players and the WiiM Home app cannot log in.
+- Upgrading must not lock anyone out. `auth.enabled` stays `false` by default, and with it off,
+  musicd behaves exactly as it does today.
+- Recovering from a forgotten password must not need SQL.
+- Use maintained libraries where they fit instead of writing our own: `golang.org/x/crypto`
+  (argon2id) and `golang.org/x/term` (hidden password prompt), both BSD-3-Clause from the Go team,
+  [SCS](https://github.com/alexedwards/scs) (MIT) for web UI sessions, httpsnoop (MIT) for wrapping
+  response writers, and `golang.org/x/time/rate`
+  (BSD-3-Clause) for the login limits. Frameworks such as Authboss were considered and left out:
+  they are built around email sign-up and recovery and server-rendered pages, and do not cover
+  Subsonic app passwords.
+
+Not goals for now: OIDC, LDAP, logins via a reverse proxy's auth header, per-user libraries, and
+per-user stars, ratings, history and playlists (see [Open questions](#open-questions)).
+
+## What needs a login
+
+| Surface | With `auth.enabled: true` |
+|---|---|
+| Web UI (`/`, static files) | The HTML and JS load without a login, so the login page can render. All data comes from `/api/v1` |
+| REST API `/api/v1/*` | Session cookie or API token, except `/auth/login`, `/auth/setup` and `/auth/status` |
+| WebSocket `/api/v1/events` | Session cookie or API token, checked on upgrade |
+| OpenSubsonic `/rest/*` | App password or API token (see [OpenSubsonic](#opensubsonic)) |
+| `/stream/{id}`, `/art/{id}` | **Open**, with `lan_only` as today. Renderers and the browser's `<audio>` element cannot send credentials |
+| UPnP (`/desc.xml`, `/ctl/*`, `/upnp/event/*`, MediaServer) | **Open**. Control points and renderers have no way to log in |
+| Slimproto (`/jsonrpc.js`, `/music/{id}/{file}`, TCP 3483) | **Open**, with `lan_only`. The WiiM Home app and players cannot log in |
+| `/healthz` | **Open** |
+
+Anyone on the LAN can therefore still browse the library over UPnP and stream a track whose ID they
+know. That is inherent in the protocols. `upnp.mediaserver: false` turns off browsing over UPnP.
+
+## Users and roles
+
+There are two roles:
+
+- **admin:** everything, including settings, scans, users and other users' sessions and tokens.
+- **user:** browse, search, play on any player, manage the queue, star and rate, manage playlists,
+  and manage their own password, sessions, tokens and app passwords.
+
+The library, stars, ratings, play history and playlists are shared by all users, as they are today.
+Roles control what someone may change, not what they see.
+
+Usernames are 1–64 characters and case-insensitive. They are stored NFC-normalized as typed, and
+compared through `username_key`: the Unicode case folding of the NFC form, computed in Go,
+because SQLite's `COLLATE NOCASE` folds only ASCII (it would let "Zoé" and "ZOÉ" be two accounts).
+Names of API tokens and app passwords are 1–100 characters; longer ones are refused, not cut.
+
+Passwords are 8–1024 characters (counted after NFC normalization), with no composition rules. A
+password is refused if it equals the username or appears on a built-in list of common passwords
+(a few thousand entries from a permissively licensed list on the [LICENSING.md](LICENSING.md)
+allowlist, embedded in the binary). NIST SP 800-63B rev. 4 asks for at least 15 characters when a
+password is the only factor. musicd keeps 8 on purpose: it is a home server on a LAN with rate-limited
+logins, and long minimums mostly lead to passwords written on a note next to the NAS.
+
+## Passwords
+
+- Hashed with **argon2id**: memory 19 MiB, 2 iterations, parallelism 1, a 16-byte random salt and a 32-byte
+  key (the OWASP minimum, so it is cheap enough for a Raspberry Pi or a NAS).
+- Stored as a PHC string (`$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>`), so the parameters can
+  be raised later. A successful login with older parameters re-hashes the password.
+- Compared in constant time. An unknown username is still hashed against a dummy hash made with the
+  current parameters, so a login takes as long whether or not the user exists.
+- At most `GOMAXPROCS` hashes run at once; further logins wait their turn (and give up when the
+  request is cancelled). Without the cap, 100 parallel logins would need about 2 GB of memory.
+- Changing your password needs the current one. It signs out all your other sessions.
+
+## Web UI sessions
+
+Sessions are handled by SCS (`github.com/alexedwards/scs/v2`), with a small store of our own on
+the `login_session` table, because SCS's SQLite stores need CGO. musicd wraps handlers in its own
+`LoadAndSave` (built on SCS's `Load` and `Commit`) rather than SCS's, because SCS takes the
+cookie's `Secure` flag from a fixed setting, and musicd decides it per request.
+
+- `POST /api/v1/auth/login` with `{ username, password }` creates a session and sets the cookie
+  `musicd_session`: 32 random bytes, base64url-encoded, with `HttpOnly`, `SameSite=Lax` and `Path=/`.
+  musicd serves plain HTTP, so the cookie gets `Secure` only when a reverse proxy sends
+  `X-Forwarded-Proto: https`. A forged header can only stop that client's own cookie from being sent, so the proxy need not be trusted.
+- The database stores only the SHA-256 of the token (SCS `HashTokenInStore`), so a copy of the
+  database cannot be used to log in.
+- A session expires after **30 days without use** (SCS `IdleTimeout`), and in any case **1 year
+  after login** (SCS `Lifetime`). SCS saves the session on every request to move the idle
+  deadline; the store rewrites the row only when the session data changed or the deadline moved by
+  at least an hour, so ordinary requests do not each write to the database. There is no "remember me" choice.
+- A login always creates a new session token (SCS `RenewToken`); a token sent with the login
+  request is discarded, not promoted.
+- The session data holds the user ID, the user agent and the IP at login. The store copies them
+  into columns, so a user's sessions can be listed and signed out together. Gob writes maps in
+  random order, so the session data is encoded with its keys sorted: an unchanged session then
+  always encodes to the same bytes, which is what "the data changed" compares. A row that does
+  not decode (from an older or newer encoding) is deleted and the user is asked to log in again.
+- The session middleware wraps `/api/v1` and its WebSocket only; `/stream`, `/art`, UPnP,
+  Slimproto and `/rest` never see it. Its response writer is wrapped with
+  [httpsnoop](https://github.com/felixge/httpsnoop) (MIT), which saves the session before any
+  write, flush, `ReadFrom` or hijack, and offers exactly the optional interfaces
+  (`http.Flusher`, `http.Hijacker`, …) that the writer underneath has.
+- `POST /api/v1/auth/logout` deletes the current session. The account page lists sessions (device,
+  IP, last used) and can sign any of them out.
+- Sessions are server-side, not JWTs: there is one server and it already has a database, and
+  revoking a session must take effect at once.
+
+### Cross-site requests
+
+Cookies alone would let another site make a logged-in browser send requests. Another site could
+also log a browser into an account of its choosing, or submit the setup form. So, for every
+request to `/api/v1`, logged in or not:
+
+- Every method except `GET`, `HEAD` and `OPTIONS` is refused with `403` unless `Sec-Fetch-Site` is
+  `same-origin` or `none`. Browsers that do not send that header must send an `Origin` whose host
+  matches `Host`. Requests with neither header come from non-browser clients and are allowed.
+  This is what Go's `http.CrossOriginProtection` (added in Go 1.25) does, so musicd uses it rather
+  than its own check. The dev server's
+  `localhost` origins are added as trusted origins.
+- The WebSocket upgrade checks `Origin` the same way.
+- `GET` handlers never change state, so the check above is enough.
+
+Requests that carry `Authorization: Bearer` are not affected, because browsers never attach that header on their own.
+
+### Response headers
+
+Responses from `/api/v1/auth/*` and `/api/v1/me/*` carry `Cache-Control: no-store`. Every web UI
+and API response carries `Content-Security-Policy: frame-ancestors 'none'` and
+`X-Frame-Options: DENY`, so no other site can show the UI inside a frame and trick a user into clicking through it.
+
+### Plain HTTP
+
+musicd serves plain HTTP. Without a TLS reverse proxy in front, passwords, session cookies and
+Subsonic credentials cross the LAN in clear text, readable by anyone who can capture the traffic. For access
+from outside the home network, use a reverse proxy with TLS.
+
+## API tokens
+
+- For scripts and other tools: `Authorization: Bearer musicd_<43 base64url chars>` (32 random bytes).
+  The `musicd_` prefix makes leaked tokens easy to find with secret scanners.
+- The token is shown once, when it is created. The database stores its SHA-256, a name, the
+  creation time and the last-used time.
+- A token acts as its user, with the user's role. Tokens are listed and revoked on the account page.
+- A token can also be used as an OpenSubsonic `apiKey` (see below).
+
+## OpenSubsonic
+
+The Subsonic token login sends `t = md5(password + salt)`, so the server needs the password in
+plain text, which argon2id hashes cannot give. Subsonic apps therefore never use the account password.
+Each user creates credentials for them on the account page instead:
+
+- **App passwords**, for apps that only support username and password (Substreamer, most older apps).
+  musicd generates them (20 random characters, shown once) and names them after the app. The app
+  logs in with the account's username and the app password, as `p=`, `p=enc:…` or `t` plus `s`.
+  musicd tries each of the user's app passwords, so a user can have one per app and revoke one
+  without affecting the others.
+- **API tokens** as `apiKey=`, for apps that support the OpenSubsonic
+  `apiKeyAuthentication` extension.
+
+App passwords are stored encrypted with AES-256-GCM, with a random 96-bit nonce per value. The
+additional authenticated data is the user ID and the row ID, so an encrypted value copied into another
+row or another user's row fails to decrypt. The key is in `<data_dir>/secret.key` (32 random bytes,
+mode `0600`, created on first start). A copied database alone does not reveal them. Anyone who can
+read the whole data directory can, which is no worse than what they could already read there.
+
+`secret.key` must be backed up together with the database. If it is lost, musicd creates a new
+key, every app password stops working, and users have to create new ones. Accounts, sessions and
+API tokens are not affected. musicd logs a warning at startup when it creates a key while app
+passwords exist, and once per run for each app password that does not decrypt (by its ID and the
+user ID, not the username).
+
+The key is written to a temporary file and hard-linked into place, which fails if it already
+exists, so two processes starting at once on the same data directory end up with the same key.
+On filesystems without hard links (FAT, exFAT, some network mounts: the link fails with
+`ENOTSUP`, `EOPNOTSUPP`, `ENOSYS` or `EPERM`) it is created with an exclusive create instead; any
+other link error is reported as it is. A process that finds the key still being written waits
+briefly, and creates the key itself if the other process gives up and removes the file.
+
+Subsonic credentials arrive in the query string (`p`, `t`, `s`, `apiKey`). Request logs record
+only the path, never the query string, so they never contain credentials.
+
+Calls without valid credentials get the Subsonic errors that `/rest` returns today (`40` wrong
+credentials, `44` invalid API key).
+
+With `auth.enabled: false`, `subsonic.username`, `subsonic.password` and `subsonic.api_key` work
+as today. With it on, they are ignored with a warning at startup, and `subsonic.enabled` no longer
+requires them.
+
+## First user and recovery
+
+- **Setup page:** with auth on and no users yet, `GET /api/v1/auth/status` returns
+  `{ "setup": true }`, every other API call returns `401` with the code `setup_required`, and the web UI shows a
+  "Create the admin account" page. `POST /api/v1/auth/setup` creates the first admin and logs in.
+  It answers only while there are no users, and only with the **setup code**: while there are no
+  users, musicd generates a code at each start (8 characters from an unambiguous alphabet, kept in
+  memory only) and logs it at `warn`, together with the setup URL. The setup page asks for the code.
+  A wrong code counts as a failed login. This keeps the setup page from being claimed by someone
+  else first: through a reverse proxy, where every request comes from the proxy's address, or by a web page
+  using DNS rebinding to reach musicd under its own domain name. The check for "no users" and the insert run in one transaction, so two
+  setup requests cannot both succeed.
+- **CLI**, which writes to the database directly and works while the server runs, including in a container with `docker exec`:
+
+  ```sh
+  musicd user add <name> [--admin]    # prompts for the password twice
+  musicd user passwd <name>           # sets a new password and signs out all sessions
+  musicd user list
+  musicd user delete <name>
+  ```
+
+  Without a terminal, the password is read from the first line of standard input. The commands load
+  the same config as the server, so `--config`, `--data` and `MUSICD_*` apply.
+
+  The server takes flags only; the one positional argument is `user`, which switches to these
+  subcommands. `--config` and `--data` work before or after it (`musicd --config x user list`).
+  The CLI never creates `secret.key`; only the server does, so a `docker exec` as another user
+  cannot leave a key file the server cannot read.
+
+  The CLI never migrates an existing database, because a server may be running on it. If the
+  database's schema version differs from the binary's, it stops with an error that says to use
+  the musicd binary of the running server. A database that does not exist yet, or an empty file,
+  is created and migrated.
+- The last admin cannot be deleted or made a plain user.
+- As a last resort, `auth.enabled: false` turns logins off without touching the accounts.
+
+## Failed logins
+
+Failed logins are counted in memory over a 15-minute window, with two limits:
+
+- **Per source IP and username:** after 10 failures, that IP gets `429` with `Retry-After` for that
+  username until the window passes.
+- **Per source IP:** after 50 failures across all usernames, that IP gets `429` for every login.
+
+There is deliberately no limit per username alone. It would let anyone lock a user out by failing
+logins under their name, and for `/rest` it would break apps that are already working, because
+Subsonic apps send their credentials with every request. Requests from an IP that is not over a
+limit are never refused, and a successful login resets the count for that IP and username.
+
+The same limits apply to the web login, the setup endpoint and `/rest` logins. Failures are logged
+at `warn` with the IP and whether the username exists, never the password or the username itself
+(people sometimes type their password into the username field).
+
+### Client IP behind a reverse proxy
+
+Behind a reverse proxy, every request comes from the proxy's address, so one attacker could use up
+the per-IP limit for everyone. `http.trusted_proxies` (a list of IPs or CIDRs, empty by default)
+names the proxies. Only for requests from those addresses does musicd take the client IP from
+`X-Forwarded-For`: the rightmost address that is not itself a trusted proxy. The same client IP is
+used for rate limits, the session list and logs. `lan_only` keeps checking the direct peer
+address, as it does today.
+
+## Data model
+
+The `user` table from the first migration was never written to, so migration `00006_auth.sql`
+drops and recreates it rather than altering it (SQLite cannot drop its `UNIQUE subsonic_api_key` column).
+`session` is taken by playback sessions, so login sessions are `login_session`.
+
+```sql
+CREATE TABLE user (
+  id INTEGER PRIMARY KEY,
+  username TEXT NOT NULL,                     -- NFC, as typed
+  username_key TEXT NOT NULL UNIQUE,          -- Unicode case-folded username, for uniqueness and lookups
+  password_hash TEXT NOT NULL,                -- argon2id PHC string
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  password_changed_at INTEGER NOT NULL        -- when the password last changed (not when it was re-hashed)
+);
+CREATE TABLE login_session (
+  token_hash TEXT PRIMARY KEY,                -- SHA-256 of the cookie value, base64url (as SCS hashes it)
+  user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  data BLOB NOT NULL,                         -- SCS session data (gob, keys sorted)
+  expiry INTEGER NOT NULL,                    -- the earlier of the idle and the absolute deadline
+  created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL,
+  user_agent TEXT NOT NULL, ip TEXT NOT NULL  -- user_id, user_agent and ip are copied out of data
+);
+CREATE TABLE api_token (
+  id INTEGER PRIMARY KEY,
+  token_hash BLOB NOT NULL UNIQUE,            -- SHA-256 of the token
+  user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, created_at INTEGER NOT NULL, last_used_at INTEGER
+);
+CREATE TABLE app_password (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  secret BLOB NOT NULL,                       -- AES-256-GCM: nonce || ciphertext
+  created_at INTEGER NOT NULL, last_used_at INTEGER
+);
+```
+
+Expired sessions are deleted at startup and once a day.
+
+## API
+
+All under `/api/v1`. Errors use the usual shape: `401 unauthorized`, `401 setup_required`,
+`403 forbidden` (wrong role or cross-site request) and `429 too_many_attempts`.
+
+| Method | Path | Who | Notes |
+|---|---|---|---|
+| GET | `/auth/status` | anyone | `{ enabled, setup, user? }`. The web UI calls it on load |
+| POST | `/auth/setup` | anyone with the setup code, no users yet | `{ code, username, password }` → creates an admin and a session |
+| POST | `/auth/login` | anyone | `{ username, password }` → `204`, sets the cookie |
+| POST | `/auth/logout` | logged in | Deletes the current session |
+| GET/PUT | `/me` | logged in | `PUT /me/password` with `{ current, new }` |
+| GET/DELETE | `/me/sessions`, `/me/sessions/{id}` | logged in | `id` is a short prefix of the token hash |
+| GET/POST/DELETE | `/me/tokens`, `/me/tokens/{id}` | logged in | `POST { name }` returns the token once |
+| GET/POST/DELETE | `/me/app-passwords`, `/me/app-passwords/{id}` | logged in | `POST { name }` returns the password once |
+| GET/POST | `/users` | admin | `POST { username, password, admin }` |
+| PUT/DELETE | `/users/{id}` | admin | Rename, reset the password, change the role. Refuses to remove the last admin |
+
+The existing admin endpoints (`/scan` writes, `PUT /settings`, `/system`) need the admin role.
+Everything else needs any logged-in user. These replace the placeholder `/users` and `/tokens`
+rows in API.md, and `api/openapi.yaml` gains the new endpoints.
+
+## Web UI
+
+- A login page and a first-run setup page, outside the normal layout. The setup page asks for the
+  setup code and says where to find it (the server log, or `docker logs`).
+- On load, the app calls `/auth/status`. Any `401` from the API or the WebSocket sends the user to the
+  login page and returns them to where they were afterwards.
+- An **Account** page: change password, sessions, API tokens and app passwords, with a copy button
+  and a "shown only once" warning for new secrets.
+- A **Users** page for admins.
+- The top bar shows who is logged in and a sign-out item. Admin-only controls are hidden from plain users.
+
+## Implementation order
+
+1. Migration, password hashing (with the concurrency cap and the common-password list), the store
+   layer and the `musicd user` CLI, with tests.
+2. Middleware for `/api/v1` and the WebSocket (session cookie, bearer
+   token, roles, `http.CrossOriginProtection`, response headers), `http.trusted_proxies`, the rate
+   limiter, the setup code, `/auth/*` and `/me/*`. Tests run the existing REST suite with auth both on and off.
+3. App passwords and tokens in `/rest`. Tests cover each login method, and a known-good
+   `t`/`s` pair from the Subsonic spec.
+4. Web UI: login, setup, account and users pages.
+5. Docs: API.md, DATA_MODEL.md, PROTOCOLS.md, ARCHITECTURE.md (Security), the user guide and the changelog.
+
+Each step leaves `auth.enabled: false` working as today, so the steps can be merged one at a time.
+
+## Open questions
+
+- **Per-user data.** Stars, ratings, play history and playlists stay shared. Making them per-user
+  would add a `user_id` to those tables and change which user a Subsonic scrobble is counted for.
+  Better decided after people have used multiple accounts.
+- **Players and users.** Any logged-in user can control any player. Restricting players per user is
+  possible later, but it is unclear whether a household wants it.
+- **Signed stream URLs.** `/stream` and `/art` could take a short-lived signature in the URL, so
+  they stay usable by renderers without being open to anyone on the LAN. That needs care, because
+  renderers keep URLs for a long time (gapless next-track URLs, restarts that resume playback).
