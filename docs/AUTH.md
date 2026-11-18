@@ -45,7 +45,13 @@ The library, stars, ratings, play history and playlists are shared by all users,
 Roles control what someone may change, not what they see.
 
 Usernames are 1–64 characters, case-insensitive (stored NFC-normalized, compared with `COLLATE NOCASE`).
-Passwords are 8–1024 characters, with no composition rules.
+
+Passwords are 8–1024 characters (counted after NFC normalization), with no composition rules. A
+password is refused if it equals the username or appears on a built-in list of common passwords
+(a few thousand entries from a permissively licensed list on the [LICENSING.md](LICENSING.md)
+allowlist, embedded in the binary). NIST SP 800-63B rev. 4 asks for at least 15 characters when a
+password is the only factor. musicd keeps 8 on purpose: it is a home server on a LAN with rate-limited
+logins, and long minimums mostly lead to passwords written on a note next to the NAS.
 
 ## Passwords
 
@@ -53,8 +59,10 @@ Passwords are 8–1024 characters, with no composition rules.
   key (the OWASP minimum, so it is cheap enough for a Raspberry Pi or a NAS).
 - Stored as a PHC string (`$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>`), so the parameters can
   be raised later. A successful login with older parameters re-hashes the password.
-- Compared in constant time. An unknown username is still hashed against a dummy hash, so a login
-  takes as long whether or not the user exists.
+- Compared in constant time. An unknown username is still hashed against a dummy hash made with the
+  current parameters, so a login takes as long whether or not the user exists.
+- At most `GOMAXPROCS` hashes run at once; further logins wait their turn (and give up when the
+  request is cancelled). Without the cap, 100 parallel logins would need about 2 GB of memory.
 - Changing your password needs the current one. It signs out all your other sessions.
 
 ## Web UI sessions
@@ -64,8 +72,9 @@ Passwords are 8–1024 characters, with no composition rules.
   musicd serves plain HTTP, so the cookie gets `Secure` only when a reverse proxy sends
   `X-Forwarded-Proto: https`. A forged header can only stop that client's own cookie from being sent, so the proxy need not be trusted.
 - The database stores only the SHA-256 of the token, so a copy of the database cannot be used to log in.
-- A session expires after **30 days without use**. `last_seen_at` is written at most once an hour.
-  There is no "remember me" choice.
+- A session expires after **30 days without use**, and in any case **1 year after login**.
+  `last_seen_at` is written at most once an hour. There is no "remember me" choice.
+- A login always creates a new session token; a cookie sent with the login request is ignored.
 - `POST /api/v1/auth/logout` deletes the current session. The account page lists sessions (device,
   IP, last used) and can sign any of them out.
 - Sessions are server-side, not JWTs: there is one server and it already has a database, and
@@ -73,16 +82,32 @@ Passwords are 8–1024 characters, with no composition rules.
 
 ### Cross-site requests
 
-Cookies alone would let another site make a logged-in browser send requests. For requests
-authenticated by cookie:
+Cookies alone would let another site make a logged-in browser send requests. Another site could
+also log a browser into an account of its choosing, or submit the setup form. So, for every
+request to `/api/v1`, logged in or not:
 
 - Every method except `GET`, `HEAD` and `OPTIONS` is refused with `403` unless `Sec-Fetch-Site` is
   `same-origin` or `none`. Browsers that do not send that header must send an `Origin` whose host
-  matches `Host`.
-- The WebSocket upgrade checks `Origin` the same way. The dev-server patterns for `localhost`
-  stay as they are.
+  matches `Host`. Requests with neither header come from non-browser clients and are allowed.
+  This is what Go's `http.CrossOriginProtection` (Go 1.25) does, so musicd uses it rather than its
+  own check, which means raising the `go` directive in `go.mod` to 1.25. The dev server's
+  `localhost` origins are added as trusted origins.
+- The WebSocket upgrade checks `Origin` the same way.
+- `GET` handlers never change state, so the check above is enough.
 
 Requests that carry `Authorization: Bearer` are not affected, because browsers never attach that header on their own.
+
+### Response headers
+
+Responses from `/api/v1/auth/*` and `/api/v1/me/*` carry `Cache-Control: no-store`. Every web UI
+and API response carries `Content-Security-Policy: frame-ancestors 'none'` and
+`X-Frame-Options: DENY`, so no other site can show the UI inside a frame and trick a user into clicking through it.
+
+### Plain HTTP
+
+musicd serves plain HTTP. Without a TLS reverse proxy in front, passwords, session cookies and
+Subsonic credentials cross the LAN in clear text, readable by anyone who can capture the traffic. For access
+from outside the home network, use a reverse proxy with TLS.
 
 ## API tokens
 
@@ -107,10 +132,18 @@ Each user creates credentials for them on the account page instead:
 - **API tokens** as `apiKey=`, for apps that support the OpenSubsonic
   `apiKeyAuthentication` extension.
 
-App passwords are stored encrypted with AES-256-GCM. The key is in `<data_dir>/secret.key` (32
-random bytes, mode `0600`, created on first start). A copied database alone does not reveal them.
-Anyone who can read the whole data directory can, which is no worse than what they could already
-read there.
+App passwords are stored encrypted with AES-256-GCM, with a random 96-bit nonce per value. The
+additional authenticated data is the user ID and the row ID, so an encrypted value copied into another
+row or another user's row fails to decrypt. The key is in `<data_dir>/secret.key` (32 random bytes,
+mode `0600`, created on first start). A copied database alone does not reveal them. Anyone who can
+read the whole data directory can, which is no worse than what they could already read there.
+
+`secret.key` must be backed up together with the database. If it is lost, musicd creates a new
+key, every app password stops working, and users have to create new ones. Accounts, sessions and
+API tokens are not affected.
+
+Subsonic credentials arrive in the query string (`p`, `t`, `s`, `apiKey`). Request logs record
+only the path, never the query string, so they never contain credentials.
 
 Calls without valid credentials get the Subsonic errors that `/rest` returns today (`40` wrong
 credentials, `44` invalid API key).
@@ -124,7 +157,13 @@ requires them.
 - **Setup page:** with auth on and no users yet, `GET /api/v1/auth/status` returns
   `{ "setup": true }`, every other API call returns `401` with the code `setup_required`, and the web UI shows a
   "Create the admin account" page. `POST /api/v1/auth/setup` creates the first admin and logs in.
-  It answers only requests from private (RFC 1918, loopback, link-local or ULA) addresses, and only while there are no users.
+  It answers only while there are no users, and only with the **setup code**: while there are no
+  users, musicd generates a code at each start (8 characters from an unambiguous alphabet, kept in
+  memory only) and logs it at `warn`, together with the setup URL. The setup page asks for the code.
+  A wrong code counts as a failed login. This keeps the setup page from being claimed by someone
+  else first: through a reverse proxy, where every request comes from the proxy's address, or by a web page
+  using DNS rebinding to reach musicd under its own domain name. The check for "no users" and the insert run in one transaction, so two
+  setup requests cannot both succeed.
 - **CLI**, which writes to the database directly and works while the server runs, including in a container with `docker exec`:
 
   ```sh
@@ -143,10 +182,29 @@ requires them.
 
 ## Failed logins
 
-Failed logins are counted in memory, per source IP and per username, over a 15-minute window.
-After 10 failures, that IP or username gets `429` with `Retry-After` until the window passes. Successful
-logins do not reset another IP's count. The same limits apply to the web login, the setup endpoint and `/rest` logins.
-Failures are logged at `warn` with the username and IP, never the password.
+Failed logins are counted in memory over a 15-minute window, with two limits:
+
+- **Per source IP and username:** after 10 failures, that IP gets `429` with `Retry-After` for that
+  username until the window passes.
+- **Per source IP:** after 50 failures across all usernames, that IP gets `429` for every login.
+
+There is deliberately no limit per username alone. It would let anyone lock a user out by failing
+logins under their name, and for `/rest` it would break apps that are already working, because
+Subsonic apps send their credentials with every request. Requests from an IP that is not over a
+limit are never refused, and a successful login resets the count for that IP and username.
+
+The same limits apply to the web login, the setup endpoint and `/rest` logins. Failures are logged
+at `warn` with the IP and whether the username exists, never the password or the username itself
+(people sometimes type their password into the username field).
+
+### Client IP behind a reverse proxy
+
+Behind a reverse proxy, every request comes from the proxy's address, so one attacker could use up
+the per-IP limit for everyone. `http.trusted_proxies` (a list of IPs or CIDRs, empty by default)
+names the proxies. Only for requests from those addresses does musicd take the client IP from
+`X-Forwarded-For`: the rightmost address that is not itself a trusted proxy. The same client IP is
+used for rate limits, the session list and logs. `lan_only` keeps checking the direct peer
+address, as it does today.
 
 ## Data model
 
@@ -193,7 +251,7 @@ All under `/api/v1`. Errors use the usual shape: `401 unauthorized`, `401 setup_
 | Method | Path | Who | Notes |
 |---|---|---|---|
 | GET | `/auth/status` | anyone | `{ enabled, setup, user? }`. The web UI calls it on load |
-| POST | `/auth/setup` | anyone, LAN, no users yet | `{ username, password }` → creates an admin and a session |
+| POST | `/auth/setup` | anyone with the setup code, no users yet | `{ code, username, password }` → creates an admin and a session |
 | POST | `/auth/login` | anyone | `{ username, password }` → `204`, sets the cookie |
 | POST | `/auth/logout` | logged in | Deletes the current session |
 | GET/PUT | `/me` | logged in | `PUT /me/password` with `{ current, new }` |
@@ -209,7 +267,8 @@ rows in API.md, and `api/openapi.yaml` gains the new endpoints.
 
 ## Web UI
 
-- A login page and a first-run setup page, outside the normal layout.
+- A login page and a first-run setup page, outside the normal layout. The setup page asks for the
+  setup code and says where to find it (the server log, or `docker logs`).
 - On load, the app calls `/auth/status`. Any `401` from the API or the WebSocket sends the user to the
   login page and returns them to where they were afterwards.
 - An **Account** page: change password, sessions, API tokens and app passwords, with a copy button
@@ -219,9 +278,11 @@ rows in API.md, and `api/openapi.yaml` gains the new endpoints.
 
 ## Implementation order
 
-1. Migration, password hashing, the store layer and the `musicd user` CLI, with tests.
-2. Middleware for `/api/v1` and the WebSocket (session cookie, bearer token, roles, cross-site check),
-   `/auth/*` and `/me/*`. Tests run the existing REST suite with auth both on and off.
+1. Migration, password hashing (with the concurrency cap and the common-password list), the store
+   layer and the `musicd user` CLI, with tests.
+2. Raise `go.mod` to Go 1.25. Middleware for `/api/v1` and the WebSocket (session cookie, bearer
+   token, roles, `http.CrossOriginProtection`, response headers), `http.trusted_proxies`, the rate
+   limiter, the setup code, `/auth/*` and `/me/*`. Tests run the existing REST suite with auth both on and off.
 3. App passwords and tokens in `/rest`. Tests cover each login method, and a known-good
    `t`/`s` pair from the Subsonic spec.
 4. Web UI: login, setup, account and users pages.
