@@ -96,7 +96,11 @@ cookie's `Secure` flag from a fixed setting, and musicd decides it per request.
 - The session data holds the user ID, the user agent and the IP at login. The store copies them
   into columns, so a user's sessions can be listed and signed out together. Gob writes maps in
   random order, so the session data is encoded with its keys sorted: an unchanged session then
-  always encodes to the same bytes, which is what "the data changed" compares.
+  always encodes to the same bytes, which is what "the data changed" compares. A row that does
+  not decode (from an older or newer encoding) is deleted and the user is asked to log in again.
+- The session middleware wraps `/api/v1` and its WebSocket only; `/stream`, `/art`, UPnP,
+  Slimproto and `/rest` never see it. Its response writer passes `Flush`, `ReadFrom` and `Hijack`
+  through, saving the session first.
 - `POST /api/v1/auth/logout` deletes the current session. The account page lists sessions (device,
   IP, last used) and can sign any of them out.
 - Sessions are server-side, not JWTs: there is one server and it already has a database, and
@@ -163,10 +167,13 @@ read the whole data directory can, which is no worse than what they could alread
 `secret.key` must be backed up together with the database. If it is lost, musicd creates a new
 key, every app password stops working, and users have to create new ones. Accounts, sessions and
 API tokens are not affected. musicd logs a warning at startup when it creates a key while app
-passwords exist, and each time a login meets an app password that does not decrypt.
+passwords exist, and once per run for each app password that does not decrypt (by its ID and the
+user ID, not the username).
 
 The key is written to a temporary file and hard-linked into place, which fails if it already
 exists, so two processes starting at once on the same data directory end up with the same key.
+On filesystems without hard links (FAT, exFAT, some network mounts) it is created with an
+exclusive create instead, and a process that finds it still being written waits briefly.
 
 Subsonic credentials arrive in the query string (`p`, `t`, `s`, `apiKey`). Request logs record
 only the path, never the query string, so they never contain credentials.
@@ -209,7 +216,8 @@ requires them.
 
   The CLI never migrates an existing database, because a server may be running on it. If the
   database's schema version differs from the binary's, it stops with an error that says to use
-  the musicd binary of the running server. A database that does not exist yet is created.
+  the musicd binary of the running server. A database that does not exist yet, or an empty file,
+  is created and migrated.
 - The last admin cannot be deleted or made a plain user.
 - As a last resort, `auth.enabled: false` turns logins off without touching the accounts.
 

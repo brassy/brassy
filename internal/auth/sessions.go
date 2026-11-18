@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"context"
@@ -9,6 +10,8 @@ import (
 	"encoding/base64"
 	"encoding/gob"
 	"errors"
+	"io"
+	"net"
 	"net/http"
 	"slices"
 	"time"
@@ -114,7 +117,35 @@ func (sw *sessionWriter) Write(b []byte) (int, error) {
 	return sw.ResponseWriter.Write(b)
 }
 
-// Unwrap lets http.ResponseController reach the underlying writer (flushing, WebSocket hijacking).
+// The methods below pass the optional ResponseWriter interfaces through, saving the session
+// first wherever the header could go out. http.ResponseController looks for FlushError and
+// Hijack on the writer itself before it unwraps, so it goes through these too.
+
+// ReadFrom keeps io.Copy's fast path (sendfile) for handlers that copy files.
+func (sw *sessionWriter) ReadFrom(r io.Reader) (int64, error) {
+	sw.saveOnce()
+	if rf, ok := sw.ResponseWriter.(io.ReaderFrom); ok {
+		return rf.ReadFrom(r)
+	}
+	return io.Copy(struct{ io.Writer }{sw.ResponseWriter}, r)
+}
+
+func (sw *sessionWriter) Flush() { _ = sw.FlushError() }
+
+func (sw *sessionWriter) FlushError() error {
+	sw.saveOnce()
+	return http.NewResponseController(sw.ResponseWriter).Flush()
+}
+
+// Hijack saves the session (to the store; a hijacking handler writes its own response, so the
+// cookie reaches the client only if that handler sent the header first, as WebSocket upgrades do).
+func (sw *sessionWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	sw.saveOnce()
+	return http.NewResponseController(sw.ResponseWriter).Hijack()
+}
+
+// Unwrap lets http.ResponseController reach the underlying writer for everything else
+// (deadlines, full duplex).
 func (sw *sessionWriter) Unwrap() http.ResponseWriter { return sw.ResponseWriter }
 
 // Session describes a web UI login for the session list. ID is the start of the stored token
@@ -284,6 +315,12 @@ func (sessionCodec) Decode(b []byte) (time.Time, map[string]any, error) {
 	return d.Deadline, values, nil
 }
 
+// decodes reports whether data is session data this musicd can read.
+func decodes(data []byte) bool {
+	_, _, err := sessionCodec{}.Decode(data)
+	return err == nil
+}
+
 var errSessionWithoutUser = errors.New("auth: session has no user")
 
 // sessionStore is an scs.CtxStore on the login_session table. SCS hands it the SHA-256 of each
@@ -296,6 +333,9 @@ type sessionStore struct {
 
 var _ scs.CtxStore = (*sessionStore)(nil)
 
+// FindCtx returns a session's data. A row that does not decode (written by an older or newer
+// encoding of the session data) is deleted and reported as not found, so the user is asked to
+// log in again instead of every request failing.
 func (st *sessionStore) FindCtx(ctx context.Context, key string) ([]byte, bool, error) {
 	var data []byte
 	err := st.db.R.QueryRowContext(ctx, `SELECT data FROM login_session WHERE token_hash = ? AND expiry > ?`,
@@ -303,7 +343,14 @@ func (st *sessionStore) FindCtx(ctx context.Context, key string) ([]byte, bool, 
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
-	return data, err == nil, err
+	if err != nil {
+		return nil, false, err
+	}
+	if !decodes(data) {
+		_, _ = st.db.W.ExecContext(ctx, `DELETE FROM login_session WHERE token_hash = ?`, key)
+		return nil, false, nil
+	}
+	return data, true, nil
 }
 
 // CommitCtx saves a session. With an idle timeout SCS commits on every request; the row is only

@@ -38,13 +38,24 @@ type AppPassword struct {
 //
 // The key is written to a temporary file and then hard-linked into place, which fails if path
 // already exists. So when two processes start at once, one creates the key, the other reads it,
-// and neither can see a half-written file. A new key while app passwords exist is logged,
-// because those passwords no longer work.
+// and neither can see a half-written file. On filesystems without hard links (FAT, exFAT, some
+// network mounts) it falls back to an exclusive create, and a process that finds the key still
+// being written waits briefly for it. A new key while app passwords exist is logged, because
+// those passwords no longer work.
 func (s *Service) LoadKey(ctx context.Context, path string) (created bool, err error) {
 	key, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		if created, err = createKey(path); err != nil {
 			return false, err
+		}
+		key, err = os.ReadFile(path)
+	}
+	// Another process may have created the file and not finished writing it.
+	for i := 0; err == nil && len(key) < 32 && !created && i < 20; i++ {
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(50 * time.Millisecond):
 		}
 		key, err = os.ReadFile(path)
 	}
@@ -93,14 +104,40 @@ func createKey(path string) (created bool, err error) {
 	if err := tmp.Close(); err != nil {
 		return false, err
 	}
-	switch err := os.Link(tmp.Name(), path); {
+	switch err := linkFile(tmp.Name(), path); {
 	case err == nil:
 		return true, nil
 	case errors.Is(err, fs.ErrExist):
 		return false, nil // another process won
 	default:
+		// No hard links here: create the file exclusively and write it in place.
+		return createKeyInPlace(path)
+	}
+}
+
+// linkFile is os.Link, replaceable in tests.
+var linkFile = os.Link
+
+func createKeyInPlace(path string) (created bool, err error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return false, nil // another process won
+	}
+	if err != nil {
 		return false, fmt.Errorf("create %s: %w", path, err)
 	}
+	_, err = f.Write(randomBytes(32))
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(path)
+		return false, fmt.Errorf("write %s: %w", path, err)
+	}
+	return true, nil
 }
 
 // appPasswordAD binds a ciphertext to its row, so it cannot be moved to another row or user.
@@ -171,7 +208,8 @@ type AppPasswordSecret struct {
 }
 
 // AppPasswordSecrets returns the user and all of their app passwords in plain text. Rows that do
-// not decrypt (for example after secret.key was replaced) are skipped and logged as warnings.
+// not decrypt (for example after secret.key was replaced) are skipped. Each such row is logged
+// once per run, by ID, since Subsonic apps send their credentials with every request.
 func (s *Service) AppPasswordSecrets(ctx context.Context, username string) (User, []AppPasswordSecret, error) {
 	if s.aead == nil {
 		return User{}, nil, ErrNoKey
@@ -199,8 +237,10 @@ func (s *Service) AppPasswordSecrets(ctx context.Context, username string) (User
 			plain, err = s.aead.Open(nil, sealed[:ns], sealed[ns:], appPasswordAD(u.ID, id))
 		}
 		if err != nil {
-			s.log.Warn().Int64("app_password", id).Str("user", u.Username).
-				Msg("app password does not decrypt; secret.key may have been replaced. Delete it and create a new one")
+			if _, seen := s.undecryptable.LoadOrStore(id, true); !seen {
+				s.log.Warn().Int64("app_password", id).Int64("user_id", u.ID).
+					Msg("app password does not decrypt; secret.key may have been replaced. Delete it and create a new one")
+			}
 			continue
 		}
 		out = append(out, AppPasswordSecret{ID: id, Secret: string(plain)})

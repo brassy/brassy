@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -760,5 +762,160 @@ func TestAppPasswordKeyLossIsLogged(t *testing.T) {
 	_, _, _ = s2.AppPasswordSecrets(ctx, "lou")
 	if !strings.Contains(logs.String(), "does not decrypt") {
 		t.Errorf("no decrypt warning: %s", logs.String())
+	}
+}
+
+// Flushing, io.Copy and hijacking go through the middleware's writer, and each saves the
+// session before the header can go out.
+func TestSessionWriterInterfaces(t *testing.T) {
+	s, db, _ := newTest(t)
+	u := mustUser(t, s, "flusher", false)
+	cases := map[string]func(w http.ResponseWriter){
+		"Flusher": func(w http.ResponseWriter) {
+			f, ok := w.(http.Flusher)
+			if !ok {
+				t.Fatal("no http.Flusher")
+			}
+			f.Flush()
+		},
+		"ResponseController": func(w http.ResponseWriter) {
+			if err := http.NewResponseController(w).Flush(); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"ReaderFrom": func(w http.ResponseWriter) {
+			if _, err := io.Copy(w, strings.NewReader("body")); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for name, use := range cases {
+		h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = s.Login(r.Context(), u, "", "")
+			use(w)
+		}), nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+		if len(rec.Result().Cookies()) != 1 {
+			t.Errorf("%s: header went out without the session cookie", name)
+		}
+		if name != "ReaderFrom" && !rec.Flushed {
+			t.Errorf("%s: not flushed", name)
+		}
+	}
+
+	// A hijacking handler (as a WebSocket upgrade) still gets its session stored.
+	before := countRows(t, db, "login_session")
+	srv := httptest.NewServer(s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = s.Login(r.Context(), u, "", "")
+		conn, buf, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_, _ = buf.WriteString("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+		_ = buf.Flush()
+		_ = conn.Close()
+	}), nil))
+	defer srv.Close()
+	resp, err := http.Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if countRows(t, db, "login_session") != before+1 {
+		t.Error("hijacked request's session not stored")
+	}
+}
+
+func countRows(t *testing.T, db *store.DB, table string) int {
+	t.Helper()
+	var n int
+	if err := db.R.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// A session row in an encoding this musicd cannot read logs the user out instead of failing.
+func TestUndecodableSessionRow(t *testing.T) {
+	s, db, _ := newTest(t)
+	u := mustUser(t, s, "olddata", false)
+	cookie := login(t, s, u)
+	if _, err := db.W.Exec(`UPDATE login_session SET data = x'00ff'`); err != nil {
+		t.Fatal(err)
+	}
+	h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := s.SessionUser(r.Context()); !errors.Is(err, ErrNotFound) {
+			t.Errorf("SessionUser err = %v", err)
+		}
+	}), nil)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if countRows(t, db, "login_session") != 0 {
+		t.Error("undecodable row not removed")
+	}
+}
+
+// Without hard links (FAT, exFAT, some network mounts), the key is created in place instead.
+func TestLoadKeyWithoutHardLinks(t *testing.T) {
+	ctx := context.Background()
+	defer func(f func(string, string) error) { linkFile = f }(linkFile)
+	linkFile = func(oldname, newname string) error {
+		return &os.LinkError{Op: "link", Old: oldname, New: newname, Err: syscall.ENOTSUP}
+	}
+	_, db, _ := newTest(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, KeyFile)
+	var created atomic.Int32
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			c, err := New(db, WithParams(cheap)).LoadKey(ctx, path)
+			if err != nil {
+				t.Error(err)
+			}
+			if c {
+				created.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if created.Load() != 1 {
+		t.Fatalf("%d processes created the key", created.Load())
+	}
+	if fi, err := os.Stat(path); err != nil || fi.Size() != 32 || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("key file: %v %v", fi, err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Fatalf("temporary files left: %v", entries)
+	}
+}
+
+func TestUndecryptableWarnedOnce(t *testing.T) {
+	ctx := context.Background()
+	var logs bytes.Buffer
+	_, db, _ := newTest(t)
+	s := New(db, WithParams(cheap))
+	u := mustUser(t, s, "quiet", false)
+	dir := t.TempDir()
+	_, _ = s.LoadKey(ctx, filepath.Join(dir, "a.key"))
+	_, _, _ = s.CreateAppPassword(ctx, u.ID, "app")
+	s2 := New(db, WithParams(cheap), WithLogger(zerolog.New(&logs)))
+	_, _ = s2.LoadKey(ctx, filepath.Join(dir, "b.key"))
+	logs.Reset()
+	for range 5 {
+		_, _, _ = s2.AppPasswordSecrets(ctx, "quiet")
+	}
+	if n := strings.Count(logs.String(), "does not decrypt"); n != 1 {
+		t.Errorf("warned %d times", n)
+	}
+	if strings.Contains(logs.String(), "quiet") {
+		t.Errorf("username in the log: %s", logs.String())
 	}
 }

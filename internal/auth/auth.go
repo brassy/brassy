@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -47,6 +48,8 @@ type Service struct {
 	now    func() time.Time
 	aead   cipher.AEAD // nil until LoadKey; needed only for app passwords
 	log    zerolog.Logger
+
+	undecryptable sync.Map // app password IDs already logged as not decrypting
 
 	sessions *scs.SessionManager
 }

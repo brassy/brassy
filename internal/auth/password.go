@@ -42,19 +42,16 @@ type Hasher struct {
 }
 
 // NewHasher returns a Hasher with params that runs at most concurrency hashes at once
-// (GOMAXPROCS when concurrency <= 0). It hashes a random password once up front, so that
-// logins with an unknown username cost exactly one hash from the first one on.
+// (GOMAXPROCS when concurrency <= 0). It hashes a random password once up front (one argon2id
+// hash, tens of milliseconds with DefaultParams), so that logins with an unknown username cost
+// exactly one hash from the first one on. That hash cannot fail, so neither can NewHasher.
 func NewHasher(params Params, concurrency int) *Hasher {
 	if concurrency <= 0 {
 		concurrency = runtime.GOMAXPROCS(0)
 	}
-	h := &Hasher{params: params, slots: make(chan struct{}, concurrency)}
-	dummy, err := h.Hash(context.Background(), string(randomBytes(16)))
-	if err != nil {
-		panic(err) // only fails on a cancelled context, which Background never is
-	}
-	h.dummy = dummy
-	return h
+	salt := randomBytes(params.SaltLen)
+	key := argon2.IDKey(randomBytes(16), salt, params.Time, params.Memory, params.Threads, uint32(params.KeyLen))
+	return &Hasher{params: params, slots: make(chan struct{}, concurrency), dummy: encodePHC(params, salt, key)}
 }
 
 // Hash returns the PHC string for password, with a new random salt.

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -77,5 +78,21 @@ func TestOpenTool(t *testing.T) {
 	_ = db.Close()
 	if _, err := OpenTool(ctx, path2); !errors.Is(err, ErrSchemaMismatch) {
 		t.Fatalf("older schema err = %v", err)
+	}
+}
+
+// An empty file (from touch, or a failed first start) is a new database, not a mismatch.
+func TestOpenToolEmptyFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "musicd.db")
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	db, err := OpenTool(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.W.Exec(`SELECT count(*) FROM user`); err != nil {
+		t.Fatalf("not migrated: %v", err)
 	}
 }

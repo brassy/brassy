@@ -38,10 +38,11 @@ func Open(ctx context.Context, path string) (*DB, error) { return open(ctx, path
 var ErrSchemaMismatch = errors.New("store: database schema version does not match this musicd")
 
 // OpenTool opens the database for a command-line tool that may run next to the server. A database
-// that does not exist yet is created and migrated, as there is no server using it. An existing
-// one is never migrated: its schema must match this binary exactly, otherwise ErrSchemaMismatch
-// is returned, so that a newer CLI cannot change the schema under an older running server and an
-// older CLI cannot write to a schema it does not know.
+// that does not exist yet, or exists but has no tables at all (an empty file from touch or a
+// failed first start), is migrated, as no server is using it. Any other database is never
+// migrated: its schema must match this binary exactly, otherwise ErrSchemaMismatch is returned,
+// so that a newer CLI cannot change the schema under an older running server and an older CLI
+// cannot write to a schema it does not know.
 func OpenTool(ctx context.Context, path string) (*DB, error) {
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 		return open(ctx, path, true)
@@ -128,6 +129,13 @@ func migrate(ctx context.Context, db *sql.DB) error {
 }
 
 func checkSchema(ctx context.Context, db *sql.DB) error {
+	var tables int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table'`).Scan(&tables); err != nil {
+		return err
+	}
+	if tables == 0 {
+		return migrate(ctx, db)
+	}
 	p, err := provider(db)
 	if err != nil {
 		return err
