@@ -11,12 +11,19 @@ info:
     identifier: MIT
 servers:
   - url: /api/v1
+security:
+  # With auth.enabled: false nothing is required. With it on, every operation needs one of these,
+  # except those that list security: [].
+  - {}
+  - session: []
+  - token: []
 tags:
   - name: library
   - name: devices
   - name: sessions
   - name: playlists
   - name: admin
+  - name: auth
 paths:
   /library/stats:
     get:
@@ -652,13 +659,211 @@ paths:
       responses:
         "200": { description: System information, content: { application/json: { schema: { $ref: "#/components/schemas/SystemInfo" } } } }
 
+  /auth/status:
+    get:
+      tags: [auth]
+      operationId: getAuthStatus
+      security: []
+      description: Whether logins are on, whether the first account still has to be created, and who is logged in.
+      responses:
+        "200": { description: Login status, content: { application/json: { schema: { $ref: "#/components/schemas/AuthStatus" } } } }
+  /auth/setup:
+    post:
+      tags: [auth]
+      operationId: setup
+      security: []
+      description: Creates the first admin account and logs in. Only while no account exists, and only with the setup code from the server log.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, username, password]
+              properties: { code: { type: string }, username: { type: string }, password: { type: string } }
+      responses:
+        "200": { description: The new admin (a session cookie is set), content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credentials" }
+      responses:
+        "204": { description: Logged in; the musicd_session cookie is set }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      security: []
+      responses:
+        "204": { description: The current session is ended }
+  /me:
+    get:
+      tags: [auth]
+      operationId: getMe
+      responses:
+        "200": { description: The logged-in user, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+  /me/password:
+    put:
+      tags: [auth]
+      operationId: changePassword
+      description: Signs out every other session of the user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [current, new], properties: { current: { type: string }, new: { type: string } } }
+      responses:
+        "204": { description: Changed }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /me/sessions:
+    get:
+      tags: [auth]
+      operationId: listLoginSessions
+      responses:
+        "200":
+          description: The user's web UI sessions
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/LoginSession" } } } }
+  /me/sessions/{id}:
+    delete:
+      tags: [auth]
+      operationId: deleteLoginSession
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "204": { description: Signed out }
+        "404": { $ref: "#/components/responses/Error" }
+  /me/tokens:
+    get:
+      tags: [auth]
+      operationId: listTokens
+      responses:
+        "200": { $ref: "#/components/responses/Credentials" }
+    post:
+      tags: [auth]
+      operationId: createToken
+      requestBody: { $ref: "#/components/requestBodies/Name" }
+      responses:
+        "201": { description: The new token; secret is shown only here, content: { application/json: { schema: { $ref: "#/components/schemas/Credential" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+  /me/tokens/{id}:
+    delete:
+      tags: [auth]
+      operationId: deleteToken
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { description: Revoked }
+        "404": { $ref: "#/components/responses/Error" }
+  /me/app-passwords:
+    get:
+      tags: [auth]
+      operationId: listAppPasswords
+      responses:
+        "200": { $ref: "#/components/responses/Credentials" }
+    post:
+      tags: [auth]
+      operationId: createAppPassword
+      requestBody: { $ref: "#/components/requestBodies/Name" }
+      responses:
+        "201": { description: The new app password; secret is shown only here, content: { application/json: { schema: { $ref: "#/components/schemas/Credential" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+  /me/app-passwords/{id}:
+    delete:
+      tags: [auth]
+      operationId: deleteAppPassword
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { description: Revoked }
+        "404": { $ref: "#/components/responses/Error" }
+  /users:
+    get:
+      tags: [auth]
+      operationId: listUsers
+      description: Admins only.
+      responses:
+        "200":
+          description: All accounts
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/User" } } } }
+    post:
+      tags: [auth]
+      operationId: createUser
+      description: Admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties: { username: { type: string }, password: { type: string }, admin: { type: boolean } }
+      responses:
+        "201": { description: The new user, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /users/{id}:
+    put:
+      tags: [auth]
+      operationId: updateUser
+      description: Admins only. Every field is optional; all of them are checked before any is applied. A new password signs the user out everywhere.
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { username: { type: string }, password: { type: string }, admin: { type: boolean } }
+      responses:
+        "200": { description: The updated user, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [auth]
+      operationId: deleteUser
+      description: Admins only. The last admin cannot be deleted.
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
 components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: musicd_session, description: "Set by POST /auth/login or /auth/setup" }
+    token: { type: http, scheme: bearer, description: "An API token (musicd_…) from POST /me/tokens" }
+  requestBodies:
+    Name:
+      required: true
+      content:
+        application/json:
+          schema: { type: object, required: [name], properties: { name: { type: string, maxLength: 100 } } }
   parameters:
     id: { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
     deviceId: { name: deviceId, in: path, required: true, schema: { type: string }, description: 'UDN, MAC or "browser:<clientId>"' }
     limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
     cursor: { name: cursor, in: query, schema: { type: string } }
   responses:
+    Credentials:
+      description: API tokens or app passwords, without their secrets
+      content:
+        application/json:
+          schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/Credential" } } } }
     Error:
       description: Error
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -686,7 +891,11 @@ components:
           type: object
           required: [code, message]
           properties:
-            code: { type: string, examples: [not_found, bad_request, offline, empty_queue, player_error, conflict, internal] }
+            code:
+              type: string
+              examples: [not_found, bad_request, offline, empty_queue, player_error, conflict, internal, unauthorized,
+                setup_required, forbidden, too_many_attempts, wrong_setup_code, wrong_password, last_admin, setup_done,
+                auth_disabled]
             message: { type: string }
     Artwork:
       type: object
@@ -1064,3 +1273,43 @@ components:
         advertiseAddress: { type: string }
         serverName: { type: string }
         dataDir: { type: string }
+    User:
+      type: object
+      required: [id, username, admin, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        username: { type: string }
+        admin: { type: boolean }
+        createdAt: { type: integer, format: int64, description: Unix seconds }
+    AuthStatus:
+      type: object
+      required: [enabled, setup]
+      properties:
+        enabled: { type: boolean, description: auth.enabled }
+        setup: { type: boolean, description: "No account exists yet: show the setup page" }
+        user: { $ref: "#/components/schemas/User" }
+    Credentials:
+      type: object
+      required: [username, password]
+      properties: { username: { type: string }, password: { type: string } }
+    LoginSession:
+      type: object
+      required: [id, current, createdAt, lastSeenAt, expiresAt, userAgent, ip]
+      properties:
+        id: { type: string }
+        current: { type: boolean, description: The session this request came with }
+        createdAt: { type: integer, format: int64 }
+        lastSeenAt: { type: integer, format: int64, description: Updated at most once an hour }
+        expiresAt: { type: integer, format: int64 }
+        userAgent: { type: string }
+        ip: { type: string }
+    Credential:
+      type: object
+      description: An API token or an app password
+      required: [id, name, createdAt, lastUsedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        createdAt: { type: integer, format: int64 }
+        lastUsedAt: { type: [integer, "null"], format: int64 }
+        secret: { type: string, description: Only in the response that creates it }

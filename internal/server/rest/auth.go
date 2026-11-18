@@ -1,0 +1,212 @@
+package rest
+
+import (
+	"context"
+	"crypto/subtle"
+	"errors"
+	"net/http"
+	"net/netip"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rs/zerolog"
+
+	"github.com/tallica/music-server/internal/auth"
+	"github.com/tallica/music-server/internal/netutil"
+)
+
+// Auth turns on logins for the API (auth.enabled). API.Auth is nil when they are off, and the
+// API then behaves as if every request came from an admin.
+type Auth struct {
+	Service  *auth.Service
+	Limiter  *auth.LoginLimiter
+	ClientIP *netutil.ClientIP
+	Log      zerolog.Logger
+	// SetupURL is logged with the setup code, for example "http://192.0.2.10:8080/".
+	SetupURL string
+
+	setupMu   sync.Mutex
+	setupCode string
+}
+
+// access is who may call a route.
+type access int
+
+const (
+	accessUser   access = iota // any logged-in user
+	accessAdmin                // admins only
+	accessPublic               // anyone, also without a login
+)
+
+type principalKey struct{}
+
+// principal is who made a request: a user, logged in by a session or an API token.
+type principal struct {
+	User    auth.User
+	TokenID int64 // set when the request carried an API token
+}
+
+func principalFrom(ctx context.Context) (principal, bool) {
+	p, ok := ctx.Value(principalKey{}).(principal)
+	return p, ok
+}
+
+func errUnauthorized(msg string) error {
+	return &apiError{http.StatusUnauthorized, "unauthorized", msg}
+}
+func errForbidden(msg string) error { return &apiError{http.StatusForbidden, "forbidden", msg} }
+
+var errSetupRequired = &apiError{http.StatusUnauthorized, "setup_required",
+	"no account exists yet; create the admin account first"}
+
+// protect is the middleware in front of every /api/v1 route when logins are on: the
+// cross-origin check, the session, and finding out who is asking. Whether the route lets them
+// in is decided per route, by guard.
+func (au *Auth) protect(next http.Handler) http.Handler {
+	identify := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Every API response may hold private data or a secret shown once.
+		w.Header().Set("Cache-Control", "no-store")
+		setNoFraming(w.Header())
+		ctx := r.Context()
+		if tok, ok := bearerToken(r); ok {
+			u, t, err := au.Service.TokenUser(ctx, tok)
+			if err != nil {
+				writeAPIError(w, errUnauthorized("invalid API token"))
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, principalKey{}, principal{User: u, TokenID: t.ID})))
+			return
+		}
+		if u, err := au.Service.SessionUser(ctx); err == nil {
+			ctx = context.WithValue(ctx, principalKey{}, principal{User: u})
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+	sessions := au.Service.LoadAndSave(identify, isHTTPS)
+	cop := http.NewCrossOriginProtection()
+	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeAPIError(w, errForbidden("cross-origin request refused"))
+	}))
+	checked := cop.Handler(sessions)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Browsers never attach Authorization on their own, so a bearer request cannot be forged
+		// by another site, and API clients need not send Origin. Token requests still get a
+		// session context, which stays empty, so no cookie is ever set for them.
+		if _, ok := bearerToken(r); ok {
+			sessions.ServeHTTP(w, r)
+			return
+		}
+		checked.ServeHTTP(w, r)
+	})
+}
+
+// NoFraming stops other sites from showing h inside a frame, where a logged-in user could be
+// tricked into clicking through the UI. It is used for the web UI when logins are on.
+func NoFraming(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		setNoFraming(w.Header())
+		h.ServeHTTP(w, r)
+	})
+}
+
+func setNoFraming(h http.Header) {
+	h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+	h.Set("X-Frame-Options", "DENY")
+}
+
+// isHTTPS reports whether the client reached musicd over HTTPS, directly or through a proxy.
+// X-Forwarded-Proto is believed from anyone: a forged value can only keep that client's own
+// cookie from being sent over plain HTTP.
+func isHTTPS(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+func bearerToken(r *http.Request) (string, bool) {
+	scheme, tok, ok := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		return "", false
+	}
+	tok = strings.TrimSpace(tok)
+	return tok, tok != ""
+}
+
+// guard enforces a route's access level. With logins off, everything is allowed.
+func (a *API) guard(level access, next http.Handler) http.Handler {
+	if a.Auth == nil || level == accessPublic {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p, ok := principalFrom(r.Context())
+		switch {
+		case !ok:
+			if n, err := a.Auth.Service.UserCount(r.Context()); err == nil && n == 0 {
+				writeAPIError(w, errSetupRequired)
+				return
+			}
+			writeAPIError(w, errUnauthorized("log in first"))
+		case level == accessAdmin && !p.User.IsAdmin:
+			writeAPIError(w, errForbidden("this needs the admin role"))
+		default:
+			next.ServeHTTP(w, r)
+		}
+	})
+}
+
+// clientIP is the request's client address, as the rate limits and logs see it.
+func (au *Auth) clientIP(r *http.Request) netip.Addr { return au.ClientIP.Of(r) }
+
+// setupCodeAlphabet has no characters that are easily confused (0/O, 1/I/L).
+const setupCodeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+// SetupCode returns the code that POST /auth/setup asks for, creating and logging it on first
+// use. It exists only in memory, so each start has a new one.
+func (au *Auth) SetupCode() string {
+	au.setupMu.Lock()
+	defer au.setupMu.Unlock()
+	if au.setupCode == "" {
+		au.setupCode = auth.RandomString(8, setupCodeAlphabet)
+		au.Log.Warn().Str("setup_code", au.setupCode).Str("url", au.SetupURL).
+			Msg("no account exists yet: open the web UI and create the admin account with this setup code")
+	}
+	return au.setupCode
+}
+
+// LogSetupCodeIfNeeded logs the setup code at startup when there is no account yet.
+func (au *Auth) LogSetupCodeIfNeeded(ctx context.Context) error {
+	n, err := au.Service.UserCount(ctx)
+	if err == nil && n == 0 {
+		au.SetupCode()
+	}
+	return err
+}
+
+func (au *Auth) checkSetupCode(code string) bool {
+	want := au.SetupCode()
+	got := strings.ToUpper(strings.Join(strings.Fields(code), ""))
+	return subtle.ConstantTimeCompare([]byte(got), []byte(want)) == 1
+}
+
+// limited answers 429 if ip may not try to log in as username yet.
+func (au *Auth) limited(w http.ResponseWriter, ip netip.Addr, username string) bool {
+	wait := au.Limiter.Check(ip, username)
+	if wait <= 0 {
+		return false
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)))
+	writeAPIError(w, &apiError{http.StatusTooManyRequests, "too_many_attempts",
+		"too many failed logins; try again in " + wait.String()})
+	return true
+}
+
+// failed records a failed login and logs it without the username, which people sometimes
+// type their password into. err is the credential error, or nil for a wrong setup code.
+func (au *Auth) failed(r *http.Request, ip netip.Addr, username string, err error, what string) {
+	au.Limiter.Fail(ip, username)
+	ev := au.Log.Warn().Str("ip", ip.String()).Str("path", r.URL.Path)
+	if err != nil {
+		ev = ev.Bool("user_exists", !errors.Is(err, auth.ErrUnknownUser))
+	}
+	ev.Msg(what)
+}

@@ -101,7 +101,7 @@ func (s *Service) Authenticate(ctx context.Context, username, password string) (
 		if err := s.hasher.VerifyDummy(ctx, password); err != nil {
 			return User{}, err
 		}
-		return User{}, ErrInvalidCredentials
+		return User{}, ErrUnknownUser
 	}
 	if err != nil {
 		return User{}, err
@@ -224,6 +224,12 @@ func (s *Service) DeleteUser(ctx context.Context, id int64) error {
 		}
 		return nil
 	})
+}
+
+// CheckCanDemote returns ErrLastAdmin if the user is the last admin, so callers can refuse a
+// change before making any part of it. SetAdmin checks again when it runs.
+func (s *Service) CheckCanDemote(ctx context.Context, id int64) error {
+	return s.db.InTx(ctx, func(tx *sql.Tx) error { return checkNotLastAdmin(ctx, tx, id) })
 }
 
 // checkNotLastAdmin returns ErrLastAdmin if id is an admin and no other admin exists.

@@ -6,6 +6,7 @@ music_dirs:
 data_dir: ~/.local/share/musicd
 http:
   listen: ":8080"
+  trusted_proxies: []        # reverse proxies whose X-Forwarded-For is believed, e.g. ["127.0.0.1"]
 advertise_address: ""        # auto: first private IPv4 address
 lan_only: true               # reject /stream and /art requests from public IPs
 log:
@@ -28,6 +29,6 @@ subsonic:
 ffmpeg:
   path: ""                   # auto-detect in PATH
 auth:
-  enabled: false
+  enabled: false             # logins for the web UI and /api/v1 (docs/AUTH.md); the UI login page is not done yet
 playback:
   restore: true              # reload queues on start (paused)

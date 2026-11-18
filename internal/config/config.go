@@ -15,6 +15,8 @@ import (
 	"github.com/knadh/koanf/providers/confmap"
 	"github.com/knadh/koanf/providers/file"
 	"github.com/knadh/koanf/v2"
+
+	"github.com/tallica/music-server/internal/netutil"
 )
 
 // EnvPrefix is the prefix of environment variables read by Load.
@@ -43,6 +45,9 @@ type Config struct {
 // HTTPConfig configures the HTTP listener.
 type HTTPConfig struct {
 	Listen string `koanf:"listen"`
+	// TrustedProxies are the IPs or CIDRs of reverse proxies whose X-Forwarded-For is believed
+	// (see docs/AUTH.md). Empty means the client IP is always the TCP peer.
+	TrustedProxies []string `koanf:"trusted_proxies"`
 }
 
 // LogConfig configures structured logging.
@@ -104,6 +109,7 @@ func Defaults() map[string]any {
 		"advertise_address":           "",
 		"lan_only":                    true,
 		"http.listen":                 ":8080",
+		"http.trusted_proxies":        []string{},
 		"log.level":                   "info",
 		"log.format":                  "text",
 		"scan.watch":                  true,
@@ -181,7 +187,9 @@ func Load(opts Options) (*Config, error) {
 }
 
 // listKeys are config keys whose environment values are comma-separated lists.
-var listKeys = map[string]bool{"music_dirs": true, "scan.artist_separators": true, "upnp.renderers": true}
+var listKeys = map[string]bool{
+	"music_dirs": true, "scan.artist_separators": true, "upnp.renderers": true, "http.trusted_proxies": true,
+}
 
 // envMap converts MUSICD_FOO__BAR=baz into {"foo.bar": "baz"}.
 func envMap(environ []string) map[string]any {
@@ -250,6 +258,9 @@ func (c *Config) Validate() error {
 	case "text", "json":
 	default:
 		errs = append(errs, fmt.Errorf("log.format %q: want text or json", c.Log.Format))
+	}
+	if _, err := netutil.ParsePrefixes(c.HTTP.TrustedProxies); err != nil {
+		errs = append(errs, fmt.Errorf("http.trusted_proxies: %w", err))
 	}
 	if c.Scan.Interval < 0 {
 		errs = append(errs, errors.New("scan.interval must not be negative"))

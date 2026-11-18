@@ -90,3 +90,20 @@ func TestSubsonicNeedsCredentials(t *testing.T) {
 		t.Errorf("an API key alone should do: %v", err)
 	}
 }
+
+func TestTrustedProxies(t *testing.T) {
+	cfg, err := Load(Options{Overrides: map[string]any{"http.trusted_proxies": []string{"10.0.0.1", "fd00::/8"}}})
+	if err != nil || len(cfg.HTTP.TrustedProxies) != 2 {
+		t.Fatalf("Load = %v, %v", cfg, err)
+	}
+	if _, err := Load(Options{Overrides: map[string]any{"http.trusted_proxies": []string{"proxy.local"}}}); err == nil {
+		t.Fatal("hostname accepted as a trusted proxy")
+	}
+}
+
+func TestTrustedProxiesFromEnv(t *testing.T) {
+	cfg, err := Load(Options{Environ: []string{"MUSICD_HTTP__TRUSTED_PROXIES=10.0.0.1, 172.16.0.0/12"}})
+	if err != nil || len(cfg.HTTP.TrustedProxies) != 2 || cfg.HTTP.TrustedProxies[1] != "172.16.0.0/12" {
+		t.Fatalf("Load = %+v, %v", cfg.HTTP, err)
+	}
+}

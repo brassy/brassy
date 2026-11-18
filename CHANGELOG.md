@@ -23,6 +23,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   database, because a server may be running on it: if the database is from another musicd
   version, it stops and says to use the binary of the running server.
 
+- Logins for `/api/v1` and its WebSocket with `auth.enabled: true` (see [docs/AUTH.md](docs/AUTH.md)):
+  session cookies and API tokens, an admin role for scans, settings and system information,
+  account endpoints under `/auth`, `/me` and `/users`, a one-time setup code in the log for the
+  first account, limits on failed logins, and refusal of cross-site requests. The web UI has no
+  login page yet, so turn logins on only for API use for now. `/rest` is unchanged.
+- `http.trusted_proxies` names reverse proxies whose `X-Forwarded-For` is believed for the client IP.
+
 ### Changed
 
 - Building from source needs Go 1.27 or later.

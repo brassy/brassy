@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -29,8 +30,11 @@ var (
 	ErrUsernameTaken      = errors.New("auth: username already taken")
 	ErrLastAdmin          = errors.New("auth: the last admin cannot be removed or made a plain user")
 	ErrInvalidCredentials = errors.New("auth: wrong username or password")
-	ErrSetupDone          = errors.New("auth: an account already exists")
-	ErrNoKey              = errors.New("auth: no secret key loaded")
+	// ErrUnknownUser wraps ErrInvalidCredentials when the username does not exist, for logs
+	// only: callers must answer it exactly like a wrong password.
+	ErrUnknownUser = fmt.Errorf("%w (unknown username)", ErrInvalidCredentials)
+	ErrSetupDone   = errors.New("auth: an account already exists")
+	ErrNoKey       = errors.New("auth: no secret key loaded")
 )
 
 // Session lifetimes.
@@ -109,6 +113,10 @@ func randomBytes(n int) []byte {
 	_, _ = rand.Read(b) // crypto/rand.Read never returns an error
 	return b
 }
+
+// RandomString returns n characters drawn uniformly from alphabet (at most 256 characters),
+// using crypto/rand.
+func RandomString(n int, alphabet string) string { return randomString(n, alphabet) }
 
 // randomString returns n characters drawn uniformly from alphabet.
 func randomString(n int, alphabet string) string {
