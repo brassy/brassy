@@ -59,10 +59,17 @@ func (c *ClientIP) isTrusted(a netip.Addr) bool {
 	return false
 }
 
+// FromTrustedProxy reports whether r came straight from one of the trusted proxies.
+func (c *ClientIP) FromTrustedProxy(r *http.Request) bool {
+	peer := PeerAddr(r)
+	return peer.IsValid() && c.isTrusted(peer)
+}
+
 // Of returns the client address of r: the TCP peer, or, when the peer is a trusted proxy, the
 // rightmost X-Forwarded-For address that is not itself a trusted proxy. Addresses further left
-// were written by the client and could be anything, so they are never used. It returns the
-// zero Addr if the peer address cannot be parsed.
+// were written by the client and could be anything, so they are never used. If every address
+// is a trusted proxy, the client's own entry cannot be told apart from ones it made up, so the
+// peer is returned. It returns the zero Addr if the peer address cannot be parsed.
 func (c *ClientIP) Of(r *http.Request) netip.Addr {
 	peer := PeerAddr(r)
 	if !peer.IsValid() || !c.isTrusted(peer) {
@@ -72,18 +79,16 @@ func (c *ClientIP) Of(r *http.Request) netip.Addr {
 	for _, h := range r.Header.Values("X-Forwarded-For") {
 		hops = append(hops, strings.Split(h, ",")...)
 	}
-	client := peer
 	for i := len(hops) - 1; i >= 0; i-- {
 		a, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
 		if err != nil {
-			break // a malformed hop: stop at the last address we could trust
+			break // a malformed hop: nothing to its left can be trusted
 		}
-		client = a.Unmap()
-		if !c.isTrusted(client) {
-			break
+		if a = a.Unmap(); !c.isTrusted(a) {
+			return a
 		}
 	}
-	return client
+	return peer
 }
 
 // PeerAddr returns the TCP peer address of r, or the zero Addr.

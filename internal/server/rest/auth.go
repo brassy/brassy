@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -29,6 +30,26 @@ type Auth struct {
 
 	setupMu   sync.Mutex
 	setupCode string
+
+	// hasUsers becomes true once an account exists and stays true: the last admin cannot be
+	// deleted, so the server does not go back to needing setup. Until then, each check asks the
+	// database, so an account created with "musicd user add" while the server runs counts at once.
+	hasUsers atomic.Bool
+}
+
+// needsSetup reports whether no account exists yet.
+func (au *Auth) needsSetup(ctx context.Context) (bool, error) {
+	if au.hasUsers.Load() {
+		return false, nil
+	}
+	n, err := au.Service.UserCount(ctx)
+	if err != nil {
+		return false, err
+	}
+	if n > 0 {
+		au.hasUsers.Store(true)
+	}
+	return n == 0, nil
 }
 
 // access is who may call a route.
@@ -84,7 +105,7 @@ func (au *Auth) protect(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
-	sessions := au.Service.LoadAndSave(identify, isHTTPS)
+	sessions := au.Service.LoadAndSave(identify, au.isHTTPS)
 	cop := http.NewCrossOriginProtection()
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, errForbidden("cross-origin request refused"))
@@ -116,11 +137,14 @@ func setNoFraming(h http.Header) {
 	h.Set("X-Frame-Options", "DENY")
 }
 
-// isHTTPS reports whether the client reached musicd over HTTPS, directly or through a proxy.
-// X-Forwarded-Proto is believed from anyone: a forged value can only keep that client's own
-// cookie from being sent over plain HTTP.
-func isHTTPS(r *http.Request) bool {
-	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+// isHTTPS reports whether the client reached musicd over HTTPS: directly, or through a trusted
+// proxy that says so in X-Forwarded-Proto. Like X-Forwarded-For, the header is believed only from
+// http.trusted_proxies, so one rule covers both.
+func (au *Auth) isHTTPS(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	return au.ClientIP.FromTrustedProxy(r) && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
 func bearerToken(r *http.Request) (string, bool) {
@@ -141,7 +165,7 @@ func (a *API) guard(level access, next http.Handler) http.Handler {
 		p, ok := principalFrom(r.Context())
 		switch {
 		case !ok:
-			if n, err := a.Auth.Service.UserCount(r.Context()); err == nil && n == 0 {
+			if setup, err := a.Auth.needsSetup(r.Context()); err == nil && setup {
 				writeAPIError(w, errSetupRequired)
 				return
 			}
@@ -175,8 +199,8 @@ func (au *Auth) SetupCode() string {
 
 // LogSetupCodeIfNeeded logs the setup code at startup when there is no account yet.
 func (au *Auth) LogSetupCodeIfNeeded(ctx context.Context) error {
-	n, err := au.Service.UserCount(ctx)
-	if err == nil && n == 0 {
+	setup, err := au.needsSetup(ctx)
+	if err == nil && setup {
 		au.SetupCode()
 	}
 	return err

@@ -28,7 +28,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   account endpoints under `/auth`, `/me` and `/users`, a one-time setup code in the log for the
   first account, limits on failed logins, and refusal of cross-site requests. The web UI has no
   login page yet, so turn logins on only for API use for now. `/rest` is unchanged.
-- `http.trusted_proxies` names reverse proxies whose `X-Forwarded-For` is believed for the client IP.
+- `http.trusted_proxies` names reverse proxies whose `X-Forwarded-For` (the client IP) and
+  `X-Forwarded-Proto` (HTTPS, for the cookie's `Secure` flag) are believed.
 
 ### Changed
 

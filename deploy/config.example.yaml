@@ -6,7 +6,7 @@ music_dirs:
 data_dir: ~/.local/share/musicd
 http:
   listen: ":8080"
-  trusted_proxies: []        # reverse proxies whose X-Forwarded-For is believed, e.g. ["127.0.0.1"]
+  trusted_proxies: []        # reverse proxies whose X-Forwarded-For/-Proto are believed, e.g. ["127.0.0.1"]
 advertise_address: ""        # auto: first private IPv4 address
 lan_only: true               # reject /stream and /art requests from public IPs
 log:

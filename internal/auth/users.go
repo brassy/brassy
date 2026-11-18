@@ -161,11 +161,7 @@ func (s *Service) SetPassword(ctx context.Context, id int64, password, keepSessi
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound
 		}
-		if keepSession == "" {
-			_, err = tx.ExecContext(ctx, `DELETE FROM login_session WHERE user_id = ?`, id)
-			return err
-		}
-		return deleteOtherSessions(ctx, tx, id, keepSession)
+		return s.endSessions(ctx, tx, id, keepSession)
 	})
 }
 
@@ -226,10 +222,74 @@ func (s *Service) DeleteUser(ctx context.Context, id int64) error {
 	})
 }
 
-// CheckCanDemote returns ErrLastAdmin if the user is the last admin, so callers can refuse a
-// change before making any part of it. SetAdmin checks again when it runs.
-func (s *Service) CheckCanDemote(ctx context.Context, id int64) error {
-	return s.db.InTx(ctx, func(tx *sql.Tx) error { return checkNotLastAdmin(ctx, tx, id) })
+// UserUpdate is a change to an account; nil fields stay as they are.
+type UserUpdate struct {
+	Username *string
+	Password *string
+	Admin    *bool
+}
+
+// UpdateUser applies every field of up in one transaction, so it changes all of them or none.
+// A new password signs out every session of the account except keepSession (a session ID; ""
+// keeps none). The last admin cannot lose the role (ErrLastAdmin).
+func (s *Service) UpdateUser(ctx context.Context, id int64, up UserUpdate, keepSession string) (User, error) {
+	u, err := s.User(ctx, id)
+	if err != nil {
+		return User{}, err
+	}
+	name := u.Username
+	if up.Username != nil {
+		if name, err = NormalizeUsername(*up.Username); err != nil {
+			return User{}, err
+		}
+	}
+	var hash string
+	if up.Password != nil {
+		if err := CheckPassword(name, *up.Password); err != nil {
+			return User{}, err
+		}
+		// Hash outside the transaction, which holds the only writer connection.
+		if hash, err = s.hasher.Hash(ctx, NormalizePassword(*up.Password)); err != nil {
+			return User{}, err
+		}
+	}
+	err = s.db.InTx(ctx, func(tx *sql.Tx) error {
+		if up.Username != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE user SET username = ?, username_key = ? WHERE id = ?`,
+				name, usernameKey(name), id); err != nil {
+				if isUniqueViolation(err) {
+					return ErrUsernameTaken
+				}
+				return err
+			}
+		}
+		if up.Password != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE user SET password_hash = ?, password_changed_at = ? WHERE id = ?`,
+				hash, s.now().Unix(), id); err != nil {
+				return err
+			}
+			if err := s.endSessions(ctx, tx, id, keepSession); err != nil {
+				return err
+			}
+		}
+		if up.Admin != nil {
+			if !*up.Admin {
+				if err := checkNotLastAdmin(ctx, tx, id); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE user SET is_admin = ? WHERE id = ?`, *up.Admin, id); err != nil {
+				return err
+			}
+		}
+		var err error
+		u, err = scanUser(tx.QueryRowContext(ctx, `SELECT `+userCols+` FROM user WHERE id = ?`, id))
+		return err
+	})
+	if err != nil {
+		return User{}, err
+	}
+	return u, nil
 }
 
 // checkNotLastAdmin returns ErrLastAdmin if id is an admin and no other admin exists.
@@ -248,4 +308,13 @@ func checkNotLastAdmin(ctx context.Context, tx *sql.Tx, id int64) error {
 		return ErrLastAdmin
 	}
 	return nil
+}
+
+// endSessions ends every session of the user except keepSession ("" keeps none).
+func (s *Service) endSessions(ctx context.Context, tx *sql.Tx, id int64, keepSession string) error {
+	if keepSession == "" {
+		_, err := tx.ExecContext(ctx, `DELETE FROM login_session WHERE user_id = ?`, id)
+		return err
+	}
+	return deleteOtherSessions(ctx, tx, id, keepSession)
 }

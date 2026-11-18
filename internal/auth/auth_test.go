@@ -992,3 +992,36 @@ func TestLoadKeyCreatorGivesUp(t *testing.T) {
 		t.Fatalf("key file: %v %v", fi, err)
 	}
 }
+
+// UpdateUser changes every field or none.
+func TestUpdateUserAtomic(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := newTest(t)
+	admin := mustUser(t, s, "admin", true)
+	mustUser(t, s, "ann", false)
+	bob := mustUser(t, s, "bob", false)
+	sp := func(v string) *string { return &v }
+	bp := func(v bool) *bool { return &v }
+
+	// The rename collides, so the new password must not be applied either.
+	if _, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Username: sp("ANN"), Password: sp("a different password")}, ""); !errors.Is(err, ErrUsernameTaken) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := s.Authenticate(ctx, "bob", "correct horse bob"); err != nil {
+		t.Fatalf("password changed although the update failed: %v", err)
+	}
+	// Demoting the last admin fails after the rename in the same update: no rename either.
+	if _, err := s.UpdateUser(ctx, admin.ID, UserUpdate{Username: sp("root"), Admin: bp(false)}, ""); !errors.Is(err, ErrLastAdmin) {
+		t.Fatalf("err = %v", err)
+	}
+	if u, _ := s.User(ctx, admin.ID); u.Username != "admin" || !u.IsAdmin {
+		t.Fatalf("partly applied: %+v", u)
+	}
+	u, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Username: sp("robert"), Password: sp("a different password"), Admin: bp(true)}, "")
+	if err != nil || u.Username != "robert" || !u.IsAdmin {
+		t.Fatalf("UpdateUser = %+v, %v", u, err)
+	}
+	if _, err := s.Authenticate(ctx, "robert", "a different password"); err != nil {
+		t.Fatal(err)
+	}
+}

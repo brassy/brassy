@@ -86,8 +86,9 @@ cookie's `Secure` flag from a fixed setting, and musicd decides it per request.
 
 - `POST /api/v1/auth/login` with `{ username, password }` creates a session and sets the cookie
   `musicd_session`: 32 random bytes, base64url-encoded, with `HttpOnly`, `SameSite=Lax` and `Path=/`.
-  musicd serves plain HTTP, so the cookie gets `Secure` only when a reverse proxy sends
-  `X-Forwarded-Proto: https`. A forged header can only stop that client's own cookie from being sent, so the proxy need not be trusted.
+  musicd serves plain HTTP, so the cookie gets `Secure` only when a proxy listed in
+  `http.trusted_proxies` sends `X-Forwarded-Proto: https`. The header is believed from the same
+  proxies as `X-Forwarded-For`, so one setting covers both: behind an HTTPS proxy, list it.
 - The database stores only the SHA-256 of the token (SCS `HashTokenInStore`), so a copy of the
   database cannot be used to log in.
 - A session expires after **30 days without use** (SCS `IdleTimeout`), and in any case **1 year
@@ -123,7 +124,12 @@ request to `/api/v1`, logged in or not:
   This is what Go's `http.CrossOriginProtection` (added in Go 1.25) does, so musicd uses it rather
   than its own check. The Vite dev server proxies with the browser's `Host` header unchanged, so
   its requests are same-origin and need no exception.
-- The WebSocket upgrade checks `Origin` the same way.
+- The WebSocket upgrade is a `GET`, which `http.CrossOriginProtection` always lets through. Its
+  check is `websocket.Accept`'s own: the `Origin` host must equal the `Host` header. With logins
+  off, localhost origins on any port are also let in, as before; with logins on they are not,
+  since any page served from localhost could otherwise use the session cookie. The Vite dev
+  server passes because it keeps the browser's `Host` header (checked: `101` for its own origin,
+  `403` for another localhost port).
 - `GET` handlers never change state, so the check above is enough.
 
 Requests that carry `Authorization: Bearer` are not affected, because browsers never attach that header on their own.
@@ -132,7 +138,8 @@ All of this applies only with `auth.enabled: true`; with it off, `/api/v1` answe
 
 ### Response headers
 
-Every `/api/v1` response carries `Cache-Control: no-store`. With logins on, every web UI and API
+Every JSON response from `/api/v1` carries `Cache-Control: no-store`, and with logins on every
+`/api/v1` response does (including the playlist export). With logins on, every web UI and API
 response also carries `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options:
 DENY`, so no other site can show the UI inside a frame and trick a user into clicking through it.
 With logins off they are not sent, so the UI can still be embedded (for example as a dashboard panel).
@@ -241,14 +248,18 @@ Failed logins are counted in memory (`golang.org/x/time/rate` token buckets), wi
   18 s once used up). Then that IP gets `429` for every login.
 
 Usernames are compared case-folded here too, so `BOB` and `bob` share a count. Changing your
-password with a wrong current password counts as a failed login.
+password with a wrong current password counts as a failed login, and a successful change resets
+the count, as a successful login does. IPv6 clients are counted by their /64, since one host
+usually has a whole /64 and could otherwise use a new address for each attempt. The limiter holds
+at most 50,000 counts; when full, it drops the counts that have refilled, then the fullest ones.
 
 There is deliberately no limit per username alone. It would let anyone lock a user out by failing
 logins under their name, and for `/rest` it would break apps that are already working, because
 Subsonic apps send their credentials with every request. Requests from an IP that is not over a
 limit are never refused, and a successful login resets the count for that IP and username.
 
-The same limits apply to the web login, the setup endpoint and `/rest` logins. Failures are logged
+The same limits apply to the web login, the setup endpoint and the password change, and will
+apply to `/rest` logins once `/rest` uses accounts (step 3). Failures are logged
 at `warn` with the IP and whether the username exists, never the password or the username itself
 (people sometimes type their password into the username field).
 
@@ -257,7 +268,9 @@ at `warn` with the IP and whether the username exists, never the password or the
 Behind a reverse proxy, every request comes from the proxy's address, so one attacker could use up
 the per-IP limit for everyone. `http.trusted_proxies` (a list of IPs or CIDRs, empty by default)
 names the proxies. Only for requests from those addresses does musicd take the client IP from
-`X-Forwarded-For`: the rightmost address that is not itself a trusted proxy. The same client IP is
+`X-Forwarded-For`: the rightmost address that is not itself a trusted proxy. If every address is
+a trusted proxy, the client's own entry cannot be told apart from ones it made up, so the proxy's
+address is used. `X-Forwarded-Proto` is believed from the same proxies. The same client IP is
 used for rate limits, the session list and logs. `lan_only` keeps checking the direct peer
 address, as it does today.
 
@@ -314,12 +327,12 @@ All under `/api/v1`. Errors use the usual shape: `401 unauthorized`, `401 setup_
 | POST | `/auth/login` | anyone | `{ username, password }` → `204`, sets the cookie |
 | POST | `/auth/logout` | anyone | Ends the current session, if any → `204` |
 | GET | `/me` | logged in | The logged-in user |
-| PUT | `/me/password` | logged in | `{ current, new }` → `204`. A wrong current password is `403 wrong_password` |
+| PUT | `/me/password` | logged in | `{ current, new }` → `204`. A wrong current password is `403 wrong_password`, not `401`, because the web UI takes any `401` to mean it is logged out. Through an API token, no session is kept |
 | GET/DELETE | `/me/sessions`, `/me/sessions/{id}` | logged in | `id` is the start of the token hash; `current` marks the session in use |
 | GET/POST/DELETE | `/me/tokens`, `/me/tokens/{id}` | logged in | `POST { name }` → `201` with `secret`, shown only then |
 | GET/POST/DELETE | `/me/app-passwords`, `/me/app-passwords/{id}` | logged in | `POST { name }` → `201` with `secret`, shown only then |
 | GET/POST | `/users` | admin | `POST { username, password, admin }` → `201` |
-| PUT/DELETE | `/users/{id}` | admin | `PUT { username?, password?, admin? }`: all fields are checked before any is applied; a new password signs the user out. The last admin is `409 last_admin` |
+| PUT/DELETE | `/users/{id}` | admin | `PUT { username?, password?, admin? }`: applied in one transaction, all or nothing. A new password signs the user out everywhere, except the admin's own session when they reset their own password from the web UI (through a token, none is kept). The last admin is `409 last_admin` |
 
 Lists are `{ "items": [...] }`. The existing admin endpoints (`POST /scan`, `PUT /settings`,
 `GET /system`) need the admin role. Everything else needs any logged-in user. With logins off,

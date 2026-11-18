@@ -72,14 +72,11 @@ func (a *API) authStatus(w http.ResponseWriter, r *http.Request) error {
 	if a.Auth == nil {
 		return ok(w, map[string]any{"enabled": false, "setup": false})
 	}
-	n, err := a.Auth.Service.UserCount(r.Context())
+	setup, err := a.Auth.needsSetup(r.Context())
 	if err != nil {
 		return err
 	}
-	out := map[string]any{"enabled": true, "setup": n == 0}
-	if n == 0 {
-		a.Auth.SetupCode() // make sure it is in the log
-	}
+	out := map[string]any{"enabled": true, "setup": setup}
 	if p, ok := principalFrom(r.Context()); ok {
 		out["user"] = toUserJSON(p.User)
 	}
@@ -104,9 +101,9 @@ func (a *API) authLogin(w http.ResponseWriter, r *http.Request) error {
 	if a.Auth.limited(w, ip, in.Username) {
 		return nil
 	}
-	if n, err := a.Auth.Service.UserCount(ctx); err != nil {
+	if setup, err := a.Auth.needsSetup(ctx); err != nil {
 		return err
-	} else if n == 0 {
+	} else if setup {
 		return errSetupRequired
 	}
 	u, err := a.Auth.Service.Authenticate(ctx, in.Username, in.Password)
@@ -141,9 +138,9 @@ func (a *API) authSetup(w http.ResponseWriter, r *http.Request) error {
 	if a.Auth.limited(w, ip, in.Username) {
 		return nil
 	}
-	if n, err := a.Auth.Service.UserCount(ctx); err != nil {
+	if setup, err := a.Auth.needsSetup(ctx); err != nil {
 		return err
-	} else if n > 0 {
+	} else if !setup {
 		return authError(auth.ErrSetupDone)
 	}
 	if !a.Auth.checkSetupCode(in.Code) {
@@ -214,12 +211,14 @@ func (a *API) mePassword(w http.ResponseWriter, r *http.Request) error {
 	// Keep the session this request came with; a token request keeps none.
 	err = a.Auth.Service.ChangePassword(ctx, p.User.ID, in.Current, in.New, a.Auth.Service.CurrentSessionID(ctx))
 	if errors.Is(err, auth.ErrInvalidCredentials) {
+		// 403, not 401: the web UI treats any 401 as "logged out" and would leave the page.
 		a.Auth.failed(r, ip, p.User.Username, err, "wrong current password")
 		return &apiError{http.StatusForbidden, "wrong_password", "the current password is wrong"}
 	}
 	if err != nil {
 		return authError(err)
 	}
+	a.Auth.Limiter.Succeed(ip, p.User.Username)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
@@ -443,49 +442,14 @@ func (a *API) updateUser(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	svc := a.Auth.Service
-	u, err := svc.User(ctx, id)
+	// A new password signs the user out everywhere, except that an admin resetting their own
+	// password keeps the session they are using (a token request has none to keep).
+	keep := ""
+	if p, _ := principalFrom(ctx); p.User.ID == id {
+		keep = svc.CurrentSessionID(ctx)
+	}
+	u, err := svc.UpdateUser(ctx, id, auth.UserUpdate{Username: in.Username, Password: in.Password, Admin: in.Admin}, keep)
 	if err != nil {
-		return authError(err)
-	}
-	// Check every field before changing anything, so a refused password does not leave a rename behind.
-	name := u.Username
-	if in.Username != nil {
-		if name, err = auth.NormalizeUsername(*in.Username); err != nil {
-			return authError(err)
-		}
-	}
-	if in.Password != nil {
-		if err := auth.CheckPassword(name, *in.Password); err != nil {
-			return authError(err)
-		}
-	}
-	if in.Admin != nil && !*in.Admin && u.IsAdmin {
-		if err := svc.CheckCanDemote(ctx, id); err != nil {
-			return authError(err)
-		}
-	}
-	if in.Username != nil {
-		if err := svc.RenameUser(ctx, id, *in.Username); err != nil {
-			return authError(err)
-		}
-	}
-	if in.Password != nil {
-		// A reset signs the user out everywhere, except an admin resetting their own password
-		// keeps the session they are using.
-		keep := ""
-		if p, _ := principalFrom(ctx); p.User.ID == id {
-			keep = svc.CurrentSessionID(ctx)
-		}
-		if err := svc.SetPassword(ctx, id, *in.Password, keep); err != nil {
-			return authError(err)
-		}
-	}
-	if in.Admin != nil {
-		if err := svc.SetAdmin(ctx, id, *in.Admin); err != nil {
-			return authError(err)
-		}
-	}
-	if u, err = svc.User(ctx, id); err != nil {
 		return authError(err)
 	}
 	return ok(w, toUserJSON(u))

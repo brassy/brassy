@@ -57,3 +57,40 @@ func TestLoginLimiter(t *testing.T) {
 		t.Fatalf("%d buckets left after the window", n)
 	}
 }
+
+// One host with an IPv6 /64 cannot get a fresh count by changing address.
+func TestLoginLimiterIPv6Prefix(t *testing.T) {
+	l := NewLoginLimiter(nil)
+	for i := range LoginLimitIPUser {
+		l.Fail(netip.AddrFrom16([16]byte{0x20, 0x01, 0x0d, 0xb8, 15: byte(i)}), "bob")
+	}
+	other := netip.MustParseAddr("2001:db8::ffff:1")
+	if l.Check(other, "bob") == 0 {
+		t.Fatal("another address in the same /64 was not limited")
+	}
+	if l.Check(netip.MustParseAddr("2001:db8:0:1::1"), "bob") != 0 {
+		t.Fatal("another /64 was limited")
+	}
+	// IPv4-mapped addresses count as their IPv4 address.
+	l.Fail(netip.MustParseAddr("::ffff:192.0.2.9"), "x")
+	if _, ok := l.buckets[ipKey(netip.MustParseAddr("192.0.2.9"))]; !ok {
+		t.Fatal("IPv4-mapped address not counted as IPv4")
+	}
+}
+
+func TestLoginLimiterBounded(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	l := NewLoginLimiter(func() time.Time { return now })
+	for i := range MaxLoginBuckets/2 + 10 { // two buckets per failure
+		l.Fail(netip.AddrFrom4([4]byte{10, byte(i >> 16), byte(i >> 8), byte(i)}), "u")
+	}
+	if n := len(l.buckets); n > MaxLoginBuckets {
+		t.Fatalf("%d buckets, more than %d", n, MaxLoginBuckets)
+	}
+	// The most recent failure survives eviction.
+	i := MaxLoginBuckets/2 + 9
+	last := netip.AddrFrom4([4]byte{10, byte(i >> 16), byte(i >> 8), byte(i)})
+	if _, ok := l.buckets[ipKey(last)]; !ok {
+		t.Fatal("the newest bucket was evicted")
+	}
+}

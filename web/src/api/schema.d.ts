@@ -728,6 +728,7 @@ export interface paths {
         };
         get: operations["getScanStatus"];
         put?: never;
+        /** @description Admins only (with auth.enabled). */
         post: operations["startScan"];
         delete?: never;
         options?: never;
@@ -743,6 +744,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getSettings"];
+        /** @description Admins only (with auth.enabled). */
         put: operations["updateSettings"];
         post?: never;
         delete?: never;
@@ -758,6 +760,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Admins only (with auth.enabled). */
         get: operations["getSystem"];
         put?: never;
         post?: never;
@@ -2769,6 +2772,7 @@ export interface operations {
                     "application/json": components["schemas"]["ScanStatus"];
                 };
             };
+            403: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };
     };
@@ -2819,6 +2823,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     getSystem: {
@@ -2839,6 +2844,7 @@ export interface operations {
                     "application/json": components["schemas"]["SystemInfo"];
                 };
             };
+            403: components["responses"]["Error"];
         };
     };
     getAuthStatus: {

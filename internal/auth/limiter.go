@@ -1,8 +1,10 @@
 package auth
 
 import (
+	"cmp"
 	"math"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -37,10 +39,25 @@ func NewLoginLimiter(now func() time.Time) *LoginLimiter {
 	return &LoginLimiter{now: now, buckets: map[string]*rate.Limiter{}}
 }
 
-func ipKey(ip netip.Addr) string { return "ip\x00" + ip.String() }
+// MaxLoginBuckets bounds the limiter's memory (about 200 bytes a bucket). When it is reached,
+// full buckets are dropped at once, and then the fullest ones, which forgets the clients that
+// failed least.
+const MaxLoginBuckets = 50_000
+
+// source is what a client is counted as: its IPv4 address, or the /64 of its IPv6 address,
+// since one host usually has a whole /64 and could otherwise use a new address per attempt.
+func source(ip netip.Addr) string {
+	if ip.Is6() && !ip.Is4In6() {
+		p, _ := ip.Prefix(64)
+		return p.String()
+	}
+	return ip.Unmap().String()
+}
+
+func ipKey(ip netip.Addr) string { return "ip\x00" + source(ip) }
 
 func ipUserKey(ip netip.Addr, username string) string {
-	return "user\x00" + ip.String() + "\x00" + usernameKey(username)
+	return "user\x00" + source(ip) + "\x00" + usernameKey(username)
 }
 
 func limitFor(burst int) rate.Limit { return rate.Limit(float64(burst) / LoginWindow.Seconds()) }
@@ -49,6 +66,9 @@ func limitFor(burst int) rate.Limit { return rate.Limit(float64(burst) / LoginWi
 func (l *LoginLimiter) bucket(key string, burst int, now time.Time) *rate.Limiter {
 	b, ok := l.buckets[key]
 	if !ok {
+		if len(l.buckets) >= MaxLoginBuckets {
+			l.evict(now)
+		}
 		b = rate.NewLimiter(limitFor(burst), burst)
 		b.SetBurstAt(now, burst) // start full at the limiter's clock, not the wall clock
 		l.buckets[key] = b
@@ -102,9 +122,35 @@ func (l *LoginLimiter) sweep(now time.Time) {
 		return
 	}
 	l.lastSweep = now
+	l.dropFull(now)
+}
+
+func (l *LoginLimiter) dropFull(now time.Time) {
 	for k, b := range l.buckets {
 		if b.TokensAt(now) >= float64(b.Burst()) {
 			delete(l.buckets, k)
 		}
+	}
+}
+
+// evict makes room when MaxLoginBuckets is reached: it drops the full buckets and, if that is
+// not a tenth of them, the fullest buckets until it is. l.mu must be held.
+func (l *LoginLimiter) evict(now time.Time) {
+	l.dropFull(now)
+	target := MaxLoginBuckets - MaxLoginBuckets/10
+	if len(l.buckets) <= target {
+		return
+	}
+	type entry struct {
+		key  string
+		fill float64
+	}
+	all := make([]entry, 0, len(l.buckets))
+	for k, b := range l.buckets {
+		all = append(all, entry{k, b.TokensAt(now) / float64(b.Burst())})
+	}
+	slices.SortFunc(all, func(a, b entry) int { return cmp.Compare(b.fill, a.fill) })
+	for _, e := range all[:len(all)-target] {
+		delete(l.buckets, e.key)
 	}
 }

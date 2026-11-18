@@ -40,7 +40,7 @@ music-server/
 │   ├── events/              # pub/sub bus
 │   └── netutil/             # advertise address detection, LAN guard
 ├── web/                     # Vue 3 + Vite + Tailwind app (see WEB_UI.md), embed.go
-├── api/openapi.yaml
+├── api/openapi.yaml         # source of web/src/api/schema.d.ts: after editing, run pnpm -C web gen:api (CI checks)
 ├── deploy/                  # Containerfiles, compose.yaml, launchd plist, systemd unit, sample config.yaml
 ├── testdata/                # generated fixtures (gitignored) + fixture generator script
 ├── docs/

@@ -22,7 +22,8 @@ func TestClientIP(t *testing.T) {
 		{"chain of trusted proxies", "10.0.0.1:1234", []string{"198.51.100.1, 172.16.5.5"}, "198.51.100.1"},
 		{"several header lines", "10.0.0.1:1234", []string{"203.0.113.66", "198.51.100.1"}, "198.51.100.1"},
 		{"proxy without header", "10.0.0.1:1234", nil, "10.0.0.1"},
-		{"only proxies", "10.0.0.1:1234", []string{"172.16.0.9"}, "172.16.0.9"},
+		{"only proxies: the peer, not a hop the client may have written", "10.0.0.1:1234", []string{"172.16.0.9"}, "10.0.0.1"},
+		{"spoofed hop behind a client in a trusted range", "10.0.0.1:1234", []string{"203.0.113.66, 172.16.0.9"}, "203.0.113.66"},
 		{"malformed hop", "10.0.0.1:1234", []string{"198.51.100.1, garbage"}, "10.0.0.1"},
 		{"IPv4-mapped peer", "[::ffff:10.0.0.1]:1234", []string{"198.51.100.1"}, "198.51.100.1"},
 		{"IPv6 client", "10.0.0.1:1234", []string{"2001:db8::1"}, "2001:db8::1"},
@@ -41,5 +42,18 @@ func TestClientIP(t *testing.T) {
 	}
 	if _, err := NewClientIP([]string{"10.0.0.0/33"}); err == nil {
 		t.Error("bad prefix accepted")
+	}
+}
+
+func TestFromTrustedProxy(t *testing.T) {
+	c, _ := NewClientIP([]string{"10.0.0.1"})
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "10.0.0.1:1"
+	if !c.FromTrustedProxy(r) {
+		t.Error("trusted proxy not recognised")
+	}
+	r.RemoteAddr = "192.0.2.1:1"
+	if c.FromTrustedProxy(r) {
+		t.Error("untrusted peer taken for a proxy")
 	}
 }

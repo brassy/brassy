@@ -6,15 +6,20 @@ info:
     JSON API used by the bundled web UI. Real-time updates are delivered over the
     WebSocket at `/api/v1/events` (see docs/API.md). Errors use the `Error` schema
     with a matching HTTP status.
+
+    Logins (docs/AUTH.md) apply only with `auth.enabled: true`; with it off, no operation needs
+    credentials. With it on, every operation without `security: []` answers `401` (code
+    `unauthorized`, or `setup_required` while no account exists) without a session cookie or an
+    API token, operations marked "Admins only" answer `403` for other users, and unsafe requests
+    with the cookie answer `403` unless they are same-origin.
   license:
     name: MIT
     identifier: MIT
 servers:
   - url: /api/v1
 security:
-  # With auth.enabled: false nothing is required. With it on, every operation needs one of these,
-  # except those that list security: [].
-  - {}
+  # With auth.enabled: true, every operation needs one of these, except those that list
+  # security: []. With it off, no credentials are needed (see the description).
   - session: []
   - token: []
 tags:
@@ -624,12 +629,14 @@ paths:
     post:
       tags: [admin]
       operationId: startScan
+      description: Admins only (with auth.enabled).
       requestBody:
         content:
           application/json:
             schema: { type: object, properties: { full: { type: boolean } } }
       responses:
         "202": { description: Scan started, content: { application/json: { schema: { $ref: "#/components/schemas/ScanStatus" } } } }
+        "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
   /settings:
     get:
@@ -640,6 +647,7 @@ paths:
     put:
       tags: [admin]
       operationId: updateSettings
+      description: Admins only (with auth.enabled).
       requestBody:
         required: true
         content:
@@ -652,12 +660,15 @@ paths:
       responses:
         "200": { description: Settings, content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } }
         "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
   /system:
     get:
       tags: [admin]
       operationId: getSystem
+      description: Admins only (with auth.enabled).
       responses:
         "200": { description: System information, content: { application/json: { schema: { $ref: "#/components/schemas/SystemInfo" } } } }
+        "403": { $ref: "#/components/responses/Error" }
 
   /auth/status:
     get:

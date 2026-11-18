@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/tallica/music-server/internal/netutil"
 )
 
 // client is an HTTP client with a cookie jar that sends what a browser sends for same-origin requests.
@@ -377,5 +379,80 @@ func TestNoFraming(t *testing.T) {
 	NoFraming(http.NotFoundHandler()).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	if rec.Header().Get("X-Frame-Options") != "DENY" || rec.Header().Get("Content-Security-Policy") != "frame-ancestors 'none'" {
 		t.Fatalf("headers = %v", rec.Header())
+	}
+}
+
+// An account created outside the API (musicd user add) ends setup without a restart.
+func TestSetupEndsWhenAccountAppears(t *testing.T) {
+	s := newTestServerAuth(t)
+	b := newBrowser(t, s)
+	if r := b.want("GET", "/auth/status", nil, 200); r.body["setup"] != true {
+		t.Fatalf("status = %v", r.body)
+	}
+	if _, err := s.au.Service.CreateUser(context.Background(), "admin", "correct horse battery", true); err != nil {
+		t.Fatal(err)
+	}
+	if r := b.want("GET", "/auth/status", nil, 200); r.body["setup"] != false {
+		t.Fatalf("status after the account = %v", r.body)
+	}
+	b.want("POST", "/auth/login", credentials{"admin", "correct horse battery"}, 204)
+}
+
+// X-Forwarded-Proto counts only from trusted proxies, like X-Forwarded-For.
+func TestForwardedProtoNeedsTrustedProxy(t *testing.T) {
+	trusting, _ := netutil.NewClientIP([]string{"192.0.2.1"})
+	nobody, _ := netutil.NewClientIP(nil)
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "192.0.2.1:1"
+	r.Header.Set("X-Forwarded-Proto", "https")
+	if !(&Auth{ClientIP: trusting}).isHTTPS(r) {
+		t.Error("trusted proxy's https ignored")
+	}
+	if (&Auth{ClientIP: nobody}).isHTTPS(r) {
+		t.Error("https believed from an untrusted peer")
+	}
+}
+
+func TestPasswordChangeResetsLimit(t *testing.T) {
+	s := newAuthServer(t)
+	b := login(t, s, "bob", "bob's long password")
+	wrong := map[string]string{"current": "nope", "new": "a new password"}
+	for range 9 {
+		b.want("PUT", "/me/password", wrong, 403)
+	}
+	b.want("PUT", "/me/password", map[string]string{"current": "bob's long password", "new": "a new password"}, 204)
+	for range 9 { // without the reset, the tenth failure overall would be limited
+		b.want("PUT", "/me/password", wrong, 403)
+	}
+}
+
+// With logins on, a page on another localhost port cannot open the event stream with the cookie.
+func TestEventsOrigin(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	dial := func(s *testServer, c *http.Client) int {
+		h := s.header()
+		h.Set("Origin", "http://localhost:5173")
+		conn, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(s.URL, "http")+Prefix+"/events?client=c",
+			&websocket.DialOptions{HTTPHeader: h, HTTPClient: c})
+		if resp != nil && resp.Body != nil {
+			resp.Body.Close()
+		}
+		if err == nil {
+			_ = conn.CloseNow()
+			return 101
+		}
+		if resp == nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode
+	}
+	if code := dial(newTestServer(t), nil); code != 101 {
+		t.Errorf("logins off: localhost origin got %d, want 101 as before", code)
+	}
+	s := newAuthServer(t)
+	b := login(t, s, "bob", "bob's long password")
+	if code := dial(s, b.client); code != 403 {
+		t.Errorf("logins on: localhost origin got %d, want 403", code)
 	}
 }
