@@ -24,7 +24,7 @@ ExecStart=/usr/local/bin/musicd --config /etc/musicd/config.yaml --data ${STATE_
 Restart=on-failure
 RestartSec=5
 
-# Every port musicd uses (8080, 1900, 3483) is above 1024, so no capabilities are needed.
+# Every port musicd uses (8080, 1900, 3483, 9090) is above 1024, so no capabilities are needed.
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes

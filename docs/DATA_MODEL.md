@@ -64,7 +64,7 @@ CREATE TABLE album (
   mbid          TEXT,                    -- MusicBrainz release id
   release_group_mbid TEXT,
   compilation   INTEGER NOT NULL DEFAULT 0,
-  artwork_id    INTEGER REFERENCES artwork(id),
+  artwork_id    INTEGER REFERENCES artwork(id) ON DELETE SET NULL,
   group_key     TEXT NOT NULL UNIQUE,    -- see "Album grouping"
   track_count   INTEGER NOT NULL DEFAULT 0,
   disc_count    INTEGER NOT NULL DEFAULT 1,
@@ -102,7 +102,7 @@ CREATE TABLE track (
   lossless      INTEGER NOT NULL,
   rg_track_gain REAL, rg_track_peak REAL, rg_album_gain REAL, rg_album_peak REAL,
   mbid          TEXT,                    -- recording id
-  artwork_id    INTEGER REFERENCES artwork(id),
+  artwork_id    INTEGER REFERENCES artwork(id) ON DELETE SET NULL,
   lyrics        TEXT,
   added_at      INTEGER NOT NULL,
   updated_at    INTEGER NOT NULL
@@ -216,7 +216,7 @@ CREATE TABLE app_password (
   created_at INTEGER NOT NULL, last_used_at INTEGER
 );
 
-CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL); -- system_update_id, library_changed_at, schema info, etc.
+CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL); -- system_update_id, library_changed_at, mediaserver_udn, replaygain
 ```
 
 ## Visible rows
@@ -282,7 +282,7 @@ Technical info (duration, sample rate, bit depth) comes from the format headers,
 - MP4: `mvhd`/`mdhd` plus `stsd` (`alac`/`mp4a`)
 - WAV/AIFF: the `fmt `/`COMM` chunks
 - Ogg (Vorbis, Opus, FLAC): the identification header and the last page's granule position
-- DSF, DFF, WavPack and APE are not read yet: they are listed as unreadable in the scan errors
+- DSF, DFF, WavPack and APE are not read yet (M5): the scanner skips them without a scan error
 
 ## Album grouping
 
@@ -317,7 +317,7 @@ scan(root):
   refresh FTS for touched rows; bump kv.system_update_id; emit library.changed
 ```
 
-- Supported extensions: `flac mp3 m4a mp4 aac alac wav aiff aif ogg oga opus dsf dff wv ape`.
+- Supported extensions: `flac mp3 m4a mp4 m4b wav aiff aif aifc ogg oga opus` (`meta.Extensions`).
 - Skip hidden files and folders, `@eaDir` and `.AppleDouble` directories, and AppleDouble `._*` files.
 - On macOS, paths are normalized to NFC, because macOS file names are NFD and its file systems are
   normalization-insensitive. Other systems store paths as found, because their file systems are

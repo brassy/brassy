@@ -27,8 +27,9 @@ PRs that touch protocol implementations include a short "Sources consulted" note
 
 ## 2. Dependency license allowlist
 
-**Allowed:** MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, Zlib, MPL-2.0 (file-level copyleft; OK
-when the files are unmodified), Unlicense, CC0-1.0.
+**Allowed:** MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, MPL-2.0 (file-level copyleft; OK
+when the files are unmodified), and 0BSD for web packages. The lists in the `Makefile`
+(`ALLOWED_GO_LICENSES`, `ALLOWED_WEB_LICENSES`) are the ones enforced; change them and this list together.
 
 **Needs review:** LGPL. It is acceptable only for dynamically loaded or WASM-embedded libraries, with a documented rationale.
 
@@ -74,8 +75,8 @@ specifications under the rules in section 1.
 
 ffmpeg is LGPL or GPL depending on the build. We **never link or bundle it**. We call a user-installed
 `ffmpeg` binary as a separate process over pipes, which is ordinary "mere aggregation". The Docker
-image may include the distribution's ffmpeg package as a separate program. The image notes that ffmpeg
-keeps its own license, and the image ships the ffmpeg license text.
+image may include the distribution's ffmpeg package as a separate program. The Containerfiles note that ffmpeg
+keeps its own license; it is installed from the Alpine package, which carries its license terms.
 
 ## 6. Trademarks
 

@@ -10,13 +10,14 @@ http:
 advertise_address: ""        # auto: first private IPv4 address
 lan_only: true               # refuse streams, artwork, UPnP and Slimproto from public IPs
 log:
-  level: info                # debug | info | warn | error
+  level: info                # trace | debug | info | warn | error
   format: text               # text | json
 scan:
   watch: true
   interval: 6h               # periodic full rescan (fallback for network shares)
   on_start: true
   split_albums_by_folder: false
+  artist_separators: []      # split artist tags on these, e.g. [";", " feat. "]; empty: no split
 upnp:
   enabled: true              # control point
   mediaserver: true          # advertise ContentDirectory (M4)
@@ -26,6 +27,11 @@ slimproto:
   enabled: true
 subsonic:
   enabled: false
+  # Used only with auth.enabled: false (docs/PROTOCOLS.md). With logins on, apps use
+  # accounts and app passwords instead, and these are ignored.
+  username: ""
+  password: ""
+  api_key: ""
 ffmpeg:
   path: ""                   # auto-detect in PATH
 auth:

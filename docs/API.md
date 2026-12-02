@@ -21,9 +21,10 @@ OpenSubsonic (`/rest/*`) and UPnP are separate and are documented in [PROTOCOLS.
 | GET | `/library/stats` | Counts, total duration, last scan |
 | GET | `/albums` | Filters: `artistId`, `genreId`, `year`, `decade`, `format=lossless\|hires`, `q` |
 | GET | `/albums/{id}` | Album with discs → tracks, artists and artwork ID, plus `folders` (`{ rootId, rootName, dir, path }`, disc subfolders counted as their parent), `sizeBytes` and `fileCount` |
-| GET | `/artists` | `role=albumartist\|artist\|composer` |
+| GET | `/artists` | `role=albumartist\|artist\|composer\|conductor` |
 | GET | `/artists/{id}` | Artist with albums (grouped: albums, compilations, appears on) |
 | GET | `/genres` | Genres with album and track counts |
+| GET | `/genres/{id}` | One genre with its album and track counts |
 | GET | `/tracks/{id}` | Full technical metadata, plus the absolute `path` and `fileModifiedAt`, which lists of tracks leave out |
 | GET | `/folders?path=<rootId>/<rel>` | Folder browse (dirs and tracks). An empty path lists the library roots |
 | GET | `/search?q=&types=album,artist,track&limit=` | FTS5 with prefix matching |
@@ -52,7 +53,7 @@ scrobbles share one history, and stars and ratings are shared with the Subsonic 
 | GET | `/devices` | All known players: online state, driver, model, capabilities |
 | GET | `/devices/{id}` | |
 | PATCH | `/devices/{id}` | `{ name, profile, preferredDriver, maxVolume }`. For a player with a twin, the name and `preferredDriver` (`upnp` or `slimproto`) apply to both |
-| POST | `/devices/discover` | Trigger an SSDP M-SEARCH now |
+| POST | `/devices/discover` | Trigger an SSDP M-SEARCH now; answers `202` |
 
 ## Sessions (playback per device)
 
@@ -113,10 +114,12 @@ Play one with `POST /sessions/{deviceId}/queue` `{ playlistId }`.
 |---|---|---|
 | GET | `/auth/status` | `{ enabled, setup, user? }`; open to anyone |
 | POST | `/auth/setup`, `/auth/login`, `/auth/logout` | Open to anyone; setup needs the code from the server log |
-| GET, PUT | `/me`, `/me/password` | The logged-in user |
+| GET | `/me` | The logged-in user |
+| PUT | `/me/password` | Change your own password |
 | GET, DELETE | `/me/sessions`, `/me/sessions/{id}` | Web UI sessions |
 | GET, POST, DELETE | `/me/tokens`, `/me/app-passwords` (and `/{id}`) | The secret is in the `POST` response only |
-| GET, POST, PUT, DELETE | `/users`, `/users/{id}` | Admins only |
+| GET, POST | `/users` | Admins only |
+| PUT, DELETE | `/users/{id}` | Admins only |
 
 Details, error codes and limits are in [AUTH.md](AUTH.md#api).
 
@@ -136,10 +139,10 @@ The client can send `{ "type": "subscribe", "devices": ["uuid:...", "*"] }` and 
 | `device.online` / `device.offline` / `device.updated` | Device |
 | `player.state` | Session state (state, index, position, volume, track). Sent on change, and once per second while playing |
 | `queue.changed` | `{ deviceId, version }`. The client refetches the queue |
-| `scan.progress` | `{ scanned, total, current }` |
+| `scan.progress` | `{ running, scanned, total, current }` |
 | `library.changed` | `{ updateId }`. The client invalidates its caches |
 | `annotations.changed` | Stars or ratings changed, from the web UI or a Subsonic app. The client invalidates its caches |
-| `browser.command` | Sent to a browser player: `{ cmd: "load"\|"play"\|"pause"\|"seek"\|"volume", ... }` |
+| `browser.command` | Sent to a browser player: `{ cmd: "load"\|"play"\|"pause"\|"stop"\|"seek"\|"volume", ... }` |
 
 Browser-player clients report back with
 `{ "type": "browser.status", "data": { state, url, positionMs, durationMs, volume, muted, ended?, error? } }`.
