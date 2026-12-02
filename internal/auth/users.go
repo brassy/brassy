@@ -139,69 +139,9 @@ func (s *Service) ChangePassword(ctx context.Context, id int64, current, passwor
 
 // SetPassword sets a new password without checking the current one (for admins and the CLI),
 // and signs out every session of the account except keepSession ("" signs out all of them).
-// password_changed_at records this; a re-hash of the same password on login does not.
 func (s *Service) SetPassword(ctx context.Context, id int64, password, keepSession string) error {
-	u, err := s.User(ctx, id)
-	if err != nil {
-		return err
-	}
-	if err := CheckPassword(u.Username, password); err != nil {
-		return err
-	}
-	hash, err := s.hasher.Hash(ctx, NormalizePassword(password))
-	if err != nil {
-		return err
-	}
-	return s.db.InTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE user SET password_hash = ?, password_changed_at = ? WHERE id = ?`,
-			hash, s.now().Unix(), id)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return ErrNotFound
-		}
-		return s.endSessions(ctx, tx, id, keepSession)
-	})
-}
-
-// RenameUser changes the username of an account.
-func (s *Service) RenameUser(ctx context.Context, id int64, username string) error {
-	name, err := NormalizeUsername(username)
-	if err != nil {
-		return err
-	}
-	res, err := s.db.W.ExecContext(ctx, `UPDATE user SET username = ?, username_key = ? WHERE id = ?`,
-		name, usernameKey(name), id)
-	if err != nil {
-		if isUniqueViolation(err) {
-			return ErrUsernameTaken
-		}
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
-// SetAdmin gives or takes away the admin role. The last admin cannot lose it (ErrLastAdmin).
-func (s *Service) SetAdmin(ctx context.Context, id int64, admin bool) error {
-	return s.db.InTx(ctx, func(tx *sql.Tx) error {
-		if !admin {
-			if err := checkNotLastAdmin(ctx, tx, id); err != nil {
-				return err
-			}
-		}
-		res, err := tx.ExecContext(ctx, `UPDATE user SET is_admin = ? WHERE id = ?`, admin, id)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return ErrNotFound
-		}
-		return nil
-	})
+	_, err := s.UpdateUser(ctx, id, UserUpdate{Password: &password}, keepSession)
+	return err
 }
 
 // DeleteUser removes an account with its sessions, tokens and app passwords. The last admin

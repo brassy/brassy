@@ -207,13 +207,13 @@ func TestUsers(t *testing.T) {
 	}
 
 	// The last admin can be neither demoted nor deleted; once there is another, it can.
-	if err := s.SetAdmin(ctx, admin.ID, false); !errors.Is(err, ErrLastAdmin) {
+	if _, err := s.UpdateUser(ctx, admin.ID, UserUpdate{Admin: ptr(false)}, ""); !errors.Is(err, ErrLastAdmin) {
 		t.Fatalf("demote last admin err = %v", err)
 	}
 	if err := s.DeleteUser(ctx, admin.ID); !errors.Is(err, ErrLastAdmin) {
 		t.Fatalf("delete last admin err = %v", err)
 	}
-	if err := s.SetAdmin(ctx, bob.ID, true); err != nil {
+	if _, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Admin: ptr(true)}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DeleteUser(ctx, admin.ID); err != nil {
@@ -223,7 +223,7 @@ func TestUsers(t *testing.T) {
 		t.Fatalf("delete again err = %v", err)
 	}
 
-	if err := s.RenameUser(ctx, bob.ID, "robert"); err != nil {
+	if _, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Username: ptr("robert")}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Authenticate(ctx, "robert", "correct horse bob"); err != nil {
@@ -650,9 +650,6 @@ func TestSessionStoreRequiresUser(t *testing.T) {
 	if len(rec.Result().Cookies()) != 0 {
 		t.Fatal("a session without a user was saved")
 	}
-	if err := s.DeleteOtherSessions(context.Background(), 1, ""); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("DeleteOtherSessions with no ID kept = %v", err)
-	}
 }
 
 func TestUsernameCaseFolding(t *testing.T) {
@@ -672,7 +669,7 @@ func TestUsernameCaseFolding(t *testing.T) {
 		t.Fatalf("Authenticate with other case: %v", err)
 	}
 	other := mustUser(t, s, "Straße", false)
-	if err := s.RenameUser(ctx, other.ID, "zoÉ"); !errors.Is(err, ErrUsernameTaken) {
+	if _, err := s.UpdateUser(ctx, other.ID, UserUpdate{Username: ptr("zoÉ")}, ""); !errors.Is(err, ErrUsernameTaken) {
 		t.Fatalf("rename onto a folded duplicate err = %v", err)
 	}
 }
@@ -1025,3 +1022,5 @@ func TestUpdateUserAtomic(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func ptr[T any](v T) *T { return &v }

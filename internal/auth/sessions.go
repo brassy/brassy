@@ -221,17 +221,6 @@ func (s *Service) DeleteSessionByID(ctx context.Context, userID int64, id string
 	return nil
 }
 
-// DeleteUserSessions ends every session of the user.
-func (s *Service) DeleteUserSessions(ctx context.Context, userID int64) error {
-	_, err := s.db.W.ExecContext(ctx, `DELETE FROM login_session WHERE user_id = ?`, userID)
-	return err
-}
-
-// DeleteOtherSessions ends every session of the user except keepID (from CurrentSessionID).
-func (s *Service) DeleteOtherSessions(ctx context.Context, userID int64, keepID string) error {
-	return deleteOtherSessions(ctx, s.db.W, userID, keepID)
-}
-
 func deleteOtherSessions(ctx context.Context, q store.Querier, userID int64, keepID string) error {
 	if !validSessionID(keepID) {
 		return ErrNotFound
