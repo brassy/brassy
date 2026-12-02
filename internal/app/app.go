@@ -273,7 +273,7 @@ func setupAuth(ctx context.Context, cfg *config.Config, db *store.DB, log zerolo
 	if err := au.LogSetupCodeIfNeeded(ctx); err != nil {
 		return nil, err
 	}
-	alog.Info().Strs("trusted_proxies", cfg.HTTP.TrustedProxies).Msg("logins are on for /api/v1 and /rest; the web UI cannot log in yet, so use API tokens and app passwords for now")
+	alog.Info().Strs("trusted_proxies", cfg.HTTP.TrustedProxies).Msg("logins are on for the web UI, /api/v1 and /rest")
 	return au, nil
 }
 

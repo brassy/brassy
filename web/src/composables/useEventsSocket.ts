@@ -1,6 +1,8 @@
 import type { QueryClient } from '@tanstack/vue-query';
+import { reportUnauthorized } from '@/api/client';
 import type { Device, Session } from '@/api/types';
 import { connected, connectedAt, disconnectedAt } from '@/lib/connection';
+import { useAuthStore } from '@/stores/auth';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 import { useScanStore, type ScanProgress } from '@/stores/scan';
@@ -17,6 +19,10 @@ interface ServerEvent {
 export { connected, connectedAt, disconnectedAt } from '@/lib/connection';
 let socket: WebSocket | null = null;
 let player: BrowserPlayer | null = null;
+/** Starts connecting again after stopEventsSocket; set once the socket has been started. */
+let resume: (() => void) | null = null;
+let stopped = false;
+let retry: ReturnType<typeof setTimeout> | undefined;
 
 function send(msg: unknown) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
@@ -27,11 +33,25 @@ export function browserPlayer(): BrowserPlayer | null {
   return player;
 }
 
+/** Closes the event stream and stops reconnecting, for example on logout. */
+export function stopEventsSocket() {
+  stopped = true;
+  clearTimeout(retry);
+  socket?.close();
+}
+
 /**
  * Connects the event stream with exponential-backoff reconnects and fans
- * events out to the stores and the query cache. Call once at start-up.
+ * events out to the stores and the query cache. Call it once someone may use the API; after
+ * stopEventsSocket, calling it again reconnects.
  */
 export function startEventsSocket(queryClient: QueryClient) {
+  if (resume) {
+    resume();
+    return;
+  }
+  stopped = false;
+  const auth = useAuthStore();
   const devices = useDevicesStore();
   const playerStore = usePlayerStore();
   const scan = useScanStore();
@@ -74,12 +94,19 @@ export function startEventsSocket(queryClient: QueryClient) {
     'browser.command': (c: BrowserCommand) => void player?.handle(c),
   };
 
+  function schedule() {
+    const delay = Math.min(30000, 500 * 2 ** attempt++) * (0.75 + Math.random() / 2);
+    retry = setTimeout(connect, delay);
+  }
+
   function connect() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const params = new URLSearchParams({ client: clientId(), player: '1', name: browserName() });
     const ws = new WebSocket(`${proto}//${location.host}/api/v1/events?${params}`);
+    let opened = false;
     socket = ws;
     ws.onopen = () => {
+      opened = true;
       attempt = 0;
       connected.value = true;
       connectedAt.value = Date.now();
@@ -97,9 +124,31 @@ export function startEventsSocket(queryClient: QueryClient) {
       if (connected.value) disconnectedAt.value = Date.now();
       connected.value = false;
       socket = null;
-      const delay = Math.min(30000, 500 * 2 ** attempt++) * (0.75 + Math.random() / 2);
-      setTimeout(connect, delay);
+      if (stopped) return;
+      if (opened) {
+        schedule();
+        return;
+      }
+      // A refused upgrade (401) looks like any failed connection: ask whether the login ended.
+      auth.load().then(
+        () => {
+          if (stopped) return;
+          if (auth.loggedIn) schedule();
+          else {
+            stopped = true;
+            reportUnauthorized();
+          }
+        },
+        () => !stopped && schedule(), // musicd is unreachable: keep trying
+      );
     };
   }
+  resume = () => {
+    if (!stopped) return;
+    stopped = false;
+    clearTimeout(retry);
+    attempt = 0;
+    connect();
+  };
   connect();
 }

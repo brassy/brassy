@@ -1,4 +1,5 @@
 import {
+  CircleUser,
   Disc3,
   Folder,
   Heart,
@@ -10,6 +11,7 @@ import {
   Search,
   Settings,
   Tags,
+  UserCog,
   Users,
 } from '@lucide/vue';
 
@@ -44,9 +46,16 @@ export const mobileMoreItems = [
   { name: 'settings', label: 'Settings', icon: Settings },
 ] as const;
 
+/** Shown only when logins are on; Users only to admins. */
+export const accountItems = [
+  { name: 'account', label: 'Account', icon: CircleUser, admin: false },
+  { name: 'users', label: 'Users', icon: UserCog, admin: true },
+] as const;
+
 /** Routes under More, including detail pages, so More shows as current there. */
 export const mobileMoreRoutes: readonly string[] = [
   ...mobileMoreItems.map((i) => i.name),
+  ...accountItems.map((i) => i.name),
   'genre',
   'playlist',
   'now-playing',

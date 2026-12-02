@@ -1,11 +1,10 @@
 # Authentication
 
-Status: **partly implemented.** Steps 1 to 3 of the [implementation order](#implementation-order)
-are done: the account store, the `musicd user` CLI, logins for `/api/v1` and its WebSocket, and
-logins with app passwords and API tokens for `/rest`. The web UI has no login page yet (step 4), so
-with `auth.enabled: true` the web UI cannot be used: only API clients with a token and Subsonic
-apps can. Leave it off until step 4 unless you only use those. This note describes how user
-accounts and logins work when `auth.enabled` is on. Once it is built, this file becomes the reference, and
+Status: **implemented, docs pending.** Steps 1 to 4 of the
+[implementation order](#implementation-order) are done: the account store, the `musicd user` CLI,
+logins for `/api/v1` and its WebSocket, logins with app passwords and API tokens for `/rest`, and
+the web UI's login, setup, account and users pages. Step 5, the user guide, is left. This note
+describes how user accounts and logins work when `auth.enabled` is on. Once it is built, this file becomes the reference, and
 [API.md](API.md), [DATA_MODEL.md](DATA_MODEL.md) and [PROTOCOLS.md](PROTOCOLS.md) take over the details.
 
 ## Goals
@@ -351,7 +350,10 @@ The endpoints are in `api/openapi.yaml` (tag `auth`).
 - An **Account** page: change password, sessions, API tokens and app passwords, with a copy button
   and a "shown only once" warning for new secrets.
 - A **Users** page for admins.
-- The top bar shows who is logged in and a sign-out item. Admin-only controls are hidden from plain users.
+- The top bar shows who is logged in and links to the Account page, which has the sign-out button.
+  Admin-only controls are hidden from plain users: on the Settings page they see the music folders
+  and ReplayGain read-only, and no rescan buttons or About section.
+- With logins off, the login, setup, account and users pages redirect to the home page.
 
 ## Implementation order
 

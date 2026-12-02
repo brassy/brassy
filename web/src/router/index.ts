@@ -1,5 +1,15 @@
 import { createRouter, createWebHistory } from 'vue-router';
+import { authRedirect, useAuthStore } from '@/stores/auth';
 import HomeView from '@/views/HomeView.vue';
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    /** Shown without the app's layout, such as the login page. */
+    bare?: boolean;
+    /** Only for admins when logins are on. */
+    admin?: boolean;
+  }
+}
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -53,6 +63,25 @@ export const router = createRouter({
     { path: '/queue', name: 'queue', component: () => import('@/views/QueueView.vue') },
     { path: '/devices', name: 'devices', component: () => import('@/views/DevicesView.vue') },
     { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
+    { path: '/account', name: 'account', component: () => import('@/views/AccountView.vue') },
+    {
+      path: '/users',
+      name: 'users',
+      component: () => import('@/views/UsersView.vue'),
+      meta: { admin: true },
+    },
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('@/views/LoginView.vue'),
+      meta: { bare: true },
+    },
+    {
+      path: '/setup',
+      name: 'setup',
+      component: () => import('@/views/SetupView.vue'),
+      meta: { bare: true },
+    },
     {
       path: '/:pathMatch(.*)*',
       name: 'not-found',
@@ -63,4 +92,16 @@ export const router = createRouter({
     document.getElementById('main-scroll')?.scrollTo({ top: 0 });
     return false;
   },
+});
+
+router.beforeEach(async (to) => {
+  const auth = useAuthStore();
+  if (!auth.status) {
+    try {
+      await auth.load();
+    } catch {
+      return true; // musicd is unreachable: let the page show its own errors
+    }
+  }
+  return authRedirect(auth.status!, to) ?? true;
 });

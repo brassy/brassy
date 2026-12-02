@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { Search, Settings } from '@lucide/vue';
+import { CircleUser, Search, Settings } from '@lucide/vue';
 import { ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { connected } from '@/composables/useEventsSocket';
+import { useAuthStore } from '@/stores/auth';
 import DevicePicker from './DevicePicker.vue';
 
 const router = useRouter();
+const auth = useAuthStore();
 const route = useRoute();
 const q = ref(typeof route.query.q === 'string' ? route.query.q : '');
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -57,6 +59,15 @@ watch(
         aria-label="Settings"
       >
         <Settings class="h-5 w-5" aria-hidden="true" />
+      </RouterLink>
+      <RouterLink
+        v-if="auth.user"
+        :to="{ name: 'account' }"
+        class="hidden items-center gap-1.5 rounded-full px-2 py-1 text-sm text-zinc-600 hover:bg-zinc-500/10 sm:flex dark:text-zinc-400"
+        :title="`Logged in as ${auth.user.username}`"
+      >
+        <CircleUser class="h-5 w-5" aria-hidden="true" />
+        <span class="max-w-32 truncate">{{ auth.user.username }}</span>
       </RouterLink>
     </div>
   </header>

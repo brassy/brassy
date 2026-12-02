@@ -22,6 +22,10 @@ export type ScanStatus = S['ScanStatus'];
 export type Settings = S['Settings'];
 export type ReplayGain = S['ReplayGain'];
 export type SystemInfo = S['SystemInfo'];
+export type User = S['User'];
+export type AuthStatus = S['AuthStatus'];
+export type Credential = S['Credential'];
+export type LoginSession = S['LoginSession'];
 export type Page<T> = { items: T[]; total: number; next: string | null };
 
 /** What a star or rating applies to. */
