@@ -182,6 +182,9 @@ export const api = {
   settings: () => request<Settings>('GET', '/settings'),
   updateSettings: (musicDirs: string[]) => request<Settings>('PUT', '/settings', { musicDirs }),
   setReplayGain: (replayGain: ReplayGain) => request<Settings>('PUT', '/settings', { replayGain }),
+  /** Sets the ListenBrainz user token; an empty one stops submitting plays. */
+  setListenBrainzToken: (token: string) =>
+    request<Settings>('PUT', '/settings', { listenBrainz: { token } }),
   setRootEnabled: (id: number, enabled: boolean) =>
     request<Root>('PATCH', `/roots/${id}`, { enabled }),
   system: () => request<SystemInfo>('GET', '/system'),

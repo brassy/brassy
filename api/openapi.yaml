@@ -657,10 +657,17 @@ paths:
               properties:
                 musicDirs: { type: array, items: { type: string }, description: "Absolute paths; folders not listed are removed" }
                 replayGain: { $ref: "#/components/schemas/ReplayGain" }
+                listenBrainz:
+                  type: object
+                  required: [token]
+                  description: Checks the token with ListenBrainz and stores it. An empty token stops submitting plays.
+                  properties:
+                    token: { type: string, description: "A ListenBrainz user token" }
       responses:
         "200": { description: Settings, content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } }
         "400": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
   /roots/{id}:
     patch:
       tags: [admin]
@@ -1262,7 +1269,7 @@ components:
         finishedAt: { type: string, format: date-time }
     Settings:
       type: object
-      required: [musicDirs, serverName, upnp, mediaServer, slimproto, subsonic, watch, replayGain]
+      required: [musicDirs, serverName, upnp, mediaServer, slimproto, subsonic, watch, replayGain, listenBrainz]
       properties:
         musicDirs: { type: array, items: { $ref: "#/components/schemas/Root" } }
         serverName: { type: string }
@@ -1272,6 +1279,17 @@ components:
         subsonic: { type: boolean }
         watch: { type: boolean }
         replayGain: { $ref: "#/components/schemas/ReplayGain" }
+        listenBrainz: { $ref: "#/components/schemas/ListenBrainz" }
+    ListenBrainz:
+      type: object
+      description: Whether plays are submitted to ListenBrainz. The token is never returned.
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+        user: { type: string, description: "The ListenBrainz user the token belongs to" }
+        error:
+          type: string
+          description: Set when ListenBrainz stopped accepting the token. Plays wait until a new token is set.
     Root:
       type: object
       description: A music folder.

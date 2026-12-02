@@ -149,7 +149,7 @@ CREATE TABLE playlist_item (
 );
 
 CREATE TABLE play_history (
-  id INTEGER PRIMARY KEY, track_id INTEGER NOT NULL REFERENCES track(id) ON DELETE CASCADE,
+  id INTEGER PRIMARY KEY AUTOINCREMENT, track_id INTEGER NOT NULL REFERENCES track(id) ON DELETE CASCADE, -- ids are never reused
   device_id TEXT, played_at INTEGER NOT NULL
 );
 CREATE TABLE track_stats (
@@ -216,7 +216,7 @@ CREATE TABLE app_password (
   created_at INTEGER NOT NULL, last_used_at INTEGER
 );
 
-CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL); -- system_update_id, library_changed_at, mediaserver_udn, replaygain
+CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL); -- system_update_id, library_changed_at, mediaserver_udn, replaygain, listenbrainz (token, user, play cursor)
 ```
 
 ## Visible rows

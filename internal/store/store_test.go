@@ -133,3 +133,30 @@ func TestVisibleViewsMigration(t *testing.T) {
 		t.Errorf("views after up again = %d", n)
 	}
 }
+
+// TestPlayIDsNotReused: the ListenBrainz cursor is a play id, so a deleted play's id
+// must not come back.
+func TestPlayIDsNotReused(t *testing.T) {
+	ctx := context.Background()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, q := range []string{
+		`INSERT INTO library_root(id, path, name) VALUES (1, '/m', 'm')`,
+		`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec, container, mime,
+			lossless, added_at, updated_at) VALUES (1, 1, '/m/1.flac', '', 1, 0, 't', 'a', 1, 'flac', 'flac', 'audio/flac', 1, 0, 0)`,
+		`INSERT INTO play_history(track_id, played_at) VALUES (1, 1), (1, 2)`,
+		`DELETE FROM play_history WHERE id = 2`,
+		`INSERT INTO play_history(track_id, played_at) VALUES (1, 3)`,
+	} {
+		if _, err := db.W.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	var id int64
+	if err := db.R.QueryRowContext(ctx, `SELECT MAX(id) FROM play_history`).Scan(&id); err != nil || id != 3 {
+		t.Errorf("new play id = %d, %v; want 3", id, err)
+	}
+}

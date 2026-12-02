@@ -1399,6 +1399,15 @@ export interface components {
             subsonic: boolean;
             watch: boolean;
             replayGain: components["schemas"]["ReplayGain"];
+            listenBrainz: components["schemas"]["ListenBrainz"];
+        };
+        /** @description Whether plays are submitted to ListenBrainz. The token is never returned. */
+        ListenBrainz: {
+            enabled: boolean;
+            /** @description The ListenBrainz user the token belongs to */
+            user?: string;
+            /** @description Set when ListenBrainz stopped accepting the token. Plays wait until a new token is set. */
+            error?: string;
         };
         /** @description A music folder. */
         Root: {
@@ -2832,6 +2841,11 @@ export interface operations {
                     /** @description Absolute paths; folders not listed are removed */
                     musicDirs?: string[];
                     replayGain?: components["schemas"]["ReplayGain"];
+                    /** @description Checks the token with ListenBrainz and stores it. An empty token stops submitting plays. */
+                    listenBrainz?: {
+                        /** @description A ListenBrainz user token */
+                        token: string;
+                    };
                 };
             };
         };
@@ -2847,6 +2861,7 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     updateRoot: {

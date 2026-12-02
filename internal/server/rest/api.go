@@ -14,6 +14,7 @@ import (
 	"github.com/tallica/music-server/internal/config"
 	"github.com/tallica/music-server/internal/events"
 	"github.com/tallica/music-server/internal/library"
+	"github.com/tallica/music-server/internal/listenbrainz"
 	"github.com/tallica/music-server/internal/playback"
 	"github.com/tallica/music-server/internal/scanner"
 )
@@ -48,6 +49,8 @@ type API struct {
 	Version string
 	// Auth is set when logins are on (auth.enabled). Without it, every request is allowed.
 	Auth *Auth
+	// ListenBrainz, if set, submits plays and is set up on the Settings page.
+	ListenBrainz *listenbrainz.Service
 }
 
 func (a *API) background() context.Context {
@@ -124,6 +127,7 @@ func (e *apiError) Error() string { return e.Message }
 func errBadRequest(msg string) error { return &apiError{http.StatusBadRequest, "bad_request", msg} }
 func errNotFound(msg string) error   { return &apiError{http.StatusNotFound, "not_found", msg} }
 func errConflict(msg string) error   { return &apiError{http.StatusConflict, "conflict", msg} }
+func errBadGateway(msg string) error { return &apiError{http.StatusBadGateway, "bad_gateway", msg} }
 
 func (a *API) wrap(fn func(w http.ResponseWriter, r *http.Request) error) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -29,6 +29,7 @@ music-server/
 │   ├── artwork/             # extract, resize, cache
 │   ├── stream/              # /stream handler, DLNA headers
 │   ├── playback/            # sessions (actors), queue, device registry, Player interface
+│   ├── listenbrainz/        # submits the play history to ListenBrainz
 │   ├── player/
 │   │   ├── upnp/            # SSDP discovery, SOAP, AVTransport/RenderingControl, GENA, DIDL-Lite
 │   │   │   └── upnptest/    # fake MediaRenderer for tests

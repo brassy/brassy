@@ -148,6 +148,15 @@ flowchart TB
 - The queue is persisted to SQLite on each change, so it survives a restart and playback can be resumed.
 - Play history and scrobble hooks fire at 50% of the track or 4 minutes, whichever comes first.
 
+### ListenBrainz (`internal/listenbrainz`)
+- Reads `play_history` after a cursor kept in `kv` (with the token and user name) every 30 s, and
+  posts new plays to `/1/submit-listens`, up to 100 a request and at most one request a second.
+  The cursor moves only once ListenBrainz accepts the plays, so plays from players and Subsonic
+  scrobbles alike are sent once, also after downtime.
+- A 401 stops it until a new token is set; a 400 on a batch resends its plays one by one and skips
+  those still refused; 429 and server errors are retried, after `X-RateLimit-Reset-In` if given.
+- "Playing now" notifications are not sent.
+
 ### Player drivers (`internal/player/...`)
 
 ```go

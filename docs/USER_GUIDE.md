@@ -108,6 +108,23 @@ Stars, ratings, plays and playlists are shared between the web UI, the apps and 
 An app can browse one music folder at a time if it offers a folder picker. Details are in
 [PROTOCOLS.md](PROTOCOLS.md#3-opensubsonic-api-milestone-m7).
 
+## ListenBrainz
+
+musicd can send what you play to [ListenBrainz](https://listenbrainz.org). Copy your user token
+from [listenbrainz.org/settings](https://listenbrainz.org/settings/), paste it under
+**Settings → ListenBrainz** and choose **Connect** (admins only). From then on, every play is sent:
+from the WiiM, other players, the browser, and Subsonic apps that report plays. A play counts at
+half the track or 4 minutes, whichever comes first. Plays made before you connect are not sent.
+
+Plays are sent within about 30 seconds. If ListenBrainz or the internet can't be reached, they wait
+and go later, in order. If ListenBrainz stops accepting the token, Settings says so, and the
+plays wait until you connect again. musicd sends one account's plays: plays from every account
+and player go to the same ListenBrainz user.
+
+Subsonic apps that send plays to ListenBrainz themselves count them twice, so turn that off in
+the app. This is the only feature that makes musicd connect to the internet, and only after you
+connect it.
+
 ## Logins
 
 Logins are off by default, which suits a home network where everyone may use everything. To give

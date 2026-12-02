@@ -20,6 +20,7 @@ import (
 	"github.com/tallica/music-server/internal/config"
 	"github.com/tallica/music-server/internal/events"
 	"github.com/tallica/music-server/internal/library"
+	"github.com/tallica/music-server/internal/listenbrainz"
 	"github.com/tallica/music-server/internal/netutil"
 	"github.com/tallica/music-server/internal/playback"
 	"github.com/tallica/music-server/internal/scanner"
@@ -123,6 +124,8 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 			return info
 		},
 	}
+	lb := listenbrainz.New(db, log, listenbrainz.Options{Version: version.Version})
+	api.ListenBrainz = lb
 	if cfg.Auth.Enabled {
 		au, err := setupAuth(ctx, cfg, db, log, advertise, port)
 		if err != nil {
@@ -197,6 +200,12 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 			}
 		}()
 	}
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		lb.Run(runCtx)
+	}()
 
 	if api.Auth != nil {
 		wg.Add(1)

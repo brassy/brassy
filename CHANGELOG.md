@@ -14,6 +14,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - A user guide (`docs/USER_GUIDE.md`) and a troubleshooting page (`docs/TROUBLESHOOTING.md`).
 - A music folder that comes back, such as a drive mounted after musicd started, is scanned and
   watched within about 30 seconds, without a manual rescan.
+- Plays can be sent to ListenBrainz: paste a user token under Settings → ListenBrainz. Every play
+  is sent, from players, the browser and Subsonic apps, and plays made while offline are sent later.
 - Subsonic apps can browse one music folder at a time: the artist, album, random, genre, starred
   and search lists take a `musicFolderId`.
 

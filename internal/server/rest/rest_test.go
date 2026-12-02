@@ -21,6 +21,7 @@ import (
 	"github.com/tallica/music-server/internal/config"
 	"github.com/tallica/music-server/internal/events"
 	"github.com/tallica/music-server/internal/library"
+	"github.com/tallica/music-server/internal/listenbrainz"
 	"github.com/tallica/music-server/internal/netutil"
 	"github.com/tallica/music-server/internal/playback"
 	"github.com/tallica/music-server/internal/scanner"
@@ -108,9 +109,19 @@ func newServer(t *testing.T, withAuth bool) *testServer {
 	lib := library.New(db)
 	reg := playback.NewRegistry(db, bus, zerolog.Nop())
 	pb := playback.NewService(ctx, db, lib, reg, bus, zerolog.Nop(), func(playback.PlayerInfo) string { return "" })
+	// A ListenBrainz API that accepts the token "good".
+	lbAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/1/validate-token" || r.Header.Get("Authorization") != "Token good" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"valid": true, "user_name": "tester"}`))
+	}))
+	t.Cleanup(lbAPI.Close)
 	api := &API{
 		Log: zerolog.Nop(), Config: cfg, Library: lib, Bus: bus, Playback: pb, Context: ctx, Version: "test",
-		Scanner: scanner.New(db, artwork.New(db, dir, zerolog.Nop()), bus, zerolog.Nop(), scanner.Options{}),
+		Scanner:      scanner.New(db, artwork.New(db, dir, zerolog.Nop()), bus, zerolog.Nop(), scanner.Options{}),
+		ListenBrainz: listenbrainz.New(db, zerolog.Nop(), listenbrainz.Options{URL: lbAPI.URL}),
 	}
 	var au *Auth
 	if withAuth {
@@ -452,6 +463,29 @@ func testSwitchRoot(t *testing.T, s *testServer) {
 			t.Fatalf("switching on started no scan: %v", st)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestListenBrainzSettings(t *testing.T) { forAuthModes(t, testListenBrainzSettings) }
+
+func testListenBrainzSettings(t *testing.T, s *testServer) {
+	lb := func(m map[string]any) map[string]any { return m["listenBrainz"].(map[string]any) }
+	if got := lb(s.do(t, "GET", "/settings", nil, 200)); got["enabled"] != false {
+		t.Fatalf("default: %v", got)
+	}
+	s.do(t, "PUT", "/settings", map[string]any{"listenBrainz": map[string]any{"token": "wrong"}}, 400)
+	// A request refused for another field stores no token.
+	s.do(t, "PUT", "/settings", map[string]any{"listenBrainz": map[string]any{"token": "good"},
+		"replayGain": map[string]any{"mode": "loud"}}, 400)
+	if got := lb(s.do(t, "GET", "/settings", nil, 200)); got["enabled"] != false {
+		t.Fatalf("after a refused request: %v", got)
+	}
+	got := lb(s.do(t, "PUT", "/settings", map[string]any{"listenBrainz": map[string]any{"token": "good"}}, 200))
+	if got["enabled"] != true || got["user"] != "tester" || got["token"] != nil {
+		t.Errorf("connected: %v", got)
+	}
+	if got := lb(s.do(t, "PUT", "/settings", map[string]any{"listenBrainz": map[string]any{"token": ""}}, 200)); got["enabled"] != false {
+		t.Errorf("disconnected: %v", got)
 	}
 }
 

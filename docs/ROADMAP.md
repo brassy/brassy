@@ -127,7 +127,10 @@ art. Symfonium can cast to the WiiM.
   (to do: the release downloads must be public first)
 - Docs: a [user guide](USER_GUIDE.md) and [troubleshooting](TROUBLESHOOTING.md) (multicast,
   firewalls, macOS Local Network permission) (written)
-- Optional: Last.fm and ListenBrainz scrobbling, and lyrics display
+- ListenBrainz scrobbling (implemented): every play, from players and Subsonic apps, is sent with a
+  user token set on the Settings page, and plays made while offline are sent later. Tested against
+  a fake ListenBrainz API only (to verify with a real account)
+- Optional: Last.fm scrobbling and lyrics display
 
 **Acceptance for 1.0:** stable for 2 weeks of daily use. Upgrades from 0.x keep the DB through
 migrations. No known data-loss bugs.

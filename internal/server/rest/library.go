@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/tallica/music-server/internal/library"
+	"github.com/tallica/music-server/internal/listenbrainz"
 	"github.com/tallica/music-server/internal/playback"
 	"github.com/tallica/music-server/internal/scanner"
 )
@@ -237,6 +238,8 @@ type Settings struct {
 	Subsonic    bool                `json:"subsonic"`
 	Watch       bool                `json:"watch"`
 	ReplayGain  playback.ReplayGain `json:"replayGain"`
+	// ListenBrainz never holds the token.
+	ListenBrainz listenbrainz.Status `json:"listenBrainz"`
 }
 
 func (a *API) settings(r *http.Request) (*Settings, error) {
@@ -247,11 +250,17 @@ func (a *API) settings(r *http.Request) (*Settings, error) {
 	if roots == nil {
 		roots = []scanner.Root{}
 	}
+	var lb listenbrainz.Status
+	if a.ListenBrainz != nil {
+		if lb, err = a.ListenBrainz.Status(r.Context()); err != nil {
+			return nil, err
+		}
+	}
 	c := a.Config
 	return &Settings{
 		MusicDirs: roots, ServerName: c.ServerName, UPnP: c.UPnP.Enabled, MediaServer: c.UPnP.MediaServer,
 		Slimproto: c.Slimproto.Enabled, Subsonic: c.Subsonic.Enabled, Watch: c.Scan.Watch,
-		ReplayGain: a.Playback.ReplayGain(),
+		ReplayGain: a.Playback.ReplayGain(), ListenBrainz: lb,
 	}, nil
 }
 
@@ -263,12 +272,16 @@ func (a *API) getSettings(w http.ResponseWriter, r *http.Request) error {
 	return ok(w, s)
 }
 
-// putSettings updates the music folders and ReplayGain. Protocol toggles are read
+// putSettings updates the music folders, ReplayGain and the ListenBrainz token. Protocol toggles are read
 // from the config file at start-up and are reported here but not changed.
 func (a *API) putSettings(w http.ResponseWriter, r *http.Request) error {
 	var body struct {
 		MusicDirs  *[]string            `json:"musicDirs"`
 		ReplayGain *playback.ReplayGain `json:"replayGain"`
+		// ListenBrainz sets the user token; an empty one stops submitting plays.
+		ListenBrainz *struct {
+			Token string `json:"token"`
+		} `json:"listenBrainz"`
 	}
 	if err := decode(r, &body); err != nil {
 		return err
@@ -277,6 +290,11 @@ func (a *API) putSettings(w http.ResponseWriter, r *http.Request) error {
 		if err := body.ReplayGain.Validate(); err != nil {
 			return errBadRequest(err.Error())
 		}
+	}
+	if body.ListenBrainz != nil && a.ListenBrainz == nil {
+		return errBadRequest("ListenBrainz is not available")
+	}
+	if body.ReplayGain != nil {
 		if err := a.Playback.SetReplayGain(r.Context(), *body.ReplayGain); err != nil {
 			return err
 		}
@@ -314,6 +332,16 @@ func (a *API) putSettings(w http.ResponseWriter, r *http.Request) error {
 					a.Log.Warn().Err(err).Msg("scan after settings change")
 				}
 			}()
+		}
+	}
+	// Checked with ListenBrainz last, so a request refused for another field stores no token.
+	if body.ListenBrainz != nil {
+		_, err := a.ListenBrainz.Connect(r.Context(), body.ListenBrainz.Token)
+		switch {
+		case errors.Is(err, listenbrainz.ErrInvalidToken):
+			return errBadRequest(err.Error())
+		case err != nil:
+			return errBadGateway("could not check the token with ListenBrainz: " + err.Error())
 		}
 	}
 	return a.getSettings(w, r)

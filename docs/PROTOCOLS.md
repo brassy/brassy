@@ -491,7 +491,8 @@ Other endpoints answer `404` with error code 0.
   format and read it from `Content-Type`.
 - **Stars, ratings and plays** are stored for songs, albums and artists. `scrobble` with
   `submission=false` (now playing) is accepted and ignored; plays are recorded in the same history
-  as plays on players, so they show up in recently played albums.
+  as plays on players, so they show up in recently played albums and are sent to ListenBrainz when
+  it is set up.
 - **Music folders:** `getMusicFolders` lists the switched-on folders. `getIndexes`, `getArtists`,
   `getAlbumList(2)`, `getRandomSongs`, `getSongsByGenre`, `getStarred(2)` and `search2`/`search3`
   take a `musicFolderId` and then show only that folder's songs, with the albums and artists that

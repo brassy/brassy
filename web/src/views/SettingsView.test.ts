@@ -19,6 +19,7 @@ const settings = {
   subsonic: true,
   watch: true,
   replayGain: { mode: 'off', preamp: 0, preventClipping: true },
+  listenBrainz: { enabled: false },
 };
 
 function respond(status: number, body: unknown) {
@@ -100,5 +101,37 @@ describe('SettingsView music folders', () => {
     expect(state('/path/to/music')).toContain('On');
     expect(state('/path/to/archive')).toContain('Off');
     expect(state('/path/to/nas')).toContain('On');
+  });
+});
+
+describe('SettingsView ListenBrainz', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('connects with a token and shows the user', async () => {
+    const { wrapper, fetchMock } = setup(true);
+    const get = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === 'PUT'
+        ? respond(200, { ...settings, listenBrainz: { enabled: true, user: 'tester' } })
+        : get(url, init),
+    );
+    await flushPromises();
+    const input = wrapper.get('[aria-label="ListenBrainz user token"]');
+    await input.setValue(' secret ');
+    await wrapper
+      .findAll('form')
+      .find((f) => f.find('[aria-label="ListenBrainz user token"]').exists())!
+      .trigger('submit');
+    await flushPromises();
+    const call = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
+    expect(JSON.parse(call?.[1]?.body as string)).toEqual({ listenBrainz: { token: ' secret ' } });
+    expect(wrapper.text()).toContain('Sending plays as tester');
+    expect(wrapper.find('[aria-label="ListenBrainz user token"]').exists()).toBe(false);
+  });
+
+  it('shows a plain user no token field', async () => {
+    const { wrapper } = setup(false);
+    await flushPromises();
+    expect(wrapper.find('[aria-label="ListenBrainz user token"]').exists()).toBe(false);
   });
 });
