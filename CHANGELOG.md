@@ -12,12 +12,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 ### Added
 
 - A user guide (`docs/USER_GUIDE.md`) and a troubleshooting page (`docs/TROUBLESHOOTING.md`).
+- A music folder that comes back, such as a drive mounted after musicd started, is scanned and
+  watched within about 30 seconds, without a manual rescan.
 
 ### Fixed
 
 - musicd starts when a music folder given with `--music` or `music_dirs` doesn't exist, such as a
-  drive that mounts late. The folder shows as "Not found" in Settings, and the next rescan
-  after it is back picks it up.
+  drive that mounts late. The folder shows as "Not found" in Settings until it is back.
 - Home no longer tells a user who isn't an admin to add a music folder in Settings, which only an
   admin can do. It asks them to ask an admin instead.
 

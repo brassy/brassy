@@ -886,6 +886,70 @@ func TestWatchFollowsRoots(t *testing.T) {
 	<-done
 }
 
+func TestWatchFollowsMissingRoot(t *testing.T) {
+	e := newEnv(t)
+	e.sc.rootCheck = 100 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	later := filepath.Join(filepath.Dir(e.dir), "later")
+	if err := e.sc.SyncRoots(ctx, []string{later}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = e.sc.Watch(ctx, 0, 100*time.Millisecond)
+	}()
+	time.Sleep(200 * time.Millisecond) // let the watcher register
+
+	hasTitle := func(title string) bool {
+		t.Helper()
+		return e.count(t, "track WHERE title = '"+title+"'") == 1
+	}
+	waitFor := func(title string) {
+		t.Helper()
+		start := time.Now()
+		for !hasTitle(title) {
+			if time.Since(start) > 5*time.Second {
+				t.Fatalf("%s did not appear within 5 s", title)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	track := func(dir, title string) {
+		t.Helper()
+		makeTrack(t, filepath.Join(dir, title, "01.flac"), map[string]string{"title": title, "album": title})
+	}
+
+	// The folder appears, as a drive mounted after start would: it is scanned, then watched.
+	away := later + ".away"
+	track(away, "First")
+	if err := os.Rename(away, later); err != nil {
+		t.Fatal(err)
+	}
+	waitFor("First")
+	track(later, "Watched")
+	waitFor("Watched")
+
+	// It goes away: its tracks stay. Changes made meanwhile are read once it is back.
+	if err := os.Rename(later, away); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond) // a few checks
+	if n := e.count(t, "track"); n != 2 {
+		t.Errorf("tracks while away = %d, want 2", n)
+	}
+	track(away, "WhileAway")
+	if err := os.Rename(away, later); err != nil {
+		t.Fatal(err)
+	}
+	waitFor("WhileAway")
+	track(later, "WatchedAgain")
+	waitFor("WatchedAgain")
+	cancel()
+	<-done
+}
+
 // TestLastScanAtNeverMovesBack starts each case as a database from before
 // kv.library_changed_at existed, with the newest track at 2000, and deletes that track.
 func TestLastScanAtNeverMovesBack(t *testing.T) {

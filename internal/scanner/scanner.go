@@ -85,6 +85,8 @@ type Scanner struct {
 
 	// rootsChanged tells Watch to re-read which roots to watch.
 	rootsChanged chan struct{}
+	// rootCheck is how often Watch checks for music folders that appeared or went.
+	rootCheck time.Duration
 
 	stMu         sync.RWMutex
 	status       Status
@@ -98,7 +100,7 @@ func New(db *store.DB, art *artwork.Service, bus *events.Bus, log zerolog.Logger
 	}
 	return &Scanner{
 		db: db, art: art, bus: bus, log: log.With().Str("component", "scanner").Logger(), opts: opts,
-		rootsChanged: make(chan struct{}, 1),
+		rootsChanged: make(chan struct{}, 1), rootCheck: defaultRootCheck,
 	}
 }
 
@@ -129,7 +131,7 @@ func (s *Scanner) updateStatus(fn func(st *Status), force bool) {
 
 // SyncRoots makes sure every directory in dirs has a library_root row. A directory that
 // doesn't exist is registered anyway, with a warning: it may be a drive or share that isn't
-// mounted yet. It shows as unavailable, keeps its tracks, and the next scan after it is back reads it.
+// mounted yet. It shows as unavailable and keeps its tracks; Watch scans it once it is back.
 func (s *Scanner) SyncRoots(ctx context.Context, dirs []string) error {
 	for _, d := range dirs {
 		_, err := s.AddRoot(ctx, d)

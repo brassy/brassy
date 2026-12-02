@@ -96,7 +96,9 @@ flowchart TB
   A missing subfolder of a present folder is a real deletion. A folder in `music_dirs` that
   doesn't exist at start is registered anyway, with a warning, so musicd still starts.
 - **Watch mode:** fsnotify watches every directory of the switched-on music folders, and starts or
-  stops watching a folder when it is added, removed, or switched on or off. Events are debounced (about 2 s) and
+  stops watching a folder when it is added, removed, or switched on or off. Every 30 s it checks
+  the switched-on folders: one that has gone (an unmounted drive) is no longer watched, and one
+  that was missing and is back is watched and scanned. Events are debounced (about 2 s) and
   rescan only the affected directories. If fsnotify isn't reliable (NFS/SMB), it falls back to a periodic full scan.
 - Reads tags, technical info (codec, sample rate, bit depth, channels, duration, bitrate),
   embedded art and folder art (`cover.jpg|folder.jpg|front.*`), ReplayGain and MusicBrainz IDs.
