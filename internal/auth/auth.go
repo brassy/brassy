@@ -87,11 +87,11 @@ func New(db *store.DB, opts ...Option) *Service {
 
 // User is an account.
 type User struct {
-	ID                int64     `json:"id"`
-	Username          string    `json:"username"`
-	IsAdmin           bool      `json:"admin"`
-	CreatedAt         time.Time `json:"created_at"`
-	PasswordChangedAt time.Time `json:"password_changed_at"`
+	ID                int64
+	Username          string
+	IsAdmin           bool
+	CreatedAt         time.Time
+	PasswordChangedAt time.Time
 }
 
 const userCols = `id, username, is_admin, created_at, password_changed_at`

@@ -27,11 +27,11 @@ const AppPasswordLen = 20
 // AppPassword is a generated password for one Subsonic app. Its secret is stored encrypted,
 // because the Subsonic token login needs it in plain text.
 type AppPassword struct {
-	ID         int64      `json:"id"`
-	UserID     int64      `json:"user_id"`
-	Name       string     `json:"name"`
-	CreatedAt  time.Time  `json:"created_at"`
-	LastUsedAt *time.Time `json:"last_used_at"`
+	ID         int64
+	UserID     int64
+	Name       string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
 }
 
 // LoadKey reads the app password key from path, creating it (32 random bytes, mode 0600) if it

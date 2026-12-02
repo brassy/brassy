@@ -132,13 +132,13 @@ func (s *Service) saveSession(w http.ResponseWriter, r *http.Request, secure boo
 // Session describes a web UI login for the session list. ID is the start of the stored token
 // hash, enough to name the session without revealing anything that could be used to log in.
 type Session struct {
-	ID         string    `json:"id"`
-	UserID     int64     `json:"user_id"`
-	CreatedAt  time.Time `json:"created_at"`
-	LastSeenAt time.Time `json:"last_seen_at"`
-	ExpiresAt  time.Time `json:"expires_at"`
-	UserAgent  string    `json:"user_agent,omitempty"`
-	IP         string    `json:"ip,omitempty"`
+	ID         string
+	UserID     int64
+	CreatedAt  time.Time
+	LastSeenAt time.Time
+	ExpiresAt  time.Time
+	UserAgent  string
+	IP         string
 }
 
 // sessionIDLen is the length of a session ID: 16 base64url characters, 12 bytes of the hash.

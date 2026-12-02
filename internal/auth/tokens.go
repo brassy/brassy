@@ -13,11 +13,11 @@ const TokenPrefix = "musicd_"
 
 // Token is an API token. The secret itself is never stored, only its SHA-256.
 type Token struct {
-	ID         int64      `json:"id"`
-	UserID     int64      `json:"user_id"`
-	Name       string     `json:"name"`
-	CreatedAt  time.Time  `json:"created_at"`
-	LastUsedAt *time.Time `json:"last_used_at"`
+	ID         int64
+	UserID     int64
+	Name       string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
 }
 
 // IsToken reports whether s looks like an API token.
