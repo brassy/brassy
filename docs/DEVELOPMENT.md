@@ -4,7 +4,7 @@
 
 - Go 1.27+
 - Node.js 22 LTS with pnpm (or npm)
-- Optional: `ffmpeg` and `ffprobe` (needed for transcoding and for generating test fixtures)
+- Optional: `ffmpeg` (needed for generating test fixtures with `make fixtures`)
 - Optional: `golangci-lint`, `go-licenses`, `goreleaser`, `git-cliff`
 
 ## Repository layout
@@ -19,12 +19,15 @@ music-server/
 │   ├── app/                 # wiring: starts every component
 │   ├── config/              # koanf loading, defaults, validation
 │   ├── logging/             # zerolog setup
+│   ├── auth/                # accounts, passwords, sessions, tokens, app passwords, login limits
+│   ├── version/             # build version and commit
+│   ├── zipfs/               # zip archives read as folders
+│   ├── flacseek/            # frame-accurate FLAC seeking
 │   ├── store/               # SQLite open, migrations/, queries
 │   ├── scanner/             # walker, watcher, writer; meta/ holds the tag + tech parsers
 │   ├── library/             # read-side queries used by all frontends
 │   ├── artwork/             # extract, resize, cache
 │   ├── stream/              # /stream handler, DLNA headers
-│   ├── transcode/           # ffmpeg detection & pipelines, device profiles
 │   ├── playback/            # sessions (actors), queue, device registry, Player interface
 │   ├── player/
 │   │   ├── upnp/            # SSDP discovery, SOAP, AVTransport/RenderingControl, GENA, DIDL-Lite
@@ -70,34 +73,11 @@ Dependency direction is `cmd → server/* → playback, library → store`. Driv
 | `make changelog-draft` | `git cliff --unreleased`. Paste the edited output into CHANGELOG.md |
 | `make release-snapshot` | `goreleaser release --snapshot --clean` |
 
-## Sample config (`deploy/config.example.yaml`)
+## Sample config
 
-```yaml
-server_name: "Home Music"
-music_dirs:
-  - /Volumes/Music
-data_dir: ~/.local/share/musicd
-http:
-  listen: ":8080"
-advertise_address: ""        # auto
-scan:
-  watch: true
-  interval: 6h               # periodic full rescan (fallback for network shares)
-upnp:
-  enabled: true              # control point
-  mediaserver: true          # advertise ContentDirectory
-slimproto:
-  enabled: true              # Squeezebox-protocol players on UDP and TCP 3483 (--no-slimproto)
-subsonic:
-  enabled: false             # OpenSubsonic API under /rest
-  username: ""
-  password: ""               # stored in plain text: Subsonic token auth needs it
-  api_key: ""                # optional; can be used instead of username and password
-ffmpeg:
-  path: ""                   # auto-detect in PATH
-auth:
-  enabled: false
-```
+[`deploy/config.example.yaml`](../deploy/config.example.yaml) lists every setting with its
+default and a short comment. Every key can also be set as a `MUSICD_*` variable, with `__` for
+each level (`MUSICD_AUTH__ENABLED=true`), and the common ones as flags (`musicd -h`).
 
 ## Testing strategy
 

@@ -81,7 +81,8 @@ flowchart TB
 - Sources are read in this order: defaults, then `config.yaml`, then env vars (`MUSICD_*`), then flags.
 - Key settings: `music_dirs[]`, `data_dir`, `http.listen`, `advertise_address`, `server_name`,
   `scan.watch`, `scan.interval`, `ffmpeg.path`, `upnp.enabled`, `upnp.mediaserver`,
-  `slimproto.enabled`, `subsonic.*`, `auth.*`, `profiles.*`.
+  `slimproto.enabled`, `subsonic.*`, `auth.*`, `lan_only`. Device profiles (`profiles.*`) come
+  with transcoding in M5.
 - Data dir defaults are `~/Library/Application Support/musicd` on macOS and
   `$XDG_DATA_HOME/musicd` on Linux.
 
@@ -112,11 +113,12 @@ flowchart TB
   are cached on disk under `data_dir/art/`. A dominant colour is computed at scan time for UI accents.
 - Served at `GET /art/{id}?size=N` with `ETag` and long cache headers.
 
-### Stream service (`internal/stream`, `internal/transcode`)
+### Stream service (`internal/stream`)
 - `GET|HEAD /stream/{trackID}` serves the original bytes through `http.ServeContent`, which gives
   Range support for free. It also sets the MIME type and the DLNA headers.
-- When the device profile says to transcode, it runs an ffmpeg subprocess and pipes its output into
-  the response with chunked encoding. ffmpeg is killed when the client disconnects (via the request context).
+- Planned for M5 (not built): when the device profile says to transcode, run an ffmpeg subprocess
+  and pipe its output into the response with chunked encoding, killing ffmpeg when the client
+  disconnects (via the request context). Until then, any `fmt` other than `raw` answers `501`.
 - Stream URLs carry a short session token (`?s=`) and a per-load sequence number (`&n=`) so the playback service can tell which queue item a
   renderer is fetching. The URLs remain unauthenticated on the LAN, because renderers can't send
   auth headers.
@@ -133,8 +135,8 @@ flowchart TB
 - One **session** per target player. It holds the queue, current index, shuffle order, repeat mode,
   position and state.
 - Each session runs in its own goroutine, an actor that reads from a command channel. This means
-  there are no locks around queue state. Commands come from REST, Subsonic `jukeboxControl` and the
-  drivers' status callbacks.
+  there are no locks around queue state. Commands come from REST and the drivers' status
+  callbacks.
 - The queue is persisted to SQLite on each change, so it survives a restart and playback can be resumed.
 - Play history and scrobble hooks fire at 50% of the track or 4 minutes, whichever comes first.
 
@@ -167,7 +169,7 @@ type StreamItem struct {
 }
 ```
 
-- **upnp**: SSDP discovery, SOAP client (goupnp), GENA subscriptions with a callback HTTP
+- **upnp**: SSDP discovery, a SOAP client of our own, GENA subscriptions with a callback HTTP
   handler, and polling as a fallback. See [PROTOCOLS.md](PROTOCOLS.md#1-upnp-av--dlna).
 - **slimproto**: a TCP server on port 3483, one goroutine per connection, and a binary codec.
 - **linkplay**: not a `Player`. It is a decorator that adds WiiM-specific info and volume to a UPnP player.
@@ -277,7 +279,9 @@ stop accepting connections, unsubscribe GENA, send `BYE` to players, and checkpo
   `http.CrossOriginProtection`, failed logins are rate-limited per IP and username, and the first
   admin needs a setup code from the server log. Details in [AUTH.md](AUTH.md).
 - `/stream` and `/art` must stay reachable by renderers without auth. Unguessable session tokens and
-  a "LAN-only" option (by default, reject requests from non-RFC1918 source IPs) limit exposure.
+  the `lan_only` option (on by default: reject HTTP requests and SSDP searches from addresses
+  that are not loopback, private or link-local) limit exposure. The Slimproto TCP servers on 3483
+  and 9090 do not check it.
 - Never serve paths outside `music_dirs`. Tracks are always resolved by ID, never by a client-supplied path.
 - The music folders are read-only to musicd: files and zip archives are only opened for reading,
   and tags, artwork and playlists are never written back. Everything musicd writes (the database

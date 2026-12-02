@@ -11,14 +11,16 @@
   Bandcamp, played straight from the archive), reads tags and artwork, and builds a
   searchable library in SQLite.
 - It comes with a **web UI** (Vue 3 + Tailwind) for browsing the library and running playback.
-- It **drives WiiM streamers**. The queue lives on the server, playback is gapless and bit-perfect,
-  and volume and transport control work from the web UI.
+- It **drives WiiM streamers**. The queue lives on the server, playback is gapless, the original
+  file bytes are streamed (bit-perfect output is to verify), and volume and transport control work
+  from the web UI.
 - It **serves several protocols** so other apps and devices can use the same library (see
   [docs/PROTOCOLS.md](docs/PROTOCOLS.md)):
   - UPnP AV / DLNA: a MediaServer, plus a control point that drives renderers (MVP)
   - Slimproto (Squeezebox protocol), for players with a built-in Squeezebox client such as
     WiiM's Squeezelite mode, with gapless playback that musicd controls
-  - OpenSubsonic API, for mobile and desktop apps such as Symfonium, Substreamer or Feishin
+  - OpenSubsonic API, for mobile and desktop apps such as Substreamer (tested), Symfonium or
+    Feishin (to verify)
 
 ## Goals
 
