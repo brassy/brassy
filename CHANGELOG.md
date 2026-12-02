@@ -9,6 +9,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Fixed
+
+- Home no longer tells a user who isn't an admin to add a music folder in Settings, which only an
+  admin can do. It asks them to ask an admin instead.
+
 ## [0.12.0] - 2026-12-02
 
 ### Added

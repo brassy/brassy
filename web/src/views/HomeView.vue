@@ -5,6 +5,9 @@ import { api } from '@/api/client';
 import EmptyState from '@/components/common/EmptyState.vue';
 import AlbumShelf from '@/components/library/AlbumShelf.vue';
 import { formatLongDuration } from '@/lib/format';
+import { useAuthStore } from '@/stores/auth';
+
+const auth = useAuthStore();
 
 const added = useQuery({ queryKey: ['recent', 'added'], queryFn: () => api.recentlyAdded(20) });
 const played = useQuery({ queryKey: ['recent', 'played'], queryFn: () => api.recentlyPlayed(20) });
@@ -34,9 +37,14 @@ const empty = computed(() => stats.data.value?.tracks === 0);
     <EmptyState
       v-if="empty"
       title="Your library is empty"
-      message="Add a music folder in Settings, or start musicd with --music /path/to/music."
+      :message="
+        auth.isAdmin
+          ? 'Add a music folder in Settings, or start musicd with --music /path/to/music.'
+          : 'Ask an admin to add a music folder.'
+      "
     >
       <RouterLink
+        v-if="auth.isAdmin"
         :to="{ name: 'settings' }"
         class="mt-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-zinc-950"
         >Open settings</RouterLink

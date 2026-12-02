@@ -1,7 +1,8 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
-import { createPinia } from 'pinia';
+import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { useAuthStore } from '@/stores/auth';
 import HomeView from './HomeView.vue';
 
 function respond(body: unknown) {
@@ -50,7 +51,7 @@ describe('HomeView', () => {
     expect(wrapper.text()).toContain('Album One');
   });
 
-  it('shows an empty state for an empty library', async () => {
+  function mountEmpty(admin: boolean) {
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string) =>
@@ -67,13 +68,31 @@ describe('HomeView', () => {
           : respond({ items: [] }),
       ),
     );
-    const wrapper = mount(HomeView, {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const auth = useAuthStore();
+    auth.status = { enabled: true, user: { id: 1, username: 'u', admin } } as typeof auth.status;
+    return mount(HomeView, {
       global: {
-        plugins: [createPinia(), [VueQueryPlugin, { queryClient: new QueryClient() }]],
+        plugins: [pinia, [VueQueryPlugin, { queryClient: new QueryClient() }]],
         stubs: { RouterLink: RouterLinkStub },
       },
     });
+  }
+
+  it('points an admin to Settings for an empty library', async () => {
+    const wrapper = mountEmpty(true);
     await flushPromises();
     expect(wrapper.text()).toContain('Your library is empty');
+    expect(wrapper.text()).toContain('Add a music folder in Settings');
+    expect(wrapper.findComponent(RouterLinkStub).exists()).toBe(true);
+  });
+
+  it('tells a plain user to ask an admin for an empty library', async () => {
+    const wrapper = mountEmpty(false);
+    await flushPromises();
+    expect(wrapper.text()).toContain('Ask an admin to add a music folder.');
+    expect(wrapper.text()).not.toContain('Settings');
+    expect(wrapper.findComponent(RouterLinkStub).exists()).toBe(false);
   });
 });
