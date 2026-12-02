@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { MonitorSpeaker, Settings } from '@lucide/vue';
+import { useAuthStore } from '@/stores/auth';
 import { useScanStore } from '@/stores/scan';
 import { navItems } from './navItems';
 
 const scan = useScanStore();
+const auth = useAuthStore();
 </script>
 
 <template>
@@ -27,6 +29,16 @@ const scan = useScanStore();
       </RouterLink>
       <RouterLink :to="{ name: 'settings' }" class="nav-link" active-class="nav-active">
         <Settings class="h-5 w-5" aria-hidden="true" /> Settings
+      </RouterLink>
+      <RouterLink
+        v-for="item in auth.accountItems"
+        :key="item.name"
+        :to="{ name: item.name }"
+        class="nav-link"
+        active-class="nav-active"
+      >
+        <component :is="item.icon" class="h-5 w-5" aria-hidden="true" />
+        {{ item.label }}
       </RouterLink>
     </div>
   </nav>

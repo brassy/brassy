@@ -3,9 +3,12 @@ import type {
   AlbumSummary,
   Artist,
   ArtistSummary,
+  AuthStatus,
+  Credential,
   Device,
   Folder,
   Genre,
+  LoginSession,
   Page,
   Playlist,
   Play,
@@ -22,6 +25,7 @@ import type {
   Stats,
   SystemInfo,
   Track,
+  User,
 } from './types';
 
 const BASE = '/api/v1';
@@ -37,6 +41,21 @@ export class ApiError extends Error {
 }
 
 type Params = Record<string, string | number | boolean | undefined | null>;
+
+let onUnauthorized: (() => void) | null = null;
+
+/**
+ * Sets what happens when the API answers 401 outside /auth: the session ended or was never
+ * there, so the app goes to the login page. /auth calls report their own 401s.
+ */
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn;
+}
+
+/** Runs the unauthorized handler, for 401s seen outside request(), such as the event stream. */
+export function reportUnauthorized() {
+  onUnauthorized?.();
+}
 
 function query(params?: Params): string {
   if (!params) return '';
@@ -64,6 +83,7 @@ async function request<T>(
     return (text ? JSON.parse(text) : undefined) as T;
   }
   const data = await res.json().catch(() => undefined);
+  if (res.status === 401 && !path.startsWith('/auth/')) reportUnauthorized();
   if (!res.ok) {
     const err = data?.error;
     throw new ApiError(res.status, err?.code ?? 'error', err?.message ?? res.statusText);
@@ -162,4 +182,27 @@ export const api = {
   updateSettings: (musicDirs: string[]) => request<Settings>('PUT', '/settings', { musicDirs }),
   setReplayGain: (replayGain: ReplayGain) => request<Settings>('PUT', '/settings', { replayGain }),
   system: () => request<SystemInfo>('GET', '/system'),
+
+  authStatus: () => request<AuthStatus>('GET', '/auth/status'),
+  login: (username: string, password: string) =>
+    request<void>('POST', '/auth/login', { username, password }),
+  setup: (code: string, username: string, password: string) =>
+    request<User>('POST', '/auth/setup', { code, username, password }),
+  logout: () => request<void>('POST', '/auth/logout'),
+  changePassword: (current: string, next: string) =>
+    request<void>('PUT', '/me/password', { current, new: next }),
+  loginSessions: () => request<{ items: LoginSession[] }>('GET', '/me/sessions'),
+  deleteLoginSession: (id: number) => request<void>('DELETE', `/me/sessions/${id}`),
+  tokens: () => request<{ items: Credential[] }>('GET', '/me/tokens'),
+  createToken: (name: string) => request<Credential>('POST', '/me/tokens', { name }),
+  deleteToken: (id: number) => request<void>('DELETE', `/me/tokens/${id}`),
+  appPasswords: () => request<{ items: Credential[] }>('GET', '/me/app-passwords'),
+  createAppPassword: (name: string) => request<Credential>('POST', '/me/app-passwords', { name }),
+  deleteAppPassword: (id: number) => request<void>('DELETE', `/me/app-passwords/${id}`),
+  users: () => request<{ items: User[] }>('GET', '/users'),
+  createUser: (username: string, password: string, admin: boolean) =>
+    request<User>('POST', '/users', { username, password, admin }),
+  updateUser: (id: number, patch: { username?: string; password?: string; admin?: boolean }) =>
+    request<User>('PUT', `/users/${id}`, patch),
+  deleteUser: (id: number) => request<void>('DELETE', `/users/${id}`),
 };

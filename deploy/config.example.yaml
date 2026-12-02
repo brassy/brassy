@@ -29,6 +29,6 @@ subsonic:
 ffmpeg:
   path: ""                   # auto-detect in PATH
 auth:
-  enabled: false             # logins for the web UI, /api/v1 and /rest (docs/AUTH.md); the UI login page is not done yet
+  enabled: false             # logins for the web UI, /api/v1 and /rest (docs/AUTH.md)
 playback:
   restore: true              # reload queues on start (paused)

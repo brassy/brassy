@@ -6,14 +6,20 @@ import { api } from '@/api/client';
 import type { ReplayGain } from '@/api/types';
 import { formatBytes, formatLongDuration } from '@/lib/format';
 import { applyTheme, currentTheme, type Theme } from '@/lib/theme';
+import { useAuthStore } from '@/stores/auth';
 import { useScanStore } from '@/stores/scan';
 import { useToastsStore } from '@/stores/toasts';
 
 const qc = useQueryClient();
 const toasts = useToastsStore();
 const scan = useScanStore();
+const auth = useAuthStore();
 const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings });
-const system = useQuery({ queryKey: ['system'], queryFn: api.system });
+const system = useQuery({
+  queryKey: ['system'],
+  queryFn: api.system,
+  enabled: computed(() => auth.isAdmin),
+});
 const stats = useQuery({ queryKey: ['stats'], queryFn: api.stats });
 const scanStatus = useQuery({
   queryKey: ['scan'],
@@ -81,6 +87,9 @@ function setTheme(t: Theme) {
 <template>
   <div class="max-w-3xl space-y-10 p-4 md:p-8">
     <h1 class="text-2xl font-semibold tracking-tight">Settings</h1>
+    <p v-if="!auth.isAdmin" class="text-sm text-zinc-500">
+      Only an admin can change the library and playback settings.
+    </p>
 
     <section>
       <h2 class="mb-3 text-lg font-semibold">Music folders</h2>
@@ -94,6 +103,7 @@ function setTheme(t: Theme) {
             d.path
           }}</span>
           <button
+            v-if="auth.isAdmin"
             class="inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-zinc-500/15"
             :aria-label="`Remove ${d.path}`"
             @click="removeDir(d.path)"
@@ -102,7 +112,7 @@ function setTheme(t: Theme) {
           </button>
         </li>
       </ul>
-      <form class="mt-3 flex gap-2" @submit.prevent="addDir">
+      <form v-if="auth.isAdmin" class="mt-3 flex gap-2" @submit.prevent="addDir">
         <input
           v-model="newDir"
           placeholder="/path/to/music"
@@ -125,7 +135,7 @@ function setTheme(t: Theme) {
         {{ formatLongDuration(stats.data.value.durationMs) }} ·
         {{ formatBytes(stats.data.value.sizeBytes) }}
       </p>
-      <div class="mt-3 flex flex-wrap gap-2">
+      <div v-if="auth.isAdmin" class="mt-3 flex flex-wrap gap-2">
         <button class="btn" :disabled="scan.progress.running" @click="rescan(false)">
           <RefreshCw class="h-4 w-4" aria-hidden="true" /> Rescan
         </button>
@@ -155,7 +165,12 @@ function setTheme(t: Theme) {
         and this browser, from the next track on; UPnP players play without it. Auto uses album
         gain, or track gain while the queue is shuffled.
       </p>
-      <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="ReplayGain mode">
+      <fieldset
+        :disabled="!auth.isAdmin"
+        class="flex flex-wrap gap-2"
+        role="radiogroup"
+        aria-label="ReplayGain mode"
+      >
         <button
           v-for="m in rgModes"
           :key="m.value"
@@ -167,7 +182,7 @@ function setTheme(t: Theme) {
         >
           {{ m.label }}
         </button>
-      </div>
+      </fieldset>
       <div class="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <label class="flex items-center gap-2">
           <span class="text-zinc-500">Preamp</span>
@@ -177,7 +192,7 @@ function setTheme(t: Theme) {
             max="15"
             step="0.5"
             :value="rg.preamp"
-            :disabled="rg.mode === 'off'"
+            :disabled="!auth.isAdmin || rg.mode === 'off'"
             class="w-20 rounded-lg border border-zinc-300 bg-transparent px-2 py-1 text-right disabled:opacity-50 dark:border-zinc-700"
             @change="setPreamp"
           />
@@ -187,7 +202,7 @@ function setTheme(t: Theme) {
           <input
             type="checkbox"
             :checked="rg.preventClipping"
-            :disabled="rg.mode === 'off'"
+            :disabled="!auth.isAdmin || rg.mode === 'off'"
             class="accent-accent"
             @change="
               setReplayGain({ preventClipping: ($event.target as HTMLInputElement).checked })
@@ -237,7 +252,7 @@ function setTheme(t: Theme) {
       </dl>
     </section>
 
-    <section>
+    <section v-if="auth.isAdmin">
       <h2 class="mb-3 text-lg font-semibold">About</h2>
       <dl v-if="system.data.value" class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
         <dt class="text-zinc-500">Version</dt>

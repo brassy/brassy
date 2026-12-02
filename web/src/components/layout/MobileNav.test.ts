@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia } from 'pinia';
 import { describe, expect, it } from 'vite-plus/test';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import MobileNav from './MobileNav.vue';
@@ -28,7 +29,10 @@ async function setup(path = '/') {
     })),
   });
   await router.push(path);
-  const w = mount(MobileNav, { global: { plugins: [router] }, attachTo: document.body });
+  const w = mount(MobileNav, {
+    global: { plugins: [router, createPinia()] },
+    attachTo: document.body,
+  });
   return { w, router };
 }
 

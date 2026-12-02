@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, watchEffect } from 'vue';
+import { useRoute } from 'vue-router';
 import AppSidebar from '@/components/layout/AppSidebar.vue';
 import MobileNav from '@/components/layout/MobileNav.vue';
 import NowPlayingBar from '@/components/layout/NowPlayingBar.vue';
@@ -10,6 +11,7 @@ import { accentFrom } from '@/lib/color';
 import { usePlayerStore } from '@/stores/player';
 
 useKeyboard();
+const route = useRoute();
 const player = usePlayerStore();
 const color = computed(() => player.track?.artwork?.color);
 
@@ -22,7 +24,11 @@ watchEffect(() => {
 </script>
 
 <template>
-  <div class="flex h-dvh flex-col">
+  <template v-if="route.meta.bare">
+    <RouterView />
+    <ToastHost />
+  </template>
+  <div v-else class="flex h-dvh flex-col">
     <a href="#main-scroll" class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:p-2"
       >Skip to content</a
     >
