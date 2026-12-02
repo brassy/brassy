@@ -1380,6 +1380,8 @@ export interface components {
                 path: string;
                 name: string;
                 enabled: boolean;
+                /** @description False while the folder is missing, or empty although it has tracks (an unmounted drive or share). */
+                available: boolean;
             }[];
             serverName: string;
             upnp: boolean;

@@ -1246,12 +1246,15 @@ components:
           type: array
           items:
             type: object
-            required: [id, path, name, enabled]
+            required: [id, path, name, enabled, available]
             properties:
               id: { type: integer, format: int64 }
               path: { type: string }
               name: { type: string }
               enabled: { type: boolean }
+              available:
+                type: boolean
+                description: False while the folder is missing, or empty although it has tracks (an unmounted drive or share).
         serverName: { type: string }
         upnp: { type: boolean }
         mediaServer: { type: boolean }

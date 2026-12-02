@@ -103,7 +103,7 @@ Play one with `POST /sessions/{deviceId}/queue` `{ playlistId }`.
 |---|---|---|
 | POST | `/scan` | `{ full: bool }` |
 | GET | `/scan` | Progress: `{ running, scanned, total, errors[] }` |
-| GET/PUT | `/settings` | Runtime-editable config: music dirs and ReplayGain (`mode`, `preamp`, `preventClipping`); toggles for UPnP, Slimproto and Subsonic are read-only |
+| GET/PUT | `/settings` | Runtime-editable config: music dirs (each `{ id, path, name, enabled, available }`; `available` is false while the folder is missing, or empty although it has tracks; its tracks are kept) and ReplayGain (`mode`, `preamp`, `preventClipping`); toggles for UPnP, Slimproto and Subsonic are read-only |
 | GET | `/system` | Version, uptime, ffmpeg found or not, advertise address |
 
 ## Accounts (with `auth.enabled`)
