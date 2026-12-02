@@ -1,10 +1,10 @@
 # Authentication
 
-Status: **partly implemented.** Steps 1 and 2 of the [implementation order](#implementation-order)
-are done: the account store, the `musicd user` CLI, and logins for `/api/v1` and its WebSocket.
-`/rest` still uses the `subsonic.*` settings (step 3), and the web UI has no login page yet
-(step 4), so with `auth.enabled: true` the web UI cannot be used: only API clients with a token
-can. Leave it off until step 4 unless you only use the API. This note describes how user
+Status: **partly implemented.** Steps 1 to 3 of the [implementation order](#implementation-order)
+are done: the account store, the `musicd user` CLI, logins for `/api/v1` and its WebSocket, and
+logins with app passwords and API tokens for `/rest`. The web UI has no login page yet (step 4), so
+with `auth.enabled: true` the web UI cannot be used: only API clients with a token and Subsonic
+apps can. Leave it off until step 4 unless you only use those. This note describes how user
 accounts and logins work when `auth.enabled` is on. Once it is built, this file becomes the reference, and
 [API.md](API.md), [DATA_MODEL.md](DATA_MODEL.md) and [PROTOCOLS.md](PROTOCOLS.md) take over the details.
 
@@ -185,8 +185,14 @@ may fail to start with an error about `secret.key`, and starting it again works.
 Subsonic credentials arrive in the query string (`p`, `t`, `s`, `apiKey`). Request logs record
 only the path, never the query string, so they never contain credentials.
 
-Calls without valid credentials get the Subsonic errors that `/rest` returns today (`40` wrong
-credentials, `44` invalid API key).
+Calls without valid credentials get the Subsonic errors `40` (wrong username or password) and
+`44` (invalid API key). The account's own password never works on `/rest`. Each successful
+login with an app password records when it was last used, at most once an hour. All secrets are
+compared in constant time.
+
+Roles apply as on `/api/v1`: `getUser` reports `adminRole` and `settingsRole` from the account,
+and `startScan` needs the admin role (error `50` otherwise). Playlists are shared by all users,
+so each app sees them as owned by the user who logged in.
 
 With `auth.enabled: false`, `subsonic.username`, `subsonic.password` and `subsonic.api_key` work
 as today. With it on, they are ignored with a warning at startup, and `subsonic.enabled` no longer
@@ -249,8 +255,10 @@ logins under their name, and for `/rest` it would break apps that are already wo
 Subsonic apps send their credentials with every request. Requests from an IP that is not over a
 limit are never refused, and a successful login resets the count for that IP and username.
 
-The same limits apply to the web login, the setup endpoint and the password change, and will
-apply to `/rest` logins once `/rest` uses accounts (step 3). Failures are logged
+The same limits, and the same counts, apply to the web login, the setup endpoint, the password
+change and `/rest` logins. On `/rest`, a client over a limit gets the Subsonic error `0` with
+"Too many failed logins; try again in N seconds", and a wrong API key counts against the IP
+alone. Failures are logged
 at `warn` with the IP and whether the username exists, never the password or the username itself
 (people sometimes type their password into the username field).
 

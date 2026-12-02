@@ -448,8 +448,10 @@ Squeezelite, then pick the server from the list.
 
 Spec: https://opensubsonic.netlify.app (an open spec). The API is served under `/rest/` (with or
 without the `.view` suffix), over GET or POST, and is off by default. Turn it on with
-`subsonic.enabled: true` and set `subsonic.username` and `subsonic.password`, or
-`subsonic.api_key`, or both. musicd will not start with the API on and no credentials.
+`subsonic.enabled: true`. With `auth.enabled: true`, apps log in with a musicd account and one of
+its app passwords, or with an API token as `apiKey` (see [AUTH.md](AUTH.md#opensubsonic)).
+Otherwise set `subsonic.username` and `subsonic.password`, or `subsonic.api_key`, or both: musicd
+will not start with the API on, logins off and no credentials.
 
 **Implemented endpoints** (API version 1.16.1, `openSubsonic: true`, server type `musicd`):
 

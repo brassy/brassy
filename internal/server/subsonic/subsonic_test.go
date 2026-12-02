@@ -33,8 +33,9 @@ type testServer struct {
 }
 
 // newTestServer serves a library of two albums by one artist, three tracks each
-// (ids 11–13 and 21–23). Track 11 has a file on disk.
-func newTestServer(t *testing.T) *testServer {
+// (ids 11–13 and 21–23). Track 11 has a file on disk. Each setup function can change the API
+// before it is mounted.
+func newTestServer(t *testing.T, setup ...func(*API, *store.DB)) *testServer {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -89,6 +90,9 @@ func newTestServer(t *testing.T) *testServer {
 		Scanner: scanner.New(db, art, events.New(), zerolog.Nop(), scanner.Options{}),
 		Streams: &stream.Handler{Library: lib, Log: zerolog.Nop()},
 		Artwork: art,
+	}
+	for _, f := range setup {
+		f(api, db)
 	}
 	mux := http.NewServeMux()
 	api.Register(mux)
