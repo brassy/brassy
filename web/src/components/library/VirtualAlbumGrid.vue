@@ -74,7 +74,7 @@ defineExpose({ total });
     <div
       v-for="row in items"
       :key="row.index"
-      class="absolute left-0 grid w-full gap-x-4"
+      class="absolute left-0 grid w-full items-start gap-x-4"
       :style="{
         transform: `translateY(${row.start - virtualizer.options.scrollMargin}px)`,
         gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,

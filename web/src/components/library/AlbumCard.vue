@@ -11,7 +11,12 @@ const pb = usePlayback();
 </script>
 
 <template>
-  <div class="group relative min-w-0">
+  <div class="group relative isolate min-w-0">
+    <!-- The hover background reaches past the card, so the cover keeps its size and place. -->
+    <div
+      class="pointer-events-none absolute -inset-2 -z-10 rounded-lg transition-colors group-hover:bg-zinc-500/10"
+      aria-hidden="true"
+    />
     <RouterLink :to="{ name: 'album', params: { id: album.id } }" class="block rounded-md">
       <CoverArt
         :artwork-id="album.artwork?.id"
