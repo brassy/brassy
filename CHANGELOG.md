@@ -9,6 +9,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-02
+
 ### Added
 
 - Music folders can be switched off in Settings. A switched-off folder's tracks, and albums and
@@ -359,7 +361,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - `log.level` accepts `trace`, which logs every status report from the players.
 - `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.
 
-[Unreleased]: https://github.com/tallica/music-server/compare/v0.11.0...master
+[Unreleased]: https://github.com/tallica/music-server/compare/v0.12.0...master
+[0.12.0]: https://github.com/tallica/music-server/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/tallica/music-server/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/tallica/music-server/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/tallica/music-server/compare/v0.8.0...v0.9.0
