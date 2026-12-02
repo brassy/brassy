@@ -619,3 +619,45 @@ func TestPlaylistEditsKeepSwitchedOffEntries(t *testing.T) {
 		t.Errorf("after createPlaylist: stored %s", got)
 	}
 }
+
+// TestMusicFolderID moves album 2 to a second music folder and browses each folder.
+func TestMusicFolderID(t *testing.T) {
+	s := newTestServer(t, func(_ *API, db *store.DB) {
+		for _, q := range []string{
+			`INSERT INTO library_root(id, path, name) VALUES (2, '/other', 'other'), (3, '/off', 'off')`,
+			`UPDATE library_root SET enabled = 0 WHERE id = 3`,
+			`UPDATE track SET root_id = 2 WHERE album_id = 2`,
+		} {
+			if _, err := db.W.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	albums := func(params ...string) []any {
+		t.Helper()
+		return list(okResp(t, s.get("getAlbumList2", append([]string{"type", "alphabeticalByName"}, params...)...))["albumList2"], "album")
+	}
+	if got := albums(); len(got) != 2 {
+		t.Errorf("all folders: %d albums", len(got))
+	}
+	for folder, want := range map[string]string{"1": "al-1", "2": "al-2"} {
+		got := albums("musicFolderId", folder)
+		if len(got) != 1 || got[0].(map[string]any)["id"] != want {
+			t.Errorf("folder %s: %v", folder, got)
+		}
+	}
+	// The artist has one album in each folder.
+	idx := list(okResp(t, s.get("getArtists", "musicFolderId", "2"))["artists"], "index")
+	if ar := list(idx[0], "artist")[0].(map[string]any); ar["albumCount"] != 1.0 {
+		t.Errorf("artist in folder 2: %v", ar)
+	}
+	res := okResp(t, s.get("search3", "query", "", "musicFolderId", "2"))["searchResult3"]
+	if songs := list(res, "song"); len(songs) != 3 || songs[0].(map[string]any)["albumId"] != "al-2" {
+		t.Errorf("songs in folder 2: %v", songs)
+	}
+	for _, folder := range []string{"3", "9", "x"} {
+		if r := s.get("getAlbumList2", "type", "newest", "musicFolderId", folder); errCode(r) != codeNotFound {
+			t.Errorf("folder %s: %v", folder, r)
+		}
+	}
+}

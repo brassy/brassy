@@ -37,7 +37,7 @@ func scanPlaylist(sc interface{ Scan(...any) error }) (PlaylistSummary, error) {
 
 // Playlists lists playlists by name.
 func (s *Service) Playlists(ctx context.Context) ([]PlaylistSummary, error) {
-	rows, err := s.db.R.QueryContext(ctx, `SELECT `+playlistCols+` FROM playlist p ORDER BY p.name COLLATE NOCASE, p.id`)
+	rows, err := s.query(ctx, `SELECT `+playlistCols+` FROM playlist p ORDER BY p.name COLLATE NOCASE, p.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +55,7 @@ func (s *Service) Playlists(ctx context.Context) ([]PlaylistSummary, error) {
 
 // Playlist returns a playlist with its tracks.
 func (s *Service) Playlist(ctx context.Context, id int64) (*Playlist, error) {
-	sum, err := scanPlaylist(s.db.R.QueryRowContext(ctx, `SELECT `+playlistCols+` FROM playlist p WHERE p.id = ?`, id))
+	sum, err := scanPlaylist(s.queryRow(ctx, `SELECT `+playlistCols+` FROM playlist p WHERE p.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("playlist %d: %w", id, ErrNotFound)
 	}
@@ -227,13 +227,13 @@ func (s *Service) MovePlaylistItem(ctx context.Context, id int64, from, to int) 
 // a comment at the top says how many. Entries of switched-off music folders are
 // left out too, as in every listing.
 func (s *Service) PlaylistM3U8(ctx context.Context, id int64) (name string, body []byte, err error) {
-	if err := s.db.R.QueryRowContext(ctx, `SELECT name FROM playlist WHERE id = ?`, id).Scan(&name); err != nil {
+	if err := s.queryRow(ctx, `SELECT name FROM playlist WHERE id = ?`, id).Scan(&name); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", nil, fmt.Errorf("playlist %d: %w", id, ErrNotFound)
 		}
 		return "", nil, err
 	}
-	rows, err := s.db.R.QueryContext(ctx, `SELECT t.duration_ms, t.artist, t.title, t.path FROM playlist_item i
+	rows, err := s.query(ctx, `SELECT t.duration_ms, t.artist, t.title, t.path FROM playlist_item i
 		JOIN visible_track t ON t.id = i.track_id WHERE i.playlist_id = ? ORDER BY i.position`, id)
 	if err != nil {
 		return "", nil, err

@@ -105,7 +105,8 @@ is off by default.
 3. In the app, the server address is `http://<server-ip>:8080`.
 
 Stars, ratings, plays and playlists are shared between the web UI, the apps and every account.
-Details are in [PROTOCOLS.md](PROTOCOLS.md#3-opensubsonic-api-milestone-m7).
+An app can browse one music folder at a time if it offers a folder picker. Details are in
+[PROTOCOLS.md](PROTOCOLS.md#3-opensubsonic-api-milestone-m7).
 
 ## Logins
 

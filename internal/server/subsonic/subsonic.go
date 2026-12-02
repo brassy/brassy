@@ -155,7 +155,14 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.write(w, r, failed(&apiError{Code: codeGeneric, Message: "unknown endpoint: " + name}))
 		return
 	}
-	resp, err := fn(c)
+	var err error
+	if folderScoped[name] {
+		err = a.scopeToFolder(c)
+	}
+	var resp *response
+	if err == nil {
+		resp, err = fn(c)
+	}
 	if err != nil {
 		a.log(name, err)
 		resp = failed(err)

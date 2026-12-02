@@ -95,7 +95,7 @@ func scanAlbum(sc interface{ Scan(...any) error }) (AlbumSummary, error) {
 }
 
 func (s *Service) queryAlbums(ctx context.Context, q string, args ...any) ([]AlbumSummary, error) {
-	rows, err := s.db.R.QueryContext(ctx, q, args...)
+	rows, err := s.query(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +178,7 @@ func (s *Service) Albums(ctx context.Context, f AlbumFilter) (Page[AlbumSummary]
 		cond = " WHERE " + strings.Join(where, " AND ")
 	}
 	var total int
-	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM visible_album a`+cond, args...).Scan(&total); err != nil {
+	if err := s.queryRow(ctx, `SELECT COUNT(*) FROM visible_album a`+cond, args...).Scan(&total); err != nil {
 		return Page[AlbumSummary]{}, err
 	}
 	desc := strings.EqualFold(f.Order, "desc")
@@ -216,7 +216,7 @@ func (s *Service) Albums(ctx context.Context, f AlbumFilter) (Page[AlbumSummary]
 
 // Album returns an album with its discs and tracks.
 func (s *Service) Album(ctx context.Context, id int64) (*Album, error) {
-	row := s.db.R.QueryRowContext(ctx, `SELECT `+albumCols+`, IFNULL(a.original_year, 0), IFNULL(a.mbid, '')`+
+	row := s.queryRow(ctx, `SELECT `+albumCols+`, IFNULL(a.original_year, 0), IFNULL(a.mbid, '')`+
 		albumFrom+` WHERE a.id = ?`, id)
 	var a Album
 	var artID sql.NullInt64
@@ -264,7 +264,7 @@ func (s *Service) Album(ctx context.Context, id int64) (*Album, error) {
 
 // albumFolders fills in where an album's files are, and their total size.
 func (s *Service) albumFolders(ctx context.Context, a *Album) error {
-	rows, err := s.db.R.QueryContext(ctx, `SELECT t.root_id, r.name, r.path, t.rel_dir, COUNT(*), SUM(t.size)
+	rows, err := s.query(ctx, `SELECT t.root_id, r.name, r.path, t.rel_dir, COUNT(*), SUM(t.size)
 		FROM visible_track t JOIN library_root r ON r.id = t.root_id WHERE t.album_id = ?
 		GROUP BY t.root_id, t.rel_dir ORDER BY r.name, t.rel_dir`, a.ID)
 	if err != nil {
@@ -299,7 +299,7 @@ func (s *Service) albumFolders(ctx context.Context, a *Album) error {
 }
 
 func (s *Service) refs(ctx context.Context, q string, args ...any) ([]ArtistRef, error) {
-	rows, err := s.db.R.QueryContext(ctx, q, args...)
+	rows, err := s.query(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -347,7 +347,7 @@ func scanTrack(sc interface{ Scan(...any) error }) (Track, error) {
 }
 
 func (s *Service) queryTracks(ctx context.Context, q string, args ...any) ([]Track, error) {
-	rows, err := s.db.R.QueryContext(ctx, q, args...)
+	rows, err := s.query(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -441,7 +441,7 @@ func (s *Service) Tracks(ctx context.Context, ids []int64) ([]Track, error) {
 // TrackFile returns what the stream service needs to serve a track.
 func (s *Service) TrackFile(ctx context.Context, id int64) (*TrackFile, error) {
 	var f TrackFile
-	err := s.db.R.QueryRowContext(ctx, `SELECT id, path, mime, size, mtime, codec, container FROM visible_track WHERE id = ?`, id).
+	err := s.queryRow(ctx, `SELECT id, path, mime, size, mtime, codec, container FROM visible_track WHERE id = ?`, id).
 		Scan(&f.ID, &f.Path, &f.MIME, &f.Size, &f.MTime, &f.Codec, &f.Container)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("track %d: %w", id, ErrNotFound)
@@ -478,7 +478,7 @@ func (s *Service) Artists(ctx context.Context, f ArtistFilter) (Page[ArtistSumma
 		args = append(args, fq)
 	}
 	var total int
-	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM visible_artist ar WHERE `+member, args...).Scan(&total); err != nil {
+	if err := s.queryRow(ctx, `SELECT COUNT(*) FROM visible_artist ar WHERE `+member, args...).Scan(&total); err != nil {
 		return Page[ArtistSummary]{}, err
 	}
 	items, err := s.queryArtists(ctx, `WHERE `+member+` ORDER BY ar.sort_name COLLATE NOCASE LIMIT ? OFFSET ?`,
@@ -490,7 +490,7 @@ func (s *Service) Artists(ctx context.Context, f ArtistFilter) (Page[ArtistSumma
 }
 
 func (s *Service) queryArtists(ctx context.Context, tail string, args ...any) ([]ArtistSummary, error) {
-	rows, err := s.db.R.QueryContext(ctx, `SELECT ar.id, ar.name, ar.sort_name,
+	rows, err := s.query(ctx, `SELECT ar.id, ar.name, ar.sort_name,
 		(SELECT COUNT(*) FROM album_artist aa JOIN visible_album a ON a.id = aa.album_id WHERE aa.artist_id = ar.id),
 		(SELECT COUNT(*) FROM track_artist ta JOIN visible_track t ON t.id = ta.track_id
 		  WHERE ta.artist_id = ar.id AND ta.role = 'artist'),
@@ -551,7 +551,7 @@ func (s *Service) Artist(ctx context.Context, id int64) (*Artist, error) {
 }
 
 func (s *Service) genres(ctx context.Context, q string, args ...any) ([]Genre, error) {
-	rows, err := s.db.R.QueryContext(ctx, q, args...)
+	rows, err := s.query(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -590,7 +590,7 @@ func (s *Service) Genre(ctx context.Context, id int64) (*Genre, error) {
 
 // Decades lists the decades that have albums, newest first. Albums without a year are left out.
 func (s *Service) Decades(ctx context.Context) ([]Decade, error) {
-	rows, err := s.db.R.QueryContext(ctx, `SELECT (year / 10) * 10 AS d, COUNT(*) FROM visible_album
+	rows, err := s.query(ctx, `SELECT (year / 10) * 10 AS d, COUNT(*) FROM visible_album
 		WHERE year > 0 GROUP BY d ORDER BY d DESC`)
 	if err != nil {
 		return nil, err
@@ -676,7 +676,7 @@ func (s *Service) RandomAlbums(ctx context.Context, limit int) ([]AlbumSummary, 
 // every change, deletions and switched folders included, so it never moves back.
 func (s *Service) Stats(ctx context.Context) (*Stats, error) {
 	var st Stats
-	err := s.db.R.QueryRowContext(ctx, `SELECT
+	err := s.queryRow(ctx, `SELECT
 		(SELECT COUNT(*) FROM visible_track), (SELECT COUNT(*) FROM visible_album),
 		(SELECT COUNT(DISTINCT aa.artist_id) FROM album_artist aa JOIN visible_album a ON a.id = aa.album_id),
 		(SELECT COUNT(DISTINCT tg.genre_id) FROM track_genre tg JOIN visible_track t ON t.id = tg.track_id),
@@ -703,10 +703,10 @@ func (s *Service) Folder(ctx context.Context, path string) (*Folder, error) {
 		return nil, fmt.Errorf("folder %q: %w", path, ErrNotFound)
 	}
 	var rootName string
-	if err := s.db.R.QueryRowContext(ctx, `SELECT name FROM library_root WHERE id = ? AND enabled = 1`, rootID).Scan(&rootName); err != nil {
+	if err := s.queryRow(ctx, `SELECT name FROM library_root WHERE id = ? AND enabled = 1`, rootID).Scan(&rootName); err != nil {
 		return nil, fmt.Errorf("folder %q: %w", path, ErrNotFound)
 	}
-	rows, err := s.db.R.QueryContext(ctx, `SELECT rel_dir, COUNT(*) FROM visible_track WHERE root_id = ?
+	rows, err := s.query(ctx, `SELECT rel_dir, COUNT(*) FROM visible_track WHERE root_id = ?
 		AND (? = '' OR rel_dir = ? OR (rel_dir >= ? AND rel_dir < ?)) GROUP BY rel_dir`,
 		rootID, rel, rel, rel+"/", rel+"0")
 	if err != nil {
@@ -772,7 +772,7 @@ func (s *Service) Folder(ctx context.Context, path string) (*Folder, error) {
 }
 
 func (s *Service) rootFolders(ctx context.Context) (*Folder, error) {
-	rows, err := s.db.R.QueryContext(ctx, `SELECT r.id, r.name, (SELECT COUNT(*) FROM visible_track t WHERE t.root_id = r.id)
+	rows, err := s.query(ctx, `SELECT r.id, r.name, (SELECT COUNT(*) FROM visible_track t WHERE t.root_id = r.id)
 		FROM library_root r WHERE r.enabled = 1 ORDER BY r.name`)
 	if err != nil {
 		return nil, err

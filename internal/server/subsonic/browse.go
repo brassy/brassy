@@ -2,6 +2,7 @@ package subsonic
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -117,6 +118,37 @@ func indexName(sortName string) string {
 		return strings.ToUpper(string(r))
 	}
 	return "#"
+}
+
+// folderScoped lists the endpoints that take a musicFolderId.
+var folderScoped = map[string]bool{
+	"getIndexes": true, "getArtists": true, "getAlbumList": true, "getAlbumList2": true,
+	"getRandomSongs": true, "getSongsByGenre": true, "getStarred": true, "getStarred2": true,
+	"search2": true, "search3": true,
+}
+
+// scopeToFolder limits the call to the music folder its musicFolderId names, if any.
+// The folder must be one getMusicFolders lists: a switched-on folder.
+func (a *API) scopeToFolder(c *call) error {
+	s := c.str("musicFolderId")
+	if s == "" {
+		return nil
+	}
+	id, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return errNotFound("music folder")
+	}
+	roots, err := a.Scanner.Roots(c.ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range roots {
+		if r.ID == id && r.Enabled {
+			c.ctx = library.InFolder(c.ctx, id)
+			return nil
+		}
+	}
+	return errNotFound("music folder")
 }
 
 func (a *API) getMusicFolders(c *call) (*response, error) {

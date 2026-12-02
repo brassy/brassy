@@ -91,7 +91,7 @@ func eachChunk(ids []int64, fn func(ph string, args []any) error) error {
 
 // eachRow runs q and calls fn for every row.
 func (s *Service) eachRow(ctx context.Context, q string, args []any, fn func(sc interface{ Scan(...any) error }) error) error {
-	rows, err := s.db.R.QueryContext(ctx, q, args...)
+	rows, err := s.query(ctx, q, args...)
 	if err != nil {
 		return err
 	}
@@ -464,7 +464,7 @@ func (s *Service) SearchWindows(ctx context.Context, q string, artists, albums, 
 // GenreByName returns the genre with this name, ignoring case.
 func (s *Service) GenreByName(ctx context.Context, name string) (*Genre, error) {
 	var id int64
-	err := s.db.R.QueryRowContext(ctx, `SELECT id FROM genre WHERE name = ? COLLATE NOCASE`, name).Scan(&id)
+	err := s.queryRow(ctx, `SELECT id FROM genre WHERE name = ? COLLATE NOCASE`, name).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("genre %q: %w", name, ErrNotFound)
 	}
@@ -489,7 +489,7 @@ func (s *Service) ArtworkFor(ctx context.Context, k Kind, id int64) (int64, erro
 		return 0, fmt.Errorf("kind %q: %w", k, ErrInvalid)
 	}
 	var art sql.NullInt64
-	err := s.db.R.QueryRowContext(ctx, q, id).Scan(&art)
+	err := s.queryRow(ctx, q, id).Scan(&art)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, err
 	}
@@ -523,10 +523,10 @@ func (s *Service) History(ctx context.Context, limit int, cursor string) (Page[P
 	}
 	limit = clampLimit(limit, 50)
 	var total int
-	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM play_history h JOIN visible_track t ON t.id = h.track_id`).Scan(&total); err != nil {
+	if err := s.queryRow(ctx, `SELECT COUNT(*) FROM play_history h JOIN visible_track t ON t.id = h.track_id`).Scan(&total); err != nil {
 		return Page[Play]{}, err
 	}
-	rows, err := s.db.R.QueryContext(ctx, `SELECT h.id, h.played_at, IFNULL(h.device_id, ''), IFNULL(d.name, ''), `+
+	rows, err := s.query(ctx, `SELECT h.id, h.played_at, IFNULL(h.device_id, ''), IFNULL(d.name, ''), `+
 		trackCols+trackFrom+` JOIN play_history h ON h.track_id = t.id LEFT JOIN device d ON d.id = h.device_id
 		ORDER BY h.played_at DESC, h.id DESC LIMIT ? OFFSET ?`, limit, offset)
 	if err != nil {

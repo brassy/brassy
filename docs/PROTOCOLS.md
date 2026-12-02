@@ -492,8 +492,13 @@ Other endpoints answer `404` with error code 0.
 - **Stars, ratings and plays** are stored for songs, albums and artists. `scrobble` with
   `submission=false` (now playing) is accepted and ignored; plays are recorded in the same history
   as plays on players, so they show up in recently played albums.
-- **Not supported:** `musicFolderId` filters (all folders are always included), bookmarks and play
-  queues, shares, podcasts, internet radio, lyrics and user management.
+- **Music folders:** `getMusicFolders` lists the switched-on folders. `getIndexes`, `getArtists`,
+  `getAlbumList(2)`, `getRandomSongs`, `getSongsByGenre`, `getStarred(2)` and `search2`/`search3`
+  take a `musicFolderId` and then show only that folder's songs, with the albums and artists that
+  have songs there; album and artist song counts, genres and plays are counted within it too. An
+  unknown or switched-off folder is error 70. Without `musicFolderId`, every switched-on folder is
+  included.
+- **Not supported:** bookmarks and play queues, shares, podcasts, internet radio, lyrics and user management.
 - Optional, later: `jukeboxControl` mapped onto our playback service, so a Subsonic app can drive the WiiM through our queue.
 
 ## 4. LinkPlay HTTP API (WiiM helper)
