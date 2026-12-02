@@ -18,8 +18,8 @@ accounts and logins work when `auth.enabled` is on. Once it is built, this file 
 - Use maintained libraries where they fit instead of writing our own: `golang.org/x/crypto`
   (argon2id) and `golang.org/x/term` (hidden password prompt), both BSD-3-Clause from the Go team,
   [SCS](https://github.com/alexedwards/scs) (MIT) for web UI sessions, httpsnoop (MIT) for wrapping
-  response writers, and `golang.org/x/time/rate`
-  (BSD-3-Clause) for the login limits. Frameworks such as Authboss were considered and left out:
+  response writers, and `golang.org/x/time/rate` (BSD-3-Clause) with
+  `github.com/hashicorp/golang-lru/v2` (MPL-2.0) for the login limits. Frameworks such as Authboss were considered and left out:
   they are built around email sign-up and recovery and server-rendered pages, and do not cover
   Subsonic app passwords.
 
@@ -251,7 +251,8 @@ Usernames are compared case-folded here too, so `BOB` and `bob` share a count. C
 password with a wrong current password counts as a failed login, and a successful change resets
 the count, as a successful login does. IPv6 clients are counted by their /64, since one host
 usually has a whole /64 and could otherwise use a new address for each attempt. The limiter holds
-at most 50,000 counts; when full, it drops the counts that have refilled, then the fullest ones.
+at most 50,000 counts (an LRU cache, `github.com/hashicorp/golang-lru/v2`); when full, it drops the
+count that failed least recently.
 
 There is deliberately no limit per username alone. It would let anyone lock a user out by failing
 logins under their name, and for `/rest` it would break apps that are already working, because

@@ -13,15 +13,15 @@ func TestLoginLimiterKeySize(t *testing.T) {
 	ip := netip.MustParseAddr("192.0.2.1")
 	long := strings.Repeat("x", 1<<20)
 	l.Fail(ip, long)
-	for k := range l.buckets {
+	for _, k := range l.buckets.Keys() {
 		if len(k) > 64 {
 			t.Fatalf("bucket key is %d bytes", len(k))
 		}
 	}
 	// Hashing keeps case folding: the other case clears the same bucket.
 	l.Succeed(ip, strings.ToUpper(long))
-	if len(l.buckets) != 1 {
-		t.Fatalf("%d buckets left, want only the IP bucket", len(l.buckets))
+	if n := l.buckets.Len(); n != 1 {
+		t.Fatalf("%d buckets left, want only the IP bucket", n)
 	}
 }
 
@@ -69,11 +69,10 @@ func TestLoginLimiter(t *testing.T) {
 		t.Fatal("per-IP limit not applied")
 	}
 
-	// Full buckets are swept.
-	now = now.Add(LoginWindow + time.Minute)
-	l.Check(a, "x")
-	if n := len(l.buckets); n != 0 {
-		t.Fatalf("%d buckets left after the window", n)
+	// Everything refills after the window.
+	now = now.Add(LoginWindow)
+	if l.Check(a, "bob") != 0 || l.Check(c, "someone-new") != 0 {
+		t.Fatal("still limited after the window")
 	}
 }
 
@@ -92,7 +91,7 @@ func TestLoginLimiterIPv6Prefix(t *testing.T) {
 	}
 	// IPv4-mapped addresses count as their IPv4 address.
 	l.Fail(netip.MustParseAddr("::ffff:192.0.2.9"), "x")
-	if _, ok := l.buckets[ipKey(netip.MustParseAddr("192.0.2.9"))]; !ok {
+	if !l.buckets.Contains(ipKey(netip.MustParseAddr("192.0.2.9"))) {
 		t.Fatal("IPv4-mapped address not counted as IPv4")
 	}
 }
@@ -103,13 +102,13 @@ func TestLoginLimiterBounded(t *testing.T) {
 	for i := range MaxLoginBuckets/2 + 10 { // two buckets per failure
 		l.Fail(netip.AddrFrom4([4]byte{10, byte(i >> 16), byte(i >> 8), byte(i)}), "u")
 	}
-	if n := len(l.buckets); n > MaxLoginBuckets {
+	if n := l.buckets.Len(); n > MaxLoginBuckets {
 		t.Fatalf("%d buckets, more than %d", n, MaxLoginBuckets)
 	}
 	// The most recent failure survives eviction.
 	i := MaxLoginBuckets/2 + 9
 	last := netip.AddrFrom4([4]byte{10, byte(i >> 16), byte(i >> 8), byte(i)})
-	if _, ok := l.buckets[ipKey(last)]; !ok {
+	if !l.buckets.Contains(ipKey(last)) {
 		t.Fatal("the newest bucket was evicted")
 	}
 }
