@@ -118,7 +118,8 @@ art. Symfonium can cast to the WiiM.
   the renderer reports a gapless switch, so track starts would play at the previous level, and
   the dB size of a WiiM volume step is not known.
 - Multiple library roots with per-root enable and disable
-- Auth: users, an admin role and API tokens
+- Auth (implemented): accounts with an admin role, web logins, API tokens and app passwords for
+  Subsonic apps, off by default ([AUTH.md](AUTH.md))
 - Packaging: a container image (host network) with a health check, a Compose file, a launchd plist
   for macOS and a systemd unit for Linux (implemented); a Homebrew formula in the `tallica/tap` tap
   (to do: the release downloads must be public first)

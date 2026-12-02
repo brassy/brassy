@@ -44,6 +44,7 @@
 | [docs/PROTOCOLS.md](docs/PROTOCOLS.md) | Which protocols, why, and the implementation details |
 | [docs/DATA_MODEL.md](docs/DATA_MODEL.md) | SQLite schema, scanner algorithm, album grouping rules |
 | [docs/API.md](docs/API.md) | REST + WebSocket API used by the web UI |
+| [docs/AUTH.md](docs/AUTH.md) | User accounts and logins (`auth.enabled`): turning them on, app passwords, API tokens |
 | [docs/WEB_UI.md](docs/WEB_UI.md) | Frontend structure, views, UX |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Milestones M0–M8 with acceptance criteria |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Repo layout, tooling, testing against a real WiiM |
