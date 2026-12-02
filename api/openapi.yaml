@@ -753,7 +753,7 @@ paths:
     delete:
       tags: [auth]
       operationId: deleteLoginSession
-      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      parameters: [{ $ref: "#/components/parameters/id" }]
       responses:
         "204": { description: Signed out }
         "404": { $ref: "#/components/responses/Error" }
@@ -1307,7 +1307,7 @@ components:
       type: object
       required: [id, current, createdAt, lastSeenAt, expiresAt, userAgent, ip]
       properties:
-        id: { type: string }
+        id: { type: integer, format: int64 }
         current: { type: boolean, description: The session this request came with }
         createdAt: { type: integer, format: int64 }
         lastSeenAt: { type: integer, format: int64, description: Updated at most once an hour }

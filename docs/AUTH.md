@@ -17,11 +17,11 @@ accounts and logins work when `auth.enabled` is on. Once it is built, this file 
 - Recovering from a forgotten password must not need SQL.
 - Use maintained libraries where they fit instead of writing our own: `golang.org/x/crypto`
   (argon2id) and `golang.org/x/term` (hidden password prompt), both BSD-3-Clause from the Go team,
-  [SCS](https://github.com/alexedwards/scs) (MIT) for web UI sessions, httpsnoop (MIT) for wrapping
-  response writers, and `golang.org/x/time/rate` (BSD-3-Clause) with
-  `github.com/hashicorp/golang-lru/v2` (MPL-2.0) for the login limits. Frameworks such as Authboss were considered and left out:
-  they are built around email sign-up and recovery and server-rendered pages, and do not cover
-  Subsonic app passwords.
+  and `golang.org/x/time/rate` (BSD-3-Clause) with `github.com/hashicorp/golang-lru/v2` (MPL-2.0)
+  for the login limits. Frameworks such as Authboss were considered and left out: they are built
+  around email sign-up and recovery and server-rendered pages, and do not cover Subsonic app
+  passwords. Session libraries such as SCS were tried and left out too (see
+  [Web UI sessions](#web-ui-sessions)).
 
 Not goals for now: OIDC, LDAP, logins via a reverse proxy's auth header, per-user libraries, and
 per-user stars, ratings, history and playlists (see [Open questions](#open-questions)).
@@ -79,34 +79,27 @@ logins, and long minimums mostly lead to passwords written on a note next to the
 
 ## Web UI sessions
 
-Sessions are handled by SCS (`github.com/alexedwards/scs/v2`), with a small store of our own on
-the `login_session` table, because SCS's SQLite stores need CGO. musicd wraps handlers in its own
-`LoadAndSave` (built on SCS's `Load` and `Commit`) rather than SCS's, because SCS takes the
-cookie's `Secure` flag from a fixed setting, and musicd decides it per request.
+Sessions are rows in the `login_session` table, built like API tokens. A session library (SCS) was
+used first and dropped: musicd keeps three fixed values per session and needs them as columns, and
+fitting a general session store to that took more code than the sessions themselves.
 
 - `POST /api/v1/auth/login` with `{ username, password }` creates a session and sets the cookie
   `musicd_session`: 32 random bytes, base64url-encoded, with `HttpOnly`, `SameSite=Lax` and `Path=/`.
   musicd serves plain HTTP, so the cookie gets `Secure` only when a proxy listed in
   `http.trusted_proxies` sends `X-Forwarded-Proto: https`. The header is believed from the same
   proxies as `X-Forwarded-For`, so one setting covers both: behind an HTTPS proxy, list it.
-- The database stores only the SHA-256 of the token (SCS `HashTokenInStore`), so a copy of the
-  database cannot be used to log in.
-- A session expires after **30 days without use** (SCS `IdleTimeout`), and in any case **1 year
-  after login** (SCS `Lifetime`). SCS saves the session on every request to move the idle
-  deadline; the store rewrites the row only when the session data changed or the deadline moved by
-  at least an hour, so ordinary requests do not each write to the database. There is no "remember me" choice.
-- A login always creates a new session token (SCS `RenewToken`); a token sent with the login
-  request is discarded, not promoted.
-- The session data holds the user ID, the user agent and the IP at login. The store copies them
-  into columns, so a user's sessions can be listed and signed out together. Gob writes maps in
-  random order, so the session data is encoded with its keys sorted: an unchanged session then
-  always encodes to the same bytes, which is what "the data changed" compares. A row that does
-  not decode (from an older or newer encoding) is deleted and the user is asked to log in again.
-- The session middleware wraps `/api/v1` and its WebSocket only; `/stream`, `/art`, UPnP,
-  Slimproto and `/rest` never see it. Its response writer is wrapped with
-  [httpsnoop](https://github.com/felixge/httpsnoop) (MIT), which saves the session before any
-  write, flush, `ReadFrom` or hijack, and offers exactly the optional interfaces
-  (`http.Flusher`, `http.Hijacker`, …) that the writer underneath has.
+- The database stores only the SHA-256 of the token, so a copy of the database cannot be used to
+  log in.
+- A session expires after **30 days without use**, and in any case **1 year after login**. Both
+  are checked on the server: `last_seen_at` is written at most once an hour, so ordinary requests
+  do not each write to the database, and the cookie itself is set once, at login, to last a year.
+  There is no "remember me" choice.
+- A login always creates a new session, and ends the one the request came with, if any, so a
+  token planted in the browser is never promoted.
+- Each session stores its user, the user agent and the IP at login, so a user's sessions can be
+  listed and signed out.
+- Sessions are looked up only for `/api/v1` and its WebSocket; `/stream`, `/art`, UPnP, Slimproto
+  and `/rest` never see them.
 - `POST /api/v1/auth/logout` deletes the current session. The account page lists sessions (device,
   IP, last used) and can sign any of them out.
 - Sessions are server-side, not JWTs: there is one server and it already has a database, and
@@ -276,7 +269,9 @@ address, as it does today.
 
 The `user` table from the first migration was never written to, so migration `00006_auth.sql`
 drops and recreates it rather than altering it (SQLite cannot drop its `UNIQUE subsonic_api_key` column).
-`session` is taken by playback sessions, so login sessions are `login_session`.
+`session` is taken by playback sessions, so login sessions are `login_session`. Migration
+`00007_login_session.sql` recreates `login_session` in its current form; existing sessions are
+dropped, so everyone logs in again once.
 
 ```sql
 CREATE TABLE user (
@@ -289,12 +284,13 @@ CREATE TABLE user (
   password_changed_at INTEGER NOT NULL        -- when the password last changed (not when it was re-hashed)
 );
 CREATE TABLE login_session (
-  token_hash TEXT PRIMARY KEY,                -- SHA-256 of the cookie value, base64url (as SCS hashes it)
+  id INTEGER PRIMARY KEY,
+  token_hash BLOB NOT NULL UNIQUE,            -- SHA-256 of the cookie value
   user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
-  data BLOB NOT NULL,                         -- SCS session data (gob, keys sorted)
-  expiry INTEGER NOT NULL,                    -- the earlier of the idle and the absolute deadline
-  created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL,
-  user_agent TEXT NOT NULL, ip TEXT NOT NULL  -- user_id, user_agent and ip are copied out of data
+  created_at INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL,              -- written at most once an hour; the idle timeout counts from it
+  expires_at INTEGER NOT NULL,                -- created_at + 1 year
+  user_agent TEXT NOT NULL, ip TEXT NOT NULL
 );
 CREATE TABLE api_token (
   id INTEGER PRIMARY KEY,
@@ -326,7 +322,7 @@ All under `/api/v1`. Errors use the usual shape: `401 unauthorized`, `401 setup_
 | POST | `/auth/logout` | anyone | Ends the current session, if any → `204` |
 | GET | `/me` | logged in | The logged-in user |
 | PUT | `/me/password` | logged in | `{ current, new }` → `204`. A wrong current password is `403 wrong_password`, not `401`, because the web UI takes any `401` to mean it is logged out. Through an API token, no session is kept |
-| GET/DELETE | `/me/sessions`, `/me/sessions/{id}` | logged in | `id` is the start of the token hash; `current` marks the session in use |
+| GET/DELETE | `/me/sessions`, `/me/sessions/{id}` | logged in | `current` marks the session in use |
 | GET/POST/DELETE | `/me/tokens`, `/me/tokens/{id}` | logged in | `POST { name }` → `201` with `secret`, shown only then |
 | GET/POST/DELETE | `/me/app-passwords`, `/me/app-passwords/{id}` | logged in | `POST { name }` → `201` with `secret`, shown only then |
 | GET/POST | `/users` | admin | `POST { username, password, admin }` → `201` |

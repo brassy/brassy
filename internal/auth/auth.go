@@ -14,7 +14,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/alexedwards/scs/v2"
 	"github.com/rs/zerolog"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
@@ -54,8 +53,6 @@ type Service struct {
 	log    zerolog.Logger
 
 	undecryptable sync.Map // app password IDs already logged as not decrypting
-
-	sessions *scs.SessionManager
 }
 
 // Option configures a Service.
@@ -81,7 +78,6 @@ func New(db *store.DB, opts ...Option) *Service {
 	if s.hasher == nil {
 		s.hasher = NewHasher(DefaultParams, 0)
 	}
-	s.sessions = newSessionManager(&sessionStore{db: db, now: func() time.Time { return s.now() }})
 	return s
 }
 

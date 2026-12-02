@@ -1436,7 +1436,8 @@ export interface components {
             password: string;
         };
         LoginSession: {
-            id: string;
+            /** Format: int64 */
+            id: number;
             /** @description The session this request came with */
             current: boolean;
             /** Format: int64 */
@@ -3015,7 +3016,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                id: components["parameters"]["id"];
             };
             cookie?: never;
         };

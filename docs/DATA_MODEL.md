@@ -192,16 +192,17 @@ CREATE TABLE queue_item (
   PRIMARY KEY (device_id, position)
 );
 
--- Accounts, logins, API tokens and app passwords (migration 00006; see AUTH.md for details).
+-- Accounts, logins, API tokens and app passwords (migrations 00006 and 00007; see AUTH.md for details).
 CREATE TABLE user (
   id INTEGER PRIMARY KEY, username TEXT NOT NULL,
   username_key TEXT NOT NULL UNIQUE,         -- Unicode case folding, computed in Go (NOCASE folds only ASCII)
   password_hash TEXT NOT NULL,               -- argon2id PHC string
   is_admin INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, password_changed_at INTEGER NOT NULL
 );
-CREATE TABLE login_session (               -- web UI sessions (SCS)
-  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
-  data BLOB NOT NULL, expiry INTEGER NOT NULL, created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL,
+CREATE TABLE login_session (               -- web UI sessions
+  id INTEGER PRIMARY KEY, token_hash BLOB NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
   user_agent TEXT NOT NULL, ip TEXT NOT NULL
 );
 CREATE TABLE api_token (

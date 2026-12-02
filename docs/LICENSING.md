@@ -56,8 +56,6 @@ for `web/` (both via `make licenses`). MPL-2.0 is allowed for build tools such a
 | `golang.org/x/text` | Unicode normalization | BSD-3-Clause |
 | `golang.org/x/crypto/argon2` | Password hashing | BSD-3-Clause |
 | `golang.org/x/term` | Hidden password prompt in the CLI | BSD-3-Clause |
-| `github.com/alexedwards/scs/v2` | Web UI sessions | MIT |
-| `github.com/felixge/httpsnoop` | Wrapping response writers without hiding optional interfaces | MIT |
 | `golang.org/x/time/rate` | Login rate limits | BSD-3-Clause |
 | `github.com/hashicorp/golang-lru/v2` | Bounded memory for the login rate limits | MPL-2.0 (unmodified) |
 | Vue, Vite, Pinia, Vue Router, Tailwind CSS | Frontend | MIT |

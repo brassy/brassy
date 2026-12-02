@@ -5,10 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -207,13 +204,13 @@ func TestUsers(t *testing.T) {
 	}
 
 	// The last admin can be neither demoted nor deleted; once there is another, it can.
-	if _, err := s.UpdateUser(ctx, admin.ID, UserUpdate{Admin: ptr(false)}, ""); !errors.Is(err, ErrLastAdmin) {
+	if _, err := s.UpdateUser(ctx, admin.ID, UserUpdate{Admin: ptr(false)}, 0); !errors.Is(err, ErrLastAdmin) {
 		t.Fatalf("demote last admin err = %v", err)
 	}
 	if err := s.DeleteUser(ctx, admin.ID); !errors.Is(err, ErrLastAdmin) {
 		t.Fatalf("delete last admin err = %v", err)
 	}
-	if _, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Admin: ptr(true)}, ""); err != nil {
+	if _, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Admin: ptr(true)}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DeleteUser(ctx, admin.ID); err != nil {
@@ -223,7 +220,7 @@ func TestUsers(t *testing.T) {
 		t.Fatalf("delete again err = %v", err)
 	}
 
-	if _, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Username: ptr("robert")}, ""); err != nil {
+	if _, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Username: ptr("robert")}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Authenticate(ctx, "robert", "correct horse bob"); err != nil {
@@ -270,35 +267,20 @@ func TestRehashOnLogin(t *testing.T) {
 	}
 }
 
-// login runs a request through the session middleware that logs u in, and returns the cookie.
-func login(t *testing.T, s *Service, u User) *http.Cookie {
+// login starts a session for u and returns its token.
+func login(t *testing.T, s *Service, u User) string {
 	t.Helper()
-	h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := s.Login(r.Context(), u, "test-agent", "192.0.2.1"); err != nil {
-			t.Error(err)
-		}
-	}), nil)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil))
-	for _, c := range rec.Result().Cookies() {
-		if c.Name == SessionCookie && c.Value != "" {
-			return c
-		}
+	token, _, err := s.Login(context.Background(), u, "test-agent", "192.0.2.1")
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Fatal("no session cookie")
-	return nil
+	return token
 }
 
-// whoami sends a request with cookie and returns the logged-in user and session ID.
-func whoami(s *Service, cookie *http.Cookie) (u User, id string, err error) {
-	h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, err = s.SessionUser(r.Context())
-		id = s.CurrentSessionID(r.Context())
-	}), nil)
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
-	req.AddCookie(cookie)
-	h.ServeHTTP(httptest.NewRecorder(), req)
-	return u, id, err
+// whoami returns the user and session ID that token logs in.
+func whoami(s *Service, token string) (User, int64, error) {
+	u, sess, err := s.SessionUser(context.Background(), token)
+	return u, sess.ID, err
 }
 
 func TestPasswordChangeSignsOut(t *testing.T) {
@@ -323,7 +305,7 @@ func TestPasswordChangeSignsOut(t *testing.T) {
 	if _, err := s.Authenticate(ctx, "dave", "a new password"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetPassword(ctx, u.ID, "yet another password", ""); err != nil {
+	if err := s.SetPassword(ctx, u.ID, "yet another password", 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := whoami(s, keep); !errors.Is(err, ErrNotFound) {
@@ -334,57 +316,55 @@ func TestPasswordChangeSignsOut(t *testing.T) {
 func TestSessions(t *testing.T) {
 	ctx := context.Background()
 	s, db, c := newTest(t)
-	c.t = time.Now() // SCS computes deadlines from the real clock
 	u := mustUser(t, s, "erin", false)
-	cookie := login(t, s, u)
-	if !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode || cookie.Path != "/" || cookie.MaxAge <= 0 {
-		t.Errorf("cookie attributes: %+v", cookie)
-	}
+	start := c.now()
+	token := login(t, s, u)
 
-	var key string
-	var data []byte
-	var expiry, seen int64
-	if err := db.R.QueryRow(`SELECT token_hash, data, expiry, last_seen_at FROM login_session`).
-		Scan(&key, &data, &expiry, &seen); err != nil {
+	var hash []byte
+	var seen, expires int64
+	if err := db.R.QueryRow(`SELECT token_hash, last_seen_at, expires_at FROM login_session`).
+		Scan(&hash, &seen, &expires); err != nil {
 		t.Fatal(err)
 	}
-	if key == cookie.Value || key != storeKey(cookie.Value) {
+	if !bytes.Equal(hash, hashToken(token)) {
 		t.Fatal("session token is not stored hashed")
 	}
-	// The row expires after the idle timeout; the session data carries the absolute deadline.
-	if d := time.Until(time.Unix(expiry, 0)); d < SessionIdleTimeout-time.Minute || d > SessionIdleTimeout {
-		t.Errorf("expiry in %v", d)
-	}
-	deadline, _, err := sessionCodec{}.Decode(data)
-	if d := time.Until(deadline); err != nil || d < SessionMaxAge-time.Minute || d > SessionMaxAge {
-		t.Errorf("deadline in %v (%v)", d, err)
+	if expires != start.Add(SessionMaxAge).Unix() {
+		t.Errorf("expires_at = %d, want created + SessionMaxAge", expires)
 	}
 
-	got, id, err := whoami(s, cookie)
-	if err != nil || got.ID != u.ID || id != key[:sessionIDLen] {
-		t.Fatalf("whoami = %+v %q %v", got, id, err)
+	got, id, err := whoami(s, token)
+	if err != nil || got.ID != u.ID || got.Username != "erin" || id == 0 {
+		t.Fatalf("whoami = %+v %d %v", got, id, err)
 	}
-	if _, _, err := whoami(s, &http.Cookie{Name: SessionCookie, Value: cookie.Value + "x"}); !errors.Is(err, ErrNotFound) {
+	if _, _, err := whoami(s, token+"x"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown token err = %v", err)
 	}
 
-	// Ordinary requests within the hour do not rewrite the row.
+	// Ordinary requests within the hour do not write; after it, last_seen_at moves.
 	c.add(10 * time.Minute)
-	_, _, _ = whoami(s, cookie)
+	_, _, _ = whoami(s, token)
 	var seen2 int64
 	_ = db.R.QueryRow(`SELECT last_seen_at FROM login_session`).Scan(&seen2)
 	if seen2 != seen {
 		t.Errorf("row rewritten within the hour")
 	}
+	c.add(time.Hour)
+	_, _, _ = whoami(s, token)
+	_ = db.R.QueryRow(`SELECT last_seen_at FROM login_session`).Scan(&seen2)
+	if seen2 != c.now().Unix() {
+		t.Errorf("last_seen_at not updated after an hour")
+	}
 
 	list, err := s.Sessions(ctx, u.ID)
-	if err != nil || len(list) != 1 || list[0].UserAgent != "test-agent" || list[0].IP != "192.0.2.1" || list[0].ID != id {
+	if err != nil || len(list) != 1 || list[0].UserAgent != "test-agent" || list[0].IP != "192.0.2.1" || list[0].ID != id ||
+		!list[0].ExpiresAt.Equal(c.now().Add(SessionIdleTimeout)) {
 		t.Fatalf("Sessions = %+v, %v", list, err)
 	}
 
 	// Idle sessions expire.
 	c.add(SessionIdleTimeout)
-	if _, _, err := whoami(s, cookie); !errors.Is(err, ErrNotFound) {
+	if _, _, err := whoami(s, token); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("idle session err = %v", err)
 	}
 	if list, _ := s.Sessions(ctx, u.ID); len(list) != 0 {
@@ -394,58 +374,36 @@ func TestSessions(t *testing.T) {
 		t.Fatalf("DeleteExpiredSessions = %d, %v", n, err)
 	}
 
+	// Sessions used every day still end SessionMaxAge after login.
+	token = login(t, s, u)
+	for range int(SessionMaxAge/(24*time.Hour)) - 1 {
+		c.add(24 * time.Hour)
+		if _, _, err := whoami(s, token); err != nil {
+			t.Fatalf("session in daily use ended early: %v", err)
+		}
+	}
+	c.add(48 * time.Hour)
+	if _, _, err := whoami(s, token); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("session past SessionMaxAge err = %v", err)
+	}
+
 	// Logout and deleting by ID.
-	c.t = time.Now()
-	c1, c2 := login(t, s, u), login(t, s, u)
-	_, id1, _ := whoami(s, c1)
-	if err := s.DeleteSessionByID(ctx, u.ID+1, id1); !errors.Is(err, ErrNotFound) {
+	t1, t2 := login(t, s, u), login(t, s, u)
+	_, id1, _ := whoami(s, t1)
+	if err := s.DeleteSession(ctx, u.ID+1, id1); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("delete another user's session err = %v", err)
 	}
-	if err := s.DeleteSessionByID(ctx, u.ID, "'; DROP TABLE x--"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("bad id err = %v", err)
-	}
-	if err := s.DeleteSessionByID(ctx, u.ID, id1); err != nil {
+	if err := s.DeleteSession(ctx, u.ID, id1); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := whoami(s, c1); !errors.Is(err, ErrNotFound) {
+	if _, _, err := whoami(s, t1); !errors.Is(err, ErrNotFound) {
 		t.Fatal("deleted session still valid")
 	}
-	h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := s.Logout(r.Context()); err != nil {
-			t.Error(err)
-		}
-	}), nil)
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
-	req.AddCookie(c2)
-	h.ServeHTTP(httptest.NewRecorder(), req)
-	if _, _, err := whoami(s, c2); !errors.Is(err, ErrNotFound) {
+	if err := s.Logout(ctx, t2); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := whoami(s, t2); !errors.Is(err, ErrNotFound) {
 		t.Fatal("logged-out session still valid")
-	}
-}
-
-// A token planted in the browser before login is replaced, not promoted.
-func TestLoginRenewsToken(t *testing.T) {
-	s, _, _ := newTest(t)
-	u := mustUser(t, s, "frida", false)
-	planted := login(t, s, u)
-	h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = s.Login(r.Context(), u, "", "")
-	}), nil)
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
-	req.AddCookie(planted)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	var fresh string
-	for _, c := range rec.Result().Cookies() {
-		if c.Name == SessionCookie {
-			fresh = c.Value
-		}
-	}
-	if fresh == "" || fresh == planted.Value {
-		t.Fatalf("token not renewed: %q", fresh)
-	}
-	if _, _, err := whoami(s, planted); !errors.Is(err, ErrNotFound) {
-		t.Fatal("old token still valid after login")
 	}
 }
 
@@ -599,59 +557,6 @@ func TestRandomString(t *testing.T) {
 	}
 }
 
-// Gob writes maps in random order; the codec must not, or every request rewrites the row.
-func TestSessionCodecDeterministic(t *testing.T) {
-	deadline := time.Unix(1_800_000_000, 0).UTC()
-	values := map[string]any{keyUserID: int64(7), keyUserAgent: "ua", keyIP: "192.0.2.1", "a": "x", "z": true}
-	first, err := sessionCodec{}.Encode(deadline, values)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 200 {
-		b, _ := sessionCodec{}.Encode(deadline, values)
-		if !bytes.Equal(b, first) {
-			t.Fatal("same session encoded to different bytes")
-		}
-	}
-	d, got, err := sessionCodec{}.Decode(first)
-	if err != nil || !d.Equal(deadline) || got[keyUserID] != int64(7) || got["z"] != true || len(got) != len(values) {
-		t.Fatalf("round trip = %v %v %v", d, got, err)
-	}
-}
-
-func TestSecureCookiePerRequest(t *testing.T) {
-	s, _, _ := newTest(t)
-	u := mustUser(t, s, "secure", false)
-	h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = s.Login(r.Context(), u, "", "")
-		w.WriteHeader(http.StatusNoContent) // the cookie must be set before the header goes out
-	}), func(r *http.Request) bool { return r.Header.Get("X-Forwarded-Proto") == "https" })
-	for _, https := range []bool{false, true} {
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
-		if https {
-			req.Header.Set("X-Forwarded-Proto", "https")
-		}
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		cs := rec.Result().Cookies()
-		if len(cs) != 1 || cs[0].Secure != https || !cs[0].HttpOnly || cs[0].SameSite != http.SameSiteLaxMode {
-			t.Errorf("https=%v: cookies %+v", https, cs)
-		}
-	}
-}
-
-func TestSessionStoreRequiresUser(t *testing.T) {
-	s, _, _ := newTest(t)
-	h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.sessions.Put(r.Context(), "x", "y") // no user: must not be stored
-	}), nil)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
-	if len(rec.Result().Cookies()) != 0 {
-		t.Fatal("a session without a user was saved")
-	}
-}
-
 func TestUsernameCaseFolding(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := newTest(t)
@@ -669,7 +574,7 @@ func TestUsernameCaseFolding(t *testing.T) {
 		t.Fatalf("Authenticate with other case: %v", err)
 	}
 	other := mustUser(t, s, "Straße", false)
-	if _, err := s.UpdateUser(ctx, other.ID, UserUpdate{Username: ptr("zoÉ")}, ""); !errors.Is(err, ErrUsernameTaken) {
+	if _, err := s.UpdateUser(ctx, other.ID, UserUpdate{Username: ptr("zoÉ")}, 0); !errors.Is(err, ErrUsernameTaken) {
 		t.Fatalf("rename onto a folded duplicate err = %v", err)
 	}
 }
@@ -725,103 +630,6 @@ func TestAppPasswordKeyLossIsLogged(t *testing.T) {
 	}
 }
 
-// Flushing, io.Copy and hijacking go through the middleware's writer, and each saves the
-// session before the header can go out.
-func TestSessionWriterInterfaces(t *testing.T) {
-	s, db, _ := newTest(t)
-	u := mustUser(t, s, "flusher", false)
-	cases := map[string]func(w http.ResponseWriter){
-		"Flusher": func(w http.ResponseWriter) {
-			f, ok := w.(http.Flusher)
-			if !ok {
-				t.Fatal("no http.Flusher")
-			}
-			f.Flush()
-		},
-		"ResponseController": func(w http.ResponseWriter) {
-			if err := http.NewResponseController(w).Flush(); err != nil {
-				t.Fatal(err)
-			}
-		},
-		"ReaderFrom": func(w http.ResponseWriter) {
-			if _, err := io.Copy(w, strings.NewReader("body")); err != nil {
-				t.Fatal(err)
-			}
-		},
-	}
-	for name, use := range cases {
-		h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_ = s.Login(r.Context(), u, "", "")
-			use(w)
-		}), nil)
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
-		if len(rec.Result().Cookies()) != 1 {
-			t.Errorf("%s: header went out without the session cookie", name)
-		}
-		if name != "ReaderFrom" && !rec.Flushed {
-			t.Errorf("%s: not flushed", name)
-		}
-	}
-
-	// A hijacking handler (as a WebSocket upgrade) still gets its session stored.
-	before := countRows(t, db, "login_session")
-	srv := httptest.NewServer(s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = s.Login(r.Context(), u, "", "")
-		conn, buf, err := http.NewResponseController(w).Hijack()
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		_, _ = buf.WriteString("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
-		_ = buf.Flush()
-		_ = conn.Close()
-	}), nil))
-	defer srv.Close()
-	resp, err := http.Get(srv.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if countRows(t, db, "login_session") != before+1 {
-		t.Error("hijacked request's session not stored")
-	}
-}
-
-func countRows(t *testing.T, db *store.DB, table string) int {
-	t.Helper()
-	var n int
-	if err := db.R.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
-
-// A session row in an encoding this musicd cannot read logs the user out instead of failing.
-func TestUndecodableSessionRow(t *testing.T) {
-	s, db, _ := newTest(t)
-	u := mustUser(t, s, "olddata", false)
-	cookie := login(t, s, u)
-	if _, err := db.W.Exec(`UPDATE login_session SET data = x'00ff'`); err != nil {
-		t.Fatal(err)
-	}
-	h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := s.SessionUser(r.Context()); !errors.Is(err, ErrNotFound) {
-			t.Errorf("SessionUser err = %v", err)
-		}
-	}), nil)
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.AddCookie(cookie)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d", rec.Code)
-	}
-	if countRows(t, db, "login_session") != 0 {
-		t.Error("undecodable row not removed")
-	}
-}
-
 func TestUndecryptableWarnedOnce(t *testing.T) {
 	ctx := context.Background()
 	var logs bytes.Buffer
@@ -845,30 +653,6 @@ func TestUndecryptableWarnedOnce(t *testing.T) {
 	}
 }
 
-// The middleware's writer has an optional interface only when the writer underneath does.
-func TestSessionWriterHonestInterfaces(t *testing.T) {
-	s, _, _ := newTest(t)
-	var hijacker, flusher bool
-	h := s.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, hijacker = w.(http.Hijacker)
-		_, flusher = w.(http.Flusher)
-	}), nil)
-	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil)) // a recorder cannot hijack
-	if hijacker || !flusher {
-		t.Fatalf("recorder: hijacker=%v flusher=%v, want false, true", hijacker, flusher)
-	}
-	srv := httptest.NewServer(h) // HTTP/1.1 can
-	defer srv.Close()
-	resp, err := http.Get(srv.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if !hijacker || !flusher {
-		t.Fatalf("HTTP/1.1: hijacker=%v flusher=%v, want true, true", hijacker, flusher)
-	}
-}
-
 // UpdateUser changes every field or none.
 func TestUpdateUserAtomic(t *testing.T) {
 	ctx := context.Background()
@@ -880,20 +664,20 @@ func TestUpdateUserAtomic(t *testing.T) {
 	bp := func(v bool) *bool { return &v }
 
 	// The rename collides, so the new password must not be applied either.
-	if _, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Username: sp("ANN"), Password: sp("a different password")}, ""); !errors.Is(err, ErrUsernameTaken) {
+	if _, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Username: sp("ANN"), Password: sp("a different password")}, 0); !errors.Is(err, ErrUsernameTaken) {
 		t.Fatalf("err = %v", err)
 	}
 	if _, err := s.Authenticate(ctx, "bob", "correct horse bob"); err != nil {
 		t.Fatalf("password changed although the update failed: %v", err)
 	}
 	// Demoting the last admin fails after the rename in the same update: no rename either.
-	if _, err := s.UpdateUser(ctx, admin.ID, UserUpdate{Username: sp("root"), Admin: bp(false)}, ""); !errors.Is(err, ErrLastAdmin) {
+	if _, err := s.UpdateUser(ctx, admin.ID, UserUpdate{Username: sp("root"), Admin: bp(false)}, 0); !errors.Is(err, ErrLastAdmin) {
 		t.Fatalf("err = %v", err)
 	}
 	if u, _ := s.User(ctx, admin.ID); u.Username != "admin" || !u.IsAdmin {
 		t.Fatalf("partly applied: %+v", u)
 	}
-	u, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Username: sp("robert"), Password: sp("a different password"), Admin: bp(true)}, "")
+	u, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Username: sp("robert"), Password: sp("a different password"), Admin: bp(true)}, 0)
 	if err != nil || u.Username != "robert" || !u.IsAdmin {
 		t.Fatalf("UpdateUser = %+v, %v", u, err)
 	}

@@ -150,7 +150,7 @@ func (a *API) authLogin(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	a.Auth.Limiter.Succeed(ip, in.Username)
-	if err := a.Auth.Service.Login(ctx, u, r.UserAgent(), ip.String()); err != nil {
+	if err := a.Auth.startSession(w, r, u, ip); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -185,14 +185,14 @@ func (a *API) authSetup(w http.ResponseWriter, r *http.Request) error {
 	}
 	a.Auth.Limiter.Succeed(ip, in.Username)
 	a.Auth.Log.Info().Str("ip", ip.String()).Msg("admin account created through the setup page")
-	if err := a.Auth.Service.Login(ctx, u, r.UserAgent(), ip.String()); err != nil {
+	if err := a.Auth.startSession(w, r, u, ip); err != nil {
 		return err
 	}
 	return ok(w, toUserJSON(u))
 }
 
 func (a *API) authLogout(w http.ResponseWriter, r *http.Request) error {
-	if err := a.Auth.Service.Logout(r.Context()); err != nil {
+	if err := a.Auth.endSession(w, r); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -217,7 +217,7 @@ func (a *API) mePassword(w http.ResponseWriter, r *http.Request, p principal) er
 		return nil
 	}
 	// Keep the session this request came with; a token request keeps none.
-	err := a.Auth.Service.ChangePassword(ctx, p.User.ID, in.Current, in.New, a.Auth.Service.CurrentSessionID(ctx))
+	err := a.Auth.Service.ChangePassword(ctx, p.User.ID, in.Current, in.New, p.SessionID)
 	if errors.Is(err, auth.ErrInvalidCredentials) {
 		// 403, not 401: the web UI treats any 401 as "logged out" and would leave the page.
 		a.Auth.failed(r, ip, p.User.Username, err, "wrong current password")
@@ -236,9 +236,8 @@ func (a *API) meSessions(w http.ResponseWriter, r *http.Request, p principal) er
 	if err != nil {
 		return err
 	}
-	cur := a.Auth.Service.CurrentSessionID(r.Context())
 	type sessionJSON struct {
-		ID        string `json:"id"`
+		ID        int64  `json:"id"`
 		Current   bool   `json:"current"`
 		CreatedAt int64  `json:"createdAt"`
 		LastSeen  int64  `json:"lastSeenAt"`
@@ -247,13 +246,17 @@ func (a *API) meSessions(w http.ResponseWriter, r *http.Request, p principal) er
 		IP        string `json:"ip"`
 	}
 	return ok(w, items(list, func(s auth.Session) sessionJSON {
-		return sessionJSON{ID: s.ID, Current: s.ID == cur, CreatedAt: s.CreatedAt.Unix(),
+		return sessionJSON{ID: s.ID, Current: s.ID == p.SessionID, CreatedAt: s.CreatedAt.Unix(),
 			LastSeen: s.LastSeenAt.Unix(), ExpiresAt: s.ExpiresAt.Unix(), UserAgent: s.UserAgent, IP: s.IP}
 	}))
 }
 
 func (a *API) meDeleteSession(w http.ResponseWriter, r *http.Request, p principal) error {
-	if err := a.Auth.Service.DeleteSessionByID(r.Context(), p.User.ID, r.PathValue("id")); err != nil {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	if err := a.Auth.Service.DeleteSession(r.Context(), p.User.ID, id); err != nil {
 		return authError(err)
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -380,7 +383,7 @@ func (a *API) createUser(w http.ResponseWriter, r *http.Request, _ principal) er
 }
 
 // updateUser renames a user, resets their password or changes their role; each field is optional.
-func (a *API) updateUser(w http.ResponseWriter, r *http.Request, _ principal) error {
+func (a *API) updateUser(w http.ResponseWriter, r *http.Request, p principal) error {
 	id, err := pathID(r)
 	if err != nil {
 		return err
@@ -393,15 +396,13 @@ func (a *API) updateUser(w http.ResponseWriter, r *http.Request, _ principal) er
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	ctx := r.Context()
-	svc := a.Auth.Service
 	// A new password signs the user out everywhere, except that an admin resetting their own
 	// password keeps the session they are using (a token request has none to keep).
-	keep := ""
-	if p, _ := principalFrom(ctx); p.User.ID == id {
-		keep = svc.CurrentSessionID(ctx)
+	var keep int64
+	if p.User.ID == id {
+		keep = p.SessionID
 	}
-	u, err := svc.UpdateUser(ctx, id, auth.UserUpdate{Username: in.Username, Password: in.Password, Admin: in.Admin}, keep)
+	u, err := a.Auth.Service.UpdateUser(r.Context(), id, auth.UserUpdate{Username: in.Username, Password: in.Password, Admin: in.Admin}, keep)
 	if err != nil {
 		return authError(err)
 	}
