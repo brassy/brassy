@@ -39,8 +39,8 @@ const (
 	poll = 30 * time.Second
 )
 
-// pause keeps requests at most one a second, as the API asks. Tests shorten it.
-var pause = time.Second
+// pause keeps requests at most one a second, as the API asks.
+const pause = time.Second
 
 // ErrInvalidToken means ListenBrainz did not accept the user token.
 var ErrInvalidToken = errors.New("ListenBrainz did not accept the token")
@@ -73,6 +73,8 @@ type Options struct {
 	HTTP *http.Client
 	// Poll is how often new plays are looked for; 30 s if zero.
 	Poll time.Duration
+	// Pause is the least time between two requests; 1 s if zero, as the API asks.
+	Pause time.Duration
 }
 
 // Service submits plays in the background and keeps the token.
@@ -96,6 +98,9 @@ func New(db *store.DB, log zerolog.Logger, opts Options) *Service {
 	}
 	if opts.Poll == 0 {
 		opts.Poll = poll
+	}
+	if opts.Pause == 0 {
+		opts.Pause = pause
 	}
 	return &Service{db: db, log: log.With().Str("component", "listenbrainz").Logger(), opts: opts,
 		wake: make(chan struct{}, 1)}
@@ -131,22 +136,40 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	return Status{Enabled: st.Token != "", User: st.User, Error: st.Error}, nil
 }
 
-// Connect checks token with ListenBrainz and stores it. Plays from now on are
-// submitted; earlier ones are not. An empty token turns submitting off.
-func (s *Service) Connect(ctx context.Context, token string) (Status, error) {
+// Checked is a token ListenBrainz accepted, ready for Connect.
+type Checked struct {
+	token, user string
+}
+
+// Check asks ListenBrainz whose token this is, without storing it, so callers
+// can check it before changing anything else.
+func (s *Service) Check(ctx context.Context, token string) (Checked, error) {
 	token = strings.TrimSpace(token)
-	var user string
-	if token != "" {
-		var err error
-		if user, err = s.validate(ctx, token); err != nil {
-			return Status{}, err
-		}
+	if token == "" {
+		return Checked{}, ErrInvalidToken
+	}
+	user, err := s.validate(ctx, token)
+	return Checked{token: token, user: user}, err
+}
+
+// Disconnect stops submitting plays and forgets the token and the cursor, so a
+// later Connect starts with the next play.
+func (s *Service) Disconnect(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.save(ctx, state{})
+}
+
+// Connect stores a checked token. Plays from now on are submitted, earlier ones
+// are not. After the token was refused, a new token for the same user carries on
+// with the plays that waited.
+func (s *Service) Connect(ctx context.Context, c Checked) (Status, error) {
+	token, user := c.token, c.user
+	if token == "" {
+		return Status{}, ErrInvalidToken
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if token == "" {
-		return Status{}, s.save(ctx, state{})
-	}
 	old, err := s.load(ctx)
 	if err != nil {
 		return Status{}, err
@@ -190,7 +213,9 @@ func (s *Service) validate(ctx context.Context, token string) (string, error) {
 		Valid    bool   `json:"valid"`
 		UserName string `json:"user_name"`
 	}
-	if resp.StatusCode == http.StatusUnauthorized {
+	// A malformed token gets a 400 rather than a 401; only rate limits and server
+	// errors mean the token could not be checked.
+	if resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {
 		return "", ErrInvalidToken
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -240,7 +265,7 @@ func (s *Service) flush(ctx context.Context) time.Duration {
 		if !more {
 			return max(wait, s.opts.Poll)
 		}
-		if sleep(ctx, max(wait, pause)) != nil {
+		if sleep(ctx, max(wait, s.opts.Pause)) != nil {
 			return s.opts.Poll
 		}
 	}
@@ -300,6 +325,9 @@ func (s *Service) submitBatch(ctx context.Context) (more bool, wait time.Duratio
 		if p.sendable() {
 			send = append(send, p.listen)
 			sent = p
+		} else {
+			s.log.Debug().Int64("play", p.id).Str("title", p.listen.Track.Track).
+				Msg("play has no artist, no title or a date ListenBrainz refuses; skipping it")
 		}
 	}
 	last := plays[len(plays)-1].id
@@ -330,7 +358,7 @@ func (s *Service) submitEach(ctx context.Context, st state, plays []play) (done 
 	done = st.After
 	for _, p := range plays {
 		if p.sendable() {
-			if err := sleep(ctx, max(wait, pause)); err != nil {
+			if err := sleep(ctx, max(wait, s.opts.Pause)); err != nil {
 				return done, 0, err
 			}
 			var status int

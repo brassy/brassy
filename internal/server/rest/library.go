@@ -291,8 +291,22 @@ func (a *API) putSettings(w http.ResponseWriter, r *http.Request) error {
 			return errBadRequest(err.Error())
 		}
 	}
-	if body.ListenBrainz != nil && a.ListenBrainz == nil {
-		return errBadRequest("ListenBrainz is not available")
+	// The token is checked with ListenBrainz before anything changes, and stored last.
+	var lb listenbrainz.Checked
+	if body.ListenBrainz != nil {
+		if a.ListenBrainz == nil {
+			return errBadRequest("ListenBrainz is not available")
+		}
+		if strings.TrimSpace(body.ListenBrainz.Token) != "" {
+			var err error
+			lb, err = a.ListenBrainz.Check(r.Context(), body.ListenBrainz.Token)
+			switch {
+			case errors.Is(err, listenbrainz.ErrInvalidToken):
+				return errBadRequest(err.Error())
+			case err != nil:
+				return errBadGateway("could not check the token with ListenBrainz: " + err.Error())
+			}
+		}
 	}
 	if body.ReplayGain != nil {
 		if err := a.Playback.SetReplayGain(r.Context(), *body.ReplayGain); err != nil {
@@ -334,14 +348,15 @@ func (a *API) putSettings(w http.ResponseWriter, r *http.Request) error {
 			}()
 		}
 	}
-	// Checked with ListenBrainz last, so a request refused for another field stores no token.
 	if body.ListenBrainz != nil {
-		_, err := a.ListenBrainz.Connect(r.Context(), body.ListenBrainz.Token)
-		switch {
-		case errors.Is(err, listenbrainz.ErrInvalidToken):
-			return errBadRequest(err.Error())
-		case err != nil:
-			return errBadGateway("could not check the token with ListenBrainz: " + err.Error())
+		var err error
+		if strings.TrimSpace(body.ListenBrainz.Token) == "" {
+			err = a.ListenBrainz.Disconnect(r.Context())
+		} else {
+			_, err = a.ListenBrainz.Connect(r.Context(), lb)
+		}
+		if err != nil {
+			return err
 		}
 	}
 	return a.getSettings(w, r)

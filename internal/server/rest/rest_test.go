@@ -477,6 +477,8 @@ func testListenBrainzSettings(t *testing.T, s *testServer) {
 	// A request refused for another field stores no token.
 	s.do(t, "PUT", "/settings", map[string]any{"listenBrainz": map[string]any{"token": "good"},
 		"replayGain": map[string]any{"mode": "loud"}}, 400)
+	s.do(t, "PUT", "/settings", map[string]any{"listenBrainz": map[string]any{"token": "good"},
+		"musicDirs": []string{"/path/to/missing"}}, 400)
 	if got := lb(s.do(t, "GET", "/settings", nil, 200)); got["enabled"] != false {
 		t.Fatalf("after a refused request: %v", got)
 	}

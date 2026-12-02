@@ -283,7 +283,10 @@ function setTheme(t: Theme) {
         counting their plays twice.
       </p>
       <div v-if="lb.enabled" class="flex flex-wrap items-center gap-3 text-sm">
-        <span>
+        <span v-if="lb.error">
+          Not sending plays as <strong>{{ lb.user }}</strong>
+        </span>
+        <span v-else>
           Sending plays as <strong>{{ lb.user }}</strong>
         </span>
         <button

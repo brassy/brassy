@@ -114,11 +114,12 @@ musicd can send what you play to [ListenBrainz](https://listenbrainz.org). Copy 
 from [listenbrainz.org/settings](https://listenbrainz.org/settings/), paste it under
 **Settings → ListenBrainz** and choose **Connect** (admins only). From then on, every play is sent:
 from the WiiM, other players, the browser, and Subsonic apps that report plays. A play counts at
-half the track or 4 minutes, whichever comes first. Plays made before you connect are not sent.
+half the track or 4 minutes, whichever comes first. Plays made before you connect are not sent,
+and neither are plays made between **Disconnect** and connecting again.
 
 Plays are sent within about 30 seconds. If ListenBrainz or the internet can't be reached, they wait
 and go later, in order. If ListenBrainz stops accepting the token, Settings says so, and the
-plays wait until you connect again. musicd sends one account's plays: plays from every account
+plays wait until you connect again with a new token for the same user, and are then sent. musicd sends one account's plays: plays from every account
 and player go to the same ListenBrainz user.
 
 Subsonic apps that send plays to ListenBrainz themselves count them twice, so turn that off in
@@ -160,7 +161,8 @@ them. `musicd -healthcheck` exits 0 when the server answers, for use in monitori
 
 Back up the whole data directory with musicd stopped. It holds the database (`musicd.db`, with your
 stars, play history, playlists, queues and accounts), `secret.key` and the artwork cache. Keep
-`secret.key` with the database: without it, the app passwords stop working.
+`secret.key` with the database: without it, the app passwords stop working. The database also
+holds your ListenBrainz token, so keep backups private.
 
 To upgrade, replace the binary or pull the new image and restart. musicd updates the database
 schema on start. Check [CHANGELOG.md](../CHANGELOG.md) first for anything that changed.

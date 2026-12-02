@@ -26,10 +26,10 @@ function respond(status: number, body: unknown) {
   return Promise.resolve(new Response(JSON.stringify(body), { status }));
 }
 
-function setup(admin: boolean, patch?: () => Promise<Response>) {
+function setup(admin: boolean, patch?: () => Promise<Response>, current: object = settings) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (init?.method === 'PATCH') return patch ? patch() : respond(200, roots[0]);
-    if (url.startsWith('/api/v1/settings')) return respond(200, settings);
+    if (url.startsWith('/api/v1/settings')) return respond(200, current);
     if (url.startsWith('/api/v1/library/stats'))
       return respond(200, {
         tracks: 0,
@@ -127,6 +127,21 @@ describe('SettingsView ListenBrainz', () => {
     expect(JSON.parse(call?.[1]?.body as string)).toEqual({ listenBrainz: { token: ' secret ' } });
     expect(wrapper.text()).toContain('Sending plays as tester');
     expect(wrapper.find('[aria-label="ListenBrainz user token"]').exists()).toBe(false);
+  });
+
+  it('says plays wait when the token stopped working', async () => {
+    const { wrapper } = setup(true, undefined, {
+      ...settings,
+      listenBrainz: {
+        enabled: true,
+        user: 'tester',
+        error: 'ListenBrainz did not accept the token',
+      },
+    });
+    await flushPromises();
+    expect(wrapper.text()).toContain('Not sending plays as tester');
+    expect(wrapper.text()).not.toContain('Sending plays as tester');
+    expect(wrapper.find('[aria-label="ListenBrainz user token"]').exists()).toBe(true);
   });
 
   it('shows a plain user no token field', async () => {

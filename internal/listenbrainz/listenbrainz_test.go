@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/rs/zerolog"
 
@@ -33,6 +34,10 @@ type submission struct {
 func (f *fakeLB) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if r.Header.Get("Authorization") == "Token malformed" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
 	if r.Header.Get("Authorization") != "Token good" {
 		w.WriteHeader(http.StatusUnauthorized)
 		_, _ = w.Write([]byte(`{"code": 401, "error": "Invalid authorization token."}`))
@@ -109,19 +114,27 @@ func setup(t *testing.T) (*Service, *fakeLB, func(title string)) {
 	fake := &fakeLB{}
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
-	return New(db, zerolog.Nop(), Options{URL: srv.URL, Version: "1.2.3"}), fake, play
+	return New(db, zerolog.Nop(), Options{URL: srv.URL, Version: "1.2.3", Pause: time.Millisecond}), fake, play
 }
 
 func TestSubmit(t *testing.T) {
-	pause = 0
 	ctx := context.Background()
 	s, fake, play := setup(t)
 	play("before")
 
-	if _, err := s.Connect(ctx, "bad"); !errors.Is(err, ErrInvalidToken) {
-		t.Fatalf("bad token: %v", err)
+	connect := func(token string) (Status, error) {
+		c, err := s.Check(ctx, token)
+		if err != nil {
+			return Status{}, err
+		}
+		return s.Connect(ctx, c)
 	}
-	st, err := s.Connect(ctx, " good ")
+	for _, token := range []string{"bad", "malformed", " "} {
+		if _, err := connect(token); !errors.Is(err, ErrInvalidToken) {
+			t.Fatalf("token %q: %v", token, err)
+		}
+	}
+	st, err := connect(" good ")
 	if err != nil || !st.Enabled || st.User != "tester" {
 		t.Fatalf("connect: %+v, %v", st, err)
 	}
@@ -169,7 +182,7 @@ func TestSubmit(t *testing.T) {
 	if got := fake.sent(); len(got) != 5 {
 		t.Fatalf("sent with a revoked token: %v", got)
 	}
-	if _, err := s.Connect(ctx, "good"); err != nil {
+	if _, err := connect("good"); err != nil {
 		t.Fatal(err)
 	}
 	s.flush(ctx)
@@ -177,7 +190,10 @@ func TestSubmit(t *testing.T) {
 		t.Errorf("reconnecting the same user carries on: %v", got)
 	}
 
-	if st, err := s.Connect(ctx, ""); err != nil || st.Enabled {
+	if err := s.Disconnect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := s.Status(ctx); err != nil || st.Enabled {
 		t.Errorf("disconnect: %+v, %v", st, err)
 	}
 	play("seven")
