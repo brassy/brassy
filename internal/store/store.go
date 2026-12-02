@@ -164,6 +164,10 @@ type Querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
+// KeyLibraryChangedAt is the kv key holding the Unix time the library last changed: a scan
+// that wrote or deleted tracks, or a music folder removed or switched on or off.
+const KeyLibraryChangedAt = "library_changed_at"
+
 // GetKV reads a key from the kv table. A missing key returns "" and no error.
 func GetKV(ctx context.Context, q Querier, key string) (string, error) {
 	var v string

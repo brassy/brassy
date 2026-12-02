@@ -93,6 +93,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	h("GET /scan", a.scanStatus)
 	h("GET /settings", a.getSettings)
 	admin("PUT /settings", a.putSettings)
+	admin("PATCH /roots/{id}", a.patchRoot)
 	admin("GET /system", a.system)
 	// Devices and sessions
 	if a.Playback != nil {

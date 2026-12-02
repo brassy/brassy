@@ -362,3 +362,28 @@ func TestSwitchedOffRootIsHidden(t *testing.T) {
 		t.Errorf("playlist after switching on = %+v", p)
 	}
 }
+
+func TestLastScanAtFollowsRootSwitch(t *testing.T) {
+	ctx := context.Background()
+	lib, db := newSplitLibrary(t)
+	if _, err := db.W.Exec(`UPDATE track SET updated_at = 500 WHERE id = 3`); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		changedAt string
+		want      int64
+	}{{"", 500}, {"400", 500}, {"900", 900}} {
+		if c.changedAt != "" {
+			if err := store.SetKV(ctx, db.W, store.KeyLibraryChangedAt, c.changedAt); err != nil {
+				t.Fatal(err)
+			}
+		}
+		st, err := lib.Stats(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.LastScanAt != c.want {
+			t.Errorf("roots changed at %q: LastScanAt = %d, want %d", c.changedAt, st.LastScanAt, c.want)
+		}
+	}
+}

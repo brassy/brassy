@@ -671,8 +671,9 @@ func (s *Service) RandomAlbums(ctx context.Context, limit int) ([]AlbumSummary, 
 	return s.queryAlbums(ctx, `SELECT `+albumCols+albumFrom+` ORDER BY random() LIMIT ?`, clampLimit(limit, 20))
 }
 
-// Stats summarises the visible library. LastScanAt reads every track, switched-off folders
-// included, so that switching a folder off doesn't move the scan time back.
+// Stats summarises the visible library. LastScanAt is the later of the newest track change,
+// switched-off folders included, and kv.library_changed_at, which the scanner moves on with
+// every change, deletions and switched folders included, so it never moves back.
 func (s *Service) Stats(ctx context.Context) (*Stats, error) {
 	var st Stats
 	err := s.db.R.QueryRowContext(ctx, `SELECT
@@ -680,7 +681,8 @@ func (s *Service) Stats(ctx context.Context) (*Stats, error) {
 		(SELECT COUNT(DISTINCT aa.artist_id) FROM album_artist aa JOIN visible_album a ON a.id = aa.album_id),
 		(SELECT COUNT(DISTINCT tg.genre_id) FROM track_genre tg JOIN visible_track t ON t.id = tg.track_id),
 		(SELECT IFNULL(SUM(duration_ms), 0) FROM visible_track), (SELECT IFNULL(SUM(size), 0) FROM visible_track),
-		(SELECT IFNULL(MAX(updated_at), 0) FROM track)`).
+		MAX((SELECT IFNULL(MAX(updated_at), 0) FROM track),
+			IFNULL((SELECT CAST(value AS INTEGER) FROM kv WHERE key = ?), 0))`, store.KeyLibraryChangedAt).
 		Scan(&st.Tracks, &st.Albums, &st.Artists, &st.Genres, &st.DurationMS, &st.SizeBytes, &st.LastScanAt)
 	if err != nil {
 		return nil, err

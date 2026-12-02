@@ -83,6 +83,9 @@ type Scanner struct {
 
 	scanMu sync.Mutex // one scan at a time
 
+	// rootsChanged tells Watch to re-read which roots to watch.
+	rootsChanged chan struct{}
+
 	stMu         sync.RWMutex
 	status       Status
 	lastProgress time.Time
@@ -93,7 +96,10 @@ func New(db *store.DB, art *artwork.Service, bus *events.Bus, log zerolog.Logger
 	if opts.Workers <= 0 {
 		opts.Workers = runtime.GOMAXPROCS(0)
 	}
-	return &Scanner{db: db, art: art, bus: bus, log: log.With().Str("component", "scanner").Logger(), opts: opts}
+	return &Scanner{
+		db: db, art: art, bus: bus, log: log.With().Str("component", "scanner").Logger(), opts: opts,
+		rootsChanged: make(chan struct{}, 1),
+	}
 }
 
 // Status returns a copy of the current progress.
@@ -149,7 +155,11 @@ func (s *Scanner) AddRoot(ctx context.Context, dir string) (Root, error) {
 	err = s.db.W.QueryRowContext(ctx, `INSERT INTO library_root(path, name) VALUES(?, ?)
 		ON CONFLICT(path) DO UPDATE SET path = excluded.path RETURNING id, name, enabled`, r.Path, r.Name).
 		Scan(&r.ID, &r.Name, &r.Enabled)
-	return r, err
+	if err != nil {
+		return Root{}, err
+	}
+	s.notifyRootsChanged()
+	return r, nil
 }
 
 // RemoveRoot deletes a music folder and all its tracks from the library.
@@ -167,8 +177,55 @@ func (s *Scanner) RemoveRoot(ctx context.Context, id int64) error {
 	})
 	if err == nil {
 		s.publishChanged(ctx)
+		s.notifyRootsChanged()
 	}
 	return err
+}
+
+// ErrRootNotFound is returned for an unknown music folder id.
+var ErrRootNotFound = errors.New("no such music folder")
+
+// SetRootEnabled switches a music folder on or off. A switched-off folder keeps its tracks
+// but hides them, and the scanner and watcher skip it. changed is false when the folder
+// already had that state; nothing is then written. The returned root has Available set.
+// Switching a folder on doesn't scan it: the caller starts a scan.
+func (s *Scanner) SetRootEnabled(ctx context.Context, id int64, enabled bool) (r Root, changed bool, err error) {
+	var tracks int
+	s.scanMu.Lock()
+	err = s.db.InTx(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `SELECT r.id, r.path, r.name, r.enabled,
+			(SELECT COUNT(*) FROM track t WHERE t.root_id = r.id) FROM library_root r WHERE r.id = ?`, id).
+			Scan(&r.ID, &r.Path, &r.Name, &r.Enabled, &tracks)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrRootNotFound
+		}
+		if err != nil || r.Enabled == enabled {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE library_root SET enabled = ? WHERE id = ?`, enabled, id); err != nil {
+			return err
+		}
+		r.Enabled, changed = enabled, true
+		return finalize(ctx, tx, nil)
+	})
+	s.scanMu.Unlock()
+	if err != nil {
+		return Root{}, false, err
+	}
+	if changed {
+		s.publishChanged(ctx)
+		s.notifyRootsChanged()
+	}
+	r.Available = rootAvailable(r.Path, tracks)
+	return r, changed, nil
+}
+
+// notifyRootsChanged tells Watch that roots were added, removed or switched.
+func (s *Scanner) notifyRootsChanged() {
+	select {
+	case s.rootsChanged <- struct{}{}:
+	default: // a change is already pending; Watch reads every root anyway
+	}
 }
 
 // Roots lists the library roots. It reads the database only; Available is not set.

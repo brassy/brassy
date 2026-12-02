@@ -153,7 +153,8 @@ func (w *writer) finish(ctx context.Context, missing []int64) error {
 }
 
 // finalize recomputes aggregates for touched albums (all albums when nil), removes
-// orphans, rebuilds the album and artist search indexes and bumps the update id.
+// orphans, rebuilds the album and artist search indexes, bumps the update id and moves
+// the library's change time on.
 func finalize(ctx context.Context, tx *sql.Tx, touched map[int64]bool) error {
 	var ids []int64
 	if touched == nil {
@@ -197,7 +198,22 @@ func finalize(ctx context.Context, tx *sql.Tx, touched map[int64]bool) error {
 			return fmt.Errorf("%s: %w", strings.Fields(q)[0], err)
 		}
 	}
-	_, err := store.BumpSystemUpdateID(ctx, tx)
+	if _, err := store.BumpSystemUpdateID(ctx, tx); err != nil {
+		return err
+	}
+	return touchLibraryChanged(ctx, tx)
+}
+
+// touchLibraryChanged sets kv.library_changed_at to now, or to one second past the
+// library's last-modified time (the newest track change or the previous value) when that is
+// not earlier. The last-modified time then moves on with every change, even when tracks are
+// deleted or a folder is switched within the same second.
+func touchLibraryChanged(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO kv(key, value) SELECT ?, MAX(?,
+			IFNULL((SELECT MAX(updated_at) FROM track), 0) + 1,
+			IFNULL((SELECT CAST(value AS INTEGER) FROM kv WHERE key = ?), 0) + 1) WHERE true
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		store.KeyLibraryChangedAt, time.Now().Unix(), store.KeyLibraryChangedAt)
 	return err
 }
 

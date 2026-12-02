@@ -398,6 +398,63 @@ func testPlaylistEndpoints(t *testing.T, s *testServer) {
 	}
 }
 
+func TestSwitchRoot(t *testing.T) { forAuthModes(t, testSwitchRoot) }
+
+func testSwitchRoot(t *testing.T, s *testServer) {
+	updateID := func() float64 {
+		t.Helper()
+		return s.do(t, "GET", "/library/stats", nil, 200)["updateId"].(float64)
+	}
+	// The current state changes nothing and starts no scan.
+	before := updateID()
+	if r := s.do(t, "PATCH", "/roots/1", map[string]any{"enabled": true}, 200); r["enabled"] != true || r["available"] != true {
+		t.Fatalf("no-op switch: %v", r)
+	}
+	if updateID() != before {
+		t.Error("a no-op switch bumped the update id")
+	}
+
+	r := s.do(t, "PATCH", "/roots/1", map[string]any{"enabled": false}, 200)
+	if r["id"].(float64) != 1 || r["name"] != "music" || r["enabled"] != false || r["available"] != true {
+		t.Fatalf("switch off: %v", r)
+	}
+	if updateID() <= before {
+		t.Error("switching off did not bump the update id")
+	}
+	if a := s.do(t, "GET", "/albums", nil, 200); a["total"].(float64) != 0 {
+		t.Errorf("albums of a switched-off root: %v", a["total"])
+	}
+	if st := s.do(t, "GET", "/scan", nil, 200); st["startedAt"] != nil {
+		t.Errorf("switching off started a scan: %v", st)
+	}
+	dirs := s.do(t, "GET", "/settings", nil, 200)["musicDirs"].([]any)
+	if len(dirs) != 1 || dirs[0].(map[string]any)["enabled"] != false {
+		t.Errorf("settings after switch off: %v", dirs)
+	}
+
+	s.do(t, "PATCH", "/roots/99", map[string]any{"enabled": true}, 404)
+	s.do(t, "PATCH", "/roots/abc", map[string]any{"enabled": true}, 400)
+	s.do(t, "PATCH", "/roots/1", map[string]any{}, 400)
+	s.do(t, "PATCH", "/roots/1", map[string]any{"enabled": "yes"}, 400)
+	s.do(t, "PATCH", "/roots/1", map[string]any{"enabled": true, "path": "/path/to/music"}, 400)
+
+	if r := s.do(t, "PATCH", "/roots/1", map[string]any{"enabled": true}, 200); r["enabled"] != true {
+		t.Fatalf("switch on: %v", r)
+	}
+	// Switching on scans; wait for it so that it doesn't outlive the test.
+	start := time.Now()
+	for {
+		st := s.do(t, "GET", "/scan", nil, 200)
+		if st["finishedAt"] != nil && st["running"] == false {
+			break
+		}
+		if time.Since(start) > 5*time.Second {
+			t.Fatalf("switching on started no scan: %v", st)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func TestReplayGainSettings(t *testing.T) { forAuthModes(t, testReplayGainSettings) }
 
 func testReplayGainSettings(t *testing.T, s *testServer) {

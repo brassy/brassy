@@ -14,6 +14,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - When a music folder is missing or empty during a scan (an unmounted drive or network share),
   musicd keeps its tracks and reports an error, instead of removing them along with their stars,
   play counts and playlist entries. A folder it can't read keeps its tracks too.
+- A music folder added in Settings is watched for changes straight away, not only after a restart.
 
 ## [0.11.0] - 2026-12-02
 

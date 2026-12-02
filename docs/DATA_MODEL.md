@@ -216,7 +216,7 @@ CREATE TABLE app_password (
   created_at INTEGER NOT NULL, last_used_at INTEGER
 );
 
-CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL); -- system_update_id, schema info, etc.
+CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL); -- system_update_id, library_changed_at, schema info, etc.
 ```
 
 ## Visible rows
@@ -237,9 +237,14 @@ CREATE VIEW visible_artist AS  -- artists of a visible track or a visible album
 ```
 
 - Every read in `internal/library` goes through these views: lists, search, genres, decades,
-  stats (but not the last scan time, which counts every folder), the folder browser, stars and ratings, play history, the artwork of a track, album or
-  artist, and the file a stream serves. Looking up, starring or rating a hidden track, album or
-  artist fails with "not found", and a play of a hidden track is not recorded. A playlist's
+  stats, the folder browser, stars and ratings, play history, the artwork of a track, album or
+  artist, and the file a stream serves. The one exception is the last scan time (Subsonic's
+  `getIndexes.lastModified`): the newest change of any track, or `kv.library_changed_at`,
+  whichever is later. The scanner moves `library_changed_at` on, at least one second past the
+  previous value, whenever it finalizes: a scan that writes or deletes tracks, a removed folder
+  and a folder switched on or off. The time never moves back, so clients that cache the index
+  refetch it. Looking up, starring or rating a hidden track, album or artist fails with "not
+  found", and a play of a hidden track is not recorded. A playlist's
   tracks, count and duration include only its visible entries.
 - Album aggregates (`track_count`, `duration_ms`, `year`, `artwork_id`, `best_format`, …) count
   only visible tracks, so an album split between an enabled and a switched-off folder shows what

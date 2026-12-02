@@ -319,6 +319,39 @@ func (a *API) putSettings(w http.ResponseWriter, r *http.Request) error {
 	return a.getSettings(w, r)
 }
 
+// patchRoot switches a music folder on or off. Switching one on rescans the library, since
+// the scanner skipped the folder while it was off.
+func (a *API) patchRoot(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	var body struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := decode(r, &body); err != nil {
+		return err
+	}
+	if body.Enabled == nil {
+		return errBadRequest("enabled is required")
+	}
+	root, changed, err := a.Scanner.SetRootEnabled(r.Context(), id, *body.Enabled)
+	if errors.Is(err, scanner.ErrRootNotFound) {
+		return errNotFound(err.Error())
+	}
+	if err != nil {
+		return err
+	}
+	if changed && root.Enabled {
+		go func() {
+			if err := a.Scanner.ScanAll(a.background(), false); err != nil {
+				a.Log.Warn().Err(err).Msg("scan after switching a music folder on")
+			}
+		}()
+	}
+	return ok(w, root)
+}
+
 func (a *API) system(w http.ResponseWriter, r *http.Request) error {
 	if a.System == nil {
 		return ok(w, SystemInfo{})
