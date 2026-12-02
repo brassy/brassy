@@ -2,9 +2,28 @@ package auth
 
 import (
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 )
+
+// A huge username must not make a huge bucket key: the count of buckets is bounded, not their size.
+func TestLoginLimiterKeySize(t *testing.T) {
+	l := NewLoginLimiter(nil)
+	ip := netip.MustParseAddr("192.0.2.1")
+	long := strings.Repeat("x", 1<<20)
+	l.Fail(ip, long)
+	for k := range l.buckets {
+		if len(k) > 64 {
+			t.Fatalf("bucket key is %d bytes", len(k))
+		}
+	}
+	// Hashing keeps case folding: the other case clears the same bucket.
+	l.Succeed(ip, strings.ToUpper(long))
+	if len(l.buckets) != 1 {
+		t.Fatalf("%d buckets left, want only the IP bucket", len(l.buckets))
+	}
+}
 
 func TestLoginLimiter(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)

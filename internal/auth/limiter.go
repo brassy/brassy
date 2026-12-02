@@ -2,6 +2,7 @@ package auth
 
 import (
 	"cmp"
+	"crypto/sha256"
 	"math"
 	"net/netip"
 	"slices"
@@ -56,8 +57,11 @@ func source(ip netip.Addr) string {
 
 func ipKey(ip netip.Addr) string { return "ip\x00" + source(ip) }
 
+// ipUserKey hashes the username, so a key stays the same short size whatever the client sends:
+// a login body may hold up to 1 MiB, and MaxLoginBuckets bounds the number of keys, not their size.
 func ipUserKey(ip netip.Addr, username string) string {
-	return "user\x00" + source(ip) + "\x00" + usernameKey(username)
+	sum := sha256.Sum256([]byte(usernameKey(username)))
+	return "user\x00" + source(ip) + "\x00" + string(sum[:16])
 }
 
 func limitFor(burst int) rate.Limit { return rate.Limit(float64(burst) / LoginWindow.Seconds()) }
