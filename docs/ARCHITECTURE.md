@@ -128,7 +128,7 @@ flowchart TB
   renderer is fetching. The URLs remain unauthenticated on the LAN, because renderers can't send
   auth headers.
 
-### Device registry (`internal/playback/devices`)
+### Device registry (`internal/playback/devices.go`)
 - Aggregates discovered players from all drivers into one list. Each player has an ID,
   name, driver, capabilities, online state and last-seen time.
 - A WiiM can appear through UPnP and through Slimproto. Players at the same IP through these two

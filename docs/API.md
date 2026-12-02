@@ -24,6 +24,7 @@ OpenSubsonic (`/rest/*`) and UPnP are separate and are documented in [PROTOCOLS.
 | GET | `/artists` | `role=albumartist\|artist\|composer` |
 | GET | `/artists/{id}` | Artist with albums (grouped: albums, compilations, appears on) |
 | GET | `/genres` | Genres with album and track counts |
+| GET | `/genres/{id}` | One genre with its album and track counts |
 | GET | `/tracks/{id}` | Full technical metadata, plus the absolute `path` and `fileModifiedAt`, which lists of tracks leave out |
 | GET | `/folders?path=<rootId>/<rel>` | Folder browse (dirs and tracks). An empty path lists the library roots |
 | GET | `/search?q=&types=album,artist,track&limit=` | FTS5 with prefix matching |
@@ -113,10 +114,12 @@ Play one with `POST /sessions/{deviceId}/queue` `{ playlistId }`.
 |---|---|---|
 | GET | `/auth/status` | `{ enabled, setup, user? }`; open to anyone |
 | POST | `/auth/setup`, `/auth/login`, `/auth/logout` | Open to anyone; setup needs the code from the server log |
-| GET, PUT | `/me`, `/me/password` | The logged-in user |
+| GET | `/me` | The logged-in user |
+| PUT | `/me/password` | Change your own password |
 | GET, DELETE | `/me/sessions`, `/me/sessions/{id}` | Web UI sessions |
 | GET, POST, DELETE | `/me/tokens`, `/me/app-passwords` (and `/{id}`) | The secret is in the `POST` response only |
-| GET, POST, PUT, DELETE | `/users`, `/users/{id}` | Admins only |
+| GET, POST | `/users` | Admins only |
+| PUT, DELETE | `/users/{id}` | Admins only |
 
 Details, error codes and limits are in [AUTH.md](AUTH.md#api).
 

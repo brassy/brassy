@@ -13,7 +13,7 @@ Each milestone ends in a working, releasable state with a `CHANGELOG.md` entry a
 | M4 | Implemented and tested with unit tests and against a real library. The WiiM Home app (iOS), VLC on iOS and VLC on macOS find the server, browse it, show album art and play from it; through the WiiM Home app, the WiiM Pro Plus streams straight from musicd. None of these clients used `Search` or eventing, which are covered by tests only. BubbleUPnP (Android) and Device Spy (Windows) are not tested yet |
 | M6 | Driver implemented (on by default, `--no-slimproto` turns it off) and tested with unit tests and a fake player. On a WiiM Pro Plus in Squeezelite mode: play, gapless switches (including short tracks, and seamless by ear), pause, resume, stop, frame-accurate FLAC seeking and `audg` gain work, and playback continues without a gap across a musicd restart. The WiiM Home app shows track info and art, and its buttons, volume and power control musicd. The UPnP and Slimproto twins of a WiiM show as one device with a protocol switch. On a Mac, a Go Squeezebox-protocol menu bar client connects and plays; squeezelite itself on a laptop is not tested yet (to verify). ReplayGain, sent in `strm s`, works on the WiiM: identical tracks tagged 12 dB apart play at different levels across gapless switches. Multi-room sync is still to do |
 | M7 | Implemented and tested with unit tests and, using curl, against a synthetic library. On iOS, Substreamer logs in over plain `http://`, browses, searches, plays and seeks, shows cover art, manages playlists, stars and rates, and downloads for offline use. Symfonium, Feishin and casting to the WiiM from an app are not tested yet (to verify) |
-| M3 | Implemented and tested against a simulated renderer. On a WiiM Pro Plus: discovery, play, pause, seek, next, previous, volume, gapless playback, moving playback between players, detaching when Spotify takes over, and track info and art in the WiiM Home app work. **All acceptance criteria pass on a WiiM Pro Plus**; `v0.1.0` can be tagged |
+| M3 | Implemented and tested against a simulated renderer. On a WiiM Pro Plus: discovery, play, pause, seek, next, previous, volume, gapless playback, moving playback between players, detaching when Spotify takes over, and track info and art in the WiiM Home app work. **All acceptance criteria pass on a WiiM Pro Plus** (released as `v0.1.0`) |
 
 ## M0: Project skeleton
 
@@ -85,7 +85,7 @@ browser), from BubbleUPnP and from VLC. The server passes basic checks with Devi
 
 **Deliverables:** ffmpeg detection, the transcode pipeline (to FLAC, or optionally MP3 for weak
 devices), YAML device profiles, the per-track decision logic, a "transcoded" badge in the UI, and
-support for DSF, DFF, APE, WavPack and Opus in the scanner.
+support for DSF, DFF, APE and WavPack in the scanner.
 
 **Acceptance:** DSD and 384 kHz files play on the WiiM after automatic conversion to FLAC at a
 supported rate. Native formats are still streamed bit-perfect, which is verified by comparing a hash

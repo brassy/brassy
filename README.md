@@ -6,7 +6,7 @@
 
 ## What it is
 
-- **One binary** (`musicd`) for macOS and Linux, amd64 and arm64. Raspberry Pi works too.
+- **One binary** (`musicd`) for macOS and Linux, amd64 and arm64. Raspberry Pi should work too (to verify).
 - You point it at one or more music folders. It scans them (including zip downloads from
   Bandcamp, played straight from the archive), reads tags and artwork, and builds a
   searchable library in SQLite.

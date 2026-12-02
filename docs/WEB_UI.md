@@ -15,7 +15,8 @@
 
 The build output goes to `web/dist/app`, which is embedded in the Go binary with `//go:embed all:dist`
 (`web/dist/.gitkeep` keeps the embed pattern valid before the first build).
-In development, Vite proxies `/api`, `/art` and `/stream` to `localhost:8080`.
+In development, Vite proxies `/api`, `/art`, `/stream` and `/healthz` to the backend: `localhost:8080`,
+or the URL in `MUSICD_URL`.
 
 ## Layout
 

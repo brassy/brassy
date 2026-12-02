@@ -282,7 +282,7 @@ Technical info (duration, sample rate, bit depth) comes from the format headers,
 - MP4: `mvhd`/`mdhd` plus `stsd` (`alac`/`mp4a`)
 - WAV/AIFF: the `fmt `/`COMM` chunks
 - Ogg (Vorbis, Opus, FLAC): the identification header and the last page's granule position
-- DSF, DFF, WavPack and APE are not read yet: they are listed as unreadable in the scan errors
+- DSF, DFF, WavPack and APE are not read yet (M5): the scanner skips them without a scan error
 
 ## Album grouping
 
@@ -317,7 +317,7 @@ scan(root):
   refresh FTS for touched rows; bump kv.system_update_id; emit library.changed
 ```
 
-- Supported extensions: `flac mp3 m4a mp4 aac alac wav aiff aif ogg oga opus dsf dff wv ape`.
+- Supported extensions: `flac mp3 m4a mp4 m4b wav aiff aif aifc ogg oga opus` (`meta.Extensions`).
 - Skip hidden files and folders, `@eaDir` and `.AppleDouble` directories, and AppleDouble `._*` files.
 - On macOS, paths are normalized to NFC, because macOS file names are NFD and its file systems are
   normalization-insensitive. Other systems store paths as found, because their file systems are

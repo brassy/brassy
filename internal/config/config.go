@@ -28,7 +28,8 @@ type Config struct {
 	MusicDirs        []string `koanf:"music_dirs"`
 	DataDir          string   `koanf:"data_dir"`
 	AdvertiseAddress string   `koanf:"advertise_address"`
-	// LANOnly rejects /stream and /art requests from non-private source addresses.
+	// LANOnly refuses clients outside the local network on every protocol: the streaming
+	// and artwork routes, UPnP and Slimproto (including its CLI).
 	LANOnly bool `koanf:"lan_only"`
 
 	HTTP      HTTPConfig     `koanf:"http"`

@@ -68,7 +68,7 @@ Dependency direction is `cmd → server/* → playback, library → store`. Driv
 | `make test` | `go test -race ./...` and `pnpm -C web test` (`vp test`) |
 | `make lint` | `go vet`, `golangci-lint run`, `vp check` (Oxfmt + Oxlint) and `vue-tsc` |
 | `make licenses` | `go-licenses check` and the web license checker |
-| `make check` | lint, test and licenses (what CI runs) |
+| `make check` | lint, test and licenses (the same checks CI runs) |
 | `make fixtures` | Generates short sine-wave test files in every format and rate with ffmpeg, then tags them |
 | `make changelog-draft` | `git cliff --unreleased`. Paste the edited output into CHANGELOG.md |
 | `make release-snapshot` | `goreleaser release --snapshot --clean` |
@@ -77,7 +77,23 @@ Dependency direction is `cmd → server/* → playback, library → store`. Driv
 
 [`deploy/config.example.yaml`](../deploy/config.example.yaml) lists every setting with its
 default and a short comment. Every key can also be set as a `MUSICD_*` variable, with `__` for
-each level (`MUSICD_AUTH__ENABLED=true`), and the common ones as flags (`musicd -h`).
+each level (`MUSICD_AUTH__ENABLED=true`), and the common ones as flags. A flag beats the
+variable, which beats the file.
+
+| Flag | Sets |
+|---|---|
+| `-config <path>` | the config file to read |
+| `-music <dir>` | `music_dirs` (repeatable) |
+| `-data <dir>` | `data_dir` |
+| `-listen <addr>` | `http.listen`, e.g. `:8080` |
+| `-advertise <ip>` | `advertise_address` |
+| `-name <name>` | `server_name` |
+| `-log-level <level>`, `-log-format <fmt>` | `log.level` (`trace` to `error`), `log.format` (`text`, `json`) |
+| `-no-upnp` | turns off `upnp.enabled` and `upnp.mediaserver` |
+| `-no-slimproto` | turns off `slimproto.enabled` |
+| `-no-watch` | turns off `scan.watch` |
+| `-healthcheck` | asks a running musicd for `/healthz`, then exits 0 or 1 |
+| `-version` | prints the version and exits |
 
 ## Testing strategy
 
