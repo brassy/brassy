@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -148,5 +149,87 @@ func TestScanZip(t *testing.T) {
 	}
 	if n := e.count(t, "track"); n != 1 {
 		t.Errorf("after removing the archive: %d tracks, want 1", n)
+	}
+}
+
+// An archive that can't be read keeps its tracks, as an unreadable folder does: the
+// archive is most likely still there, so its tracks are not taken as deleted.
+func TestUnreadableZipKeepsTracks(t *testing.T) {
+	for _, c := range []string{"permissions", "damaged"} {
+		t.Run(c, func(t *testing.T) {
+			if c == "permissions" && (runtime.GOOS == "windows" || os.Geteuid() == 0) {
+				t.Skip("needs permissions to be enforced")
+			}
+			e := newEnv(t)
+			ctx := context.Background()
+			src := t.TempDir()
+			makeTrack(t, filepath.Join(src, "1.flac"), map[string]string{"title": "One", "album": "Packed"})
+			makeTrack(t, filepath.Join(src, "2.flac"), map[string]string{"title": "Two", "album": "Packed"})
+			archive := filepath.Join(e.dir, "Packed.zip")
+			zipFiles(t, archive, map[string]string{"01.flac": filepath.Join(src, "1.flac"), "02.flac": filepath.Join(src, "2.flac")}, false)
+			// A sibling archive whose name starts the same is still pruned when really gone.
+			sibling := filepath.Join(e.dir, "Packed.zip2.zip")
+			zipFiles(t, sibling, map[string]string{"01.flac": filepath.Join(src, "1.flac")}, false)
+			if err := e.sc.ScanAll(ctx, false); err != nil {
+				t.Fatal(err)
+			}
+			if n := e.count(t, "track"); n != 3 {
+				t.Fatalf("tracks = %d, want 3", n)
+			}
+			if _, err := e.db.W.Exec(`INSERT INTO track_stats(track_id, play_count, starred_at)
+				SELECT id, 2, 1 FROM track WHERE title = 'One' AND rel_dir = 'Packed.zip'`); err != nil {
+				t.Fatal(err)
+			}
+
+			good, err := os.ReadFile(archive)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch c {
+			case "permissions":
+				if err := os.Chmod(archive, 0); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(archive, 0o644) })
+			case "damaged":
+				// A partly copied archive: the central directory at the end is missing.
+				if err := os.WriteFile(archive, good[:len(good)/2], 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Remove(sibling); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.sc.ScanAll(ctx, false); err != nil {
+				t.Fatal(err)
+			}
+			if n := e.count(t, "track"); n != 2 {
+				t.Errorf("tracks = %d, want 2 (the archive's kept, the sibling's pruned)", n)
+			}
+			if n := e.count(t, "track_stats WHERE starred_at IS NOT NULL AND play_count = 2"); n != 1 {
+				t.Errorf("starred = %d, want 1", n)
+			}
+			if st := e.sc.Status(); len(st.Errors) != 1 || st.Errors[0].Path != archive || st.Removed != 1 {
+				t.Errorf("status = %+v, want one error for the archive and one removed track", st)
+			}
+
+			// Readable again: the same tracks, nothing added or removed.
+			if c == "permissions" {
+				if err := os.Chmod(archive, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(archive, good, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.sc.ScanAll(ctx, false); err != nil {
+				t.Fatal(err)
+			}
+			if st := e.sc.Status(); st.Added+st.Removed != 0 || len(st.Errors) != 0 {
+				t.Errorf("status after restore = %+v", st)
+			}
+			if n := e.count(t, "track_stats WHERE starred_at IS NOT NULL"); n != 1 {
+				t.Errorf("starred after restore = %d, want 1", n)
+			}
+		})
 	}
 }
