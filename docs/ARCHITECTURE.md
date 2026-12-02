@@ -279,9 +279,9 @@ stop accepting connections, unsubscribe GENA, send `BYE` to players, and checkpo
   `http.CrossOriginProtection`, failed logins are rate-limited per IP and username, and the first
   admin needs a setup code from the server log. Details in [AUTH.md](AUTH.md).
 - `/stream` and `/art` must stay reachable by renderers without auth. Unguessable session tokens and
-  the `lan_only` option (on by default: reject HTTP requests and SSDP searches from addresses
-  that are not loopback, private or link-local) limit exposure. The Slimproto TCP servers on 3483
-  and 9090 do not check it.
+  the `lan_only` option (on by default: refuse HTTP requests, SSDP searches, Slimproto players,
+  discovery and command-line connections from addresses that are not loopback, private or
+  link-local) limit exposure.
 - Never serve paths outside `music_dirs`. Tracks are always resolved by ID, never by a client-supplied path.
 - The music folders are read-only to musicd: files and zip archives are only opened for reading,
   and tags, artwork and playlists are never written back. Everything musicd writes (the database

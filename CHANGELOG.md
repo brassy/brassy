@@ -46,6 +46,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - The container build files are now `deploy/Containerfile` and `deploy/Containerfile.release`,
   so they work with Podman as well as Docker.
 
+### Fixed
+
+- `lan_only` now also covers Slimproto: players, discovery requests and command-line clients
+  (TCP and UDP 3483, TCP 9090) from addresses outside the local network are refused. Before, only
+  the HTTP routes and SSDP were checked.
+
 ## [0.10.0] - 2026-11-11
 
 ### Added
