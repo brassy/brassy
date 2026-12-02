@@ -9,6 +9,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-02
+
 ### Added
 
 - `musicd -healthcheck` asks a running musicd for `/healthz` and exits 0 or 1, using the same
@@ -21,7 +23,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   container with `docker exec`. The command never migrates an existing
   database, because a server may be running on it: if the database is from another musicd
   version, it stops and says to use the binary of the running server.
-
 - Logins for `/api/v1` and its WebSocket with `auth.enabled: true` (see [docs/AUTH.md](docs/AUTH.md)):
   session cookies and API tokens, an admin role for scans, settings and system information,
   account endpoints under `/auth`, `/me` and `/users`, a one-time setup code in the log for the
@@ -344,7 +345,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - `log.level` accepts `trace`, which logs every status report from the players.
 - `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.
 
-[Unreleased]: https://github.com/tallica/music-server/compare/v0.10.0...master
+[Unreleased]: https://github.com/tallica/music-server/compare/v0.11.0...master
+[0.11.0]: https://github.com/tallica/music-server/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/tallica/music-server/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/tallica/music-server/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/tallica/music-server/compare/v0.7.0...v0.8.0
