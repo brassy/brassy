@@ -65,8 +65,7 @@ type principalKey struct{}
 
 // principal is who made a request: a user, logged in by a session or an API token.
 type principal struct {
-	User    auth.User
-	TokenID int64 // set when the request carried an API token
+	User auth.User
 }
 
 func principalFrom(ctx context.Context) (principal, bool) {
@@ -92,12 +91,12 @@ func (au *Auth) protect(next http.Handler) http.Handler {
 		setNoFraming(w.Header())
 		ctx := r.Context()
 		if tok, ok := bearerToken(r); ok {
-			u, t, err := au.Service.TokenUser(ctx, tok)
+			u, _, err := au.Service.TokenUser(ctx, tok)
 			if err != nil {
 				writeAPIError(w, errUnauthorized("invalid API token"))
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, principalKey{}, principal{User: u, TokenID: t.ID})))
+			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, principalKey{}, principal{User: u})))
 			return
 		}
 		if u, err := au.Service.SessionUser(ctx); err == nil {
@@ -113,8 +112,10 @@ func (au *Auth) protect(next http.Handler) http.Handler {
 	checked := cop.Handler(sessions)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Browsers never attach Authorization on their own, so a bearer request cannot be forged
-		// by another site, and API clients need not send Origin. Token requests still get a
-		// session context, which stays empty, so no cookie is ever set for them.
+		// by another site, and API clients need not send Origin. Token requests still go through
+		// the session layer, but identify ignores the session for them. A token request without a
+		// session cookie gets no cookie back; one that also sends a valid cookie has that session
+		// saved and its cookie refreshed, as any request with it would.
 		if _, ok := bearerToken(r); ok {
 			sessions.ServeHTTP(w, r)
 			return
