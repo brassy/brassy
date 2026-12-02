@@ -468,11 +468,12 @@ will not start with the API on, logins off and no credentials.
 
 Other endpoints answer `404` with error code 0.
 
-- **Auth:** one account from the config. Clients can log in with `u` plus `p` (plain or `enc:` hex),
-  with `u` plus a token and salt (`t` = md5(password + `s`)), or with `apiKey` (the
-  `apiKeyAuthentication` extension, version 1). Sending `apiKey` together with `u`, `p`, `t` or `s` is
+- **Auth:** with logins off, one account from the config; with `auth.enabled`, a musicd account
+  with one of its app passwords, or an API token as `apiKey`. Clients can log in with `u` plus `p`
+  (plain or `enc:` hex), with `u` plus a token and salt (`t` = md5(password + `s`)), or with
+  `apiKey` (the `apiKeyAuthentication` extension, version 1). Sending `apiKey` together with `u`, `p`, `t` or `s` is
   error 43, and a wrong key is error 44. `getOpenSubsonicExtensions` needs no credentials, so apps can
-  read it before logging in. Users with their own stars and plays come with the auth work in M8.
+  read it before logging in. Stars, ratings, plays and playlists are shared by all accounts.
 - **Extensions:** `apiKeyAuthentication` and `formPost` (parameters in a form-encoded POST body).
 - **Responses:** XML by default, JSON with `f=json`, JSONP with `f=jsonp&callback=…`. Errors use the
   standard codes (10 missing parameter, 40 wrong credentials, 50 read-only playlist, 70 not found)

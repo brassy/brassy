@@ -1,11 +1,29 @@
 # Authentication
 
-Status: **implemented, docs pending.** Steps 1 to 4 of the
-[implementation order](#implementation-order) are done: the account store, the `musicd user` CLI,
-logins for `/api/v1` and its WebSocket, logins with app passwords and API tokens for `/rest`, and
-the web UI's login, setup, account and users pages. Step 5, the user guide, is left. This note
-describes how user accounts and logins work when `auth.enabled` is on. Once it is built, this file becomes the reference, and
-[API.md](API.md), [DATA_MODEL.md](DATA_MODEL.md) and [PROTOCOLS.md](PROTOCOLS.md) take over the details.
+Status: **implemented.** Logins are off by default. This file is the reference for user accounts
+and logins when `auth.enabled` is on. [API.md](API.md), [DATA_MODEL.md](DATA_MODEL.md) and
+[PROTOCOLS.md](PROTOCOLS.md) cover the endpoints, tables and Subsonic details.
+
+## Turning logins on
+
+1. Set `auth.enabled: true` in `config.yaml` (or `MUSICD_AUTH__ENABLED=true`) and restart musicd.
+2. Open the web UI. It shows the setup page, which asks for the **setup code** that musicd writes to
+   its log at start (`docker logs musicd` in a container). Enter it, then choose the admin's
+   username and password. Or create the admin on the server instead:
+   `musicd user add <name> --admin`.
+3. Add accounts for other people on the **Users** page, or with `musicd user add <name>`.
+4. Subsonic apps (Symfonium, Substreamer, Feishin): create an **app password** for each app on the
+   **Account** page and log in with your username and that app password. The
+   `subsonic.username`, `subsonic.password` and `subsonic.api_key` settings are ignored once logins
+   are on.
+5. Scripts and apps that take an API key: create an **API token** on the Account page and send it
+   as `Authorization: Bearer <token>`, or as `apiKey` to `/rest`.
+
+Network players need nothing: UPnP renderers, Slimproto players and the WiiM Home app keep working
+without a login (see [What needs a login](#what-needs-a-login)). Behind a reverse proxy, set
+`http.trusted_proxies` (see [Client IP behind a reverse proxy](#client-ip-behind-a-reverse-proxy)),
+and use TLS for access from outside the home network ([Plain HTTP](#plain-http)). A forgotten
+password is reset by an admin on the Users page, or with `musicd user passwd <name>`.
 
 ## Goals
 
@@ -354,20 +372,6 @@ The endpoints are in `api/openapi.yaml` (tag `auth`).
   Admin-only controls are hidden from plain users: on the Settings page they see the music folders
   and ReplayGain read-only, and no rescan buttons or About section.
 - With logins off, the login, setup, account and users pages redirect to the home page.
-
-## Implementation order
-
-1. Migration, password hashing (with the concurrency cap and the common-password list), the store
-   layer and the `musicd user` CLI, with tests.
-2. Middleware for `/api/v1` and the WebSocket (session cookie, bearer
-   token, roles, `http.CrossOriginProtection`, response headers), `http.trusted_proxies`, the rate
-   limiter, the setup code, `/auth/*` and `/me/*`. Tests run the existing REST suite with auth both on and off.
-3. App passwords and tokens in `/rest`. Tests cover each login method, and a known-good
-   `t`/`s` pair from the Subsonic spec.
-4. Web UI: login, setup, account and users pages.
-5. Docs: API.md, DATA_MODEL.md, PROTOCOLS.md, ARCHITECTURE.md (Security), the user guide and the changelog.
-
-Each step leaves `auth.enabled: false` working as today, so the steps can be merged one at a time.
 
 ## Open questions
 

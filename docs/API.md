@@ -124,7 +124,8 @@ Details, error codes and limits are in [AUTH.md](AUTH.md#api).
 The server sends JSON frames of the form `{ "type": "...", "data": {...}, "ts": 1696760000 }`.
 Query parameters: `client=<id>` (a stable id kept in `localStorage`), `player=1` (this tab plays audio as
 the `browser:<id>` player) and `name=<text>` (its display name). The newest connection for a client id
-owns its player.
+owns its player. With logins on, the upgrade needs the session cookie or a token, like any other
+request, and is refused with `401` otherwise.
 
 The client can send `{ "type": "subscribe", "devices": ["uuid:...", "*"] }` and `{ "type": "ping" }`.
 

@@ -270,9 +270,12 @@ stop accepting connections, unsubscribe GENA, send `BYE` to players, and checkpo
 
 ## Security
 
-- The web UI and API use optional auth: local users with argon2id password hashes, session cookies
-  and API tokens. It can be disabled for trusted LANs, which is the default for MVP. The design is
-  in [AUTH.md](AUTH.md).
+- Logins are optional (`auth.enabled`, off by default for trusted LANs). When on, the web UI,
+  `/api/v1` and `/rest` need a musicd account: argon2id password hashes, session cookies stored as
+  SHA-256 hashes in `login_session`, API tokens, and per-app passwords for Subsonic apps (encrypted
+  with `secret.key`, because the token login needs the plain password). Cookie requests pass
+  `http.CrossOriginProtection`, failed logins are rate-limited per IP and username, and the first
+  admin needs a setup code from the server log. Details in [AUTH.md](AUTH.md).
 - `/stream` and `/art` must stay reachable by renderers without auth. Unguessable session tokens and
   a "LAN-only" option (by default, reject requests from non-RFC1918 source IPs) limit exposure.
 - Never serve paths outside `music_dirs`. Tracks are always resolved by ID, never by a client-supplied path.
