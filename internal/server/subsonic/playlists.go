@@ -13,7 +13,7 @@ func (a *API) getPlaylists(c *call) (*response, error) {
 	}
 	out := &playlists{Playlists: make([]playlist, 0, len(ps))}
 	for _, p := range ps {
-		out.Playlists = append(out.Playlists, playlistOf(p, a.owner()))
+		out.Playlists = append(out.Playlists, playlistOf(p, c.owner()))
 	}
 	r := ok()
 	r.Playlists = out
@@ -26,7 +26,7 @@ func (a *API) playlistResponse(c *call, p *library.Playlist) (*response, error) 
 		return nil, err
 	}
 	r := ok()
-	r.Playlist = &playlistWithEntries{playlist: playlistOf(p.PlaylistSummary, a.owner()), Entries: entries}
+	r.Playlist = &playlistWithEntries{playlist: playlistOf(p.PlaylistSummary, c.owner()), Entries: entries}
 	return r, nil
 }
 

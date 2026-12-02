@@ -89,6 +89,9 @@ func TestSubsonicNeedsCredentials(t *testing.T) {
 	if _, err := Load(Options{Environ: []string{"MUSICD_SUBSONIC__ENABLED=true", "MUSICD_SUBSONIC__API_KEY=k"}}); err != nil {
 		t.Errorf("an API key alone should do: %v", err)
 	}
+	if _, err := Load(Options{Environ: []string{"MUSICD_SUBSONIC__ENABLED=true", "MUSICD_AUTH__ENABLED=true"}}); err != nil {
+		t.Errorf("with accounts, subsonic needs no credentials: %v", err)
+	}
 }
 
 func TestTrustedProxies(t *testing.T) {

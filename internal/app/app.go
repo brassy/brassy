@@ -150,11 +150,21 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 	srv.Mux.Handle("HEAD /stream/{id}", netutil.LANOnly(cfg.LANOnly, streams))
 	srv.Mux.Handle("GET /art/{id}", netutil.LANOnly(cfg.LANOnly, art))
 	if cfg.Subsonic.Enabled {
-		(&subsonic.API{
-			Log: log.With().Str("component", "subsonic").Logger(), Config: cfg.Subsonic, Library: lib, Scanner: sc,
+		sublog := log.With().Str("component", "subsonic").Logger()
+		sub := &subsonic.API{
+			Log: sublog, Config: cfg.Subsonic, Library: lib, Scanner: sc,
 			Streams: streams, Artwork: art, Bus: bus, Context: ctx, ServerVersion: version.Version,
-		}).Register(srv.Mux)
-		log.Info().Msg("OpenSubsonic API enabled at /rest")
+		}
+		if api.Auth != nil {
+			sub.Accounts = &subsonic.Accounts{Service: api.Auth.Service, Limiter: api.Auth.Limiter,
+				ClientIP: api.Auth.ClientIP, Log: sublog}
+			if s := cfg.Subsonic; s.Username != "" || s.Password != "" || s.APIKey != "" {
+				sublog.Warn().Msg("auth.enabled is on, so subsonic.username, subsonic.password and subsonic.api_key " +
+					"are ignored: apps log in with an account and an app password or API token")
+			}
+		}
+		sub.Register(srv.Mux)
+		log.Info().Bool("accounts", sub.Accounts != nil).Msg("OpenSubsonic API enabled at /rest")
 	}
 	ui := spa.Handler(web.Assets())
 	if api.Auth != nil {
@@ -263,7 +273,7 @@ func setupAuth(ctx context.Context, cfg *config.Config, db *store.DB, log zerolo
 	if err := au.LogSetupCodeIfNeeded(ctx); err != nil {
 		return nil, err
 	}
-	alog.Info().Strs("trusted_proxies", cfg.HTTP.TrustedProxies).Msg("logins are on for /api/v1; the web UI cannot log in yet, so use API tokens for now")
+	alog.Info().Strs("trusted_proxies", cfg.HTTP.TrustedProxies).Msg("logins are on for /api/v1 and /rest; the web UI cannot log in yet, so use API tokens and app passwords for now")
 	return au, nil
 }
 

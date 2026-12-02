@@ -5,9 +5,7 @@ package subsonic
 
 import (
 	"context"
-	"crypto/md5"
 	"crypto/subtle"
-	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -19,6 +17,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/tallica/music-server/internal/artwork"
+	"github.com/tallica/music-server/internal/auth"
 	"github.com/tallica/music-server/internal/config"
 	"github.com/tallica/music-server/internal/events"
 	"github.com/tallica/music-server/internal/library"
@@ -46,6 +45,8 @@ type API struct {
 	Context context.Context
 	// ServerVersion is reported as the server's version.
 	ServerVersion string
+	// Accounts, if set, logs apps in with musicd accounts instead of the subsonic.* settings.
+	Accounts *Accounts
 
 	routes map[string]handler
 	raw    map[string]rawHandler
@@ -209,45 +210,36 @@ func validCallback(s string) bool {
 	}) < 0
 }
 
-// authenticate checks the credentials: an API key, a token and salt, or a password.
+// authenticate checks the credentials (an API key, a token and salt, or a password) and sets
+// c.user when they belong to a musicd account.
 func (a *API) authenticate(c *call) error {
-	cfg := a.Config
 	u, p, t, s := c.str("u"), c.str("p"), c.str("t"), c.str("s")
-	if key := c.str("apiKey"); key != "" {
-		if u != "" || p != "" || t != "" || s != "" {
-			return &apiError{Code: codeConflictingAuth, Message: "Multiple conflicting authentication mechanisms provided"}
+	key := c.str("apiKey")
+	switch {
+	case key != "" && (u != "" || p != "" || t != "" || s != ""):
+		return &apiError{Code: codeConflictingAuth, Message: "Multiple conflicting authentication mechanisms provided"}
+	case key == "" && u == "":
+		return errMissing("u")
+	case key == "" && p == "" && (t == "" || s == ""):
+		return errMissing("p or t and s")
+	}
+	if a.Accounts != nil {
+		user, err := a.Accounts.login(c, key, u, p, t, s)
+		if err != nil {
+			return err
 		}
+		c.user = &user
+		return nil
+	}
+	cfg := a.Config
+	if key != "" {
 		if cfg.APIKey == "" || !equal(key, cfg.APIKey) {
 			return &apiError{Code: codeInvalidAPIKey, Message: "Invalid API key"}
 		}
 		return nil
 	}
-	if u == "" {
-		return errMissing("u")
-	}
-	wrong := &apiError{Code: codeWrongCredentials, Message: "Wrong username or password"}
-	if cfg.Username == "" || cfg.Password == "" || !equal(u, cfg.Username) {
-		return wrong
-	}
-	switch {
-	case t != "" && s != "":
-		sum := md5.Sum([]byte(cfg.Password + s))
-		if !equal(strings.ToLower(t), hex.EncodeToString(sum[:])) {
-			return wrong
-		}
-	case p != "":
-		if hexed, ok := strings.CutPrefix(p, "enc:"); ok {
-			b, err := hex.DecodeString(hexed)
-			if err != nil {
-				return wrong
-			}
-			p = string(b)
-		}
-		if !equal(p, cfg.Password) {
-			return wrong
-		}
-	default:
-		return errMissing("p or t and s")
+	if cfg.Username == "" || cfg.Password == "" || !equal(u, cfg.Username) || !passwordMatches(cfg.Password, p, t, s) {
+		return errWrongCredentials
 	}
 	return nil
 }
@@ -261,7 +253,13 @@ type call struct {
 	r   *http.Request
 	ctx context.Context
 	api *API
+	// user is the account that logged in; nil when logins use the subsonic.* settings.
+	user *auth.User
 }
+
+// admin reports whether the caller may do admin things, such as starting a scan. Without
+// accounts there is only the one configured user, who may.
+func (c *call) admin() bool { return c.user == nil || c.user.IsAdmin }
 
 func (c *call) str(name string) string { return c.r.Form.Get(name) }
 

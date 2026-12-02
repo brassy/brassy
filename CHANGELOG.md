@@ -27,7 +27,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   session cookies and API tokens, an admin role for scans, settings and system information,
   account endpoints under `/auth`, `/me` and `/users`, a one-time setup code in the log for the
   first account, limits on failed logins, and refusal of cross-site requests. The web UI has no
-  login page yet, so turn logins on only for API use for now. `/rest` is unchanged.
+  login page yet, so turn logins on only for API use for now.
+- With `auth.enabled: true`, OpenSubsonic apps log in at `/rest` with a musicd account and an app
+  password (as `p`, `p=enc:` or `t` and `s`), or with an API token as `apiKey`. The
+  `subsonic.username`, `subsonic.password` and `subsonic.api_key` settings are then ignored with a
+  warning, and are no longer required. Failed logins share the limits of the web login, and
+  `startScan` needs the admin role.
 - `http.trusted_proxies` names reverse proxies whose `X-Forwarded-For` (the client IP) and
   `X-Forwarded-Proto` (HTTPS, for the cookie's `Secure` flag) are believed.
 

@@ -81,7 +81,8 @@ type ToggleConfig struct {
 }
 
 // SubsonicConfig configures the OpenSubsonic API under /rest. Clients log in with
-// Username and Password (plain or token and salt), or with APIKey.
+// Username and Password (plain or token and salt), or with APIKey. With auth.enabled, they log
+// in with accounts instead, and these credentials are ignored.
 type SubsonicConfig struct {
 	Enabled  bool   `koanf:"enabled"`
 	Username string `koanf:"username"`
@@ -265,8 +266,9 @@ func (c *Config) Validate() error {
 	if c.Scan.Interval < 0 {
 		errs = append(errs, errors.New("scan.interval must not be negative"))
 	}
-	if s := c.Subsonic; s.Enabled && (s.Username == "" || s.Password == "") && s.APIKey == "" {
-		errs = append(errs, errors.New("subsonic.enabled needs subsonic.username and subsonic.password, or subsonic.api_key"))
+	// With auth.enabled, /rest logs in with accounts and the subsonic credentials are ignored.
+	if s := c.Subsonic; s.Enabled && !c.Auth.Enabled && (s.Username == "" || s.Password == "") && s.APIKey == "" {
+		errs = append(errs, errors.New("subsonic.enabled needs subsonic.username and subsonic.password, or subsonic.api_key (or auth.enabled)"))
 	}
 	return errors.Join(errs...)
 }
