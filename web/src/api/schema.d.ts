@@ -753,6 +753,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/roots/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Switches a music folder on or off. Admins only (with auth.enabled). Switching a folder on starts a scan in the background. Setting the state it already has changes nothing. */
+        patch: operations["updateRoot"];
+        trace?: never;
+    };
     "/system": {
         parameters: {
             query?: never;
@@ -1374,15 +1391,7 @@ export interface components {
             finishedAt?: string;
         };
         Settings: {
-            musicDirs: {
-                /** Format: int64 */
-                id: number;
-                path: string;
-                name: string;
-                enabled: boolean;
-                /** @description False while the folder is missing, or empty although it has tracks (an unmounted drive or share). */
-                available: boolean;
-            }[];
+            musicDirs: components["schemas"]["Root"][];
             serverName: string;
             upnp: boolean;
             mediaServer: boolean;
@@ -1390,6 +1399,17 @@ export interface components {
             subsonic: boolean;
             watch: boolean;
             replayGain: components["schemas"]["ReplayGain"];
+        };
+        /** @description A music folder. */
+        Root: {
+            /** Format: int64 */
+            id: number;
+            path: string;
+            name: string;
+            /** @description False while the folder is switched off. Its tracks are kept but hidden from every client. */
+            enabled: boolean;
+            /** @description False while the folder is missing, or empty although it has tracks (an unmounted drive or share). */
+            available: boolean;
         };
         /** @description How ReplayGain tags are applied. Squeezelite (Slimproto) players and the browser player apply it; UPnP renderers do not. */
         ReplayGain: {
@@ -2827,6 +2847,37 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    updateRoot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The music folder */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Root"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getSystem: {

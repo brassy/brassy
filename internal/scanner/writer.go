@@ -153,7 +153,8 @@ func (w *writer) finish(ctx context.Context, missing []int64) error {
 }
 
 // finalize recomputes aggregates for touched albums (all albums when nil), removes
-// orphans, rebuilds the album and artist search indexes and bumps the update id.
+// orphans, rebuilds the album and artist search indexes, bumps the update id and moves
+// the library's change time on.
 func finalize(ctx context.Context, tx *sql.Tx, touched map[int64]bool) error {
 	var ids []int64
 	if touched == nil {
@@ -197,13 +198,30 @@ func finalize(ctx context.Context, tx *sql.Tx, touched map[int64]bool) error {
 			return fmt.Errorf("%s: %w", strings.Fields(q)[0], err)
 		}
 	}
-	_, err := store.BumpSystemUpdateID(ctx, tx)
+	if _, err := store.BumpSystemUpdateID(ctx, tx); err != nil {
+		return err
+	}
+	return touchLibraryChanged(ctx, tx)
+}
+
+// touchLibraryChanged sets kv.library_changed_at to now, or to one second past the
+// library's last-modified time (the newest track change or the previous value) when that is
+// not earlier. The last-modified time then moves on with every change, even when tracks are
+// deleted or a folder is switched within the same second.
+func touchLibraryChanged(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO kv(key, value) SELECT ?, MAX(?,
+			IFNULL((SELECT MAX(updated_at) FROM track), 0) + 1,
+			IFNULL((SELECT CAST(value AS INTEGER) FROM kv WHERE key = ?), 0) + 1) WHERE true
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		store.KeyLibraryChangedAt, time.Now().Unix(), store.KeyLibraryChangedAt)
 	return err
 }
 
+// updateAlbumAggregates counts only visible tracks, so an album that spans an enabled and a
+// switched-off music folder shows the count, length and artwork of the tracks clients can see.
 func updateAlbumAggregates(ctx context.Context, tx *sql.Tx, id int64) error {
 	rows, err := tx.QueryContext(ctx, `SELECT codec, IFNULL(bit_depth, 0), IFNULL(sample_rate, 0),
-		IFNULL(bitrate, 0), lossless FROM track WHERE album_id = ?`, id)
+		IFNULL(bitrate, 0), lossless FROM visible_track WHERE album_id = ?`, id)
 	if err != nil {
 		return err
 	}
@@ -223,12 +241,12 @@ func updateAlbumAggregates(ctx context.Context, tx *sql.Tx, id int64) error {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE album SET
-		track_count = (SELECT COUNT(*) FROM track WHERE album_id = album.id),
-		disc_count  = (SELECT MAX(1, IFNULL(MAX(disc_no), 1)) FROM track WHERE album_id = album.id),
-		duration_ms = (SELECT IFNULL(SUM(duration_ms), 0) FROM track WHERE album_id = album.id),
-		added_at    = IFNULL((SELECT MIN(added_at) FROM track WHERE album_id = album.id), added_at),
-		year        = (SELECT MIN(year) FROM track WHERE album_id = album.id AND year > 0),
-		artwork_id  = (SELECT artwork_id FROM track WHERE album_id = album.id AND artwork_id IS NOT NULL
+		track_count = (SELECT COUNT(*) FROM visible_track WHERE album_id = album.id),
+		disc_count  = (SELECT MAX(1, IFNULL(MAX(disc_no), 1)) FROM visible_track WHERE album_id = album.id),
+		duration_ms = (SELECT IFNULL(SUM(duration_ms), 0) FROM visible_track WHERE album_id = album.id),
+		added_at    = IFNULL((SELECT MIN(added_at) FROM visible_track WHERE album_id = album.id), added_at),
+		year        = (SELECT MIN(year) FROM visible_track WHERE album_id = album.id AND year > 0),
+		artwork_id  = (SELECT artwork_id FROM visible_track WHERE album_id = album.id AND artwork_id IS NOT NULL
 		               ORDER BY IFNULL(disc_no, 1), IFNULL(track_no, 0) LIMIT 1),
 		best_format = ?
 		WHERE id = ?`, best.String(), id)

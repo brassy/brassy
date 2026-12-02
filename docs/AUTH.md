@@ -354,10 +354,10 @@ All under `/api/v1`. Errors use the usual shape: `401 unauthorized`, `401 setup_
 | PUT/DELETE | `/users/{id}` | admin | `PUT { username?, password?, admin? }`: applied in one transaction, all or nothing. A new password signs the user out everywhere, except the admin's own session when they reset their own password from the web UI (through a token, none is kept). The last admin is `409 last_admin` |
 
 Lists are `{ "items": [...] }`. The existing admin endpoints (`POST /scan`, `PUT /settings`,
-`GET /system`) need the admin role. Everything else needs any logged-in user. With logins off,
-`/auth/status` answers `{ "enabled": false }` and the other routes above answer `404 auth_disabled`.
-Requests with an invalid API token get `401` at once; they do not fall back to the cookie.
-The endpoints are in `api/openapi.yaml` (tag `auth`).
+`PATCH /roots/{id}`, `GET /system`) need the admin role. Everything else needs any logged-in
+user. With logins off, `/auth/status` answers `{ "enabled": false }` and the other routes above
+answer `404 auth_disabled`. Requests with an invalid API token get `401` at once; they do not
+fall back to the cookie. The endpoints are in `api/openapi.yaml` (tag `auth`).
 
 ## Web UI
 

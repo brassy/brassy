@@ -94,8 +94,9 @@ flowchart TB
   (an unmounted drive or share), is skipped with a scan error and keeps its tracks, so their stars,
   play counts and playlist entries survive. A folder the scan can't read (permissions, I/O errors) keeps its tracks too.
   A missing subfolder of a present folder is a real deletion.
-- **Watch mode:** fsnotify watches every directory. Events are debounced (about 2 s) and rescan only
-  the affected directories. If fsnotify isn't reliable (NFS/SMB), it falls back to a periodic full scan.
+- **Watch mode:** fsnotify watches every directory of the switched-on music folders, and starts or
+  stops watching a folder when it is added, removed, or switched on or off. Events are debounced (about 2 s) and
+  rescan only the affected directories. If fsnotify isn't reliable (NFS/SMB), it falls back to a periodic full scan.
 - Reads tags, technical info (codec, sample rate, bit depth, channels, duration, bitrate),
   embedded art and folder art (`cover.jpg|folder.jpg|front.*`), ReplayGain and MusicBrainz IDs.
 - Writes in batched transactions of 500 tracks, and emits `scan.progress` and `library.changed` events.

@@ -18,10 +18,10 @@ import (
 const MaxPlaylistTracks = 10000
 
 const playlistCols = `p.id, p.name, IFNULL(p.comment, ''), p.source_path IS NOT NULL, p.created_at, p.updated_at,
-	(SELECT COUNT(*) FROM playlist_item i WHERE i.playlist_id = p.id),
-	(SELECT IFNULL(SUM(t.duration_ms), 0) FROM playlist_item i JOIN track t ON t.id = i.track_id
+	(SELECT COUNT(*) FROM playlist_item i JOIN visible_track t ON t.id = i.track_id WHERE i.playlist_id = p.id),
+	(SELECT IFNULL(SUM(t.duration_ms), 0) FROM playlist_item i JOIN visible_track t ON t.id = i.track_id
 	  WHERE i.playlist_id = p.id),
-	(SELECT IFNULL(t.artwork_id, a.artwork_id) FROM playlist_item i JOIN track t ON t.id = i.track_id
+	(SELECT IFNULL(t.artwork_id, a.artwork_id) FROM playlist_item i JOIN visible_track t ON t.id = i.track_id
 	  LEFT JOIN album a ON a.id = t.album_id WHERE i.playlist_id = p.id ORDER BY i.position LIMIT 1)`
 
 func scanPlaylist(sc interface{ Scan(...any) error }) (PlaylistSummary, error) {
@@ -107,23 +107,23 @@ type PlaylistPatch struct {
 
 // UpdatePlaylist renames a playlist or changes its comment.
 func (s *Service) UpdatePlaylist(ctx context.Context, id int64, p PlaylistPatch) (*Playlist, error) {
-	err := s.editPlaylist(ctx, id, func(tx *sql.Tx, _ []int64) ([]int64, error) {
+	err := s.editPlaylist(ctx, id, func(tx *sql.Tx, _ *playlistEntries) (bool, error) {
 		if p.Name != nil {
 			name := strings.TrimSpace(*p.Name)
 			if name == "" {
-				return nil, fmt.Errorf("%w: a playlist needs a name", ErrInvalid)
+				return false, fmt.Errorf("%w: a playlist needs a name", ErrInvalid)
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE playlist SET name = ? WHERE id = ?`, name, id); err != nil {
-				return nil, err
+				return false, err
 			}
 		}
 		if p.Comment != nil {
 			if _, err := tx.ExecContext(ctx, `UPDATE playlist SET comment = ? WHERE id = ?`,
 				nullIfEmpty(*p.Comment), id); err != nil {
-				return nil, err
+				return false, err
 			}
 		}
-		return nil, nil
+		return false, nil
 	})
 	if err != nil {
 		return nil, err
@@ -146,22 +146,20 @@ func (s *Service) DeletePlaylist(ctx context.Context, id int64) error {
 }
 
 // AddPlaylistTracks inserts tracks before position, or appends them when position
-// is negative or past the end.
+// is negative or past the end. Positions count only the entries a listing shows.
 func (s *Service) AddPlaylistTracks(ctx context.Context, id int64, trackIDs []int64, position int) (*Playlist, error) {
 	if len(trackIDs) == 0 {
 		return nil, fmt.Errorf("%w: no tracks to add", ErrInvalid)
 	}
-	err := s.editPlaylist(ctx, id, func(tx *sql.Tx, items []int64) ([]int64, error) {
-		if err := checkTracks(ctx, tx, trackIDs, len(items)); err != nil {
-			return nil, err
+	err := s.editPlaylist(ctx, id, func(tx *sql.Tx, e *playlistEntries) (bool, error) {
+		if err := checkTracks(ctx, tx, trackIDs, e.stored()); err != nil {
+			return false, err
 		}
-		if position < 0 || position > len(items) {
-			position = len(items)
+		if position < 0 || position > len(e.visible) {
+			position = len(e.visible)
 		}
-		out := make([]int64, 0, len(items)+len(trackIDs))
-		out = append(out, items[:position]...)
-		out = append(out, trackIDs...)
-		return append(out, items[position:]...), nil
+		e.insert(position, trackIDs)
+		return true, nil
 	})
 	if err != nil {
 		return nil, err
@@ -169,13 +167,17 @@ func (s *Service) AddPlaylistTracks(ctx context.Context, id int64, trackIDs []in
 	return s.Playlist(ctx, id)
 }
 
-// SetPlaylistTracks replaces a playlist's tracks.
+// SetPlaylistTracks replaces a playlist's tracks. Entries of switched-off music
+// folders, which the client never saw, are kept after the new list.
 func (s *Service) SetPlaylistTracks(ctx context.Context, id int64, trackIDs []int64) (*Playlist, error) {
-	err := s.editPlaylist(ctx, id, func(tx *sql.Tx, _ []int64) ([]int64, error) {
-		if err := checkTracks(ctx, tx, trackIDs, 0); err != nil {
-			return nil, err
+	err := s.editPlaylist(ctx, id, func(tx *sql.Tx, e *playlistEntries) (bool, error) {
+		hidden := e.hidden()
+		if err := checkTracks(ctx, tx, trackIDs, len(hidden)); err != nil {
+			return false, err
 		}
-		return append([]int64{}, trackIDs...), nil
+		*e = playlistEntries{visible: append([]int64{}, trackIDs...), after: make([][]int64, len(trackIDs))}
+		e.appendHidden(hidden)
+		return true, nil
 	})
 	if err != nil {
 		return nil, err
@@ -183,23 +185,19 @@ func (s *Service) SetPlaylistTracks(ctx context.Context, id int64, trackIDs []in
 	return s.Playlist(ctx, id)
 }
 
-// RemovePlaylistItems removes the entries at the given positions.
+// RemovePlaylistItems removes the entries at the given positions, which count
+// only the entries a listing shows.
 func (s *Service) RemovePlaylistItems(ctx context.Context, id int64, positions []int) (*Playlist, error) {
-	err := s.editPlaylist(ctx, id, func(_ *sql.Tx, items []int64) ([]int64, error) {
+	err := s.editPlaylist(ctx, id, func(_ *sql.Tx, e *playlistEntries) (bool, error) {
 		drop := map[int]bool{}
 		for _, p := range positions {
-			if p < 0 || p >= len(items) {
-				return nil, fmt.Errorf("%w: no entry at position %d", ErrInvalid, p)
+			if p < 0 || p >= len(e.visible) {
+				return false, fmt.Errorf("%w: no entry at position %d", ErrInvalid, p)
 			}
 			drop[p] = true
 		}
-		out := make([]int64, 0, len(items))
-		for i, t := range items {
-			if !drop[i] {
-				out = append(out, t)
-			}
-		}
-		return out, nil
+		e.remove(drop)
+		return true, nil
 	})
 	if err != nil {
 		return nil, err
@@ -208,16 +206,15 @@ func (s *Service) RemovePlaylistItems(ctx context.Context, id int64, positions [
 }
 
 // MovePlaylistItem moves the entry at from so that it ends up at position to.
+// Positions count only the entries a listing shows.
 func (s *Service) MovePlaylistItem(ctx context.Context, id int64, from, to int) (*Playlist, error) {
-	err := s.editPlaylist(ctx, id, func(_ *sql.Tx, items []int64) ([]int64, error) {
-		if from < 0 || from >= len(items) || to < 0 || to >= len(items) {
-			return nil, fmt.Errorf("%w: positions must be between 0 and %d", ErrInvalid, len(items)-1)
+	err := s.editPlaylist(ctx, id, func(_ *sql.Tx, e *playlistEntries) (bool, error) {
+		n := len(e.visible)
+		if from < 0 || from >= n || to < 0 || to >= n {
+			return false, fmt.Errorf("%w: positions must be between 0 and %d", ErrInvalid, n-1)
 		}
-		out := append([]int64{}, items...)
-		t := out[from]
-		out = append(out[:from], out[from+1:]...)
-		out = append(out[:to], append([]int64{t}, out[to:]...)...)
-		return out, nil
+		e.move(from, to)
+		return true, nil
 	})
 	if err != nil {
 		return nil, err
@@ -227,7 +224,8 @@ func (s *Service) MovePlaylistItem(ctx context.Context, id int64, from, to int) 
 
 // PlaylistM3U8 renders a playlist as an extended M3U file with absolute file paths.
 // Tracks stored in zip archives are left out, since other players cannot open them;
-// a comment at the top says how many.
+// a comment at the top says how many. Entries of switched-off music folders are
+// left out too, as in every listing.
 func (s *Service) PlaylistM3U8(ctx context.Context, id int64) (name string, body []byte, err error) {
 	if err := s.db.R.QueryRowContext(ctx, `SELECT name FROM playlist WHERE id = ?`, id).Scan(&name); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -236,7 +234,7 @@ func (s *Service) PlaylistM3U8(ctx context.Context, id int64) (name string, body
 		return "", nil, err
 	}
 	rows, err := s.db.R.QueryContext(ctx, `SELECT t.duration_ms, t.artist, t.title, t.path FROM playlist_item i
-		JOIN track t ON t.id = i.track_id WHERE i.playlist_id = ? ORDER BY i.position`, id)
+		JOIN visible_track t ON t.id = i.track_id WHERE i.playlist_id = ? ORDER BY i.position`, id)
 	if err != nil {
 		return "", nil, err
 	}
@@ -281,20 +279,20 @@ func (s *Service) PlaylistM3U8(ctx context.Context, id int64) (name string, body
 	return name, b.Bytes(), nil
 }
 
-// editPlaylist runs fn on a user playlist's track IDs inside a transaction and writes
-// back what it returns (nil leaves the entries alone). It refuses read-only playlists.
-func (s *Service) editPlaylist(ctx context.Context, id int64, fn func(tx *sql.Tx, items []int64) ([]int64, error)) error {
+// editPlaylist runs fn on a user playlist's entries inside a transaction and, when
+// fn reports a change, writes them back. It refuses read-only playlists.
+func (s *Service) editPlaylist(ctx context.Context, id int64, fn func(tx *sql.Tx, e *playlistEntries) (bool, error)) error {
 	return s.db.InTx(ctx, func(tx *sql.Tx) error {
-		items, err := playlistItems(ctx, tx, id)
+		e, err := playlistItems(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		out, err := fn(tx, items)
+		changed, err := fn(tx, e)
 		if err != nil {
 			return err
 		}
-		if out != nil {
-			if err := writeItems(ctx, tx, id, out); err != nil {
+		if changed {
+			if err := writeItems(ctx, tx, id, e.flatten()); err != nil {
 				return err
 			}
 		}
@@ -306,8 +304,91 @@ func (s *Service) editPlaylist(ctx context.Context, id int64, fn func(tx *sql.Tx
 	})
 }
 
-// playlistItems returns a user playlist's track IDs in order.
-func playlistItems(ctx context.Context, tx *sql.Tx, id int64) ([]int64, error) {
+// playlistEntries holds a user playlist's stored entries, split into the visible
+// ones, which listings show and API positions count, and the hidden ones of
+// switched-off music folders. A hidden entry stays after the visible entry that
+// came before it in the stored order, and moves with it.
+type playlistEntries struct {
+	lead    []int64   // hidden entries before every visible one
+	visible []int64   // visible entries in order
+	after   [][]int64 // after[i]: hidden entries following visible[i]
+}
+
+// stored returns the number of stored entries, hidden ones included.
+func (e *playlistEntries) stored() int {
+	n := len(e.lead) + len(e.visible)
+	for _, h := range e.after {
+		n += len(h)
+	}
+	return n
+}
+
+// hidden returns the hidden entries in stored order.
+func (e *playlistEntries) hidden() []int64 {
+	out := append([]int64{}, e.lead...)
+	for _, h := range e.after {
+		out = append(out, h...)
+	}
+	return out
+}
+
+// appendHidden puts hidden entries after every visible one.
+func (e *playlistEntries) appendHidden(ids []int64) {
+	if len(e.visible) == 0 {
+		e.lead = append(e.lead, ids...)
+		return
+	}
+	last := len(e.after) - 1
+	e.after[last] = append(e.after[last], ids...)
+}
+
+// insert puts visible entries before visible position pos.
+func (e *playlistEntries) insert(pos int, ids []int64) {
+	e.visible = append(e.visible[:pos], append(append([]int64{}, ids...), e.visible[pos:]...)...)
+	e.after = append(e.after[:pos], append(make([][]int64, len(ids)), e.after[pos:]...)...)
+}
+
+// remove drops the visible entries at the given positions. The hidden entries
+// after a dropped one move to the visible entry kept before it.
+func (e *playlistEntries) remove(drop map[int]bool) {
+	visible := make([]int64, 0, len(e.visible))
+	after := make([][]int64, 0, len(e.after))
+	for i, t := range e.visible {
+		switch {
+		case !drop[i]:
+			visible = append(visible, t)
+			after = append(after, e.after[i])
+		case len(after) == 0:
+			e.lead = append(e.lead, e.after[i]...)
+		default:
+			after[len(after)-1] = append(after[len(after)-1], e.after[i]...)
+		}
+	}
+	e.visible, e.after = visible, after
+}
+
+// move moves the visible entry at from, with the hidden entries after it, to to.
+func (e *playlistEntries) move(from, to int) {
+	t, h := e.visible[from], e.after[from]
+	e.visible = append(e.visible[:from], e.visible[from+1:]...)
+	e.after = append(e.after[:from], e.after[from+1:]...)
+	e.visible = append(e.visible[:to], append([]int64{t}, e.visible[to:]...)...)
+	e.after = append(e.after[:to], append([][]int64{h}, e.after[to:]...)...)
+}
+
+// flatten returns every stored entry in order.
+func (e *playlistEntries) flatten() []int64 {
+	out := make([]int64, 0, e.stored())
+	out = append(out, e.lead...)
+	for i, t := range e.visible {
+		out = append(out, t)
+		out = append(out, e.after[i]...)
+	}
+	return out
+}
+
+// playlistItems returns a user playlist's entries.
+func playlistItems(ctx context.Context, tx *sql.Tx, id int64) (*playlistEntries, error) {
 	var readOnly bool
 	err := tx.QueryRowContext(ctx, `SELECT source_path IS NOT NULL FROM playlist WHERE id = ?`, id).Scan(&readOnly)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -319,20 +400,30 @@ func playlistItems(ctx context.Context, tx *sql.Tx, id int64) ([]int64, error) {
 	if readOnly {
 		return nil, fmt.Errorf("playlist %d is imported from an m3u file: %w", id, ErrReadOnly)
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT track_id FROM playlist_item WHERE playlist_id = ? ORDER BY position`, id)
+	rows, err := tx.QueryContext(ctx, `SELECT i.track_id, v.id IS NOT NULL FROM playlist_item i
+		LEFT JOIN visible_track v ON v.id = i.track_id WHERE i.playlist_id = ? ORDER BY i.position`, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []int64{}
+	e := &playlistEntries{}
 	for rows.Next() {
 		var t int64
-		if err := rows.Scan(&t); err != nil {
+		var visible bool
+		if err := rows.Scan(&t, &visible); err != nil {
 			return nil, err
 		}
-		items = append(items, t)
+		switch {
+		case visible:
+			e.visible = append(e.visible, t)
+			e.after = append(e.after, nil)
+		case len(e.visible) == 0:
+			e.lead = append(e.lead, t)
+		default:
+			e.after[len(e.after)-1] = append(e.after[len(e.after)-1], t)
+		}
 	}
-	return items, rows.Err()
+	return e, rows.Err()
 }
 
 // writeItems replaces a playlist's entries.
@@ -353,7 +444,8 @@ func writeItems(ctx context.Context, tx *sql.Tx, id int64, trackIDs []int64) err
 	return nil
 }
 
-// checkTracks verifies that every track exists and that the playlist stays within
+// checkTracks verifies that every track exists and is visible (not in a
+// switched-off music folder), and that the playlist stays within
 // MaxPlaylistTracks after adding them to have entries.
 func checkTracks(ctx context.Context, tx *sql.Tx, trackIDs []int64, have int) error {
 	if have+len(trackIDs) > MaxPlaylistTracks {
@@ -366,7 +458,7 @@ func checkTracks(ctx context.Context, tx *sql.Tx, trackIDs []int64, have int) er
 		}
 		seen[t] = true
 		var n int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM track WHERE id = ?`, t).Scan(&n); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM visible_track WHERE id = ?`, t).Scan(&n); err != nil {
 			return err
 		}
 		if n == 0 {

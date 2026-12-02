@@ -117,7 +117,8 @@ art. Symfonium can cast to the WiiM.
   Web Audio. UPnP renderers play without it: a volume offset would change the volume only after
   the renderer reports a gapless switch, so track starts would play at the previous level, and
   the dB size of a WiiM volume step is not known.
-- Multiple library roots with per-root enable and disable
+- Multiple library roots with per-root enable and disable (implemented): a switched-off folder is
+  hidden from every client but keeps its stars, history and playlist entries
 - Auth (implemented): accounts with an admin role, web logins, API tokens and app passwords for
   Subsonic apps, off by default ([AUTH.md](AUTH.md))
 - Packaging: a container image (host network) with a health check, a Compose file, a launchd plist
@@ -131,6 +132,7 @@ migrations. No known data-loss bugs.
 
 ## Later or maybe
 
+- Subsonic `musicFolderId` filtering, so an app can browse one music folder at a time
 - Release Spotify Connect when musicd takes a WiiM back from Spotify (it currently stays listed as
   connected); an untested idea is in [PROTOCOLS.md](PROTOCOLS.md#known-limitation-spotify-connect-stays-connected-after-musicd-takes-the-wiim-back)
 - Multi-room sync over Slimproto

@@ -2,12 +2,14 @@ package scanner
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"testing"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 
 	"github.com/tallica/music-server/internal/artwork"
 	"github.com/tallica/music-server/internal/events"
+	"github.com/tallica/music-server/internal/library"
 	"github.com/tallica/music-server/internal/store"
 )
 
@@ -494,5 +497,410 @@ func TestUnreadableFolderKeepsTracks(t *testing.T) {
 	}
 	if st := e.sc.Status(); len(st.Errors) != 1 || st.Errors[0].Path != b {
 		t.Errorf("errors = %+v", st.Errors)
+	}
+}
+
+// An album that spans an enabled and a switched-off music folder counts only the tracks of
+// the enabled one. An album whose tracks are all in the switched-off folder drops to zero but
+// is not collected, nor are its artist, genre and artwork, so switching the folder back on
+// restores them.
+func TestAlbumAggregatesCountVisibleTracks(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.W.Exec(q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO library_root(id, path, name) VALUES (1, '/a', 'A'), (2, '/b', 'B')`)
+	exec(`INSERT INTO artwork(id, hash, source, mime) VALUES
+		(1, 'h1', 'folder', 'image/jpeg'), (2, 'h2', 'folder', 'image/jpeg'), (3, 'h3', 'folder', 'image/jpeg')`)
+	exec(`INSERT INTO album(id, title, sort_title, album_artist, group_key, added_at, updated_at) VALUES
+		(1, 'Split', 'Split', 'X', 'k1', 0, 0), (2, 'Gone', 'Gone', 'Hidden', 'k2', 0, 0)`)
+	exec(`INSERT INTO artist(id, name, sort_name, name_key) VALUES (1, 'Hidden', 'Hidden', 'hidden')`)
+	exec(`INSERT INTO album_artist(album_id, artist_id, position) VALUES (2, 1, 0)`)
+	exec(`INSERT INTO genre(id, name, name_key) VALUES (1, 'Rock', 'rock')`)
+	for _, tr := range []struct{ id, root, album, disc, year, depth, art int }{
+		{1, 2, 1, 1, 1990, 24, 1}, // hidden: first disc, earliest year, hi-res, first artwork
+		{2, 1, 1, 2, 2001, 16, 2},
+		{3, 1, 1, 2, 2002, 16, 2},
+		{4, 2, 2, 1, 1995, 16, 3}, // album 2 is all in the switched-off folder
+		{5, 2, 2, 1, 1995, 16, 3},
+	} {
+		exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, album_id, title, artist, track_no, disc_no, year,
+			duration_ms, codec, container, mime, sample_rate, bit_depth, lossless, artwork_id, added_at, updated_at)
+			VALUES (?, ?, ?, '', 1, 0, ?, 't', 'X', 1, ?, ?, 60000, 'flac', 'flac', 'audio/flac', 96000, ?, 1, ?, ?, 0)`,
+			tr.id, tr.root, fmt.Sprintf("/%d/%d.flac", tr.root, tr.id), tr.album, tr.disc, tr.year, tr.depth, tr.art, tr.id)
+	}
+	exec(`INSERT INTO track_artist(track_id, artist_id, role, position) VALUES (4, 1, 'artist', 0), (5, 1, 'artist', 0)`)
+	exec(`INSERT INTO track_genre(track_id, genre_id) VALUES (4, 1)`)
+	finalizeAll := func() {
+		t.Helper()
+		if err := db.InTx(ctx, func(tx *sql.Tx) error { return finalize(ctx, tx, nil) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type agg struct {
+		tracks, discs, year int
+		duration, added     int64
+		art                 sql.NullInt64
+		format              string
+	}
+	read := func(id int) agg {
+		t.Helper()
+		var a agg
+		if err := db.R.QueryRow(`SELECT track_count, disc_count, IFNULL(year, 0), duration_ms, added_at, artwork_id,
+			IFNULL(best_format, '') FROM album WHERE id = ?`, id).Scan(&a.tracks, &a.discs, &a.year, &a.duration, &a.added,
+			&a.art, &a.format); err != nil {
+			t.Fatalf("album %d: %v", id, err)
+		}
+		return a
+	}
+	count := func(q string) int {
+		t.Helper()
+		var n int
+		if err := db.R.QueryRow(q).Scan(&n); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		return n
+	}
+	art := func(id int64) sql.NullInt64 { return sql.NullInt64{Int64: id, Valid: true} }
+
+	exec(`UPDATE library_root SET enabled = 0 WHERE id = 2`)
+	finalizeAll()
+	if got, want := read(1), (agg{2, 2, 2001, 120000, 2, art(2), "FLAC 16/96"}); got != want {
+		t.Errorf("album 1 switched off: %+v, want %+v", got, want)
+	}
+	if got, want := read(2), (agg{0, 1, 0, 0, 0, sql.NullInt64{}, ""}); got != want {
+		t.Errorf("album 2 switched off: %+v, want %+v", got, want)
+	}
+	for q, want := range map[string]int{
+		`SELECT COUNT(*) FROM track`:                       5,
+		`SELECT COUNT(*) FROM album WHERE id = 2`:          1,
+		`SELECT COUNT(*) FROM artist WHERE id = 1`:         1,
+		`SELECT COUNT(*) FROM genre WHERE id = 1`:          1,
+		`SELECT COUNT(*) FROM artwork WHERE id = 3`:        1,
+		`SELECT COUNT(*) FROM visible_album WHERE id = 2`:  0,
+		`SELECT COUNT(*) FROM visible_artist WHERE id = 1`: 0,
+		`SELECT COUNT(*) FROM artist_fts WHERE rowid = 1`:  1,
+		`SELECT COUNT(*) FROM album_fts WHERE rowid = 2`:   1,
+	} {
+		if got := count(q); got != want {
+			t.Errorf("switched off: %s = %d, want %d", q, got, want)
+		}
+	}
+
+	exec(`UPDATE library_root SET enabled = 1 WHERE id = 2`)
+	finalizeAll()
+	if got, want := read(1), (agg{3, 2, 1990, 180000, 1, art(1), "FLAC 24/96"}); got != want {
+		t.Errorf("album 1 switched on: %+v, want %+v", got, want)
+	}
+	if got, want := read(2), (agg{2, 1, 1995, 120000, 4, art(3), "FLAC 16/96"}); got != want {
+		t.Errorf("album 2 switched on: %+v, want %+v", got, want)
+	}
+	for q, want := range map[string]int{
+		`SELECT COUNT(*) FROM visible_album WHERE id = 2`:                                                      1,
+		`SELECT COUNT(*) FROM visible_artist WHERE id = 1`:                                                     1,
+		`SELECT COUNT(*) FROM track_genre tg JOIN visible_track t ON t.id = tg.track_id WHERE tg.genre_id = 1`: 1,
+	} {
+		if got := count(q); got != want {
+			t.Errorf("switched on: %s = %d, want %d", q, got, want)
+		}
+	}
+}
+
+func TestSetRootEnabled(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	makeTrack(t, filepath.Join(e.dir, "A", "01.flac"), map[string]string{"title": "One", "artist": "A", "album": "Album"})
+	makeTrack(t, filepath.Join(e.dir, "A", "02.flac"), map[string]string{"title": "Two", "artist": "A", "album": "Album"})
+	if err := e.sc.ScanAll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.W.Exec(`INSERT INTO track_stats(track_id, play_count, starred_at) SELECT id, 3, 1 FROM track WHERE title = 'One'`); err != nil {
+		t.Fatal(err)
+	}
+	roots, err := e.sc.Roots(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := roots[0].ID
+	updateID := func() int64 {
+		t.Helper()
+		v, err := store.SystemUpdateID(ctx, e.db.R)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	changedAt := func() int64 {
+		t.Helper()
+		v, err := store.GetKV(ctx, e.db.R, store.KeyLibraryChangedAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v == "" {
+			return 0
+		}
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	albumTracks := func() int {
+		t.Helper()
+		var n int
+		if err := e.db.R.QueryRow(`SELECT track_count FROM album`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	sub := e.bus.Subscribe(10)
+	defer sub.Close()
+
+	before := updateID()
+	r, changed, err := e.sc.SetRootEnabled(ctx, id, false)
+	if err != nil || !changed || r.Enabled || !r.Available || r.ID != id || r.Path != e.dir {
+		t.Fatalf("switch off = %+v, %v, %v", r, changed, err)
+	}
+	if n := e.count(t, "visible_track"); n != 0 {
+		t.Errorf("visible tracks = %d, want 0", n)
+	}
+	if n := e.count(t, "track"); n != 2 {
+		t.Errorf("tracks = %d, want 2", n)
+	}
+	if n := albumTracks(); n != 0 {
+		t.Errorf("album track_count = %d, want 0 after finalize", n)
+	}
+	if got := updateID(); got <= before {
+		t.Errorf("update id = %d, want more than %d", got, before)
+	}
+	evCtx, evCancel := context.WithTimeout(ctx, time.Second)
+	ev, err := sub.Next(evCtx)
+	evCancel()
+	if err != nil || ev.Type != events.LibraryChanged {
+		t.Errorf("event = %v, %v; want library.changed", ev.Type, err)
+	}
+	offAt := changedAt()
+	var newest int64
+	if err := e.db.R.QueryRow(`SELECT MAX(updated_at) FROM track`).Scan(&newest); err != nil {
+		t.Fatal(err)
+	}
+	if offAt <= newest {
+		t.Errorf("library_changed_at = %d, want after the newest track change %d", offAt, newest)
+	}
+
+	// The same state again writes nothing.
+	before = updateID()
+	if _, changed, err := e.sc.SetRootEnabled(ctx, id, false); err != nil || changed {
+		t.Errorf("no-op switch = %v, %v", changed, err)
+	}
+	if updateID() != before || changedAt() != offAt {
+		t.Error("a no-op switch bumped the update id or the change time")
+	}
+
+	// A scan leaves a switched-off root alone.
+	if err := e.sc.ScanAll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, "track"); n != 2 {
+		t.Errorf("tracks after scan = %d, want 2", n)
+	}
+
+	r, changed, err = e.sc.SetRootEnabled(ctx, id, true)
+	if err != nil || !changed || !r.Enabled {
+		t.Fatalf("switch on = %+v, %v, %v", r, changed, err)
+	}
+	if n := e.count(t, "visible_track"); n != 2 {
+		t.Errorf("visible tracks = %d, want 2", n)
+	}
+	if n := albumTracks(); n != 2 {
+		t.Errorf("album track_count = %d, want 2", n)
+	}
+	if n := e.count(t, "track_stats WHERE starred_at IS NOT NULL AND play_count = 3"); n != 1 {
+		t.Errorf("starred = %d, want 1", n)
+	}
+	if got := updateID(); got <= before {
+		t.Errorf("update id = %d, want more than %d", got, before)
+	}
+	// Switched off and on within a second, the change time still moves.
+	if onAt := changedAt(); onAt <= offAt {
+		t.Errorf("library_changed_at = %d after %d, want later", onAt, offAt)
+	}
+
+	if _, _, err := e.sc.SetRootEnabled(ctx, 999, false); !errors.Is(err, ErrRootNotFound) {
+		t.Errorf("unknown root error = %v", err)
+	}
+}
+
+func TestWatchFollowsRoots(t *testing.T) {
+	e := newEnv(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	otherDir := filepath.Join(filepath.Dir(e.dir), "other")
+	if err := os.Mkdir(otherDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other, err := e.sc.AddRoot(ctx, otherDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.sc.SetRootEnabled(ctx, other.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = e.sc.Watch(ctx, 0, 100*time.Millisecond)
+	}()
+	time.Sleep(200 * time.Millisecond) // let the watcher register
+
+	// moveIn writes a track elsewhere and moves it into dir, as a file manager would.
+	moveIn := func(dir, title string) {
+		t.Helper()
+		tmp := filepath.Join(t.TempDir(), "x.flac")
+		makeTrack(t, tmp, map[string]string{"title": title, "album": title, "artist": "W"})
+		dst := filepath.Join(dir, title, "01.flac")
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(tmp, dst); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hasTitle := func(title string) bool {
+		t.Helper()
+		return e.count(t, "track WHERE title = '"+title+"'") == 1
+	}
+	waitFor := func(title string) {
+		t.Helper()
+		start := time.Now()
+		for !hasTitle(title) {
+			if time.Since(start) > 5*time.Second {
+				t.Fatalf("%s did not appear within 5 s", title)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+
+	// Off: a change in the other root is ignored. The change in the watched root, a debounce
+	// later, shows the watcher has had its chance.
+	moveIn(otherDir, "WhileOff")
+	time.Sleep(300 * time.Millisecond)
+	moveIn(e.dir, "Marker1")
+	waitFor("Marker1")
+	if hasTitle("WhileOff") {
+		t.Error("a change in a switched-off root was scanned")
+	}
+
+	if _, _, err := e.sc.SetRootEnabled(ctx, other.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond) // let the watcher register the root
+	moveIn(otherDir, "AfterOn")
+	waitFor("AfterOn")
+
+	// Off again: the root is no longer watched.
+	if _, _, err := e.sc.SetRootEnabled(ctx, other.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	moveIn(otherDir, "OffAgain")
+	time.Sleep(300 * time.Millisecond)
+	moveIn(e.dir, "Marker2")
+	waitFor("Marker2")
+	if hasTitle("OffAgain") {
+		t.Error("a change in a root switched off again was scanned")
+	}
+
+	// A root added while the watcher runs is watched, and stops being watched once removed.
+	addedDir := filepath.Join(filepath.Dir(e.dir), "added")
+	if err := os.Mkdir(addedDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	added, err := e.sc.AddRoot(ctx, addedDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond) // let the watcher register the root
+	moveIn(addedDir, "InAdded")
+	waitFor("InAdded")
+	if err := e.sc.RemoveRoot(ctx, added.ID); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	moveIn(addedDir, "AfterRemove")
+	time.Sleep(300 * time.Millisecond)
+	moveIn(e.dir, "Marker3")
+	waitFor("Marker3")
+	if hasTitle("AfterRemove") {
+		t.Error("a change in a removed root was scanned")
+	}
+	cancel()
+	<-done
+}
+
+// TestLastScanAtNeverMovesBack starts each case as a database from before
+// kv.library_changed_at existed, with the newest track at 2000, and deletes that track.
+func TestLastScanAtNeverMovesBack(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []string{"remove root", "delete file"} {
+		t.Run(c, func(t *testing.T) {
+			e := newEnv(t)
+			otherDir := filepath.Join(filepath.Dir(e.dir), "other")
+			makeTrack(t, filepath.Join(e.dir, "A", "01.flac"), map[string]string{"title": "Old", "album": "A"})
+			newest := filepath.Join(e.dir, "B", "01.flac")
+			if c == "remove root" {
+				newest = filepath.Join(otherDir, "B", "01.flac")
+			}
+			makeTrack(t, newest, map[string]string{"title": "New", "album": "B"})
+			var other Root
+			if c == "remove root" {
+				var err error
+				if other, err = e.sc.AddRoot(ctx, otherDir); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := e.sc.ScanAll(ctx, false); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.db.W.Exec(`UPDATE track SET updated_at = CASE title WHEN 'New' THEN 2000 ELSE 1000 END;
+				DELETE FROM kv WHERE key = ?`, store.KeyLibraryChangedAt); err != nil {
+				t.Fatal(err)
+			}
+			lib := library.New(e.db)
+			before, err := lib.Stats(ctx)
+			if err != nil || before.LastScanAt != 2000 {
+				t.Fatalf("stats before = %+v, %v", before, err)
+			}
+
+			if c == "remove root" {
+				err = e.sc.RemoveRoot(ctx, other.ID)
+			} else {
+				if err := os.Remove(newest); err != nil {
+					t.Fatal(err)
+				}
+				err = e.sc.ScanAll(ctx, false)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n := e.count(t, "track"); n != 1 {
+				t.Fatalf("tracks = %d, want 1", n)
+			}
+			after, err := lib.Stats(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if after.LastScanAt < before.LastScanAt {
+				t.Errorf("LastScanAt = %d after deleting the newest track, was %d", after.LastScanAt, before.LastScanAt)
+			}
+		})
 	}
 }

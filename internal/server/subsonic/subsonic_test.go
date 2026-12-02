@@ -532,3 +532,90 @@ func TestSystem(t *testing.T) {
 		t.Error("license")
 	}
 }
+
+// The albums of a switched-off music folder are left out of lists, search and lookups.
+func TestSwitchedOffFolderHidden(t *testing.T) {
+	s := newTestServer(t, func(_ *API, db *store.DB) {
+		for _, q := range []string{
+			`INSERT INTO library_root(id, path, name, enabled) VALUES (2, '/path/to/off', 'off', 0)`,
+			`UPDATE track SET root_id = 2 WHERE album_id = 2`,
+		} {
+			if _, err := db.W.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	albums := list(okResp(t, s.get("getAlbumList2", "type", "alphabeticalByName"))["albumList2"], "album")
+	if len(albums) != 1 || albums[0].(map[string]any)["id"] != "al-1" {
+		t.Errorf("album list: %v", albums)
+	}
+	if r := s.get("getAlbum", "id", "al-2"); errCode(r) != codeNotFound {
+		t.Errorf("hidden album: %v", r)
+	}
+	res := obj(okResp(t, s.get("search3", "query", "album")), "searchResult3")
+	if found := list(res, "album"); len(found) != 1 || found[0].(map[string]any)["id"] != "al-1" {
+		t.Errorf("search: %v", res)
+	}
+}
+
+// Playlist edits count song indexes over the visible entries and keep the entries of a
+// switched-off music folder.
+func TestPlaylistEditsKeepSwitchedOffEntries(t *testing.T) {
+	var db *store.DB
+	s := newTestServer(t, func(_ *API, d *store.DB) {
+		db = d
+		for _, q := range []string{
+			`INSERT INTO library_root(id, path, name, enabled) VALUES (2, '/path/to/off', 'off', 0)`,
+			`UPDATE track SET root_id = 2 WHERE album_id = 2`,
+			`INSERT INTO playlist(id, name, created_at, updated_at) VALUES (1, 'Mix', 0, 0)`,
+			`INSERT INTO playlist_item(playlist_id, position, track_id) VALUES (1, 0, 11), (1, 1, 21), (1, 2, 12), (1, 3, 22)`,
+		} {
+			if _, err := d.W.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	stored := func() string {
+		t.Helper()
+		rows, err := db.R.Query(`SELECT track_id FROM playlist_item WHERE playlist_id = 1 ORDER BY position`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, fmt.Sprint(id))
+		}
+		return strings.Join(out, ",")
+	}
+	entries := func(pl map[string]any) string {
+		var got []string
+		for _, e := range list(pl, "entry") {
+			got = append(got, e.(map[string]any)["id"].(string))
+		}
+		return strings.Join(got, ",")
+	}
+
+	if pl := obj(okResp(t, s.get("getPlaylist", "id", "pl-1")), "playlist"); entries(pl) != "tr-11,tr-12" ||
+		pl["songCount"] != 2.0 {
+		t.Fatalf("listed: %v", pl)
+	}
+	okResp(t, s.get("updatePlaylist", "playlistId", "pl-1", "songIndexToRemove", "1", "songIdToAdd", "tr-13"))
+	if got := stored(); got != "11,21,22,13" {
+		t.Errorf("after updatePlaylist: stored %s", got)
+	}
+	if r := s.get("updatePlaylist", "playlistId", "pl-1", "songIdToAdd", "tr-23"); errCode(r) != codeGeneric {
+		t.Errorf("adding a hidden song: %v", r)
+	}
+	pl := obj(okResp(t, s.get("createPlaylist", "playlistId", "pl-1", "songId", "tr-13")), "playlist")
+	if entries(pl) != "tr-13" {
+		t.Errorf("replaced: %v", pl)
+	}
+	if got := stored(); got != "13,21,22" {
+		t.Errorf("after createPlaylist: stored %s", got)
+	}
+}

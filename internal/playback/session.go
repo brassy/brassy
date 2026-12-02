@@ -2,6 +2,7 @@ package playback
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"sort"
@@ -691,11 +692,7 @@ func (s *Session) onTrackEnd() {
 	s.recordPlayIfDue(true)
 	np := s.nextPosition(false)
 	if np < 0 {
-		s.state = StateStopped
-		s.pos = 0
-		s.curURL, s.nextURL, s.nextPos = "", "", -1
-		s.dirtyState = true
-		s.publish()
+		s.stopAtEnd()
 		return
 	}
 	if err := s.load(np, true); err != nil {
@@ -742,21 +739,72 @@ func (s *Session) recordPlayIfDue(ending bool) {
 // --- loading and gapless --------------------------------------------------------
 
 // nextPosition returns the queue position after the current one, or -1.
-// Automatic advances honour repeat-one; user "next" does not.
+// Automatic advances honour repeat-one; user "next" does not. Entries that
+// can't be played are skipped.
 func (s *Session) nextPosition(user bool) int {
 	if len(s.queue) == 0 {
 		return -1
 	}
+	step := func(p int) int { return s.after(p, user) }
 	if !user && s.repeat == RepeatOne && s.cur >= 0 {
-		return s.cur
+		return s.playableFrom(s.cur, step)
 	}
-	if s.cur+1 < len(s.queue) {
-		return s.cur + 1
+	return s.playableFrom(step(s.cur), step)
+}
+
+// after returns the position following p, wrapping with repeat-all (and on a
+// user's "next" with repeat-one), or -1 at the end of the queue.
+func (s *Session) after(p int, user bool) int {
+	if p+1 < len(s.queue) {
+		return p + 1
 	}
 	if s.repeat == RepeatAll || (user && s.repeat == RepeatOne) {
 		return 0
 	}
 	return -1
+}
+
+// before returns the position preceding p, wrapping with repeat-all, or -1.
+func (s *Session) before(p int) int {
+	if p-1 >= 0 {
+		return p - 1
+	}
+	if s.repeat == RepeatAll {
+		return len(s.queue) - 1
+	}
+	return -1
+}
+
+// playableFrom returns pos, or the first position step reaches from it whose
+// track can be played, or -1 when none can. Entries of a switched-off music
+// folder (or of tracks gone from the library) stay in the queue but are skipped.
+func (s *Session) playableFrom(pos int, step func(int) int) int {
+	for range len(s.queue) {
+		if pos < 0 || pos >= len(s.queue) {
+			return -1
+		}
+		if s.playable(pos) {
+			return pos
+		}
+		pos = step(pos)
+	}
+	return -1
+}
+
+// playable reports whether the library still has the track at pos. A lookup
+// that fails for another reason counts as playable, so loading it reports the error.
+func (s *Session) playable(pos int) bool {
+	ts, err := s.svc.lib.Tracks(s.svc.ctx, []int64{s.queue[pos].TrackID})
+	return err != nil || len(ts) > 0
+}
+
+// stopAtEnd stops the session as at the end of the queue.
+func (s *Session) stopAtEnd() {
+	s.state = StateStopped
+	s.pos = 0
+	s.curURL, s.nextURL, s.nextPos = "", "", -1
+	s.dirtyState = true
+	s.publish()
 }
 
 func (s *Session) item(pos int) (StreamItem, error) {
@@ -1019,7 +1067,7 @@ func (s *Session) Play(ctx context.Context, index *int) error {
 			if *index < 0 || *index >= len(s.queue) {
 				return ErrBadIndex
 			}
-			return s.load(*index, true)
+			return s.playFrom(*index)
 		}
 		if s.state == StatePaused && s.curURL != "" && !s.detached && s.pendingSeek {
 			return s.resumeAt(s.pos)
@@ -1046,7 +1094,11 @@ func (s *Session) Play(ctx context.Context, index *int) error {
 			return nil
 		}
 		// Stopped, detached or restored after a restart: reload and resume.
-		return s.loadFrom(max(s.cur, 0), s.pos)
+		pos := max(s.cur, 0)
+		if !s.playable(pos) {
+			return s.playFrom(pos)
+		}
+		return s.loadFrom(pos, s.pos)
 	})
 }
 
@@ -1138,16 +1190,43 @@ func (s *Session) Previous(ctx context.Context) error {
 			s.publish()
 			return nil
 		}
-		pp := s.cur - 1
+		pp := s.playableFrom(s.before(s.cur), s.before)
 		if pp < 0 {
-			if s.repeat != RepeatAll {
-				pp = 0
-			} else {
-				pp = len(s.queue) - 1
-			}
+			// Nothing playable before: go to the first entry that is.
+			pp = s.playableFrom(0, func(p int) int { return s.after(p, false) })
+		}
+		if pp < 0 {
+			return s.stopNothingPlayable()
 		}
 		return s.moveTo(pp)
 	})
+}
+
+// errNothingPlayable answers a play request when every entry it could start
+// belongs to a switched-off music folder or is gone from the library.
+var errNothingPlayable = fmt.Errorf("no entry in the queue can be played: %w", library.ErrNotFound)
+
+// playFrom starts playing at pos, or at the first entry after it that can be
+// played. When none can, playback stops as at the end of the queue.
+func (s *Session) playFrom(pos int) error {
+	np := s.playableFrom(pos, func(p int) int { return s.after(p, false) })
+	if np < 0 {
+		return s.stopNothingPlayable()
+	}
+	return s.load(np, true)
+}
+
+// stopNothingPlayable stops the player and the session when no entry can be
+// played, and returns errNothingPlayable.
+func (s *Session) stopNothingPlayable() error {
+	if s.player != nil && s.curURL != "" && s.state != StateStopped {
+		s.expectStop = true
+		c, cancel := s.playerCtx()
+		_ = s.player.Stop(c)
+		cancel()
+	}
+	s.stopAtEnd()
+	return errNothingPlayable
 }
 
 // moveTo makes pos current, starting it if the session is active.
@@ -1398,7 +1477,7 @@ func (s *Session) Enqueue(ctx context.Context, ids []int64, mode string, play bo
 				s.publish()
 				return ErrOffline
 			}
-			return s.load(playAt, true)
+			return s.playFrom(playAt)
 		}
 		s.preloadNext()
 		s.publish()
@@ -1477,7 +1556,12 @@ func (s *Session) Remove(ctx context.Context, positions []int) error {
 		if removedCurrent {
 			active := s.player != nil && (s.state == StatePlaying || s.state == StateLoading)
 			if active && s.cur >= 0 {
-				return s.load(s.cur, true)
+				// The removal stands even when nothing left can be played;
+				// playFrom has then stopped playback.
+				if err := s.playFrom(s.cur); !errors.Is(err, errNothingPlayable) {
+					return err
+				}
+				return nil
 			}
 			if s.player != nil && s.curURL != "" {
 				s.expectStop = true

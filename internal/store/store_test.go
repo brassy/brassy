@@ -96,3 +96,40 @@ func TestOpenToolEmptyFile(t *testing.T) {
 		t.Fatalf("not migrated: %v", err)
 	}
 }
+
+// The visibility views (migration 00008) go down and come back up.
+func TestVisibleViewsMigration(t *testing.T) {
+	ctx := context.Background()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "musicd.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	views := func() int {
+		t.Helper()
+		var n int
+		if err := db.W.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'view' AND name LIKE 'visible_%'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := views(); n != 3 {
+		t.Fatalf("views after up = %d", n)
+	}
+	p, err := provider(db.W)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(ctx, 7); err != nil {
+		t.Fatal(err)
+	}
+	if n := views(); n != 0 {
+		t.Errorf("views after down = %d", n)
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := views(); n != 3 {
+		t.Errorf("views after up again = %d", n)
+	}
+}

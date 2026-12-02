@@ -17,9 +17,10 @@ import (
 const DefaultDebounce = 2 * time.Second
 
 // Watch watches every enabled root for changes and rescans the affected
-// directories. It also runs a full incremental scan every interval (0 disables
-// it), which covers file systems where change notifications are unreliable.
-// It blocks until ctx is cancelled.
+// directories, following roots as they are added, removed and switched. It also runs a
+// full incremental scan every interval (0 disables it), which covers file
+// systems where change notifications are unreliable. It blocks until ctx is
+// cancelled.
 func (s *Scanner) Watch(ctx context.Context, interval, debounce time.Duration) error {
 	if debounce <= 0 {
 		debounce = DefaultDebounce
@@ -30,14 +31,9 @@ func (s *Scanner) Watch(ctx context.Context, interval, debounce time.Duration) e
 	}
 	defer w.Close()
 
-	roots, err := s.Roots(ctx)
-	if err != nil {
+	watched := map[string]bool{}
+	if err := s.watchRoots(ctx, w, watched); err != nil {
 		return err
-	}
-	for _, r := range roots {
-		if r.Enabled {
-			s.addWatches(w, r.Path)
-		}
 	}
 
 	var tick <-chan time.Time
@@ -53,6 +49,10 @@ func (s *Scanner) Watch(ctx context.Context, interval, debounce time.Duration) e
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-s.rootsChanged:
+			if err := s.watchRoots(ctx, w, watched); err != nil && ctx.Err() == nil {
+				s.log.Warn().Err(err).Msg("file watcher roots")
+			}
 		case <-tick:
 			if err := s.TryScanAll(ctx, false); err != nil && !errors.Is(err, ErrBusy) && ctx.Err() == nil {
 				s.log.Warn().Err(err).Msg("periodic scan")
@@ -95,6 +95,42 @@ func (s *Scanner) relevant(ev fsnotify.Event) bool {
 	}
 	name := filepath.Base(ev.Name)
 	return !strings.HasPrefix(name, ".") && name != "@eaDir"
+}
+
+// watchRoots makes w watch the enabled roots and stop watching the others. watched holds
+// the paths of the roots being watched, and is updated.
+func (s *Scanner) watchRoots(ctx context.Context, w *fsnotify.Watcher, watched map[string]bool) error {
+	roots, err := s.Roots(ctx)
+	if err != nil {
+		return err
+	}
+	want := map[string]bool{}
+	var wantList []string
+	for _, r := range roots {
+		if r.Enabled {
+			want[r.Path] = true
+			wantList = append(wantList, r.Path)
+		}
+	}
+	for root := range watched {
+		if want[root] {
+			continue
+		}
+		delete(watched, root)
+		for _, p := range w.WatchList() {
+			// A directory that is also inside a root still watched stays.
+			if under(p, []string{root}) && !under(p, wantList) {
+				_ = w.Remove(p)
+			}
+		}
+	}
+	for root := range want {
+		if !watched[root] {
+			s.addWatches(w, root)
+			watched[root] = true
+		}
+	}
+	return nil
 }
 
 func (s *Scanner) addWatches(w *fsnotify.Watcher, dir string) {

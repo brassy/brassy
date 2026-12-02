@@ -35,11 +35,11 @@ func statsTable(k Kind) (table, key string, err error) {
 func entityTable(k Kind) string {
 	switch k {
 	case KindAlbum:
-		return "album"
+		return "visible_album"
 	case KindArtist:
-		return "artist"
+		return "visible_artist"
 	}
-	return "track"
+	return "visible_track"
 }
 
 // Annotation is what a listener has recorded about a track, album or artist.
@@ -110,7 +110,7 @@ func (s *Service) TrackDetails(ctx context.Context, ids []int64) (map[int64]*Tra
 	err := eachChunk(ids, func(ph string, args []any) error {
 		err := s.eachRow(ctx, `SELECT t.id, t.added_at, IFNULL(st.play_count, 0), IFNULL(st.last_played, 0),
 			IFNULL(st.starred_at, 0), IFNULL(st.rating, 0)
-			FROM track t LEFT JOIN track_stats st ON st.track_id = t.id WHERE t.id IN (`+ph+`)`, args,
+			FROM visible_track t LEFT JOIN track_stats st ON st.track_id = t.id WHERE t.id IN (`+ph+`)`, args,
 			func(sc interface{ Scan(...any) error }) error {
 				var id int64
 				d := &TrackDetails{}
@@ -139,7 +139,7 @@ func (s *Service) TrackDetails(ctx context.Context, ids []int64) (map[int64]*Tra
 		if err != nil {
 			return err
 		}
-		err = s.eachRow(ctx, `SELECT t.id, ar.id, ar.name FROM track t JOIN album_artist aa ON aa.album_id = t.album_id
+		err = s.eachRow(ctx, `SELECT t.id, ar.id, ar.name FROM visible_track t JOIN album_artist aa ON aa.album_id = t.album_id
 			JOIN artist ar ON ar.id = aa.artist_id WHERE t.id IN (`+ph+`) ORDER BY t.id, aa.position`, args,
 			func(sc interface{ Scan(...any) error }) error {
 				var id int64
@@ -179,9 +179,9 @@ func (s *Service) AlbumDetails(ctx context.Context, ids []int64) (map[int64]*Alb
 	err := eachChunk(ids, func(ph string, args []any) error {
 		err := s.eachRow(ctx, `SELECT a.id, IFNULL(a.original_year, 0), IFNULL(a.mbid, ''),
 			IFNULL(st.starred_at, 0), IFNULL(st.rating, 0),
-			(SELECT IFNULL(SUM(ts.play_count), 0) FROM track t JOIN track_stats ts ON ts.track_id = t.id WHERE t.album_id = a.id),
-			(SELECT IFNULL(MAX(ts.last_played), 0) FROM track t JOIN track_stats ts ON ts.track_id = t.id WHERE t.album_id = a.id)
-			FROM album a LEFT JOIN album_stats st ON st.album_id = a.id WHERE a.id IN (`+ph+`)`, args,
+			(SELECT IFNULL(SUM(ts.play_count), 0) FROM visible_track t JOIN track_stats ts ON ts.track_id = t.id WHERE t.album_id = a.id),
+			(SELECT IFNULL(MAX(ts.last_played), 0) FROM visible_track t JOIN track_stats ts ON ts.track_id = t.id WHERE t.album_id = a.id)
+			FROM visible_album a LEFT JOIN album_stats st ON st.album_id = a.id WHERE a.id IN (`+ph+`)`, args,
 			func(sc interface{ Scan(...any) error }) error {
 				var id int64
 				d := &AlbumDetails{}
@@ -210,7 +210,7 @@ func (s *Service) AlbumDetails(ctx context.Context, ids []int64) (map[int64]*Alb
 		if err != nil {
 			return err
 		}
-		return s.eachRow(ctx, `SELECT DISTINCT t.album_id, g.name FROM track t JOIN track_genre tg ON tg.track_id = t.id
+		return s.eachRow(ctx, `SELECT DISTINCT t.album_id, g.name FROM visible_track t JOIN track_genre tg ON tg.track_id = t.id
 			JOIN genre g ON g.id = tg.genre_id WHERE t.album_id IN (`+ph+`) ORDER BY t.album_id, g.name COLLATE NOCASE`, args,
 			func(sc interface{ Scan(...any) error }) error {
 				var id int64
@@ -232,7 +232,7 @@ func (s *Service) ArtistDetails(ctx context.Context, ids []int64) (map[int64]*Ar
 	out := make(map[int64]*ArtistDetails, len(ids))
 	err := eachChunk(ids, func(ph string, args []any) error {
 		return s.eachRow(ctx, `SELECT ar.id, IFNULL(st.starred_at, 0), IFNULL(st.rating, 0)
-			FROM artist ar LEFT JOIN artist_stats st ON st.artist_id = ar.id WHERE ar.id IN (`+ph+`)`, args,
+			FROM visible_artist ar LEFT JOIN artist_stats st ON st.artist_id = ar.id WHERE ar.id IN (`+ph+`)`, args,
 			func(sc interface{ Scan(...any) error }) error {
 				var id int64
 				d := &ArtistDetails{}
@@ -307,11 +307,11 @@ func (s *Service) RecordPlay(ctx context.Context, trackID int64, device string, 
 	when := at.Unix()
 	return s.db.InTx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO play_history(track_id, device_id, played_at)
-			SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM track WHERE id = ?)`, trackID, nullIfEmpty(device), when, trackID); err != nil {
+			SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM visible_track WHERE id = ?)`, trackID, nullIfEmpty(device), when, trackID); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO track_stats(track_id, play_count, last_played)
-			SELECT ?, 1, ? WHERE EXISTS (SELECT 1 FROM track WHERE id = ?)
+			SELECT ?, 1, ? WHERE EXISTS (SELECT 1 FROM visible_track WHERE id = ?)
 			ON CONFLICT(track_id) DO UPDATE SET play_count = play_count + 1,
 				last_played = MAX(IFNULL(last_played, 0), excluded.last_played)`,
 			trackID, when, trackID)
@@ -350,10 +350,10 @@ func (s *Service) AlbumsByActivity(ctx context.Context, activity string, limit, 
 	var q string
 	switch activity {
 	case "frequent":
-		q = `JOIN (SELECT t.album_id, SUM(ts.play_count) AS n FROM track t JOIN track_stats ts ON ts.track_id = t.id
+		q = `JOIN (SELECT t.album_id, SUM(ts.play_count) AS n FROM visible_track t JOIN track_stats ts ON ts.track_id = t.id
 			GROUP BY t.album_id) p ON p.album_id = a.id WHERE p.n > 0 ORDER BY p.n DESC, a.id`
 	case "recent":
-		q = `JOIN (SELECT t.album_id, MAX(ts.last_played) AS last FROM track t JOIN track_stats ts ON ts.track_id = t.id
+		q = `JOIN (SELECT t.album_id, MAX(ts.last_played) AS last FROM visible_track t JOIN track_stats ts ON ts.track_id = t.id
 			GROUP BY t.album_id) p ON p.album_id = a.id WHERE p.last > 0 ORDER BY p.last DESC, a.id`
 	case "starred":
 		q = `JOIN album_stats st ON st.album_id = a.id WHERE st.starred_at IS NOT NULL ORDER BY st.starred_at DESC, a.id`
@@ -421,7 +421,7 @@ func (s *Service) SearchWindows(ctx context.Context, q string, artists, albums, 
 	if artists.Limit > 0 {
 		lim, off := min(artists.Limit, MaxLimit), max(artists.Offset, 0)
 		if fq == "" {
-			res.Artists, err = s.queryArtists(ctx, `WHERE ar.id IN (SELECT artist_id FROM album_artist)
+			res.Artists, err = s.queryArtists(ctx, `WHERE ar.id IN (SELECT aa.artist_id FROM album_artist aa JOIN visible_album a ON a.id = aa.album_id)
 				ORDER BY ar.sort_name COLLATE NOCASE LIMIT ? OFFSET ?`, lim, off)
 		} else {
 			res.Artists, err = s.queryArtists(ctx, `JOIN (SELECT rowid, rank FROM artist_fts WHERE artist_fts MATCH ?) f
@@ -479,11 +479,11 @@ func (s *Service) ArtworkFor(ctx context.Context, k Kind, id int64) (int64, erro
 	var q string
 	switch k {
 	case KindTrack:
-		q = `SELECT IFNULL(t.artwork_id, a.artwork_id) FROM track t LEFT JOIN album a ON a.id = t.album_id WHERE t.id = ?`
+		q = `SELECT IFNULL(t.artwork_id, a.artwork_id) FROM visible_track t LEFT JOIN album a ON a.id = t.album_id WHERE t.id = ?`
 	case KindAlbum:
-		q = `SELECT artwork_id FROM album WHERE id = ?`
+		q = `SELECT artwork_id FROM visible_album WHERE id = ?`
 	case KindArtist:
-		q = `SELECT a.artwork_id FROM album_artist aa JOIN album a ON a.id = aa.album_id
+		q = `SELECT a.artwork_id FROM album_artist aa JOIN visible_album a ON a.id = aa.album_id
 			WHERE aa.artist_id = ? AND a.artwork_id IS NOT NULL ORDER BY a.year DESC LIMIT 1`
 	default:
 		return 0, fmt.Errorf("kind %q: %w", k, ErrInvalid)
@@ -523,7 +523,7 @@ func (s *Service) History(ctx context.Context, limit int, cursor string) (Page[P
 	}
 	limit = clampLimit(limit, 50)
 	var total int
-	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM play_history`).Scan(&total); err != nil {
+	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM play_history h JOIN visible_track t ON t.id = h.track_id`).Scan(&total); err != nil {
 		return Page[Play]{}, err
 	}
 	rows, err := s.db.R.QueryContext(ctx, `SELECT h.id, h.played_at, IFNULL(h.device_id, ''), IFNULL(d.name, ''), `+

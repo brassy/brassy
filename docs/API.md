@@ -12,7 +12,7 @@ OpenSubsonic (`/rest/*`) and UPnP are separate and are documented in [PROTOCOLS.
 - IDs are integers for library entities and strings for devices (UDN or MAC based).
 - Auth is optional (`auth.enabled`). When it is on, requests carry a session cookie (`POST /api/v1/auth/login`)
   or `Authorization: Bearer <token>`, unsafe requests with the cookie must be same-origin, and
-  `POST /scan`, `PUT /settings` and `GET /system` need the admin role. See [AUTH.md](AUTH.md).
+  `POST /scan`, `PUT /settings`, `PATCH /roots/{id}` and `GET /system` need the admin role. See [AUTH.md](AUTH.md).
 
 ## Library
 
@@ -104,6 +104,7 @@ Play one with `POST /sessions/{deviceId}/queue` `{ playlistId }`.
 | POST | `/scan` | `{ full: bool }` |
 | GET | `/scan` | Progress: `{ running, scanned, total, errors[] }` |
 | GET/PUT | `/settings` | Runtime-editable config: music dirs (each `{ id, path, name, enabled, available }`; `available` is false while the folder is missing, or empty although it has tracks; its tracks are kept) and ReplayGain (`mode`, `preamp`, `preventClipping`); toggles for UPnP, Slimproto and Subsonic are read-only |
+| PATCH | `/roots/{id}` | `{ enabled: bool }` switches a music folder on or off and returns it, as in `/settings`. A switched-off folder's tracks, and albums and artists left with none, are hidden from every client but kept; switching it on rescans. Sends `library.changed` |
 | GET | `/system` | Version, uptime, ffmpeg found or not, advertise address |
 
 ## Accounts (with `auth.enabled`)

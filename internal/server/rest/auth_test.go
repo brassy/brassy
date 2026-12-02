@@ -263,7 +263,7 @@ func TestRoles(t *testing.T) {
 	s := newAuthServer(t)
 	bob := login(t, s, "bob", "bob's long password")
 	for _, c := range []struct{ method, path string }{
-		{"PUT", "/settings"}, {"POST", "/scan"}, {"GET", "/system"}, {"GET", "/users"}, {"POST", "/users"},
+		{"PUT", "/settings"}, {"PATCH", "/roots/1"}, {"POST", "/scan"}, {"GET", "/system"}, {"GET", "/users"}, {"POST", "/users"},
 	} {
 		if r := bob.do(c.method, c.path, map[string]any{}); r.status != 403 || r.code() != "forbidden" {
 			t.Errorf("bob %s %s = %d %v", c.method, c.path, r.status, r.body)
