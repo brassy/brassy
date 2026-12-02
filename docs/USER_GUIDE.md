@@ -1,0 +1,147 @@
+# User guide
+
+How to install musicd, point it at your music and play it on a WiiM, in a browser or from a phone
+app. If something doesn't work, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+
+## Install
+
+musicd is one binary for macOS and Linux (amd64 and arm64). Pick one of these:
+
+- **Release archive:** download `musicd_<version>_<os>_<arch>.tar.gz` from the GitHub releases page
+  and put `musicd` somewhere on your `PATH`, such as `/usr/local/bin`. The archive also holds a
+  sample config and the service files described in [Run it as a service](#run-it-as-a-service).
+- **Container:** `ghcr.io/tallica/musicd`, run on the host network:
+
+  ```sh
+  docker run -d --name musicd --network host \
+    -v /path/to/music:/music:ro -v musicd:/data ghcr.io/tallica/musicd
+  ```
+
+  `deploy/compose.yaml` does the same with Docker Compose or Podman Compose.
+- **From source:** `make build` (needs Go and pnpm), which writes `bin/musicd`.
+
+musicd must run on the same network as your players, because it finds them, and they find it,
+with multicast and broadcast. That is why the container needs `--network host`.
+
+## First run
+
+```sh
+musicd --music /path/to/music
+```
+
+Then open `http://<server-ip>:8080` in a browser (`http://localhost:8080` on the same machine).
+musicd scans the folder, which takes a few seconds for 10,000 tracks, and fills in the library as it
+goes. On macOS, allow "Local Network" access when asked; without it musicd cannot see your
+players ([details](TROUBLESHOOTING.md#macos-local-network-permission)).
+
+Everything musicd writes goes to its data directory: `~/Library/Application Support/musicd` on
+macOS, `~/.local/share/musicd` on Linux (or `$XDG_DATA_HOME/musicd`), and `/data` in the
+container. Your music folders are only ever read: tags, artwork and playlists are never written back.
+
+## Music folders
+
+- **Adding folders:** pass `--music` once per folder, list them under `music_dirs` in the config
+  file, or add them on the **Settings** page (admins only, when logins are on). Folders added in
+  Settings are remembered in the database.
+- **What is scanned:** FLAC, MP3, AAC/ALAC (M4A), Ogg, Opus, WAV and AIFF files, their tags and
+  embedded or folder artwork (`cover.jpg`, `folder.png` and the like). Zip archives, such as
+  Bandcamp downloads, are scanned like folders and played straight from the archive. `.m3u` and
+  `.m3u8` files become read-only playlists.
+- **Keeping up to date:** musicd watches the folders and picks up changes within seconds. Network
+  shares often don't report changes, so there is also a full rescan every 6 hours
+  (`scan.interval`), and **Rescan** in Settings starts one at once.
+- **Switching a folder off:** the switch next to a folder in Settings hides its tracks from every
+  client without forgetting their stars, play counts and playlist entries. Switching it on brings
+  them back.
+- **A folder that goes missing**, such as an unplugged drive or an unmounted share, keeps its
+  tracks and shows "Not found" in Settings until it is back.
+
+Album grouping, compilations and multi-artist tags follow the rules in
+[DATA_MODEL.md](DATA_MODEL.md). Tips for fixing FLAC tags are in [FLAC_TIPS.md](FLAC_TIPS.md).
+
+## Play music
+
+The queue lives in musicd, not in the player. You choose a player in the **device menu** at the
+top of the web UI, then play an album, a playlist or a track. The **Devices** page lists every
+player found, and **Move playback here** moves what is playing to another player.
+
+### In the browser
+
+Choose **This browser** in the device menu. The browser plays the original files, so it needs to
+support their format (FLAC works in current Chrome, Firefox and Safari).
+
+### On a WiiM over UPnP
+
+Nothing to set up: the WiiM shows in the device menu within a few seconds of musicd starting.
+musicd sends it the original file bytes, gapless when the WiiM supports it, and the WiiM Home app
+shows the track and its cover. Starting Spotify or another source on the WiiM takes it over;
+playing from musicd again takes it back.
+
+### On a WiiM in Squeezelite mode
+
+A WiiM with the Squeezelite client can also play through musicd as a Squeezebox player. In the
+WiiM Home app, open the device's settings, turn on **Squeezelite** and pick your musicd server from
+the list. The WiiM then appears in the device menu, and its buttons, volume and the WiiM Home app
+control musicd's queue. musicd also applies ReplayGain in this mode, which it can't do over UPnP.
+
+A WiiM that is reachable both ways shows once on the Devices page, with a **Protocol** switch.
+
+### Browsing from the WiiM Home app or VLC
+
+musicd is also a UPnP media server. The WiiM Home app (under its media server list) and VLC (under
+Local Network or UPnP) find it by its server name (`server_name`, "musicd" by default) and can
+browse and play from it. In that case the app holds the queue, not musicd.
+
+## Phone and desktop apps (OpenSubsonic)
+
+Apps such as Substreamer (tested), Symfonium and Feishin talk to musicd's OpenSubsonic API, which
+is off by default.
+
+1. Set `subsonic.enabled: true` (or `MUSICD_SUBSONIC__ENABLED=true`).
+2. With logins off, also set `subsonic.username` and `subsonic.password`, which the app then uses.
+   With logins on, create an **app password** on the Account page instead, and log in with your
+   username and that app password.
+3. In the app, the server address is `http://<server-ip>:8080`.
+
+Stars, ratings, plays and playlists are shared between the web UI, the apps and every account.
+Details are in [PROTOCOLS.md](PROTOCOLS.md#3-opensubsonic-api-milestone-m7).
+
+## Logins
+
+Logins are off by default, which suits a home network where everyone may use everything. To give
+each person an account, or keep guests out of Settings, turn on `auth.enabled`. Players keep working
+without a login. The steps, including the setup code and password resets, are in
+[AUTH.md](AUTH.md#turning-logins-on).
+
+## Configuration
+
+Settings come from, in rising order: defaults, a config file (`--config /path/to/config.yaml`),
+`MUSICD_*` environment variables, and command-line flags. Every setting is listed with its default
+in [`deploy/config.example.yaml`](../deploy/config.example.yaml), and the flags in
+[DEVELOPMENT.md](DEVELOPMENT.md#sample-config). The ones you are most likely to need:
+
+| Setting | Flag | Use |
+|---|---|---|
+| `music_dirs` | `--music` | Your music folders |
+| `server_name` | `--name` | The name players and apps show |
+| `http.listen` | `--listen` | Another port than `:8080` |
+| `advertise_address` | `--advertise` | The address players use to reach musicd, if it picks the wrong network ([details](TROUBLESHOOTING.md#players-are-found-but-dont-play)) |
+| `upnp.renderers` | | Players to add by URL when discovery is blocked |
+| `auth.enabled` | | Logins |
+| `subsonic.enabled` | | The OpenSubsonic API for apps |
+
+## Run it as a service
+
+The release archive includes a systemd unit for Linux (`deploy/musicd.service`), a launchd agent for
+macOS (`deploy/io.github.tallica.musicd.plist`) and a Compose file. Each one has its install
+steps in a comment at the top, and [DEVELOPMENT.md](DEVELOPMENT.md#running-on-a-server) summarises
+them. `musicd -healthcheck` exits 0 when the server answers, for use in monitoring.
+
+## Back up and upgrade
+
+Back up the whole data directory with musicd stopped. It holds the database (`musicd.db`, with your
+stars, play history, playlists, queues and accounts), `secret.key` and the artwork cache. Keep
+`secret.key` with the database: without it, the app passwords stop working.
+
+To upgrade, replace the binary or pull the new image and restart. musicd updates the database
+schema on start. Check [CHANGELOG.md](../CHANGELOG.md) first for anything that changed.

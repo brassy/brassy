@@ -42,6 +42,8 @@
 
 | Document | Contents |
 |---|---|
+| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Installing, music folders, playing on a WiiM, in a browser or from apps, backups |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Players not found or not playing, firewalls, macOS Local Network permission, logins for apps |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, data flow, sequence diagrams, concurrency model |
 | [docs/PROTOCOLS.md](docs/PROTOCOLS.md) | Which protocols, why, and the implementation details |
 | [docs/DATA_MODEL.md](docs/DATA_MODEL.md) | SQLite schema, scanner algorithm, album grouping rules |
@@ -66,6 +68,8 @@ make build
 Network players are found with SSDP, so musicd must run on the same network as them (on Docker,
 use `--network host`). Playback has been tested on a WiiM Pro Plus, but not yet on a WiiM Pro: see
 the capability table in [docs/PROTOCOLS.md](docs/PROTOCOLS.md#wiim-capabilities-partly-verified-on-hardware).
+The [user guide](docs/USER_GUIDE.md) covers the rest of the setup, and
+[troubleshooting](docs/TROUBLESHOOTING.md) what to check when a player doesn't show up.
 
 ## License
 

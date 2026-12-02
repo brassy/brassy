@@ -9,6 +9,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Added
+
+- A user guide (`docs/USER_GUIDE.md`) and a troubleshooting page (`docs/TROUBLESHOOTING.md`).
+
 ### Fixed
 
 - Home no longer tells a user who isn't an admin to add a music folder in Settings, which only an

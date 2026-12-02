@@ -124,7 +124,8 @@ art. Symfonium can cast to the WiiM.
 - Packaging: a container image (host network) with a health check, a Compose file, a launchd plist
   for macOS and a systemd unit for Linux (implemented); a Homebrew formula in the `tallica/tap` tap
   (to do: the release downloads must be public first)
-- Docs: user guide and troubleshooting (multicast, firewalls, macOS Local Network permission)
+- Docs: a [user guide](USER_GUIDE.md) and [troubleshooting](TROUBLESHOOTING.md) (multicast,
+  firewalls, macOS Local Network permission) (written)
 - Optional: Last.fm and ListenBrainz scrobbling, and lyrics display
 
 **Acceptance for 1.0:** stable for 2 weeks of daily use. Upgrades from 0.x keep the DB through
