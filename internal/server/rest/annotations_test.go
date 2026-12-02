@@ -4,8 +4,9 @@ import (
 	"testing"
 )
 
-func TestStarsAndRatings(t *testing.T) {
-	s := newTestServer(t)
+func TestStarsAndRatings(t *testing.T) { forAuthModes(t, testStarsAndRatings) }
+
+func testStarsAndRatings(t *testing.T, s *testServer) {
 	s.do(t, "PUT", "/albums/1/star", nil, 204)
 	s.do(t, "PUT", "/albums/1/star", nil, 204) // starring again is fine
 	s.do(t, "PUT", "/tracks/12/star", nil, 204)
@@ -55,8 +56,9 @@ func TestStarsAndRatings(t *testing.T) {
 	}
 }
 
-func TestHistoryAndMostPlayed(t *testing.T) {
-	s := newTestServer(t)
+func TestHistoryAndMostPlayed(t *testing.T) { forAuthModes(t, testHistoryAndMostPlayed) }
+
+func testHistoryAndMostPlayed(t *testing.T, s *testServer) {
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := s.db.W.Exec(q, args...); err != nil {

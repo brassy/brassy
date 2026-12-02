@@ -17,9 +17,11 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/tallica/music-server/internal/artwork"
+	"github.com/tallica/music-server/internal/auth"
 	"github.com/tallica/music-server/internal/config"
 	"github.com/tallica/music-server/internal/events"
 	"github.com/tallica/music-server/internal/library"
+	"github.com/tallica/music-server/internal/netutil"
 	"github.com/tallica/music-server/internal/playback"
 	"github.com/tallica/music-server/internal/scanner"
 	"github.com/tallica/music-server/internal/store"
@@ -28,9 +30,44 @@ import (
 type testServer struct {
 	*httptest.Server
 	db *store.DB
+	// au is set when logins are on; bearer is then an admin's API token that do sends.
+	au     *Auth
+	bearer string
 }
 
-func newTestServer(t *testing.T) *testServer {
+// forAuthModes runs fn against a server with logins off and one with logins on, where the test
+// acts as an admin with an API token.
+func forAuthModes(t *testing.T, fn func(t *testing.T, s *testServer)) {
+	t.Run("auth=off", func(t *testing.T) { fn(t, newTestServer(t)) })
+	t.Run("auth=on", func(t *testing.T) {
+		s := newTestServerAuth(t)
+		ctx := context.Background()
+		u, err := s.au.Service.CreateUser(ctx, "admin", "correct horse battery", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.bearer, _, err = s.au.Service.CreateToken(ctx, u.ID, "tests"); err != nil {
+			t.Fatal(err)
+		}
+		fn(t, s)
+	})
+}
+
+// header returns the headers every test request carries: the API token when logins are on.
+func (s *testServer) header() http.Header {
+	h := http.Header{}
+	if s.bearer != "" {
+		h.Set("Authorization", "Bearer "+s.bearer)
+	}
+	return h
+}
+
+func newTestServer(t *testing.T) *testServer { return newServer(t, false) }
+
+// newTestServerAuth returns a server with logins on and no accounts yet.
+func newTestServerAuth(t *testing.T) *testServer { return newServer(t, true) }
+
+func newServer(t *testing.T, withAuth bool) *testServer {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	dir := t.TempDir()
@@ -75,6 +112,16 @@ func newTestServer(t *testing.T) *testServer {
 		Log: zerolog.Nop(), Config: cfg, Library: lib, Bus: bus, Playback: pb, Context: ctx, Version: "test",
 		Scanner: scanner.New(db, artwork.New(db, dir, zerolog.Nop()), bus, zerolog.Nop(), scanner.Options{}),
 	}
+	var au *Auth
+	if withAuth {
+		svc := auth.New(db, auth.WithParams(auth.Params{Memory: 64, Time: 1, Threads: 1, SaltLen: 16, KeyLen: 32}))
+		if _, err := svc.LoadKey(ctx, filepath.Join(dir, auth.KeyFile)); err != nil {
+			t.Fatal(err)
+		}
+		clientIP, _ := netutil.NewClientIP([]string{"127.0.0.1"}) // tests may act as a proxy
+		au = &Auth{Service: svc, Limiter: auth.NewLoginLimiter(nil), ClientIP: clientIP, Log: zerolog.Nop()}
+		api.Auth = au
+	}
 	mux := http.NewServeMux()
 	api.Register(mux)
 	srv := httptest.NewServer(mux)
@@ -84,7 +131,7 @@ func newTestServer(t *testing.T) *testServer {
 		pb.Wait()
 		db.Close()
 	})
-	return &testServer{Server: srv, db: db}
+	return &testServer{Server: srv, db: db, au: au}
 }
 
 func (s *testServer) do(t *testing.T, method, path string, body any, want int) map[string]any {
@@ -95,6 +142,7 @@ func (s *testServer) do(t *testing.T, method, path string, body any, want int) m
 		rd = bytes.NewReader(b)
 	}
 	req, _ := http.NewRequest(method, s.URL+Prefix+path, rd)
+	req.Header = s.header()
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -109,8 +157,9 @@ func (s *testServer) do(t *testing.T, method, path string, body any, want int) m
 	return out
 }
 
-func TestLibraryEndpoints(t *testing.T) {
-	s := newTestServer(t)
+func TestLibraryEndpoints(t *testing.T) { forAuthModes(t, testLibraryEndpoints) }
+
+func testLibraryEndpoints(t *testing.T, s *testServer) {
 	page := s.do(t, "GET", "/albums?limit=1&sort=year&order=desc", nil, 200)
 	items := page["items"].([]any)
 	if len(items) != 1 || items[0].(map[string]any)["title"] != "Album 2" || page["total"].(float64) != 2 || page["next"] == nil {
@@ -166,12 +215,13 @@ func TestLibraryEndpoints(t *testing.T) {
 	s.do(t, "GET", "/nope", nil, 404)
 }
 
-func TestBrowserPlayback(t *testing.T) {
-	s := newTestServer(t)
+func TestBrowserPlayback(t *testing.T) { forAuthModes(t, testBrowserPlayback) }
+
+func testBrowserPlayback(t *testing.T, s *testServer) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	wsURL := "ws" + strings.TrimPrefix(s.URL, "http") + Prefix + "/events?client=test-client&player=1&name=Tab"
-	conn, resp, err := websocket.Dial(ctx, wsURL, nil)
+	conn, resp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPHeader: s.header()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,8 +310,9 @@ func TestBrowserPlayback(t *testing.T) {
 	s.do(t, "POST", dev+"/queue", map[string]any{"playlistId": 999, "mode": "append"}, 404)
 }
 
-func TestPlaylistEndpoints(t *testing.T) {
-	s := newTestServer(t)
+func TestPlaylistEndpoints(t *testing.T) { forAuthModes(t, testPlaylistEndpoints) }
+
+func testPlaylistEndpoints(t *testing.T, s *testServer) {
 	ids := func(p map[string]any) string {
 		var out []string
 		for _, tr := range p["tracks"].([]any) {
@@ -295,7 +346,9 @@ func TestPlaylistEndpoints(t *testing.T) {
 		t.Fatalf("list: %v", list)
 	}
 
-	resp, err := http.Get(s.URL + Prefix + path + "/export.m3u8")
+	req, _ := http.NewRequest(http.MethodGet, s.URL+Prefix+path+"/export.m3u8", nil)
+	req.Header = s.header()
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,8 +398,9 @@ func TestPlaylistEndpoints(t *testing.T) {
 	}
 }
 
-func TestReplayGainSettings(t *testing.T) {
-	s := newTestServer(t)
+func TestReplayGainSettings(t *testing.T) { forAuthModes(t, testReplayGainSettings) }
+
+func testReplayGainSettings(t *testing.T, s *testServer) {
 	rg := s.do(t, "GET", "/settings", nil, 200)["replayGain"].(map[string]any)
 	if rg["mode"] != "off" || rg["preventClipping"] != true {
 		t.Fatalf("defaults: %v", rg)

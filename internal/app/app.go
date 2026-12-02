@@ -16,6 +16,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/tallica/music-server/internal/artwork"
+	"github.com/tallica/music-server/internal/auth"
 	"github.com/tallica/music-server/internal/config"
 	"github.com/tallica/music-server/internal/events"
 	"github.com/tallica/music-server/internal/library"
@@ -122,6 +123,13 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 			return info
 		},
 	}
+	if cfg.Auth.Enabled {
+		au, err := setupAuth(ctx, cfg, db, log, advertise, port)
+		if err != nil {
+			return err
+		}
+		api.Auth = au
+	}
 	api.Register(srv.Mux)
 	streams := &stream.Handler{Library: lib, Log: log}
 	if cfg.Slimproto.Enabled {
@@ -148,7 +156,11 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 		}).Register(srv.Mux)
 		log.Info().Msg("OpenSubsonic API enabled at /rest")
 	}
-	srv.Mux.Handle("/", spa.Handler(web.Assets()))
+	ui := spa.Handler(web.Assets())
+	if api.Auth != nil {
+		ui = rest.NoFraming(ui)
+	}
+	srv.Mux.Handle("/", ui)
 
 	var wg sync.WaitGroup
 	defer func() {
@@ -173,6 +185,14 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 					log.Warn().Err(err).Msg("file watcher stopped")
 				}
 			}
+		}()
+	}
+
+	if api.Auth != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			expireSessions(runCtx, api.Auth.Service, log)
 		}()
 	}
 
@@ -217,3 +237,50 @@ type driver func(ctx context.Context, env driverEnv) error
 
 // drivers are the player drivers and protocol servers started with the server.
 var drivers []driver
+
+// setupAuth prepares logins for the API (auth.enabled; see docs/AUTH.md).
+func setupAuth(ctx context.Context, cfg *config.Config, db *store.DB, log zerolog.Logger,
+	advertise netip.Addr, port int) (*rest.Auth, error) {
+	alog := log.With().Str("component", "auth").Logger()
+	svc := auth.New(db, auth.WithLogger(alog))
+	created, err := svc.LoadKey(ctx, filepath.Join(cfg.DataDir, auth.KeyFile))
+	if err != nil {
+		return nil, fmt.Errorf("app password key: %w", err)
+	}
+	if created {
+		alog.Info().Str("path", filepath.Join(cfg.DataDir, auth.KeyFile)).
+			Msg("created the app password key; back it up together with the database")
+	}
+	clientIP, err := netutil.NewClientIP(cfg.HTTP.TrustedProxies)
+	if err != nil {
+		return nil, err
+	}
+	setupURL := "http://localhost:" + strconv.Itoa(port) + "/"
+	if advertise.IsValid() {
+		setupURL = "http://" + netip.AddrPortFrom(advertise, uint16(port)).String() + "/"
+	}
+	au := &rest.Auth{Service: svc, Limiter: auth.NewLoginLimiter(nil), ClientIP: clientIP, Log: alog, SetupURL: setupURL}
+	if err := au.LogSetupCodeIfNeeded(ctx); err != nil {
+		return nil, err
+	}
+	alog.Info().Strs("trusted_proxies", cfg.HTTP.TrustedProxies).Msg("logins are on for /api/v1; the web UI cannot log in yet, so use API tokens for now")
+	return au, nil
+}
+
+// expireSessions deletes expired login sessions now and once a day.
+func expireSessions(ctx context.Context, svc *auth.Service, log zerolog.Logger) {
+	t := time.NewTicker(24 * time.Hour)
+	defer t.Stop()
+	for {
+		if n, err := svc.DeleteExpiredSessions(ctx); err != nil && ctx.Err() == nil {
+			log.Warn().Err(err).Msg("delete expired sessions")
+		} else if n > 0 {
+			log.Debug().Int64("count", n).Msg("deleted expired sessions")
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}

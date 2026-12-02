@@ -25,10 +25,15 @@ type wsMessage struct {
 //	player=1     this tab plays audio as the "browser:<id>" player
 //	name=<text>  display name for the browser player
 func (a *API) events(w http.ResponseWriter, r *http.Request) {
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		// The Vite dev server proxies from another port; production is same-origin.
-		OriginPatterns: []string{"localhost:*", "127.0.0.1:*", "[::1]:*"},
-	})
+	// websocket.Accept refuses an Origin whose host differs from the request's Host, which is the
+	// upgrade's cross-origin check: http.CrossOriginProtection lets every GET through. With logins
+	// off, localhost origins on any port are let in as before; with logins on they are not, since
+	// any page served from localhost could otherwise use the browser's session cookie.
+	var opts websocket.AcceptOptions
+	if a.Auth == nil {
+		opts.OriginPatterns = []string{"localhost:*", "127.0.0.1:*", "[::1]:*"}
+	}
+	conn, err := websocket.Accept(w, r, &opts)
 	if err != nil {
 		return
 	}

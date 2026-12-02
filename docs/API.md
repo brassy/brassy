@@ -10,7 +10,9 @@ OpenSubsonic (`/rest/*`) and UPnP are separate and are documented in [PROTOCOLS.
 - Sorting uses `?sort=title|artist|year|added|random&order=asc|desc`.
 - Errors look like `{ "error": { "code": "not_found", "message": "album 12 not found" } }`, with a matching HTTP status.
 - IDs are integers for library entities and strings for devices (UDN or MAC based).
-- Auth is optional. When it is on, requests carry a session cookie (`POST /api/v1/auth/login`) or `Authorization: Bearer <token>`.
+- Auth is optional (`auth.enabled`). When it is on, requests carry a session cookie (`POST /api/v1/auth/login`)
+  or `Authorization: Bearer <token>`, unsafe requests with the cookie must be same-origin, and
+  `POST /scan`, `PUT /settings` and `GET /system` need the admin role. See [AUTH.md](AUTH.md).
 
 ## Library
 
@@ -103,7 +105,19 @@ Play one with `POST /sessions/{deviceId}/queue` `{ playlistId }`.
 | GET | `/scan` | Progress: `{ running, scanned, total, errors[] }` |
 | GET/PUT | `/settings` | Runtime-editable config: music dirs and ReplayGain (`mode`, `preamp`, `preventClipping`); toggles for UPnP, Slimproto and Subsonic are read-only |
 | GET | `/system` | Version, uptime, ffmpeg found or not, advertise address |
-| GET/POST/DELETE | `/users`, `/tokens` | When auth is enabled |
+
+## Accounts (with `auth.enabled`)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/auth/status` | `{ enabled, setup, user? }`; open to anyone |
+| POST | `/auth/setup`, `/auth/login`, `/auth/logout` | Open to anyone; setup needs the code from the server log |
+| GET, PUT | `/me`, `/me/password` | The logged-in user |
+| GET, DELETE | `/me/sessions`, `/me/sessions/{id}` | Web UI sessions |
+| GET, POST, DELETE | `/me/tokens`, `/me/app-passwords` (and `/{id}`) | The secret is in the `POST` response only |
+| GET, POST, PUT, DELETE | `/users`, `/users/{id}` | Admins only |
+
+Details, error codes and limits are in [AUTH.md](AUTH.md#api).
 
 ## WebSocket: `GET /api/v1/events`
 

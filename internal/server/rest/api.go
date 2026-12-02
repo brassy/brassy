@@ -46,6 +46,8 @@ type API struct {
 	Context context.Context
 	// Version is reported in the WebSocket hello message.
 	Version string
+	// Auth is set when logins are on (auth.enabled). Without it, every request is allowed.
+	Auth *Auth
 }
 
 func (a *API) background() context.Context {
@@ -55,12 +57,21 @@ func (a *API) background() context.Context {
 	return context.Background()
 }
 
-// Register mounts every route on mux.
+// Register mounts every route on mux, under Prefix. With logins on, the whole tree sits behind
+// Auth.protect, and each route declares who may call it.
 func (a *API) Register(mux *http.ServeMux) {
-	h := func(pattern string, fn func(w http.ResponseWriter, r *http.Request) error) {
+	api := http.NewServeMux()
+	route := func(level access, pattern string, fn func(w http.ResponseWriter, r *http.Request) error) {
 		method, path, _ := strings.Cut(pattern, " ")
-		mux.Handle(method+" "+Prefix+path, a.wrap(fn))
+		api.Handle(method+" "+Prefix+path, a.guard(level, a.wrap(fn)))
 	}
+	h := func(pattern string, fn func(w http.ResponseWriter, r *http.Request) error) {
+		route(accessUser, pattern, fn)
+	}
+	admin := func(pattern string, fn func(w http.ResponseWriter, r *http.Request) error) {
+		route(accessAdmin, pattern, fn)
+	}
+	a.registerAuth(route)
 	// Library
 	h("GET /library/stats", a.stats)
 	h("GET /albums", a.albums)
@@ -78,21 +89,26 @@ func (a *API) Register(mux *http.ServeMux) {
 	a.registerPlaylists(h)
 	a.registerAnnotations(h)
 	// Admin
-	h("POST /scan", a.startScan)
+	admin("POST /scan", a.startScan)
 	h("GET /scan", a.scanStatus)
 	h("GET /settings", a.getSettings)
-	h("PUT /settings", a.putSettings)
-	h("GET /system", a.system)
+	admin("PUT /settings", a.putSettings)
+	admin("GET /system", a.system)
 	// Devices and sessions
 	if a.Playback != nil {
 		a.registerPlayback(h)
 	}
 	if a.Bus != nil {
-		mux.Handle("GET "+Prefix+"/events", http.HandlerFunc(a.events))
+		api.Handle("GET "+Prefix+"/events", a.guard(accessUser, http.HandlerFunc(a.events)))
 	}
-	mux.Handle(Prefix+"/", a.wrap(func(w http.ResponseWriter, r *http.Request) error {
+	api.Handle(Prefix+"/", a.guard(accessUser, a.wrap(func(w http.ResponseWriter, r *http.Request) error {
 		return errNotFound("no such endpoint: " + r.Method + " " + r.URL.Path)
-	}))
+	})))
+	var root http.Handler = api
+	if a.Auth != nil {
+		root = a.Auth.protect(api)
+	}
+	mux.Handle(Prefix+"/", root)
 }
 
 // apiError is an error with an HTTP status and a machine-readable code.
@@ -133,8 +149,17 @@ func (a *API) wrap(fn func(w http.ResponseWriter, r *http.Request) error) http.H
 			a.Log.Error().Err(err).Str("method", r.Method).Str("path", r.URL.Path).Msg("api error")
 			ae = &apiError{http.StatusInternalServerError, "internal", err.Error()}
 		}
-		writeJSON(w, ae.Status, map[string]any{"error": ae})
+		writeAPIError(w, ae)
 	})
+}
+
+// writeAPIError writes err (an *apiError) in the usual error shape.
+func writeAPIError(w http.ResponseWriter, err error) {
+	var ae *apiError
+	if !errors.As(err, &ae) {
+		ae = &apiError{http.StatusInternalServerError, "internal", err.Error()}
+	}
+	writeJSON(w, ae.Status, map[string]any{"error": ae})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
