@@ -20,6 +20,7 @@ export type PlaylistSummary = S['PlaylistSummary'];
 export type Playlist = S['Playlist'];
 export type ScanStatus = S['ScanStatus'];
 export type Settings = S['Settings'];
+export type Root = S['Root'];
 export type ReplayGain = S['ReplayGain'];
 export type SystemInfo = S['SystemInfo'];
 export type User = S['User'];

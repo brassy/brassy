@@ -9,6 +9,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ## [Unreleased]
 
+### Added
+
+- Music folders can be switched off in Settings. A switched-off folder's tracks, and albums and
+  artists with no other tracks, are hidden from the web UI, UPnP and Subsonic apps, while their
+  stars, play counts and playlist entries are kept for when it is switched back on. Settings marks
+  a folder that can't be found.
+
 ### Fixed
 
 - When a music folder is missing or empty during a scan (an unmounted drive or network share),

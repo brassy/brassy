@@ -21,6 +21,7 @@ import type {
   Session,
   StarKind,
   ReplayGain,
+  Root,
   Settings,
   Stats,
   SystemInfo,
@@ -181,6 +182,8 @@ export const api = {
   settings: () => request<Settings>('GET', '/settings'),
   updateSettings: (musicDirs: string[]) => request<Settings>('PUT', '/settings', { musicDirs }),
   setReplayGain: (replayGain: ReplayGain) => request<Settings>('PUT', '/settings', { replayGain }),
+  setRootEnabled: (id: number, enabled: boolean) =>
+    request<Root>('PATCH', `/roots/${id}`, { enabled }),
   system: () => request<SystemInfo>('GET', '/system'),
 
   authStatus: () => request<AuthStatus>('GET', '/auth/status'),

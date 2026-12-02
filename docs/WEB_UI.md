@@ -57,7 +57,7 @@ expands into a full-screen player.
 | `/now-playing` | Now playing | Large art, technical info (codec, rate, depth, bitrate, "bit-perfect" or "transcoded" badge, ZIP badge, path with a copy button for the full path) |
 | `/queue` | Queue | Drag-to-reorder, remove, clear, save as playlist |
 | `/devices` | Devices | Discovered players with status, driver, profile and rename. A player reachable through UPnP and Squeezelite shows once, with a Protocol switch. "Move playback here" moves whatever is playing (the selected player's session, or else any playing one) to that player |
-| `/settings` | Settings | Music folders, rescan, ReplayGain (mode, preamp, clipping prevention), protocol toggles, about. Plain users see it read-only, without rescan and about |
+| `/settings` | Settings | Music folders (admins switch each one on or off; a folder that can't be found is marked "Not found"), rescan, ReplayGain (mode, preamp, clipping prevention), protocol toggles, about. Plain users see it read-only, without rescan and about |
 | `/account` | Account | With logins on: change password, sessions, API tokens and app passwords (each secret shown once, with a copy button), sign out |
 | `/users` | Users | With logins on, admins only: add, rename, promote, delete, set a new password |
 | `/login`, `/setup` | Login, setup | With logins on, outside the normal layout. Setup asks for the code from the server log. Any `401` comes back here, then returns to the page it left |
