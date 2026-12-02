@@ -203,3 +203,146 @@ func TestAlbumInArchive(t *testing.T) {
 		t.Errorf("album list: %+v %v", page.Items, err)
 	}
 }
+
+// hideTracks moves tracks into a switched-off music folder.
+func hideTracks(t *testing.T, db *store.DB, ids ...int64) {
+	t.Helper()
+	if _, err := db.W.Exec(`INSERT OR IGNORE INTO library_root(id, path, name, enabled) VALUES (2, '/off', 'Off', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if _, err := db.W.Exec(`UPDATE track SET root_id = 2 WHERE id = ?`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// storedItems returns every entry of a playlist, hidden ones included.
+func storedItems(t *testing.T, db *store.DB, id int64) string {
+	t.Helper()
+	rows, err := db.R.Query(`SELECT track_id FROM playlist_item WHERE playlist_id = ? ORDER BY position`, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var tr int64
+		if err := rows.Scan(&tr); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, fmt.Sprint(tr))
+	}
+	return strings.Join(out, " ")
+}
+
+// Edits count positions over the visible entries only, and keep the entries of a
+// switched-off folder after the visible entry that came before them.
+func TestPlaylistEditsKeepHiddenEntries(t *testing.T) {
+	ctx := context.Background()
+	// A = 1, B = 2, C = 5 are visible; H1 = 3 and H2 = 4 are in a switched-off folder.
+	cases := []struct {
+		name          string
+		stored        []int64
+		edit          func(lib *Service, id int64) (*Playlist, error)
+		list, stored2 string
+	}{
+		{"list", []int64{1, 3, 2, 4}, func(lib *Service, id int64) (*Playlist, error) { return lib.Playlist(ctx, id) },
+			"1 2", "1 3 2 4"},
+		{"remove B", []int64{1, 3, 2, 4}, func(lib *Service, id int64) (*Playlist, error) {
+			return lib.RemovePlaylistItems(ctx, id, []int{1})
+		}, "1", "1 3 4"},
+		{"remove A", []int64{1, 3, 2, 4}, func(lib *Service, id int64) (*Playlist, error) {
+			return lib.RemovePlaylistItems(ctx, id, []int{0})
+		}, "2", "3 2 4"},
+		{"remove after leading hidden", []int64{3, 1, 2}, func(lib *Service, id int64) (*Playlist, error) {
+			return lib.RemovePlaylistItems(ctx, id, []int{0})
+		}, "2", "3 2"},
+		{"move A to the end", []int64{1, 3, 2, 4}, func(lib *Service, id int64) (*Playlist, error) {
+			return lib.MovePlaylistItem(ctx, id, 0, 1)
+		}, "2 1", "2 4 1 3"},
+		{"insert at 1", []int64{1, 3, 2, 4}, func(lib *Service, id int64) (*Playlist, error) {
+			return lib.AddPlaylistTracks(ctx, id, []int64{5}, 1)
+		}, "1 5 2", "1 3 5 2 4"},
+		{"insert first", []int64{3, 1}, func(lib *Service, id int64) (*Playlist, error) {
+			return lib.AddPlaylistTracks(ctx, id, []int64{5}, 0)
+		}, "5 1", "3 5 1"},
+		{"append", []int64{1, 3, 2, 4}, func(lib *Service, id int64) (*Playlist, error) {
+			return lib.AddPlaylistTracks(ctx, id, []int64{5}, -1)
+		}, "1 2 5", "1 3 2 4 5"},
+		{"replace", []int64{1, 3, 2, 4}, func(lib *Service, id int64) (*Playlist, error) {
+			return lib.SetPlaylistTracks(ctx, id, []int64{5})
+		}, "5", "5 3 4"},
+		{"replace with nothing", []int64{1, 3, 2, 4}, func(lib *Service, id int64) (*Playlist, error) {
+			return lib.SetPlaylistTracks(ctx, id, nil)
+		}, "", "3 4"},
+		{"rename", []int64{1, 3, 2, 4}, func(lib *Service, id int64) (*Playlist, error) {
+			name := "Renamed"
+			return lib.UpdatePlaylist(ctx, id, PlaylistPatch{Name: &name})
+		}, "1 2", "1 3 2 4"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lib, db := newTestLibrary(t, 5)
+			p, err := lib.CreatePlaylist(ctx, "Mix", "", c.stored)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hideTracks(t, db, 3, 4)
+			got, err := c.edit(lib, p.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if trackIDs(got) != c.list || got.TrackCount != len(got.Tracks) {
+				t.Errorf("listed %q (count %d), want %q", trackIDs(got), got.TrackCount, c.list)
+			}
+			if s := storedItems(t, db, p.ID); s != c.stored2 {
+				t.Errorf("stored %q, want %q", s, c.stored2)
+			}
+		})
+	}
+}
+
+func TestPlaylistRejectsHiddenTracksAndPositions(t *testing.T) {
+	ctx := context.Background()
+	lib, db := newTestLibrary(t, 3)
+	p, err := lib.CreatePlaylist(ctx, "Mix", "", []int64{1, 3, 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hideTracks(t, db, 3)
+	for name, err := range map[string]error{
+		"add hidden":     func() error { _, err := lib.AddPlaylistTracks(ctx, p.ID, []int64{3}, -1); return err }(),
+		"replace hidden": func() error { _, err := lib.SetPlaylistTracks(ctx, p.ID, []int64{1, 3}); return err }(),
+		"create hidden":  func() error { _, err := lib.CreatePlaylist(ctx, "New", "", []int64{3}); return err }(),
+		"remove past visible": func() error {
+			_, err := lib.RemovePlaylistItems(ctx, p.ID, []int{2})
+			return err
+		}(),
+		"move past visible": func() error { _, err := lib.MovePlaylistItem(ctx, p.ID, 0, 2); return err }(),
+	} {
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: %v, want %v", name, err, ErrInvalid)
+		}
+	}
+	if s := storedItems(t, db, p.ID); s != "1 3 2" {
+		t.Errorf("stored %q after refused edits", s)
+	}
+}
+
+func TestPlaylistExportLeavesOutHiddenTracks(t *testing.T) {
+	ctx := context.Background()
+	lib, db := newTestLibrary(t, 2)
+	p, err := lib.CreatePlaylist(ctx, "Mix", "", []int64{2, 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hideTracks(t, db, 2)
+	_, m3u, err := lib.PlaylistM3U8(ctx, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "#EXTM3U\n#PLAYLIST:Mix\n#EXTINF:60,Artist - Song 1\n/music/Album/01.flac\n"; string(m3u) != want {
+		t.Errorf("m3u8 =\n%s", m3u)
+	}
+}

@@ -2,6 +2,7 @@ package playback
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -1420,5 +1421,207 @@ func TestPreviousTwiceGoesBack(t *testing.T) {
 	}
 	if snap := s.Snapshot(); snap.Index != 0 {
 		t.Fatalf("second Previous: index %d, calls %v", snap.Index, p.Calls())
+	}
+}
+
+// hide moves tracks into a switched-off music folder; their queue entries stay.
+func (h *harness) hide(ids ...int64) {
+	h.t.Helper()
+	if _, err := h.db.W.Exec(`INSERT OR IGNORE INTO library_root(id, path, name, enabled) VALUES (2, '/off', 'off', 0)`); err != nil {
+		h.t.Fatal(err)
+	}
+	for _, id := range ids {
+		if _, err := h.db.W.Exec(`UPDATE track SET root_id = 2 WHERE id = ?`, id); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+}
+
+func TestGaplessPreloadSkipsHiddenEntry(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 3)
+	defer h.stop()
+	h.hide(2)
+	p := newFake("uuid:hidden", true)
+	s := h.session(p)
+	if err := s.Enqueue(context.Background(), h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Volume: -1}
+	waitFor(t, "preload", func() bool { _, n := p.URLs(); return n != "" })
+	_, next := p.URLs()
+	p.status <- PlayerStatus{State: StatePlaying, URI: next, Volume: -1}
+	waitFor(t, "gapless advance", func() bool { return s.Snapshot().Index == 2 })
+	if got, want := fmt.Sprint(p.Calls()), "[load 1 true setnext 3]"; got != want {
+		t.Errorf("calls = %v, want %v", got, want)
+	}
+	if ids, _, _, err := s.TrackIDs(context.Background()); err != nil || fmt.Sprint(ids) != "[1 2 3]" {
+		t.Errorf("queue = %v, %v; the hidden entry should stay", ids, err)
+	}
+}
+
+func TestAdvanceSkipsHiddenEntries(t *testing.T) {
+	cases := []struct {
+		name   string
+		hidden []int64
+		start  int
+		repeat string
+		index  int // -1: stopped
+		load   string
+	}{
+		{"past a hidden entry", []int64{2}, 0, RepeatOff, 2, "load 3 true"},
+		{"repeat-all wraps past a hidden last entry", []int64{3}, 1, RepeatAll, 0, "load 1 true"},
+		{"stops when only hidden entries follow", []int64{2, 3}, 0, RepeatOff, -1, ""},
+		{"repeat-one moves on from a hidden entry", []int64{1}, 0, RepeatOne, 1, "load 2 true"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 3)
+			defer h.stop()
+			p := newFake("browser:hidden", false)
+			s := h.session(p)
+			ctx := context.Background()
+			if err := s.Enqueue(ctx, h.ids, ModeReplace, true, c.start); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.SetMode(ctx, nil, &c.repeat); err != nil {
+				t.Fatal(err)
+			}
+			h.hide(c.hidden...)
+			cur, _ := p.URLs()
+			p.status <- PlayerStatus{State: StatePlaying, URI: cur, Volume: -1}
+			p.status <- PlayerStatus{State: StateStopped, URI: cur, Ended: true, Volume: -1}
+			sync_(t, s)
+			calls := p.Calls()
+			snap := s.Snapshot()
+			if c.index < 0 {
+				if snap.State != StateStopped || len(calls) != 1 {
+					t.Errorf("state %s, calls %v; want stopped after the first load", snap.State, calls)
+				}
+				return
+			}
+			if snap.Index != c.index || calls[len(calls)-1] != c.load {
+				t.Errorf("index %d, calls %v; want %d after %q", snap.Index, calls, c.index, c.load)
+			}
+		})
+	}
+}
+
+func TestNextAndPreviousSkipHiddenEntries(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 3)
+	defer h.stop()
+	h.hide(2)
+	p := newFake("uuid:skip", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if snap, calls := s.Snapshot(), p.Calls(); snap.Index != 2 || calls[len(calls)-1] != "load 3 true" {
+		t.Fatalf("Next: index %d, calls %v", snap.Index, calls)
+	}
+	if err := s.Next(ctx); !errors.Is(err, ErrBadIndex) {
+		t.Errorf("Next at the end: %v", err)
+	}
+	if err := s.Previous(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if snap, calls := s.Snapshot(), p.Calls(); snap.Index != 0 || calls[len(calls)-1] != "load 1 true" {
+		t.Fatalf("Previous: index %d, calls %v", snap.Index, calls)
+	}
+}
+
+// Previous from the first playable entry, with only hidden entries before it,
+// restarts it, as Previous on the first entry of a queue does.
+func TestPreviousWithOnlyHiddenEntriesBefore(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 3)
+	defer h.stop()
+	h.hide(1)
+	p := newFake("uuid:first", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Previous(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if snap, calls := s.Snapshot(), p.Calls(); snap.Index != 1 || fmt.Sprint(calls) != "[load 2 true load 2 true]" {
+		t.Errorf("index %d, calls %v", snap.Index, calls)
+	}
+}
+
+func TestPlaySkipsHiddenEntries(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 3)
+	defer h.stop()
+	h.hide(1)
+	p := newFake("uuid:play", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	if snap, calls := s.Snapshot(), p.Calls(); snap.Index != 1 || fmt.Sprint(calls) != "[load 2 true]" {
+		t.Fatalf("first play: index %d, calls %v", snap.Index, calls)
+	}
+
+	// A queue of only hidden entries does not play.
+	h.hide(2, 3)
+	index := 1
+	if err := s.Play(ctx, &index); !errors.Is(err, library.ErrNotFound) {
+		t.Errorf("play: %v", err)
+	}
+	if snap := s.Snapshot(); snap.State != StateStopped {
+		t.Errorf("state %s, want stopped", snap.State)
+	}
+	if calls := p.Calls(); calls[len(calls)-1] != "stop" {
+		t.Errorf("calls %v, want a stop", calls)
+	}
+	if err := s.Play(ctx, nil); !errors.Is(err, library.ErrNotFound) {
+		t.Errorf("resume: %v", err)
+	}
+}
+
+// Previous in a queue with nothing playable stops playback.
+func TestPreviousWithNothingPlayableStops(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 2)
+	defer h.stop()
+	p := newFake("uuid:none", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 1); err != nil {
+		t.Fatal(err)
+	}
+	h.hide(1, 2)
+	if err := s.Previous(ctx); !errors.Is(err, library.ErrNotFound) {
+		t.Errorf("Previous: %v", err)
+	}
+	if snap, calls := s.Snapshot(), p.Calls(); snap.State != StateStopped || calls[len(calls)-1] != "stop" {
+		t.Errorf("state %s, calls %v; want stopped", snap.State, calls)
+	}
+}
+
+// Removing the playing entry succeeds when nothing left can be played; playback stops.
+func TestRemoveLeavingNothingPlayableStops(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 3)
+	defer h.stop()
+	p := newFake("uuid:remove", false)
+	s := h.session(p)
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	h.hide(2, 3)
+	if err := s.Remove(ctx, []int{0}); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	if ids, _, _, err := s.TrackIDs(ctx); err != nil || fmt.Sprint(ids) != "[2 3]" {
+		t.Errorf("queue = %v, %v", ids, err)
+	}
+	if snap, calls := s.Snapshot(), p.Calls(); snap.State != StateStopped || calls[len(calls)-1] != "stop" {
+		t.Errorf("state %s, calls %v; want stopped", snap.State, calls)
 	}
 }

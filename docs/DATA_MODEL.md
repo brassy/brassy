@@ -246,6 +246,12 @@ CREATE VIEW visible_artist AS  -- artists of a visible track or a visible album
   can be played. They are recomputed when the scanner finalizes.
 - The scanner writes, deletes and collects garbage on the base tables, so the rows of a
   switched-off folder are never removed for being hidden.
+- A queue keeps the entries of a switched-off folder, shown as "(missing track)", and playback
+  skips them, honouring repeat. Advancing, preloading the next track, Next and starting playback
+  at an entry skip forward, and stop as at the end of the queue when none is left. Previous skips
+  backward; with nothing playable before the current entry, it restarts at the first playable
+  entry, as Previous on the first entry of a queue does. With nothing playable anywhere in the
+  queue, playback stops.
 
 ## Tag mapping
 
@@ -343,3 +349,9 @@ scan(root):
 - On a first scan of several music folders, a playlist file pointing into a folder scanned after
   its own picks those tracks up on the next scan.
 - User playlists are stored in the DB and can be exported as `.m3u8`.
+- Entries of a switched-off music folder ([Visible rows](#visible-rows)) are kept but left out of
+  listings, counts, durations and exports, and adding a hidden track fails as for an unknown one.
+  Positions in edits count only the visible entries. A hidden entry stays after the visible entry
+  that came before it, and moves with it. Removing that entry leaves the hidden ones after the
+  visible entry before it, and replacing a playlist's tracks keeps the hidden entries after the
+  new list.
