@@ -103,4 +103,6 @@ build(deps): bump modernc.org/sqlite to v1.x
 
 - `commitlint` with `@commitlint/config-conventional` checks the PR title and the commits.
 - A changelog guard fails a PR labelled `user-facing` that doesn't touch `CHANGELOG.md`.
-- `go-licenses check ./...` rejects any dependency that isn't on the allowlist.
+- `go-licenses check ./...` and the web license check reject any dependency that isn't on the allowlist.
+- The checks in `make check`: `go vet`, golangci-lint, `go test -race`, and the web lint, typecheck and tests.
+- `web/src/api/schema.d.ts` must match `api/openapi.yaml` (regenerate with `pnpm -C web gen:api`).

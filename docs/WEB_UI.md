@@ -111,7 +111,7 @@ web/
 │   ├── router/index.ts
 │   ├── api/            # generated types + thin fetch client
 │   ├── stores/         # auth, devices, player, scan, toasts
-│   ├── composables/    # useEventsSocket, useBrowserPlayer, useKeyboard
+│   ├── composables/    # useEventsSocket, useBrowserPlayer, usePlayback, useKeyboard, …
 │   ├── components/
 │   │   ├── layout/     # TopBar, AppSidebar, MobileNav, NowPlayingBar, DevicePicker
 │   │   ├── library/    # AlbumCard, AlbumGrid, TrackList, ArtistChips, FileInfoDialog
