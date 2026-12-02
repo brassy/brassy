@@ -42,8 +42,8 @@ scrobbles share one history, and stars and ratings are shared with the Subsonic 
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/art/{artworkId}?size=64\|300\|600\|0` | JPEG/PNG, with an `ETag` |
-| GET/HEAD | `/stream/{trackId}?s=<token>&fmt=raw\|flac\|mp3` | Range requests, DLNA headers |
+| GET | `/art/{artworkId}?size=N` | JPEG/PNG, with an `ETag`. Sizes 64, 128, 300, 600 and 1200; others snap to the next one up, and `0` is the original |
+| GET/HEAD | `/stream/{trackId}?s=<token>` | Range requests, DLNA headers. `fmt=raw` is the default and the only format; transcoding (`flac`, `mp3`) comes in M5 and answers `501` until then |
 
 ## Devices
 
@@ -146,4 +146,4 @@ Browser-player clients report back with
 
 Sessions publish `positionAt` (Unix ms) with `positionMs`; clients interpolate the position while playing.
 
-The OpenAPI spec (`api/openapi.yaml`) is written in M1 and used to generate the TypeScript client for the web UI.
+The OpenAPI spec (`api/openapi.yaml`) generates the TypeScript types for the web UI (`pnpm -C web gen:api`); CI fails if they differ.

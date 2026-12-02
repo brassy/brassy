@@ -52,8 +52,8 @@ per-user stars, ratings, history and playlists (see [Open questions](#open-quest
 | WebSocket `/api/v1/events` | Session cookie or API token, checked on upgrade |
 | OpenSubsonic `/rest/*` | App password or API token (see [OpenSubsonic](#opensubsonic)) |
 | `/stream/{id}`, `/art/{id}` | **Open**, with `lan_only` as today. Renderers and the browser's `<audio>` element cannot send credentials |
-| UPnP (`/desc.xml`, `/ctl/*`, `/upnp/event/*`, MediaServer) | **Open**. Control points and renderers have no way to log in |
-| Slimproto (`/jsonrpc.js`, `/music/{id}/{file}`, TCP 3483) | **Open**, with `lan_only`. The WiiM Home app and players cannot log in |
+| UPnP (`/desc.xml`, `/ctl/*`, `/upnp/event/*`, MediaServer) | **Open**, with `lan_only` (MediaServer HTTP and SSDP). Control points and renderers have no way to log in |
+| Slimproto (`/jsonrpc.js`, `/music/{id}/{file}`, TCP 3483 and 9090) | **Open**. The WiiM Home app and players cannot log in. `lan_only` covers the HTTP paths only: the TCP servers on 3483 and 9090 accept any address, so keep them behind the firewall |
 | `/healthz` | **Open** |
 
 Anyone on the LAN can therefore still browse the library over UPnP and stream a track whose ID they

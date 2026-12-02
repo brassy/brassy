@@ -9,7 +9,7 @@
 - **Pinia** for state, **Vue Router** for routing
 - **@tanstack/vue-query** for server-state caching (invalidated by `library.changed`)
 - **openapi-typescript** generates types from `api/openapi.yaml`
-- Icons from `lucide-vue-next` (ISC). Virtual scrolling with `@tanstack/vue-virtual` (MIT), for big lists
+- Icons from `@lucide/vue` (ISC). Virtual scrolling with `@tanstack/vue-virtual` (MIT), for big lists
 - Tests: **Vitest** (via `vp test`, imported from `vite-plus/test`) with `@vue/test-utils` and happy-dom.
   `vue-tsc` type-checks the single-file components
 
@@ -67,7 +67,10 @@ expands into a full-screen player.
 - `useDevicesStore`: the device list and the **active device ID**, which is persisted in `localStorage` per browser.
 - `usePlayerStore`: the active session's state, kept up to date from WebSocket `player.state`.
   Progress is interpolated client-side between ticks.
-- `useQueueStore`: the queue for the active device. It refetches on `queue.changed`.
+- `useScanStore`: scan progress from WebSocket `scan.progress`.
+- `useToastsStore`: short messages at the bottom of the screen.
+- The queue and other server data are not stores: they are `@tanstack/vue-query` queries, which
+  the event stream invalidates (for example on `queue.changed`).
 - `useAuthStore`: `GET /auth/status` (logins on or off, setup needed, who is logged in). A router
   guard uses it to send the user to the setup or login page and to keep plain users off admin pages.
 - `useEventsSocket`: a composable that manages the WebSocket with reconnect and exponential
@@ -106,12 +109,13 @@ web/
 │   ├── App.vue
 │   ├── router/index.ts
 │   ├── api/            # generated types + thin fetch client
-│   ├── stores/         # devices, player, queue, settings
+│   ├── stores/         # auth, devices, player, scan, toasts
 │   ├── composables/    # useEventsSocket, useBrowserPlayer, useKeyboard
 │   ├── components/
-│   │   ├── layout/     # TopBar, Sidebar, NowPlayingBar, DevicePicker
-│   │   ├── library/    # AlbumCard, AlbumGrid, TrackRow, ArtistCard
-│   │   └── common/     # Button, Menu, Dialog, Slider, FormatBadge
+│   │   ├── layout/     # TopBar, AppSidebar, MobileNav, NowPlayingBar, DevicePicker
+│   │   ├── library/    # AlbumCard, AlbumGrid, TrackList, ArtistChips, FileInfoDialog
+│   │   ├── account/    # CredentialList (API tokens and app passwords)
+│   │   └── common/     # IconButton, SelectMenu, ModalDialog, SliderBar, FormatBadge, CopyButton
 │   ├── views/          # one per route
 │   └── styles/main.css # @import "tailwindcss"; theme tokens
 └── embed.go            # package web; //go:embed all:dist

@@ -23,7 +23,7 @@ erDiagram
   session ||--o{ queue_item : ""
 ```
 
-## Schema (initial migration)
+## Schema (current)
 
 ```sql
 CREATE TABLE library_root (
@@ -84,7 +84,7 @@ CREATE TABLE album_artist (
 CREATE TABLE track (
   id            INTEGER PRIMARY KEY,
   root_id       INTEGER NOT NULL REFERENCES library_root(id) ON DELETE CASCADE,
-  path          TEXT NOT NULL UNIQUE,    -- absolute, normalized (NFC)
+  path          TEXT NOT NULL UNIQUE,    -- absolute; NFC on macOS (see below)
   rel_dir       TEXT NOT NULL,           -- relative directory, for folder browsing
   size          INTEGER NOT NULL,
   mtime         INTEGER NOT NULL,
@@ -242,8 +242,8 @@ Technical info (duration, sample rate, bit depth) comes from the format headers,
 - MP3: the Xing/Info/VBRI header, or the frame count as a fallback
 - MP4: `mvhd`/`mdhd` plus `stsd` (`alac`/`mp4a`)
 - WAV/AIFF: the `fmt `/`COMM` chunks
-- DSF: the `fmt ` chunk
-- Anything else: `ffprobe`, if it is available
+- Ogg (Vorbis, Opus, FLAC): the identification header and the last page's granule position
+- DSF, DFF, WavPack and APE are not read yet: they are listed as unreadable in the scan errors
 
 ## Album grouping
 

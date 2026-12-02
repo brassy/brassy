@@ -11,7 +11,7 @@ This document answers two questions: *which protocols should the server speak*, 
 | **1 (MVP)** | **UPnP AV / DLNA**: AVTransport and RenderingControl | **Control point** that drives the WiiM's MediaRenderer | This is the most reliable way to get bit-perfect, gapless, server-controlled playback on a WiiM. The queue lives in our server and the web UI is the remote. |
 | **1b** | **UPnP AV / DLNA**: ContentDirectory and ConnectionManager | **MediaServer** | The WiiM Home app, BubbleUPnP, mconnect and similar apps can browse the library directly. |
 | **2** | **Slimproto** (Squeezebox protocol) | **Server** for Squeezebox-protocol players | The server owns the queue and players stay thin. WiiM firmware has reportedly added a Squeezebox-protocol client (*check that your device and firmware version have it*). Slimproto gives a richer control channel than UPnP, plus multi-room sync. It also works with piCorePlayer, Squeezelite and old Squeezebox hardware. |
-| **3** | **OpenSubsonic** REST API | **Server** | Mobile and desktop apps such as Symfonium, Substreamer, Feishin and Supersonic. Symfonium can also send audio to the WiiM over UPnP. |
+| **3** | **OpenSubsonic** REST API | **Server** | Mobile and desktop apps such as Symfonium, Substreamer, Feishin and Supersonic. Symfonium can also send audio to the WiiM over UPnP (to verify). |
 | helper | **LinkPlay HTTP API** | Client | WiiM-specific extras: device info, precise volume, presets, input source. This is unofficial, so it is only used as an add-on to UPnP. |
 | later / maybe | Chromecast, AirPlay 2 | Sender | Not needed for a WiiM. AirPlay 2 is limited to 16/44.1 ALAC, and Cast sender support in Go is immature. |
 
@@ -526,6 +526,9 @@ interrupt or delay our stream, and that it is harmless when the WiiM is already 
 ---
 
 ## Transcoding and device profiles
+
+**Planned for M5, not built yet.** musicd streams original bytes only, and `/stream` answers `501`
+for any `fmt` other than `raw`. The design:
 
 ```yaml
 # built-in profile, overridable in config

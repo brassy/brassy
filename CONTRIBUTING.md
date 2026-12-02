@@ -83,11 +83,11 @@ build(deps): bump modernc.org/sqlite to v1.x
 
 ## Branches and pull requests
 
-- `main` is always releasable. Work happens on short-lived branches such as `feat/upnp-gapless` or
+- `master` is always releasable. Work happens on short-lived branches such as `feat/upnp-gapless` or
   `fix/didl-escaping`.
 - PR titles follow Conventional Commits too, because squash-merge uses the PR title as the commit message.
 - Every PR must:
-  - pass `make check` (lint, tests, license check, commitlint)
+  - pass `make check` (lint, tests, license check) and the commitlint check in CI
   - update `CHANGELOG.md` if the change is user-visible
   - update the relevant `docs/*.md` if behaviour, API or protocols change
 

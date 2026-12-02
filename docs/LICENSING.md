@@ -38,21 +38,20 @@ CI runs `go-licenses check ./... --allowed_licenses=MIT,BSD-2-Clause,BSD-3-Claus
 and `license-checker-rseidelsohn --onlyAllow "MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0;0BSD;MPL-2.0"`
 for `web/` (both via `make licenses`). MPL-2.0 is allowed for build tools such as `lightningcss`, used unmodified.
 
-## 3. Planned dependencies (to re-verify when adding)
+## 3. Dependencies in use
+
+Direct dependencies, as in `go.mod` and `web/package.json`. Re-verify the license when adding one.
 
 | Dependency | Purpose | License |
 |---|---|---|
 | `modernc.org/sqlite` | SQLite, pure Go | BSD-3-Clause |
 | `github.com/pressly/goose/v3` | Migrations | MIT |
-| `github.com/go-chi/chi/v5` (optional) | Router | MIT |
-| `github.com/dhowden/tag` | Tag reading | BSD-2-Clause |
-| `github.com/huin/goupnp` | UPnP SOAP/SSDP client | BSD-2-Clause |
-| `github.com/koron/go-ssdp` | SSDP advertise | MIT |
 | `github.com/fsnotify/fsnotify` | File watching | BSD-3-Clause |
 | `github.com/coder/websocket` | WebSocket | ISC |
-| `github.com/knadh/koanf/v2` | Config | MIT |
+| `github.com/knadh/koanf/v2` (with its yaml, file and confmap modules) | Config | MIT |
 | `github.com/rs/zerolog` | Structured logging | MIT |
-| `github.com/disintegration/imaging` | Image resize | MIT |
+| `github.com/mattn/go-isatty` | Coloured log output only on a terminal | MIT |
+| `golang.org/x/image` | Artwork resizing (`draw`) and WebP decoding | BSD-3-Clause |
 | `golang.org/x/text` | Unicode normalization | BSD-3-Clause |
 | `golang.org/x/crypto/argon2` | Password hashing | BSD-3-Clause |
 | `golang.org/x/term` | Hidden password prompt in the CLI | BSD-3-Clause |
@@ -60,7 +59,10 @@ for `web/` (both via `make licenses`). MPL-2.0 is allowed for build tools such a
 | `github.com/hashicorp/golang-lru/v2` | Bounded memory for the login rate limits | MPL-2.0 (unmodified) |
 | Vue, Vite, Pinia, Vue Router, Tailwind CSS | Frontend | MIT |
 | `@tanstack/vue-query`, `@tanstack/vue-virtual` | Frontend | MIT |
-| `lucide-vue-next` | Icons | ISC |
+| `@lucide/vue` | Icons | ISC |
+
+Tags, UPnP (SOAP, SSDP, GENA) and the Slimproto codec are our own code, written from the
+specifications under the rules in section 1.
 
 ## 4. Bundled data
 
