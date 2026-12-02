@@ -15,6 +15,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/tallica/music-server/internal/netutil"
 	"github.com/tallica/music-server/internal/playback"
 )
 
@@ -29,6 +30,9 @@ type Options struct {
 	HTTPPort  int
 	// Version is reported in discovery replies.
 	Version string
+	// LANOnly refuses players, command-line clients and discovery requests from
+	// addresses outside the local network (lan_only).
+	LANOnly bool
 	// ListenAddr overrides ":3483" for both TCP and UDP (tests use a random port).
 	ListenAddr string
 	// CLIAddr overrides where the command line listens: port 9090 on ListenAddr's
@@ -155,6 +159,11 @@ func (s *Server) Run(ctx context.Context) error {
 			s.log.Warn().Err(err).Msg("accept")
 			continue
 		}
+		if !s.allowed(c.RemoteAddr()) {
+			s.log.Debug().Str("remote", c.RemoteAddr().String()).Msg("not on the local network; closing")
+			_ = c.Close()
+			continue
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -181,6 +190,9 @@ func (s *Server) discovery(conn net.PacketConn) {
 			if errors.Is(err, net.ErrClosed) {
 				return
 			}
+			continue
+		}
+		if !s.allowed(from) {
 			continue
 		}
 		reply := discoveryReply(buf[:n], values)
@@ -289,4 +301,25 @@ func (s *Server) tick(p *Player) {
 			p.retryStart()
 		}
 	}
+}
+
+// allowed reports whether a connection or datagram from addr may be served: always,
+// unless LANOnly is set and addr is outside the local network.
+func (s *Server) allowed(addr net.Addr) bool {
+	return !s.o.LANOnly || isLAN(addr)
+}
+
+// isLAN reports whether addr, a TCP or UDP address, is on the local network.
+func isLAN(addr net.Addr) bool {
+	var ip net.IP
+	switch a := addr.(type) {
+	case *net.TCPAddr:
+		ip = a.IP
+	case *net.UDPAddr:
+		ip = a.IP
+	default:
+		return false
+	}
+	a, ok := netip.AddrFromSlice(ip)
+	return ok && netutil.IsLAN(a)
 }

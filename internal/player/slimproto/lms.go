@@ -41,6 +41,11 @@ func (s *Server) serveCLI(ctx context.Context, ln net.Listener) {
 			}
 			return
 		}
+		if !s.allowed(c.RemoteAddr()) {
+			s.log.Debug().Str("remote", c.RemoteAddr().String()).Msg("command line: not on the local network; closing")
+			_ = c.Close()
+			continue
+		}
 		go s.cliConn(ctx, c)
 	}
 }
