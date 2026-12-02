@@ -185,12 +185,9 @@ API tokens are not affected. musicd logs a warning at startup when it creates a 
 passwords exist, and once per run for each app password that does not decrypt (by its ID and the
 user ID, not the username).
 
-The key is written to a temporary file and hard-linked into place, which fails if it already
-exists, so two processes starting at once on the same data directory end up with the same key.
-On filesystems without hard links (FAT, exFAT, some network mounts: the link fails with
-`ENOTSUP`, `EOPNOTSUPP`, `ENOSYS` or `EPERM`) it is created with an exclusive create instead; any
-other link error is reported as it is. A process that finds the key still being written waits
-briefly, and creates the key itself if the other process gives up and removes the file.
+The key is created with an exclusive create, so an existing key is never replaced. Running two
+servers on one data directory is not supported: if two start at the same moment, the second one
+may fail to start with an error about `secret.key`, and starting it again works.
 
 Subsonic credentials arrive in the query string (`p`, `t`, `s`, `apiKey`). Request logs record
 only the path, never the query string, so they never contain credentials.

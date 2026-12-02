@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,7 +14,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -698,43 +698,6 @@ func TestGeneratorMinLenInSync(t *testing.T) {
 	}
 }
 
-func TestLoadKeyConcurrent(t *testing.T) {
-	ctx := context.Background()
-	_, db, _ := newTest(t)
-	path := filepath.Join(t.TempDir(), KeyFile)
-	var created atomic.Int32
-	var wg sync.WaitGroup
-	svcs := make([]*Service, 8)
-	for i := range svcs {
-		svcs[i] = New(db, WithParams(cheap))
-		wg.Go(func() {
-			c, err := svcs[i].LoadKey(ctx, path)
-			if err != nil {
-				t.Error(err)
-			}
-			if c {
-				created.Add(1)
-			}
-		})
-	}
-	wg.Wait()
-	if created.Load() != 1 {
-		t.Fatalf("%d processes created the key", created.Load())
-	}
-	// All of them use the same key: what one encrypts, another decrypts.
-	u := mustUser(t, svcs[0], "kim", false)
-	p, _, err := svcs[0].CreateAppPassword(ctx, u.ID, "app")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, secrets, _ := svcs[7].AppPasswordSecrets(ctx, "kim"); len(secrets) != 1 || secrets[0].Secret != p {
-		t.Fatalf("keys differ: %+v", secrets)
-	}
-	if entries, _ := os.ReadDir(filepath.Dir(path)); len(entries) != 1 {
-		t.Fatalf("temporary files left: %v", entries)
-	}
-}
-
 func TestAppPasswordKeyLossIsLogged(t *testing.T) {
 	ctx := context.Background()
 	var logs bytes.Buffer
@@ -859,41 +822,6 @@ func TestUndecodableSessionRow(t *testing.T) {
 	}
 }
 
-// Without hard links (FAT, exFAT, some network mounts), the key is created in place instead.
-func TestLoadKeyWithoutHardLinks(t *testing.T) {
-	ctx := context.Background()
-	defer func(f func(string, string) error) { linkFile = f }(linkFile)
-	linkFile = func(oldname, newname string) error {
-		return &os.LinkError{Op: "link", Old: oldname, New: newname, Err: syscall.ENOTSUP}
-	}
-	_, db, _ := newTest(t)
-	dir := t.TempDir()
-	path := filepath.Join(dir, KeyFile)
-	var created atomic.Int32
-	var wg sync.WaitGroup
-	for range 8 {
-		wg.Go(func() {
-			c, err := New(db, WithParams(cheap)).LoadKey(ctx, path)
-			if err != nil {
-				t.Error(err)
-			}
-			if c {
-				created.Add(1)
-			}
-		})
-	}
-	wg.Wait()
-	if created.Load() != 1 {
-		t.Fatalf("%d processes created the key", created.Load())
-	}
-	if fi, err := os.Stat(path); err != nil || fi.Size() != 32 || fi.Mode().Perm() != 0o600 {
-		t.Fatalf("key file: %v %v", fi, err)
-	}
-	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
-		t.Fatalf("temporary files left: %v", entries)
-	}
-}
-
 func TestUndecryptableWarnedOnce(t *testing.T) {
 	ctx := context.Background()
 	var logs bytes.Buffer
@@ -941,55 +869,6 @@ func TestSessionWriterHonestInterfaces(t *testing.T) {
 	}
 }
 
-// Only "hard links are not supported" errors fall back to creating the key in place.
-func TestLoadKeyLinkFailure(t *testing.T) {
-	ctx := context.Background()
-	defer func(f func(string, string) error) { linkFile = f }(linkFile)
-	linkFile = func(oldname, newname string) error {
-		return &os.LinkError{Op: "link", Old: oldname, New: newname, Err: syscall.ENOSPC}
-	}
-	_, db, _ := newTest(t)
-	dir := t.TempDir()
-	_, err := New(db, WithParams(cheap)).LoadKey(ctx, filepath.Join(dir, KeyFile))
-	if !errors.Is(err, syscall.ENOSPC) {
-		t.Fatalf("err = %v, want the link error", err)
-	}
-	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
-		t.Fatalf("files left: %v", entries)
-	}
-	for _, e := range []error{syscall.ENOTSUP, syscall.EOPNOTSUPP, syscall.ENOSYS, syscall.EPERM} {
-		if !linksUnsupported(&os.LinkError{Err: e}) {
-			t.Errorf("%v not treated as unsupported", e)
-		}
-	}
-	for _, e := range []error{syscall.ENOSPC, syscall.EACCES, syscall.ENOENT} {
-		if linksUnsupported(&os.LinkError{Err: e}) {
-			t.Errorf("%v treated as unsupported", e)
-		}
-	}
-}
-
-// If the process that created the key file fails and removes it, the waiting one creates it.
-func TestLoadKeyCreatorGivesUp(t *testing.T) {
-	ctx := context.Background()
-	_, db, _ := newTest(t)
-	path := filepath.Join(t.TempDir(), KeyFile)
-	if err := os.WriteFile(path, nil, 0o600); err != nil { // half-written by another process
-		t.Fatal(err)
-	}
-	go func() {
-		time.Sleep(120 * time.Millisecond)
-		_ = os.Remove(path) // ...which then fails and cleans up
-	}()
-	created, err := New(db, WithParams(cheap)).LoadKey(ctx, path)
-	if err != nil || !created {
-		t.Fatalf("LoadKey = %v, %v", created, err)
-	}
-	if fi, err := os.Stat(path); err != nil || fi.Size() != 32 {
-		t.Fatalf("key file: %v %v", fi, err)
-	}
-}
-
 // UpdateUser changes every field or none.
 func TestUpdateUserAtomic(t *testing.T) {
 	ctx := context.Background()
@@ -1024,3 +903,18 @@ func TestUpdateUserAtomic(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// createKey never replaces an existing key, even one written between LoadKey's read and create.
+func TestCreateKeyExclusive(t *testing.T) {
+	path := filepath.Join(t.TempDir(), KeyFile)
+	first, err := createKey(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := createKey(path); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("second create err = %v, want fs.ErrExist", err)
+	}
+	if got, _ := os.ReadFile(path); !bytes.Equal(got, first) {
+		t.Fatal("the key was replaced")
+	}
+}
