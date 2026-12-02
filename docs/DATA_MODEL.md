@@ -273,6 +273,7 @@ scan(root):
   workers: parse(path) -> TrackInfo   (tags + tech + art hash; errors logged, file skipped)
   writer:  batch upsert 500/tx (resolve artist/genre ids, compute group_key, upsert album)
   delete tracks where path ∈ known − seen
+    (skipped, with a scan error, when the root is missing, or empty while it has tracks)
   recompute album aggregates for touched albums; GC albums/artists/genres/artwork with no refs
   refresh FTS for touched rows; bump kv.system_update_id; emit library.changed
 ```

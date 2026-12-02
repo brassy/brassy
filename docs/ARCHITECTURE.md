@@ -90,6 +90,10 @@ flowchart TB
 - Walks the music dirs with `filepath.WalkDir` and a worker pool of size `GOMAXPROCS` for tag parsing.
 - **Incremental:** it compares `(path, size, mtime)` with the DB and only parses new or changed
   files. Deleted files are pruned, and orphaned albums and artists are garbage-collected.
+- **Missing roots:** a music folder that is missing, or empty although the library has tracks from it
+  (an unmounted drive or share), is skipped with a scan error and keeps its tracks, so their stars,
+  play counts and playlist entries survive. A folder the scan can't read (permissions, I/O errors) keeps its tracks too.
+  A missing subfolder of a present folder is a real deletion.
 - **Watch mode:** fsnotify watches every directory. Events are debounced (about 2 s) and rescan only
   the affected directories. If fsnotify isn't reliable (NFS/SMB), it falls back to a periodic full scan.
 - Reads tags, technical info (codec, sample rate, bit depth, channels, duration, bitrate),

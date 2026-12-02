@@ -44,6 +44,9 @@ type Root struct {
 	Path    string `json:"path"`
 	Name    string `json:"name"`
 	Enabled bool   `json:"enabled"`
+	// Available is false while the folder is missing, or empty although it has tracks,
+	// as with an unmounted drive or network share.
+	Available bool `json:"available"`
 }
 
 // ScanError records a file that could not be parsed.
@@ -74,6 +77,9 @@ type Scanner struct {
 	bus  *events.Bus
 	log  zerolog.Logger
 	opts Options
+
+	// afterWalk, if set, runs after a root's walk and before missing files are pruned (tests only).
+	afterWalk func()
 
 	scanMu sync.Mutex // one scan at a time
 
@@ -165,22 +171,69 @@ func (s *Scanner) RemoveRoot(ctx context.Context, id int64) error {
 	return err
 }
 
-// Roots lists the library roots.
+// Roots lists the library roots. It reads the database only; Available is not set.
 func (s *Scanner) Roots(ctx context.Context) ([]Root, error) {
-	rows, err := s.db.R.QueryContext(ctx, `SELECT id, path, name, enabled FROM library_root ORDER BY path`)
+	roots, _, err := s.rootsWithCounts(ctx)
+	return roots, err
+}
+
+// RootsWithAvailability lists the library roots with Available set. It probes the file
+// system, which can block on an unreachable network share, so use it only where the
+// answer is shown.
+func (s *Scanner) RootsWithAvailability(ctx context.Context) ([]Root, error) {
+	roots, counts, err := s.rootsWithCounts(ctx)
 	if err != nil {
 		return nil, err
 	}
+	for i := range roots {
+		roots[i].Available = rootAvailable(roots[i].Path, counts[i])
+	}
+	return roots, nil
+}
+
+func (s *Scanner) rootsWithCounts(ctx context.Context) ([]Root, []int, error) {
+	rows, err := s.db.R.QueryContext(ctx, `SELECT r.id, r.path, r.name, r.enabled,
+		(SELECT COUNT(*) FROM track t WHERE t.root_id = r.id) FROM library_root r ORDER BY r.path`)
+	if err != nil {
+		return nil, nil, err
+	}
 	defer rows.Close()
 	var out []Root
+	var counts []int
 	for rows.Next() {
 		var r Root
-		if err := rows.Scan(&r.ID, &r.Path, &r.Name, &r.Enabled); err != nil {
-			return nil, err
+		var n int
+		if err := rows.Scan(&r.ID, &r.Path, &r.Name, &r.Enabled, &n); err != nil {
+			return nil, nil, err
 		}
 		out = append(out, r)
+		counts = append(counts, n)
 	}
-	return out, rows.Err()
+	return out, counts, rows.Err()
+}
+
+// ErrRootUnavailable is returned when a music folder is missing, or is empty although the
+// library has tracks from it. Its tracks are kept, because the folder is most likely an
+// unmounted drive or share.
+var ErrRootUnavailable = errors.New("music folder is missing or empty")
+
+// rootAvailable reports whether the folder at path can be scanned. A folder with no entries
+// counts as unavailable when the library already has tracks from it.
+func rootAvailable(path string, tracks int) bool {
+	fi, err := os.Stat(path)
+	if err != nil || !fi.IsDir() {
+		return false
+	}
+	if tracks == 0 {
+		return true
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	_, err = f.ReadDir(1)
+	return err == nil
 }
 
 // ErrBusy is returned by TryScanAll when a scan is already running.
@@ -242,6 +295,9 @@ func (s *Scanner) ScanDirs(ctx context.Context, r Root, dirs []string) error {
 	s.updateStatus(func(st *Status) { *st = Status{Running: true, StartedAt: &now} }, true)
 	changed, err := s.scanRoot(ctx, r, dirs, false)
 	s.finish(ctx, changed)
+	if errors.Is(err, ErrRootUnavailable) {
+		err = fmt.Errorf("%s: %w", r.Path, err)
+	}
 	return err
 }
 
@@ -294,6 +350,14 @@ type parsed struct {
 
 // scanRoot scans root (or only the given subdirectories) and reports whether anything changed.
 func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full bool) (bool, error) {
+	var rootTracks int
+	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM track WHERE root_id = ?`, root.ID).Scan(&rootTracks); err != nil {
+		return false, err
+	}
+	if !rootAvailable(root.Path, rootTracks) {
+		s.addError(root.Path, ErrRootUnavailable)
+		return false, ErrRootUnavailable
+	}
 	if len(dirs) == 0 {
 		dirs = []string{root.Path}
 	}
@@ -324,9 +388,10 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 
 	var walkErr error
 	var playlistFiles []string // written by the walk, read once the writer is done
+	var unreadable []string    // folders and archives the walk could not read, likewise
 	go func() {
 		defer close(jobs)
-		walkErr = s.walk(ctx, root, dirs, known, full, jobs, folderArt, &playlistFiles)
+		walkErr = s.walk(ctx, root, dirs, known, full, jobs, folderArt, &playlistFiles, &unreadable)
 	}()
 	go func() {
 		wg.Wait()
@@ -339,9 +404,19 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 		return w.changed, errors.Join(walkErr, writeErr, ctx.Err())
 	}
 
+	// The folder may have gone while walking, e.g. a share dropping: its files would
+	// then count as deleted. Keep the tracks written so far.
+	if s.afterWalk != nil {
+		s.afterWalk()
+	}
+	if !rootAvailable(root.Path, rootTracks) {
+		s.addError(root.Path, ErrRootUnavailable)
+		// Finalize what was written, but prune nothing.
+		return w.changed, errors.Join(ErrRootUnavailable, w.finish(ctx, nil))
+	}
 	var missing []int64
-	for _, k := range known {
-		if !k.seen {
+	for p, k := range known {
+		if !k.seen && !under(p, unreadable) {
 			missing = append(missing, k.id)
 		}
 	}
@@ -387,6 +462,18 @@ func (s *Scanner) loadKnown(ctx context.Context, root Root, dirs []string) (map[
 	return known, nil
 }
 
+// under reports whether p is one of the dirs or inside one. dirs are as the walk saw
+// them; p is a stored path.
+func under(p string, dirs []string) bool {
+	for _, d := range dirs {
+		d = normPath(d)
+		if p == d || strings.HasPrefix(p, d+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
 // skipDir reports directories that never contain music.
 func skipDir(name string) bool {
 	return strings.HasPrefix(name, ".") || name == "@eaDir" || name == "#recycle" || name == "$RECYCLE.BIN"
@@ -397,7 +484,7 @@ func skipFile(name string) bool {
 }
 
 func (s *Scanner) walk(ctx context.Context, root Root, dirs []string, known map[string]*knownFile, full bool,
-	jobs chan<- fileJob, folderArt *folderArtCache, playlists *[]string) error {
+	jobs chan<- fileJob, folderArt *folderArtCache, playlists, unreadable *[]string) error {
 	for _, dir := range dirs {
 		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 			if ctx.Err() != nil {
@@ -408,6 +495,8 @@ func (s *Scanner) walk(ctx context.Context, root Root, dirs []string, known map[
 					return nil
 				}
 				s.addError(p, err)
+				// Files below a folder that could not be read are not deleted files.
+				*unreadable = append(*unreadable, p)
 				if d != nil && d.IsDir() {
 					return fs.SkipDir
 				}
@@ -428,7 +517,7 @@ func (s *Scanner) walk(ctx context.Context, root Root, dirs []string, known map[
 				return nil
 			}
 			if zipfs.IsZip(name) && d.Type().IsRegular() {
-				return s.walkZip(ctx, root, p, d, known, full, jobs, folderArt)
+				return s.walkZip(ctx, root, p, d, known, full, jobs, folderArt, unreadable)
 			}
 			if isPlaylistFile(name) {
 				if d.Type().IsRegular() {
@@ -484,18 +573,20 @@ func (s *Scanner) queue(ctx context.Context, root Root, p string, size, mtime in
 // has been extracted there, so only the folder is scanned. Entries take the
 // archive's modification time, so an unchanged archive is not read again.
 func (s *Scanner) walkZip(ctx context.Context, root Root, p string, d fs.DirEntry, known map[string]*knownFile,
-	full bool, jobs chan<- fileJob, folderArt *folderArtCache) error {
+	full bool, jobs chan<- fileJob, folderArt *folderArtCache, unreadable *[]string) error {
 	if st, err := os.Stat(strings.TrimSuffix(p, filepath.Ext(p))); err == nil && st.IsDir() {
 		return nil
 	}
 	info, err := d.Info()
 	if err != nil {
 		s.addError(p, err)
+		*unreadable = append(*unreadable, p)
 		return nil
 	}
 	entries, err := zipfs.List(p)
 	if err != nil {
 		s.addError(p, err)
+		*unreadable = append(*unreadable, p)
 		return nil
 	}
 	for _, e := range entries {

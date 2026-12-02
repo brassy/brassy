@@ -2,10 +2,12 @@ package scanner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -319,5 +321,178 @@ func TestGroupKey(t *testing.T) {
 	}
 	if got := minimalDirs([]string{"/a/b", "/a", "/c", "/a/b/c"}); len(got) != 2 {
 		t.Errorf("minimalDirs = %v", got)
+	}
+}
+
+func TestMissingRootKeepsTracks(t *testing.T) {
+	ctx := context.Background()
+	for _, replace := range []string{"missing", "empty"} {
+		t.Run(replace, func(t *testing.T) {
+			e := newEnv(t)
+			makeTrack(t, filepath.Join(e.dir, "A", "Album", "01.flac"), map[string]string{"title": "One", "artist": "A", "album": "Album"})
+			makeTrack(t, filepath.Join(e.dir, "A", "Album", "02.flac"), map[string]string{"title": "Two", "artist": "A", "album": "Album"})
+			if err := e.sc.ScanAll(ctx, false); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.db.W.Exec(`INSERT INTO track_stats(track_id, play_count, starred_at) SELECT id, 3, 1 FROM track WHERE title = 'One'`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.db.W.Exec(`INSERT INTO playlist(id, name, created_at, updated_at) VALUES(1, 'P', 1, 1);
+				INSERT INTO playlist_item(playlist_id, position, track_id) SELECT 1, 0, id FROM track WHERE title = 'One'`); err != nil {
+				t.Fatal(err)
+			}
+
+			away := e.dir + ".away"
+			if err := os.Rename(e.dir, away); err != nil {
+				t.Fatal(err)
+			}
+			if replace == "empty" {
+				if err := os.Mkdir(e.dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := e.sc.ScanAll(ctx, false)
+			if !errors.Is(err, ErrRootUnavailable) {
+				t.Fatalf("scan error = %v, want ErrRootUnavailable", err)
+			}
+			if st := e.sc.Status(); len(st.Errors) != 1 || st.Removed != 0 {
+				t.Errorf("status = %+v", st)
+			}
+			if n := e.count(t, "track"); n != 2 {
+				t.Errorf("tracks = %d, want 2", n)
+			}
+			if n := e.count(t, "album"); n != 1 {
+				t.Errorf("albums = %d, want 1", n)
+			}
+			if n := e.count(t, "track_stats WHERE starred_at IS NOT NULL"); n != 1 {
+				t.Errorf("starred = %d, want 1", n)
+			}
+			if n := e.count(t, "playlist_item"); n != 1 {
+				t.Errorf("playlist items = %d, want 1", n)
+			}
+			roots, err := e.sc.RootsWithAvailability(ctx)
+			if err != nil || len(roots) != 1 || roots[0].Available {
+				t.Errorf("roots = %+v, %v; want available false", roots, err)
+			}
+			// A directory-limited rescan, as the watcher does, is refused too.
+			if err := e.sc.ScanDirs(ctx, roots[0], []string{filepath.Join(e.dir, "A")}); !errors.Is(err, ErrRootUnavailable) {
+				t.Errorf("ScanDirs error = %v", err)
+			}
+
+			// Back in place: nothing changed.
+			if err := os.RemoveAll(e.dir); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(away, e.dir); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.sc.ScanAll(ctx, false); err != nil {
+				t.Fatal(err)
+			}
+			if st := e.sc.Status(); st.Added+st.Updated+st.Removed != 0 {
+				t.Errorf("status after restore = %+v", st)
+			}
+			if roots, _ := e.sc.RootsWithAvailability(ctx); len(roots) != 1 || !roots[0].Available {
+				t.Errorf("roots after restore = %+v", roots)
+			}
+		})
+	}
+}
+
+func TestEmptyNewRootScans(t *testing.T) {
+	e := newEnv(t)
+	if err := e.sc.ScanAll(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	roots, err := e.sc.RootsWithAvailability(context.Background())
+	if err != nil || len(roots) != 1 || !roots[0].Available {
+		t.Errorf("roots = %+v, %v; want available", roots, err)
+	}
+}
+
+func TestMissingSubfolderRemovesTracks(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	makeTrack(t, filepath.Join(e.dir, "A", "01.flac"), map[string]string{"title": "One", "album": "X"})
+	makeTrack(t, filepath.Join(e.dir, "B", "01.flac"), map[string]string{"title": "Two", "album": "Y"})
+	if err := e.sc.ScanAll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(e.dir, "A")); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.sc.ScanAll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, "track"); n != 1 {
+		t.Errorf("tracks = %d, want 1", n)
+	}
+}
+
+func TestRootGoneDuringScanKeepsTracks(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	makeTrack(t, filepath.Join(e.dir, "A", "01.flac"), map[string]string{"title": "One", "album": "X"})
+	makeTrack(t, filepath.Join(e.dir, "A", "02.flac"), map[string]string{"title": "Two", "album": "X"})
+	if err := e.sc.ScanAll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	// The share drops after the walk: one file is gone, one is new, and the root is empty.
+	makeTrack(t, filepath.Join(e.dir, "A", "03.flac"), map[string]string{"title": "Three", "album": "X"})
+	e.sc.afterWalk = func() {
+		_ = os.RemoveAll(e.dir)
+		_ = os.Mkdir(e.dir, 0o755)
+	}
+	if err := os.Remove(filepath.Join(e.dir, "A", "02.flac")); err != nil {
+		t.Fatal(err)
+	}
+	updateID, _ := store.SystemUpdateID(ctx, e.db.R)
+	err := e.sc.ScanAll(ctx, false)
+	e.sc.afterWalk = nil
+	if !errors.Is(err, ErrRootUnavailable) {
+		t.Fatalf("scan error = %v, want ErrRootUnavailable", err)
+	}
+	if n := e.count(t, "track"); n != 3 {
+		t.Errorf("tracks = %d, want 3", n)
+	}
+	// What was written is finalized.
+	var tracks int
+	if err := e.db.R.QueryRow(`SELECT track_count FROM album WHERE title = 'X'`).Scan(&tracks); err != nil || tracks != 3 {
+		t.Errorf("album track_count = %d, %v; want 3", tracks, err)
+	}
+	if id, _ := store.SystemUpdateID(ctx, e.db.R); id == updateID {
+		t.Errorf("update id not bumped")
+	}
+}
+
+func TestUnreadableFolderKeepsTracks(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs permissions to be enforced")
+	}
+	e := newEnv(t)
+	ctx := context.Background()
+	makeTrack(t, filepath.Join(e.dir, "A", "01.flac"), map[string]string{"title": "One", "album": "X"})
+	makeTrack(t, filepath.Join(e.dir, "B", "01.flac"), map[string]string{"title": "Two", "album": "Y"})
+	makeTrack(t, filepath.Join(e.dir, "BB", "01.flac"), map[string]string{"title": "Three", "album": "Z"})
+	if err := e.sc.ScanAll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	b := filepath.Join(e.dir, "B")
+	if err := os.Chmod(b, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(b, 0o755) })
+	// A sibling whose name starts the same is still pruned when really gone.
+	if err := os.RemoveAll(filepath.Join(e.dir, "BB")); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.sc.ScanAll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, "track"); n != 2 {
+		t.Errorf("tracks = %d, want 2 (B kept, BB pruned)", n)
+	}
+	if st := e.sc.Status(); len(st.Errors) != 1 || st.Errors[0].Path != b {
+		t.Errorf("errors = %+v", st.Errors)
 	}
 }

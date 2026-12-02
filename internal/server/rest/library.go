@@ -240,7 +240,7 @@ type Settings struct {
 }
 
 func (a *API) settings(r *http.Request) (*Settings, error) {
-	roots, err := a.Scanner.Roots(r.Context())
+	roots, err := a.Scanner.RootsWithAvailability(r.Context())
 	if err != nil {
 		return nil, err
 	}

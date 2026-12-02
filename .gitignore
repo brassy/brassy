@@ -46,3 +46,7 @@ config.yaml
 *.swp
 .claude/settings.local.json
 .claude/worktrees/
+
+# Local plans, handoffs and review logs
+sessions/
+reviews/
