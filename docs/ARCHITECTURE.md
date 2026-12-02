@@ -93,7 +93,8 @@ flowchart TB
 - **Missing roots:** a music folder that is missing, or empty although the library has tracks from it
   (an unmounted drive or share), is skipped with a scan error and keeps its tracks, so their stars,
   play counts and playlist entries survive. A folder the scan can't read (permissions, I/O errors) keeps its tracks too.
-  A missing subfolder of a present folder is a real deletion.
+  A missing subfolder of a present folder is a real deletion. A folder in `music_dirs` that
+  doesn't exist at start is registered anyway, with a warning, so musicd still starts.
 - **Watch mode:** fsnotify watches every directory of the switched-on music folders, and starts or
   stops watching a folder when it is added, removed, or switched on or off. Events are debounced (about 2 s) and
   rescan only the affected directories. If fsnotify isn't reliable (NFS/SMB), it falls back to a periodic full scan.

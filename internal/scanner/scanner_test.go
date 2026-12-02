@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -410,6 +411,45 @@ func TestEmptyNewRootScans(t *testing.T) {
 	roots, err := e.sc.RootsWithAvailability(context.Background())
 	if err != nil || len(roots) != 1 || !roots[0].Available {
 		t.Errorf("roots = %+v, %v; want available", roots, err)
+	}
+}
+
+func TestSyncRootsKeepsMissingFolder(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	later := filepath.Join(filepath.Dir(e.dir), "later")
+	if err := e.sc.SyncRoots(ctx, []string{e.dir, later}); err != nil {
+		t.Fatalf("SyncRoots with a missing folder: %v", err)
+	}
+	roots, err := e.sc.RootsWithAvailability(ctx)
+	if err != nil || len(roots) != 2 {
+		t.Fatalf("roots = %+v, %v", roots, err)
+	}
+	for _, r := range roots {
+		if want := r.Path != later; r.Available != want {
+			t.Errorf("%s available = %v, want %v", r.Path, r.Available, want)
+		}
+	}
+	if err := e.sc.ScanAll(ctx, false); !errors.Is(err, ErrRootUnavailable) {
+		t.Errorf("scan error = %v, want ErrRootUnavailable", err)
+	}
+
+	// Once mounted, the folder is scanned.
+	makeTrack(t, filepath.Join(later, "Album", "01.flac"), map[string]string{"title": "One", "album": "Album"})
+	if err := e.sc.ScanAll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, "track"); n != 1 {
+		t.Errorf("tracks = %d, want 1", n)
+	}
+
+	// A file is still refused, and so is a missing folder added in Settings.
+	file := filepath.Join(later, "Album", "01.flac")
+	if err := e.sc.SyncRoots(ctx, []string{file}); err == nil {
+		t.Error("SyncRoots accepted a file")
+	}
+	if _, err := e.sc.AddRoot(ctx, filepath.Join(later, "nope")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("AddRoot of a missing folder: %v", err)
 	}
 }
 

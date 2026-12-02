@@ -15,6 +15,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- musicd starts when a music folder given with `--music` or `music_dirs` doesn't exist, such as a
+  drive that mounts late. The folder shows as "Not found" in Settings, and the next rescan
+  after it is back picks it up.
 - Home no longer tells a user who isn't an admin to add a music folder in Settings, which only an
   admin can do. It asks them to ask an admin instead.
 

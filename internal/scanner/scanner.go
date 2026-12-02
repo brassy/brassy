@@ -127,10 +127,20 @@ func (s *Scanner) updateStatus(fn func(st *Status), force bool) {
 	}
 }
 
-// SyncRoots makes sure every directory in dirs has a library_root row.
+// SyncRoots makes sure every directory in dirs has a library_root row. A directory that
+// doesn't exist is registered anyway, with a warning: it may be a drive or share that isn't
+// mounted yet. It shows as unavailable, keeps its tracks, and the next scan after it is back reads it.
 func (s *Scanner) SyncRoots(ctx context.Context, dirs []string) error {
 	for _, d := range dirs {
-		if _, err := s.AddRoot(ctx, d); err != nil {
+		_, err := s.AddRoot(ctx, d)
+		if errors.Is(err, fs.ErrNotExist) {
+			var abs string
+			if abs, err = rootPath(d); err == nil {
+				s.log.Warn().Str("dir", abs).Msg("music folder not found; its tracks are kept until it is back")
+				_, err = s.insertRoot(ctx, abs)
+			}
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -139,11 +149,10 @@ func (s *Scanner) SyncRoots(ctx context.Context, dirs []string) error {
 
 // AddRoot registers a music folder. Adding an existing folder returns it unchanged.
 func (s *Scanner) AddRoot(ctx context.Context, dir string) (Root, error) {
-	abs, err := filepath.Abs(dir)
+	abs, err := rootPath(dir)
 	if err != nil {
 		return Root{}, err
 	}
-	abs = normPath(filepath.Clean(abs))
 	st, err := os.Stat(abs)
 	if err != nil {
 		return Root{}, fmt.Errorf("music folder %s: %w", abs, err)
@@ -151,8 +160,22 @@ func (s *Scanner) AddRoot(ctx context.Context, dir string) (Root, error) {
 	if !st.IsDir() {
 		return Root{}, fmt.Errorf("music folder %s is not a directory", abs)
 	}
+	return s.insertRoot(ctx, abs)
+}
+
+// rootPath returns the absolute, cleaned and normalised form of a music folder path.
+func rootPath(dir string) (string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	return normPath(filepath.Clean(abs)), nil
+}
+
+// insertRoot adds the library_root row for abs, or returns the existing one.
+func (s *Scanner) insertRoot(ctx context.Context, abs string) (Root, error) {
 	r := Root{Path: abs, Name: filepath.Base(abs), Enabled: true}
-	err = s.db.W.QueryRowContext(ctx, `INSERT INTO library_root(path, name) VALUES(?, ?)
+	err := s.db.W.QueryRowContext(ctx, `INSERT INTO library_root(path, name) VALUES(?, ?)
 		ON CONFLICT(path) DO UPDATE SET path = excluded.path RETURNING id, name, enabled`, r.Path, r.Name).
 		Scan(&r.ID, &r.Name, &r.Enabled)
 	if err != nil {

@@ -83,10 +83,10 @@ finds nothing and players can't be reached, even though the web UI works on `loc
 - **Nothing at all:** check that a music folder is set (`music_dirs`, `--music` or Settings) and
   that the user musicd runs as can read it. The systemd unit runs as the `musicd` user, and the
   container needs the folder mounted (`-v /path/to/music:/music:ro`).
-- **musicd doesn't start:** a folder given with `--music` or `music_dirs` must exist at start. A
-  drive or share that mounts late (after boot, for example) stops musicd with
-  `music folder …: no such file or directory`. Under systemd it starts again 5 seconds later; or
-  add the folder in Settings instead, where a missing folder only shows "Not found".
+- **A folder shows "Not found":** musicd can't see it, for example because a drive or share isn't
+  mounted, or a folder given with `--music` or `music_dirs` doesn't exist (the log says
+  `music folder not found`). Its tracks are kept. Once it is back, **Rescan** in Settings picks it
+  up, or the next periodic rescan does.
 - **Some files are missing:** Settings lists, for admins, the files the last scan couldn't read. Files in other formats,
   such as DSF, DFF, APE and WavPack, are not scanned yet.
 - **Changes on a network share don't show up:** shares often don't report changes to the watcher.
