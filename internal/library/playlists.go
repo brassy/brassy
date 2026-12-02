@@ -18,10 +18,10 @@ import (
 const MaxPlaylistTracks = 10000
 
 const playlistCols = `p.id, p.name, IFNULL(p.comment, ''), p.source_path IS NOT NULL, p.created_at, p.updated_at,
-	(SELECT COUNT(*) FROM playlist_item i WHERE i.playlist_id = p.id),
-	(SELECT IFNULL(SUM(t.duration_ms), 0) FROM playlist_item i JOIN track t ON t.id = i.track_id
+	(SELECT COUNT(*) FROM playlist_item i JOIN visible_track t ON t.id = i.track_id WHERE i.playlist_id = p.id),
+	(SELECT IFNULL(SUM(t.duration_ms), 0) FROM playlist_item i JOIN visible_track t ON t.id = i.track_id
 	  WHERE i.playlist_id = p.id),
-	(SELECT IFNULL(t.artwork_id, a.artwork_id) FROM playlist_item i JOIN track t ON t.id = i.track_id
+	(SELECT IFNULL(t.artwork_id, a.artwork_id) FROM playlist_item i JOIN visible_track t ON t.id = i.track_id
 	  LEFT JOIN album a ON a.id = t.album_id WHERE i.playlist_id = p.id ORDER BY i.position LIMIT 1)`
 
 func scanPlaylist(sc interface{ Scan(...any) error }) (PlaylistSummary, error) {

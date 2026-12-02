@@ -532,3 +532,28 @@ func TestSystem(t *testing.T) {
 		t.Error("license")
 	}
 }
+
+// The albums of a switched-off music folder are left out of lists, search and lookups.
+func TestSwitchedOffFolderHidden(t *testing.T) {
+	s := newTestServer(t, func(_ *API, db *store.DB) {
+		for _, q := range []string{
+			`INSERT INTO library_root(id, path, name, enabled) VALUES (2, '/path/to/off', 'off', 0)`,
+			`UPDATE track SET root_id = 2 WHERE album_id = 2`,
+		} {
+			if _, err := db.W.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	albums := list(okResp(t, s.get("getAlbumList2", "type", "alphabeticalByName"))["albumList2"], "album")
+	if len(albums) != 1 || albums[0].(map[string]any)["id"] != "al-1" {
+		t.Errorf("album list: %v", albums)
+	}
+	if r := s.get("getAlbum", "id", "al-2"); errCode(r) != codeNotFound {
+		t.Errorf("hidden album: %v", r)
+	}
+	res := obj(okResp(t, s.get("search3", "query", "album")), "searchResult3")
+	if found := list(res, "album"); len(found) != 1 || found[0].(map[string]any)["id"] != "al-1" {
+		t.Errorf("search: %v", res)
+	}
+}

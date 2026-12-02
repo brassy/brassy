@@ -275,3 +275,34 @@ func TestBrowsePlaylists(t *testing.T) {
 		}
 	}
 }
+
+// The albums of a switched-off music folder are left out of every container.
+func TestBrowseHidesSwitchedOffFolder(t *testing.T) {
+	e := newEnv(t)
+	seed(t, e)
+	for _, q := range []string{
+		`INSERT INTO library_root(id, path, name, enabled) VALUES (2, '/path/to/off', 'Off', 0)`,
+		`UPDATE track SET root_id = 2 WHERE album_id = 2`,
+	} {
+		if _, err := e.db.W.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct{ id, want string }{
+		{"albums", "al:1"},
+		{"recent", "al:1"},
+		{"artists", "ar:1 ar:3"},
+		{"albumartists", "aa:1"},
+		{"genres", "g:1"},
+		{"decades", "d:1990"},
+		{"folders", "f:1"},
+		{"f:1", "f:1/Band"},
+	} {
+		if got := e.children(t, c.id).ids(); got != c.want {
+			t.Errorf("children of %s = %q, want %q", c.id, got, c.want)
+		}
+	}
+	if _, err := e.browse(t, "al:2", "BrowseMetadata", 0, 0); err == nil {
+		t.Error("hidden album al:2 has metadata")
+	}
+}

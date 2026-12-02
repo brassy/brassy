@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -494,5 +495,119 @@ func TestUnreadableFolderKeepsTracks(t *testing.T) {
 	}
 	if st := e.sc.Status(); len(st.Errors) != 1 || st.Errors[0].Path != b {
 		t.Errorf("errors = %+v", st.Errors)
+	}
+}
+
+// An album that spans an enabled and a switched-off music folder counts only the tracks of
+// the enabled one. An album whose tracks are all in the switched-off folder drops to zero but
+// is not collected, nor are its artist, genre and artwork, so switching the folder back on
+// restores them.
+func TestAlbumAggregatesCountVisibleTracks(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.W.Exec(q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO library_root(id, path, name) VALUES (1, '/a', 'A'), (2, '/b', 'B')`)
+	exec(`INSERT INTO artwork(id, hash, source, mime) VALUES
+		(1, 'h1', 'folder', 'image/jpeg'), (2, 'h2', 'folder', 'image/jpeg'), (3, 'h3', 'folder', 'image/jpeg')`)
+	exec(`INSERT INTO album(id, title, sort_title, album_artist, group_key, added_at, updated_at) VALUES
+		(1, 'Split', 'Split', 'X', 'k1', 0, 0), (2, 'Gone', 'Gone', 'Hidden', 'k2', 0, 0)`)
+	exec(`INSERT INTO artist(id, name, sort_name, name_key) VALUES (1, 'Hidden', 'Hidden', 'hidden')`)
+	exec(`INSERT INTO album_artist(album_id, artist_id, position) VALUES (2, 1, 0)`)
+	exec(`INSERT INTO genre(id, name, name_key) VALUES (1, 'Rock', 'rock')`)
+	for _, tr := range []struct{ id, root, album, disc, year, depth, art int }{
+		{1, 2, 1, 1, 1990, 24, 1}, // hidden: first disc, earliest year, hi-res, first artwork
+		{2, 1, 1, 2, 2001, 16, 2},
+		{3, 1, 1, 2, 2002, 16, 2},
+		{4, 2, 2, 1, 1995, 16, 3}, // album 2 is all in the switched-off folder
+		{5, 2, 2, 1, 1995, 16, 3},
+	} {
+		exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, album_id, title, artist, track_no, disc_no, year,
+			duration_ms, codec, container, mime, sample_rate, bit_depth, lossless, artwork_id, added_at, updated_at)
+			VALUES (?, ?, ?, '', 1, 0, ?, 't', 'X', 1, ?, ?, 60000, 'flac', 'flac', 'audio/flac', 96000, ?, 1, ?, ?, 0)`,
+			tr.id, tr.root, fmt.Sprintf("/%d/%d.flac", tr.root, tr.id), tr.album, tr.disc, tr.year, tr.depth, tr.art, tr.id)
+	}
+	exec(`INSERT INTO track_artist(track_id, artist_id, role, position) VALUES (4, 1, 'artist', 0), (5, 1, 'artist', 0)`)
+	exec(`INSERT INTO track_genre(track_id, genre_id) VALUES (4, 1)`)
+	finalizeAll := func() {
+		t.Helper()
+		if err := db.InTx(ctx, func(tx *sql.Tx) error { return finalize(ctx, tx, nil) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type agg struct {
+		tracks, discs, year int
+		duration, added     int64
+		art                 sql.NullInt64
+		format              string
+	}
+	read := func(id int) agg {
+		t.Helper()
+		var a agg
+		if err := db.R.QueryRow(`SELECT track_count, disc_count, IFNULL(year, 0), duration_ms, added_at, artwork_id,
+			IFNULL(best_format, '') FROM album WHERE id = ?`, id).Scan(&a.tracks, &a.discs, &a.year, &a.duration, &a.added,
+			&a.art, &a.format); err != nil {
+			t.Fatalf("album %d: %v", id, err)
+		}
+		return a
+	}
+	count := func(q string) int {
+		t.Helper()
+		var n int
+		if err := db.R.QueryRow(q).Scan(&n); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		return n
+	}
+	art := func(id int64) sql.NullInt64 { return sql.NullInt64{Int64: id, Valid: true} }
+
+	exec(`UPDATE library_root SET enabled = 0 WHERE id = 2`)
+	finalizeAll()
+	if got, want := read(1), (agg{2, 2, 2001, 120000, 2, art(2), "FLAC 16/96"}); got != want {
+		t.Errorf("album 1 switched off: %+v, want %+v", got, want)
+	}
+	if got, want := read(2), (agg{0, 1, 0, 0, 0, sql.NullInt64{}, ""}); got != want {
+		t.Errorf("album 2 switched off: %+v, want %+v", got, want)
+	}
+	for q, want := range map[string]int{
+		`SELECT COUNT(*) FROM track`:                       5,
+		`SELECT COUNT(*) FROM album WHERE id = 2`:          1,
+		`SELECT COUNT(*) FROM artist WHERE id = 1`:         1,
+		`SELECT COUNT(*) FROM genre WHERE id = 1`:          1,
+		`SELECT COUNT(*) FROM artwork WHERE id = 3`:        1,
+		`SELECT COUNT(*) FROM visible_album WHERE id = 2`:  0,
+		`SELECT COUNT(*) FROM visible_artist WHERE id = 1`: 0,
+		`SELECT COUNT(*) FROM artist_fts WHERE rowid = 1`:  1,
+		`SELECT COUNT(*) FROM album_fts WHERE rowid = 2`:   1,
+	} {
+		if got := count(q); got != want {
+			t.Errorf("switched off: %s = %d, want %d", q, got, want)
+		}
+	}
+
+	exec(`UPDATE library_root SET enabled = 1 WHERE id = 2`)
+	finalizeAll()
+	if got, want := read(1), (agg{3, 2, 1990, 180000, 1, art(1), "FLAC 24/96"}); got != want {
+		t.Errorf("album 1 switched on: %+v, want %+v", got, want)
+	}
+	if got, want := read(2), (agg{2, 1, 1995, 120000, 4, art(3), "FLAC 16/96"}); got != want {
+		t.Errorf("album 2 switched on: %+v, want %+v", got, want)
+	}
+	for q, want := range map[string]int{
+		`SELECT COUNT(*) FROM visible_album WHERE id = 2`:                                                      1,
+		`SELECT COUNT(*) FROM visible_artist WHERE id = 1`:                                                     1,
+		`SELECT COUNT(*) FROM track_genre tg JOIN visible_track t ON t.id = tg.track_id WHERE tg.genre_id = 1`: 1,
+	} {
+		if got := count(q); got != want {
+			t.Errorf("switched on: %s = %d, want %d", q, got, want)
+		}
 	}
 }

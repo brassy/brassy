@@ -219,6 +219,34 @@ CREATE TABLE app_password (
 CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL); -- system_update_id, schema info, etc.
 ```
 
+## Visible rows
+
+A music folder whose `library_root.enabled` is 0 is switched off. Its tracks stay in the database,
+with their stars, ratings, play counts, history and playlist and queue entries, but clients don't
+see them. Three views (migration 00008) define what clients see:
+
+```sql
+CREATE VIEW visible_track AS   -- tracks of enabled music folders
+  SELECT t.* FROM track t JOIN library_root r ON r.id = t.root_id WHERE r.enabled = 1;
+CREATE VIEW visible_album AS   -- albums with at least one visible track
+  SELECT a.* FROM album a WHERE EXISTS (SELECT 1 FROM visible_track t WHERE t.album_id = a.id);
+CREATE VIEW visible_artist AS  -- artists of a visible track or a visible album
+  SELECT ar.* FROM artist ar
+  WHERE EXISTS (SELECT 1 FROM track_artist ta JOIN visible_track t ON t.id = ta.track_id WHERE ta.artist_id = ar.id)
+     OR EXISTS (SELECT 1 FROM album_artist aa JOIN visible_album a ON a.id = aa.album_id WHERE aa.artist_id = ar.id);
+```
+
+- Every read in `internal/library` goes through these views: lists, search, genres, decades,
+  stats (but not the last scan time, which counts every folder), the folder browser, stars and ratings, play history, the artwork of a track, album or
+  artist, and the file a stream serves. Looking up, starring or rating a hidden track, album or
+  artist fails with "not found", and a play of a hidden track is not recorded. A playlist's
+  tracks, count and duration include only its visible entries.
+- Album aggregates (`track_count`, `duration_ms`, `year`, `artwork_id`, `best_format`, …) count
+  only visible tracks, so an album split between an enabled and a switched-off folder shows what
+  can be played. They are recomputed when the scanner finalizes.
+- The scanner writes, deletes and collects garbage on the base tables, so the rows of a
+  switched-off folder are never removed for being hidden.
+
 ## Tag mapping
 
 | Field | Vorbis (FLAC/OGG/Opus) | ID3v2 (MP3/AIFF/WAV/DSF) | MP4 (AAC/ALAC) |
