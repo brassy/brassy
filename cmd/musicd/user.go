@@ -126,7 +126,7 @@ func runUser(ctx context.Context, args []string, uio userIO, environ []string) e
 		if err != nil {
 			return err
 		}
-		if err := svc.SetPassword(ctx, u.ID, pw, ""); err != nil {
+		if err := svc.SetPassword(ctx, u.ID, pw, 0); err != nil {
 			return userError(err)
 		}
 		fmt.Fprintf(uio.stdout, "Changed the password of %q and signed out all of its sessions.\n", u.Username)

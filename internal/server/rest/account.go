@@ -10,28 +10,66 @@ import (
 
 type routeFunc func(level access, pattern string, fn func(w http.ResponseWriter, r *http.Request) error)
 
-// registerAuth mounts /auth, /me and /users (docs/AUTH.md, "API").
+// userHandler is a route that needs a logged-in user, which guard has already found.
+type userHandler func(w http.ResponseWriter, r *http.Request, p principal) error
+
+// registerAuth mounts /auth, /me and /users (docs/AUTH.md, "API"). With logins off, every route
+// but GET /auth/status answers errAuthOff.
 func (a *API) registerAuth(route routeFunc) {
+	on := a.whenAuthOn
+	user := func(level access, pattern string, fn userHandler) { route(level, pattern, a.withUser(fn)) }
+
 	route(accessPublic, "GET /auth/status", a.authStatus)
-	route(accessPublic, "POST /auth/setup", a.authSetup)
-	route(accessPublic, "POST /auth/login", a.authLogin)
-	route(accessPublic, "POST /auth/logout", a.authLogout)
+	route(accessPublic, "POST /auth/setup", on(a.authSetup))
+	route(accessPublic, "POST /auth/login", on(a.authLogin))
+	route(accessPublic, "POST /auth/logout", on(a.authLogout))
 
-	route(accessUser, "GET /me", a.me)
-	route(accessUser, "PUT /me/password", a.mePassword)
-	route(accessUser, "GET /me/sessions", a.meSessions)
-	route(accessUser, "DELETE /me/sessions/{id}", a.meDeleteSession)
-	route(accessUser, "GET /me/tokens", a.meTokens)
-	route(accessUser, "POST /me/tokens", a.meCreateToken)
-	route(accessUser, "DELETE /me/tokens/{id}", a.meDeleteToken)
-	route(accessUser, "GET /me/app-passwords", a.meAppPasswords)
-	route(accessUser, "POST /me/app-passwords", a.meCreateAppPassword)
-	route(accessUser, "DELETE /me/app-passwords/{id}", a.meDeleteAppPassword)
+	user(accessUser, "GET /me", a.me)
+	user(accessUser, "PUT /me/password", a.mePassword)
+	user(accessUser, "GET /me/sessions", a.meSessions)
+	user(accessUser, "DELETE /me/sessions/{id}", a.meDeleteSession)
+	user(accessUser, "GET /me/tokens", a.meTokens)
+	user(accessUser, "POST /me/tokens", a.meCreateToken)
+	user(accessUser, "DELETE /me/tokens/{id}", a.meDeleteToken)
+	user(accessUser, "GET /me/app-passwords", a.meAppPasswords)
+	user(accessUser, "POST /me/app-passwords", a.meCreateAppPassword)
+	user(accessUser, "DELETE /me/app-passwords/{id}", a.meDeleteAppPassword)
 
-	route(accessAdmin, "GET /users", a.users)
-	route(accessAdmin, "POST /users", a.createUser)
-	route(accessAdmin, "PUT /users/{id}", a.updateUser)
-	route(accessAdmin, "DELETE /users/{id}", a.deleteUser)
+	user(accessAdmin, "GET /users", a.users)
+	user(accessAdmin, "POST /users", a.createUser)
+	user(accessAdmin, "PUT /users/{id}", a.updateUser)
+	user(accessAdmin, "DELETE /users/{id}", a.deleteUser)
+}
+
+// whenAuthOn answers errAuthOff instead of calling fn while logins are off.
+func (a *API) whenAuthOn(fn func(w http.ResponseWriter, r *http.Request) error) func(w http.ResponseWriter, r *http.Request) error {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		if a.Auth == nil {
+			return errAuthOff
+		}
+		return fn(w, r)
+	}
+}
+
+// withUser calls fn with the logged-in user. guard lets only logged-in requests through to
+// user and admin routes; with logins off there is nobody to be, so they answer errAuthOff.
+func (a *API) withUser(fn userHandler) func(w http.ResponseWriter, r *http.Request) error {
+	return a.whenAuthOn(func(w http.ResponseWriter, r *http.Request) error {
+		p, ok := principalFrom(r.Context())
+		if !ok {
+			return errUnauthorized("log in first")
+		}
+		return fn(w, r, p)
+	})
+}
+
+// items wraps a list in the {"items": [...]} shape, converting each element with f.
+func items[T, J any](list []T, f func(T) J) map[string]any {
+	out := make([]J, 0, len(list))
+	for _, v := range list {
+		out = append(out, f(v))
+	}
+	return map[string]any{"items": out}
 }
 
 var errAuthOff = &apiError{http.StatusNotFound, "auth_disabled", "logins are turned off (auth.enabled is false)"}
@@ -89,9 +127,6 @@ type credentials struct {
 }
 
 func (a *API) authLogin(w http.ResponseWriter, r *http.Request) error {
-	if a.Auth == nil {
-		return errAuthOff
-	}
 	var in credentials
 	if err := decode(r, &in); err != nil {
 		return err
@@ -115,7 +150,7 @@ func (a *API) authLogin(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	a.Auth.Limiter.Succeed(ip, in.Username)
-	if err := a.Auth.Service.Login(ctx, u, r.UserAgent(), ip.String()); err != nil {
+	if err := a.Auth.startSession(w, r, u, ip); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -123,9 +158,6 @@ func (a *API) authLogin(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *API) authSetup(w http.ResponseWriter, r *http.Request) error {
-	if a.Auth == nil {
-		return errAuthOff
-	}
 	var in struct {
 		Code string `json:"code"`
 		credentials
@@ -153,49 +185,25 @@ func (a *API) authSetup(w http.ResponseWriter, r *http.Request) error {
 	}
 	a.Auth.Limiter.Succeed(ip, in.Username)
 	a.Auth.Log.Info().Str("ip", ip.String()).Msg("admin account created through the setup page")
-	if err := a.Auth.Service.Login(ctx, u, r.UserAgent(), ip.String()); err != nil {
+	if err := a.Auth.startSession(w, r, u, ip); err != nil {
 		return err
 	}
 	return ok(w, toUserJSON(u))
 }
 
 func (a *API) authLogout(w http.ResponseWriter, r *http.Request) error {
-	if a.Auth == nil {
-		return errAuthOff
-	}
-	if err := a.Auth.Service.Logout(r.Context()); err != nil {
+	if err := a.Auth.endSession(w, r); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 
-// current returns the logged-in user. Routes under /me are only reached with one, but with
-// logins off there is nobody to be.
-func (a *API) current(r *http.Request) (principal, error) {
-	if a.Auth == nil {
-		return principal{}, errAuthOff
-	}
-	p, ok := principalFrom(r.Context())
-	if !ok {
-		return principal{}, errUnauthorized("log in first")
-	}
-	return p, nil
-}
-
-func (a *API) me(w http.ResponseWriter, r *http.Request) error {
-	p, err := a.current(r)
-	if err != nil {
-		return err
-	}
+func (a *API) me(w http.ResponseWriter, r *http.Request, p principal) error {
 	return ok(w, toUserJSON(p.User))
 }
 
-func (a *API) mePassword(w http.ResponseWriter, r *http.Request) error {
-	p, err := a.current(r)
-	if err != nil {
-		return err
-	}
+func (a *API) mePassword(w http.ResponseWriter, r *http.Request, p principal) error {
 	var in struct {
 		Current string `json:"current"`
 		New     string `json:"new"`
@@ -209,7 +217,7 @@ func (a *API) mePassword(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	// Keep the session this request came with; a token request keeps none.
-	err = a.Auth.Service.ChangePassword(ctx, p.User.ID, in.Current, in.New, a.Auth.Service.CurrentSessionID(ctx))
+	err := a.Auth.Service.ChangePassword(ctx, p.User.ID, in.Current, in.New, p.SessionID)
 	if errors.Is(err, auth.ErrInvalidCredentials) {
 		// 403, not 401: the web UI treats any 401 as "logged out" and would leave the page.
 		a.Auth.failed(r, ip, p.User.Username, err, "wrong current password")
@@ -223,18 +231,13 @@ func (a *API) mePassword(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (a *API) meSessions(w http.ResponseWriter, r *http.Request) error {
-	p, err := a.current(r)
-	if err != nil {
-		return err
-	}
+func (a *API) meSessions(w http.ResponseWriter, r *http.Request, p principal) error {
 	list, err := a.Auth.Service.Sessions(r.Context(), p.User.ID)
 	if err != nil {
 		return err
 	}
-	cur := a.Auth.Service.CurrentSessionID(r.Context())
 	type sessionJSON struct {
-		ID        string `json:"id"`
+		ID        int64  `json:"id"`
 		Current   bool   `json:"current"`
 		CreatedAt int64  `json:"createdAt"`
 		LastSeen  int64  `json:"lastSeenAt"`
@@ -242,20 +245,18 @@ func (a *API) meSessions(w http.ResponseWriter, r *http.Request) error {
 		UserAgent string `json:"userAgent"`
 		IP        string `json:"ip"`
 	}
-	out := make([]sessionJSON, 0, len(list))
-	for _, s := range list {
-		out = append(out, sessionJSON{ID: s.ID, Current: s.ID == cur, CreatedAt: s.CreatedAt.Unix(),
-			LastSeen: s.LastSeenAt.Unix(), ExpiresAt: s.ExpiresAt.Unix(), UserAgent: s.UserAgent, IP: s.IP})
-	}
-	return ok(w, map[string]any{"items": out})
+	return ok(w, items(list, func(s auth.Session) sessionJSON {
+		return sessionJSON{ID: s.ID, Current: s.ID == p.SessionID, CreatedAt: s.CreatedAt.Unix(),
+			LastSeen: s.LastSeenAt.Unix(), ExpiresAt: s.ExpiresAt.Unix(), UserAgent: s.UserAgent, IP: s.IP}
+	}))
 }
 
-func (a *API) meDeleteSession(w http.ResponseWriter, r *http.Request) error {
-	p, err := a.current(r)
+func (a *API) meDeleteSession(w http.ResponseWriter, r *http.Request, p principal) error {
+	id, err := pathID(r)
 	if err != nil {
 		return err
 	}
-	if err := a.Auth.Service.DeleteSessionByID(r.Context(), p.User.ID, r.PathValue("id")); err != nil {
+	if err := a.Auth.Service.DeleteSession(r.Context(), p.User.ID, id); err != nil {
 		return authError(err)
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -291,27 +292,15 @@ type nameBody struct {
 	Name string `json:"name"`
 }
 
-func (a *API) meTokens(w http.ResponseWriter, r *http.Request) error {
-	p, err := a.current(r)
-	if err != nil {
-		return err
-	}
+func (a *API) meTokens(w http.ResponseWriter, r *http.Request, p principal) error {
 	list, err := a.Auth.Service.Tokens(r.Context(), p.User.ID)
 	if err != nil {
 		return err
 	}
-	out := make([]secretJSON, 0, len(list))
-	for _, t := range list {
-		out = append(out, tokenJSON(t, ""))
-	}
-	return ok(w, map[string]any{"items": out})
+	return ok(w, items(list, func(t auth.Token) secretJSON { return tokenJSON(t, "") }))
 }
 
-func (a *API) meCreateToken(w http.ResponseWriter, r *http.Request) error {
-	p, err := a.current(r)
-	if err != nil {
-		return err
-	}
+func (a *API) meCreateToken(w http.ResponseWriter, r *http.Request, p principal) error {
 	var in nameBody
 	if err := decode(r, &in); err != nil {
 		return err
@@ -324,11 +313,7 @@ func (a *API) meCreateToken(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (a *API) meDeleteToken(w http.ResponseWriter, r *http.Request) error {
-	p, err := a.current(r)
-	if err != nil {
-		return err
-	}
+func (a *API) meDeleteToken(w http.ResponseWriter, r *http.Request, p principal) error {
 	id, err := pathID(r)
 	if err != nil {
 		return err
@@ -340,27 +325,15 @@ func (a *API) meDeleteToken(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (a *API) meAppPasswords(w http.ResponseWriter, r *http.Request) error {
-	p, err := a.current(r)
-	if err != nil {
-		return err
-	}
+func (a *API) meAppPasswords(w http.ResponseWriter, r *http.Request, p principal) error {
 	list, err := a.Auth.Service.AppPasswords(r.Context(), p.User.ID)
 	if err != nil {
 		return err
 	}
-	out := make([]secretJSON, 0, len(list))
-	for _, ap := range list {
-		out = append(out, appPasswordJSON(ap, ""))
-	}
-	return ok(w, map[string]any{"items": out})
+	return ok(w, items(list, func(ap auth.AppPassword) secretJSON { return appPasswordJSON(ap, "") }))
 }
 
-func (a *API) meCreateAppPassword(w http.ResponseWriter, r *http.Request) error {
-	p, err := a.current(r)
-	if err != nil {
-		return err
-	}
+func (a *API) meCreateAppPassword(w http.ResponseWriter, r *http.Request, p principal) error {
 	var in nameBody
 	if err := decode(r, &in); err != nil {
 		return err
@@ -373,11 +346,7 @@ func (a *API) meCreateAppPassword(w http.ResponseWriter, r *http.Request) error 
 	return nil
 }
 
-func (a *API) meDeleteAppPassword(w http.ResponseWriter, r *http.Request) error {
-	p, err := a.current(r)
-	if err != nil {
-		return err
-	}
+func (a *API) meDeleteAppPassword(w http.ResponseWriter, r *http.Request, p principal) error {
 	id, err := pathID(r)
 	if err != nil {
 		return err
@@ -389,25 +358,15 @@ func (a *API) meDeleteAppPassword(w http.ResponseWriter, r *http.Request) error 
 	return nil
 }
 
-func (a *API) users(w http.ResponseWriter, r *http.Request) error {
-	if a.Auth == nil {
-		return errAuthOff
-	}
+func (a *API) users(w http.ResponseWriter, r *http.Request, _ principal) error {
 	list, err := a.Auth.Service.Users(r.Context())
 	if err != nil {
 		return err
 	}
-	out := make([]userJSON, 0, len(list))
-	for _, u := range list {
-		out = append(out, toUserJSON(u))
-	}
-	return ok(w, map[string]any{"items": out})
+	return ok(w, items(list, toUserJSON))
 }
 
-func (a *API) createUser(w http.ResponseWriter, r *http.Request) error {
-	if a.Auth == nil {
-		return errAuthOff
-	}
+func (a *API) createUser(w http.ResponseWriter, r *http.Request, _ principal) error {
 	var in struct {
 		credentials
 		Admin bool `json:"admin"`
@@ -424,10 +383,7 @@ func (a *API) createUser(w http.ResponseWriter, r *http.Request) error {
 }
 
 // updateUser renames a user, resets their password or changes their role; each field is optional.
-func (a *API) updateUser(w http.ResponseWriter, r *http.Request) error {
-	if a.Auth == nil {
-		return errAuthOff
-	}
+func (a *API) updateUser(w http.ResponseWriter, r *http.Request, p principal) error {
 	id, err := pathID(r)
 	if err != nil {
 		return err
@@ -440,25 +396,20 @@ func (a *API) updateUser(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	ctx := r.Context()
-	svc := a.Auth.Service
 	// A new password signs the user out everywhere, except that an admin resetting their own
 	// password keeps the session they are using (a token request has none to keep).
-	keep := ""
-	if p, _ := principalFrom(ctx); p.User.ID == id {
-		keep = svc.CurrentSessionID(ctx)
+	var keep int64
+	if p.User.ID == id {
+		keep = p.SessionID
 	}
-	u, err := svc.UpdateUser(ctx, id, auth.UserUpdate{Username: in.Username, Password: in.Password, Admin: in.Admin}, keep)
+	u, err := a.Auth.Service.UpdateUser(r.Context(), id, auth.UserUpdate{Username: in.Username, Password: in.Password, Admin: in.Admin}, keep)
 	if err != nil {
 		return authError(err)
 	}
 	return ok(w, toUserJSON(u))
 }
 
-func (a *API) deleteUser(w http.ResponseWriter, r *http.Request) error {
-	if a.Auth == nil {
-		return errAuthOff
-	}
+func (a *API) deleteUser(w http.ResponseWriter, r *http.Request, _ principal) error {
 	id, err := pathID(r)
 	if err != nil {
 		return err

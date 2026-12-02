@@ -9,9 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strconv"
-	"syscall"
 	"time"
 )
 
@@ -27,48 +25,24 @@ const AppPasswordLen = 20
 // AppPassword is a generated password for one Subsonic app. Its secret is stored encrypted,
 // because the Subsonic token login needs it in plain text.
 type AppPassword struct {
-	ID         int64      `json:"id"`
-	UserID     int64      `json:"user_id"`
-	Name       string     `json:"name"`
-	CreatedAt  time.Time  `json:"created_at"`
-	LastUsedAt *time.Time `json:"last_used_at"`
+	ID         int64
+	UserID     int64
+	Name       string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
 }
 
 // LoadKey reads the app password key from path, creating it (32 random bytes, mode 0600) if it
 // does not exist. Only the server calls it, so the CLI never creates the key as another user.
-//
-// The key is written to a temporary file and then hard-linked into place, which fails if path
-// already exists. So when two processes start at once, one creates the key, the other reads it,
-// and neither can see a half-written file. On filesystems without hard links (FAT, exFAT, some
-// network mounts) it falls back to an exclusive create, and a process that finds the key still
-// being written waits briefly for it. A new key while app passwords exist is logged, because
-// those passwords no longer work.
+// A new key while app passwords exist is logged, because those passwords no longer work.
 func (s *Service) LoadKey(ctx context.Context, path string) (created bool, err error) {
-	var key []byte
-	for attempt := 0; ; attempt++ {
-		key, err = os.ReadFile(path)
-		switch {
-		case errors.Is(err, fs.ErrNotExist) && attempt < keyAttempts:
-			// No key yet, or another process created one and removed it again after failing to
-			// write it: create it ourselves.
-			c, err := createKey(path)
-			if err != nil {
-				return false, err
-			}
-			created = created || c
-			continue
-		case err != nil:
-			return false, err
-		case len(key) < 32 && !created && attempt < keyAttempts:
-			// Another process created the file and is still writing it.
-			select {
-			case <-ctx.Done():
-				return false, ctx.Err()
-			case <-time.After(50 * time.Millisecond):
-			}
-			continue
-		}
-		break
+	key, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		key, err = createKey(path)
+		created = err == nil
+	}
+	if err != nil {
+		return false, err
 	}
 	if len(key) != 32 {
 		return false, fmt.Errorf("%s: want 32 bytes, found %d", path, len(key))
@@ -90,63 +64,16 @@ func (s *Service) LoadKey(ctx context.Context, path string) (created bool, err e
 	return created, nil
 }
 
-// createKey writes a new key to path unless one appeared meanwhile; created reports which.
-func createKey(path string) (created bool, err error) {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".secret.key-*")
-	if err != nil {
-		return false, err
-	}
-	defer os.Remove(tmp.Name())
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
-		return false, err
-	}
-	if _, err := tmp.Write(randomBytes(32)); err != nil {
-		_ = tmp.Close()
-		return false, err
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return false, err
-	}
-	if err := tmp.Close(); err != nil {
-		return false, err
-	}
-	switch err := linkFile(tmp.Name(), path); {
-	case err == nil:
-		return true, nil
-	case errors.Is(err, fs.ErrExist):
-		return false, nil // another process won
-	case linksUnsupported(err):
-		// No hard links here: create the file exclusively and write it in place.
-		return createKeyInPlace(path)
-	default:
-		return false, fmt.Errorf("create %s: %w", path, err)
-	}
-}
-
-// keyAttempts bounds LoadKey's retries: about a second of waiting for another process.
-const keyAttempts = 20
-
-// linksUnsupported reports whether a link error means the filesystem has no hard links:
-// ENOTSUP, EOPNOTSUPP and ENOSYS (errors.ErrUnsupported), or EPERM, which Linux returns for
-// FAT and exFAT. Other errors (no space, no permission, no directory) are real failures.
-func linksUnsupported(err error) bool {
-	return errors.Is(err, errors.ErrUnsupported) || errors.Is(err, syscall.EPERM)
-}
-
-// linkFile is os.Link, replaceable in tests.
-var linkFile = os.Link
-
-func createKeyInPlace(path string) (created bool, err error) {
+// createKey writes a new key to path. The exclusive create never replaces a key, so a second
+// server started on the same data directory at the same moment (which is not supported) fails
+// with an error instead of writing a different key. A failed write leaves no file behind.
+func createKey(path string) ([]byte, error) {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if errors.Is(err, fs.ErrExist) {
-		return false, nil // another process won
-	}
 	if err != nil {
-		return false, fmt.Errorf("create %s: %w", path, err)
+		return nil, fmt.Errorf("create %s: %w", path, err)
 	}
-	_, err = f.Write(randomBytes(32))
+	key := randomBytes(32)
+	_, err = f.Write(key)
 	if err == nil {
 		err = f.Sync()
 	}
@@ -155,9 +82,9 @@ func createKeyInPlace(path string) (created bool, err error) {
 	}
 	if err != nil {
 		_ = os.Remove(path)
-		return false, fmt.Errorf("write %s: %w", path, err)
+		return nil, fmt.Errorf("write %s: %w", path, err)
 	}
-	return true, nil
+	return key, nil
 }
 
 // appPasswordAD binds a ciphertext to its row, so it cannot be moved to another row or user.

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -187,6 +188,23 @@ func TestLoginAndCookie(t *testing.T) {
 	if c := (&http.Response{Header: r.header}).Cookies(); len(c) != 1 || !c[0].Secure {
 		t.Fatalf("cookie over https = %+v", c)
 	}
+}
+
+// A session token the browser already has (planted by someone else, say) is ended by a login,
+// never promoted.
+func TestLoginReplacesSession(t *testing.T) {
+	s := newAuthServer(t)
+	b := login(t, s, "bob", "bob's long password")
+	u, _ := url.Parse(s.URL)
+	old := b.client.Jar.Cookies(u)
+	b.want("POST", "/auth/login", credentials{"bob", "bob's long password"}, 204)
+	if now := b.client.Jar.Cookies(u); len(old) != 1 || len(now) != 1 || now[0].Value == old[0].Value {
+		t.Fatalf("cookies before %v, after %v", old, now)
+	}
+	b.want("GET", "/albums", nil, 200)
+	stale := newBrowser(t, s)
+	stale.header.Set("Cookie", old[0].Name+"="+old[0].Value)
+	stale.want("GET", "/albums", nil, 401)
 }
 
 func TestCrossOrigin(t *testing.T) {

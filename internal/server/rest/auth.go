@@ -65,7 +65,8 @@ type principalKey struct{}
 
 // principal is who made a request: a user, logged in by a session or an API token.
 type principal struct {
-	User auth.User
+	User      auth.User
+	SessionID int64 // the web UI session the request came with; 0 for an API token
 }
 
 func principalFrom(ctx context.Context) (principal, bool) {
@@ -82,46 +83,89 @@ var errSetupRequired = &apiError{http.StatusUnauthorized, "setup_required",
 	"no account exists yet; create the admin account first"}
 
 // protect is the middleware in front of every /api/v1 route when logins are on: the
-// cross-origin check, the session, and finding out who is asking. Whether the route lets them
-// in is decided per route, by guard.
+// cross-origin check for cookie requests, and finding out who is asking. Whether the route lets
+// them in is decided per route, by guard.
 func (au *Auth) protect(next http.Handler) http.Handler {
-	identify := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Every API response may hold private data or a secret shown once.
-		w.Header().Set("Cache-Control", "no-store")
-		setNoFraming(w.Header())
-		ctx := r.Context()
-		if tok, ok := bearerToken(r); ok {
-			u, _, err := au.Service.TokenUser(ctx, tok)
-			if err != nil {
-				writeAPIError(w, errUnauthorized("invalid API token"))
-				return
-			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, principalKey{}, principal{User: u})))
-			return
-		}
-		if u, err := au.Service.SessionUser(ctx); err == nil {
-			ctx = context.WithValue(ctx, principalKey{}, principal{User: u})
-		}
-		next.ServeHTTP(w, r.WithContext(ctx))
-	})
-	sessions := au.Service.LoadAndSave(identify, au.isHTTPS)
 	cop := http.NewCrossOriginProtection()
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, errForbidden("cross-origin request refused"))
 	}))
-	checked := cop.Handler(sessions)
+	withSession := cop.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		if c, err := r.Cookie(auth.SessionCookie); err == nil {
+			u, sess, err := au.Service.SessionUser(ctx, c.Value)
+			switch {
+			case err == nil:
+				ctx = context.WithValue(ctx, principalKey{}, principal{User: u, SessionID: sess.ID})
+			case !errors.Is(err, auth.ErrNotFound):
+				writeAPIError(w, err)
+				return
+			}
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
+	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Every API response may hold private data or a secret shown once.
+		h := w.Header()
+		h.Set("Cache-Control", "no-store")
+		h.Add("Vary", "Cookie")
+		setNoFraming(h)
 		// Browsers never attach Authorization on their own, so a bearer request cannot be forged
-		// by another site, and API clients need not send Origin. Token requests still go through
-		// the session layer, but identify ignores the session for them. A token request without a
-		// session cookie gets no cookie back; one that also sends a valid cookie has that session
-		// saved and its cookie refreshed, as any request with it would.
-		if _, ok := bearerToken(r); ok {
-			sessions.ServeHTTP(w, r)
+		// by another site and skips the cross-origin check; API clients need not send Origin.
+		// A bearer request is identified by its token alone, and any session cookie is ignored.
+		if tok, ok := bearerToken(r); ok {
+			u, _, err := au.Service.TokenUser(r.Context(), tok)
+			if err != nil {
+				writeAPIError(w, errUnauthorized("invalid API token"))
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, principal{User: u})))
 			return
 		}
-		checked.ServeHTTP(w, r)
+		withSession.ServeHTTP(w, r)
 	})
+}
+
+// startSession logs u in: it ends the session the request came with, if any, so a token planted
+// in the browser is never promoted, and sets the cookie for a new one.
+func (au *Auth) startSession(w http.ResponseWriter, r *http.Request, u auth.User, ip netip.Addr) error {
+	ctx := r.Context()
+	if c, err := r.Cookie(auth.SessionCookie); err == nil {
+		if err := au.Service.Logout(ctx, c.Value); err != nil {
+			return err
+		}
+	}
+	token, sess, err := au.Service.Login(ctx, u, r.UserAgent(), ip.String())
+	if err != nil {
+		return err
+	}
+	au.setCookie(w, r, token, sess.CreatedAt.Add(auth.SessionMaxAge))
+	return nil
+}
+
+// endSession logs out the session the request came with and clears its cookie.
+func (au *Auth) endSession(w http.ResponseWriter, r *http.Request) error {
+	if c, err := r.Cookie(auth.SessionCookie); err == nil {
+		if err := au.Service.Logout(r.Context(), c.Value); err != nil {
+			return err
+		}
+	}
+	au.setCookie(w, r, "", time.Time{})
+	return nil
+}
+
+// setCookie sets the session cookie, or clears it when token is "". Secure is decided per
+// request: musicd serves plain HTTP on the LAN and HTTPS behind a proxy at the same time.
+func (au *Auth) setCookie(w http.ResponseWriter, r *http.Request, token string, expires time.Time) {
+	c := &http.Cookie{Name: auth.SessionCookie, Value: token, Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteLaxMode, Secure: au.isHTTPS(r)}
+	if token == "" {
+		c.MaxAge = -1
+	} else {
+		c.Expires = expires
+		c.MaxAge = int(time.Until(expires).Seconds())
+	}
+	http.SetCookie(w, c)
 }
 
 // NoFraming stops other sites from showing h inside a frame, where a logged-in user could be
