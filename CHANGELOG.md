@@ -21,7 +21,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - A macOS desktop app (`make desktop-app`), with its own icon, that shows the web UI in its own
   window and plays through a built-in Slimproto player, listed as "This computer". When it can't
   find musicd, or the saved server doesn't answer, its window says so, keeps trying and takes a
-  server address. Settings → About shows the app's version beside the server's.
+  server address. Settings → About shows the app's version beside the server's. It plays FLAC,
+  WAV, AIFF, MP3, Ogg Vorbis, AAC and ALAC.
 - M4A files (AAC and ALAC) play and seek on Squeezebox-protocol players that support them, such
   as a WiiM in Squeezelite mode, also when the file keeps its index after the audio.
 

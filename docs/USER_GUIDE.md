@@ -98,13 +98,12 @@ Heard on a Mac, through the built-in player:
 - FLAC and MP3 play, hi-res FLAC (24-bit, 96 kHz and up) included.
 - WAV, AIFF and Ogg Vorbis play, and seeking in them lands where you click.
 
-Opus and the server's ReplayGain, applied per track on top of the volume, are to verify.
+AAC (ADTS and M4A) and ALAC (`.m4a`) are decoded in the app but not yet heard on a Mac, so they
+are to verify, as are Opus and the server's ReplayGain, applied per track on top of the volume.
 
 Limits of this first version:
 
 - macOS 13 or later only.
-- AAC and ALAC (`.m4a`) don't play in the app, though they do on players that support them, such
-  as a WiiM.
 - No media keys and no Now Playing entry in the menu bar or Control Center.
 - The app is not signed or notarised yet.
 
