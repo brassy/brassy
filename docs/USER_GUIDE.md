@@ -71,6 +71,41 @@ player found, and **Move playback here** moves what is playing to another player
 Choose **This browser** in the device menu. The browser plays the original files, so it needs to
 support their format (FLAC works in current Chrome, Firefox and Safari).
 
+### Desktop app (macOS)
+
+The desktop app, for macOS 13 or later, shows the web UI in its own window and plays through a
+player built into the app. There is no download yet: build it with `make desktop-app` (see
+[DEVELOPMENT.md](DEVELOPMENT.md#make-targets)) and open `bin/musicd Desktop.app`. Its player
+library, music-client, is private for now, so building the app needs access to that repository
+(see [DEVELOPMENT.md](DEVELOPMENT.md#prerequisites)).
+
+On first start, the app finds musicd on the network by itself. If it finds none, or the saved
+server doesn't answer, the window says so and tries again, after 10 seconds at first and every 30
+seconds later. You can also type the server's address there (`<server-ip>`, or
+`http://<server-ip>:8080` if the server doesn't answer discovery) or search the network again. The
+app remembers the server it connects to. You can also name it at start with
+`open "bin/musicd Desktop.app" --args -server <server-ip>`, adding `-http http://<server-ip>:8080`
+as above. Its player is listed as **This computer** in the device menu and is the one selected. musicd sends it
+audio over Slimproto, so the app needs the server's port 3483 and works within your network only.
+Settings are kept in `~/Library/Application Support/musicd-desktop/config.json`. Only one copy of
+the app runs at a time: a second one says in its window that the app is already running. The
+window's page is served on port 47800; if another program uses it, the app says so, and `-port`
+picks another.
+
+Heard on a Mac, through the built-in player:
+
+- Gapless: the next track follows with no gap.
+- FLAC and MP3 play, hi-res FLAC (24-bit, 96 kHz and up) included.
+
+Other formats (AAC, ALAC, Ogg, Opus) and the server's ReplayGain, applied per track on top of the
+volume, are to verify.
+
+Limits of this first version:
+
+- macOS 13 or later only.
+- No media keys and no Now Playing entry in the menu bar or Control Center.
+- The app is not signed or notarised yet.
+
 ### On a WiiM over UPnP
 
 Nothing to set up: the WiiM shows in the device menu within a few seconds of musicd starting.

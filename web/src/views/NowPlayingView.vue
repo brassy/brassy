@@ -43,7 +43,7 @@ const status = computed(() => {
   }
 });
 const deviceName = computed(() =>
-  devices.isBrowserActive ? 'This browser' : (devices.active?.name ?? ''),
+  devices.isLocalActive ? devices.localLabel : (devices.active?.name ?? ''),
 );
 const archive = computed(() => archiveName(t.value?.relPath));
 /** The full path on the server, once the track is loaded; the copy button copies it. */

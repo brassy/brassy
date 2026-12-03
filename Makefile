@@ -11,7 +11,7 @@ LDFLAGS   := -s -w \
 ALLOWED_GO_LICENSES  := MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,MPL-2.0
 ALLOWED_WEB_LICENSES := MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0;0BSD;MPL-2.0
 
-.PHONY: all dev run web web-deps build test test-go test-web lint licenses licenses-go licenses-web check fixtures changelog-draft release-snapshot clean
+.PHONY: all dev run web web-deps build desktop desktop-app desktop-icon desktop-check test test-go test-web lint licenses licenses-go licenses-web check fixtures changelog-draft release-snapshot clean
 
 all: build
 
@@ -24,6 +24,57 @@ web: web-deps
 build: web
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/musicd
 	@ln -sf $(BIN) musicd
+
+# The desktop app (desktop/, macOS only) is its own module with cgo; see docs/DEVELOPMENT.md.
+# macOS 13 is the floor because Go 1.27 needs it.
+DESKTOP_BIN := bin/musicd-desktop
+DESKTOP_APP := bin/musicd Desktop.app
+DESKTOP_ICON := desktop/build
+DESKTOP_ENV := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0 \
+	CGO_CFLAGS=-mmacosx-version-min=13.0 CGO_LDFLAGS=-mmacosx-version-min=13.0
+
+desktop: web
+	cd desktop && $(DESKTOP_ENV) $(GO) build -tags production -trimpath -ldflags "$(LDFLAGS)" -o ../$(DESKTOP_BIN) .
+
+desktop-app: desktop
+	mkdir -p "$(DESKTOP_APP)/Contents/MacOS" "$(DESKTOP_APP)/Contents/Resources"
+	cp $(DESKTOP_BIN) "$(DESKTOP_APP)/Contents/MacOS/musicd-desktop"
+	cp $(DESKTOP_ICON)/AppIcon.icns "$(DESKTOP_APP)/Contents/Resources/AppIcon.icns"
+	printf '%s\n' \
+	  '<?xml version="1.0" encoding="UTF-8"?>' \
+	  '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+	  '<plist version="1.0"><dict>' \
+	  '<key>CFBundleExecutable</key><string>musicd-desktop</string>' \
+	  '<key>CFBundleIconFile</key><string>AppIcon</string>' \
+	  '<key>CFBundleIdentifier</key><string>com.github.tallica.musicd-desktop</string>' \
+	  '<key>CFBundleName</key><string>musicd</string>' \
+	  '<key>CFBundlePackageType</key><string>APPL</string>' \
+	  '<key>LSMinimumSystemVersion</key><string>13.0</string>' \
+	  '<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>' \
+	  '<key>NSLocalNetworkUsageDescription</key><string>Finds and plays from music servers on your network.</string>' \
+	  '</dict></plist>' > "$(DESKTOP_APP)/Contents/Info.plist"
+
+# Redraws the app icon from its SVG source. The outputs are committed, so only this target needs
+# rsvg-convert (brew install librsvg); iconutil ships with macOS.
+desktop-icon:
+	@command -v rsvg-convert >/dev/null || { echo "desktop-icon needs rsvg-convert: brew install librsvg" >&2; exit 1; }
+	@set -e; tmp=$$(mktemp -d); set=$$tmp/AppIcon.iconset; mkdir $$set; \
+	for s in 16 32 128 256 512; do \
+	  rsvg-convert -w $$s -h $$s $(DESKTOP_ICON)/icon.svg -o $$set/icon_$${s}x$${s}.png; \
+	  rsvg-convert -w $$((s*2)) -h $$((s*2)) $(DESKTOP_ICON)/icon.svg -o $$set/icon_$${s}x$${s}@2x.png; \
+	done; \
+	iconutil -c icns -o $(DESKTOP_ICON)/AppIcon.icns $$set; \
+	cp $$set/icon_512x512@2x.png $(DESKTOP_ICON)/appicon.png; \
+	rm -rf $$tmp
+
+# go-licenses is run as in licenses-go. The desktop module's own packages are ignored: they are
+# this repository's code, under its LICENSE, which go-licenses doesn't find from desktop/.
+# Unlicense is allowed here only, for music-client's FLAC decoder (docs/LICENSING.md).
+desktop-check:
+	cd desktop && $(DESKTOP_ENV) $(GO) vet ./...
+	cd desktop && $(DESKTOP_ENV) golangci-lint run
+	cd desktop && $(DESKTOP_ENV) $(GO) test -race ./...
+	cd desktop && $(DESKTOP_ENV) GOTOOLCHAIN=local "$$($(GO) env GOROOT)/bin/go" run github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION) check ./... --allowed_licenses=$(ALLOWED_GO_LICENSES),Unlicense --ignore github.com/tallica/music-server/desktop
 
 run: build
 	./$(BIN) $(ARGS)

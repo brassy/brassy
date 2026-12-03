@@ -6,6 +6,11 @@
 - Node.js 22 LTS with pnpm (or npm)
 - Optional: `ffmpeg` (needed for generating test fixtures with `make fixtures`)
 - Optional: `golangci-lint`, `go-licenses`, `goreleaser`, `git-cliff`
+- For the desktop app (`desktop/`, macOS 13 or later): the Xcode Command Line Tools, for cgo, and
+  read access to `github.com/tallica/music-client`, which is private for now. Set
+  `GOPRIVATE=github.com/tallica/*` so Go fetches it from GitHub rather than the module proxy, and
+  give git credentials for it, for example `gh auth setup-git`, or
+  `git config --global url.git@github.com:.insteadOf https://github.com/` to fetch over SSH
 
 ## Repository layout
 
@@ -44,6 +49,8 @@ music-server/
 │   ├── events/              # pub/sub bus
 │   └── netutil/             # advertise address detection, LAN guard
 ├── web/                     # Vue 3 + Vite + Tailwind app (see WEB_UI.md), embed.go
+├── desktop/                 # macOS desktop app, its own Go module with cgo (see ARCHITECTURE.md)
+│   └── internal/            # config: saved settings, server discovery; proxy: loopback UI proxy
 ├── api/openapi.yaml         # source of web/src/api/schema.d.ts: after editing, run pnpm -C web gen:api (CI checks)
 ├── deploy/                  # Containerfiles, compose.yaml, launchd plist, systemd unit, sample config.yaml
 ├── testdata/                # generated fixtures (gitignored) + fixture generator script
@@ -70,6 +77,10 @@ Dependency direction is `cmd → server/* → playback, library → store`. Driv
 | `make lint` | `go vet`, `golangci-lint run`, `vp check` (Oxfmt + Oxlint) and `vue-tsc` |
 | `make licenses` | `go-licenses check` and the web license checker |
 | `make check` | lint, test and licenses (the same checks CI runs) |
+| `make desktop` | `make web`, then builds the desktop app with cgo into `bin/musicd-desktop` |
+| `make desktop-app` | `make desktop`, then wraps it as `bin/musicd Desktop.app` with its icon |
+| `make desktop-icon` | Redraws the app icon (`desktop/build/AppIcon.icns` and `appicon.png`) from `desktop/build/icon.svg`. Needs `rsvg-convert` (`brew install librsvg`); the outputs are committed, so other targets don't |
+| `make desktop-check` | `go vet`, `golangci-lint run`, `go test -race` and `go-licenses check` inside `desktop/`. CI doesn't run it, since it needs macOS and music-client |
 | `make fixtures` | Generates short sine-wave test files in every format and rate with ffmpeg, then tags them |
 | `make changelog-draft` | `git cliff --unreleased`. Paste the edited output into CHANGELOG.md |
 | `make release-snapshot` | `goreleaser release --snapshot --clean` |

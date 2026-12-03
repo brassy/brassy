@@ -58,7 +58,7 @@ expands into a full-screen player.
 | `/now-playing` | Now playing | Large art, technical info (codec, rate, depth, bitrate, "bit-perfect" or "transcoded" badge, ZIP badge, path with a copy button for the full path) |
 | `/queue` | Queue | Drag-to-reorder, remove, clear, save as playlist |
 | `/devices` | Devices | Discovered players with status, driver, profile and rename. A player reachable through UPnP and Squeezelite shows once, with a Protocol switch. "Move playback here" moves whatever is playing (the selected player's session, or else any playing one) to that player |
-| `/settings` | Settings | Music folders (admins switch each one on or off; a folder that can't be found is marked "Not found"), rescan, ReplayGain (mode, preamp, clipping prevention), ListenBrainz (admins connect with a user token or disconnect; everyone sees the connected user and an error when the token stops working), protocol toggles, about. Plain users see it read-only, without rescan and about |
+| `/settings` | Settings | Music folders (admins switch each one on or off; a folder that can't be found is marked "Not found"), rescan, ReplayGain (mode, preamp, clipping prevention), ListenBrainz (admins connect with a user token or disconnect; everyone sees the connected user and an error when the token stops working), protocol toggles, about (the server version, and in the desktop app its own version too). Plain users see it read-only, without rescan and about |
 | `/account` | Account | With logins on: change password, sessions, API tokens and app passwords (each secret shown once, with a copy button), sign out |
 | `/users` | Users | With logins on, admins only: add, rename, promote, delete, set a new password |
 | `/login`, `/setup` | Login, setup | With logins on, outside the normal layout. Setup asks for the code from the server log. Any `401` comes back here, then returns to the page it left |
@@ -66,6 +66,11 @@ expands into a full-screen player.
 ## State (Pinia stores)
 
 - `useDevicesStore`: the device list and the **active device ID**, which is persisted in `localStorage` per browser.
+  The local player, listed first as "This browser", is the browser's own `browser:<clientId>`.
+  In the desktop app, whose loopback proxy adds
+  `<meta name="musicd-desktop-player" content="slimproto:<mac>">` to `index.html`, it is
+  the app's own Squeezelite player instead, listed as "This computer". The local player is the
+  default active device.
 - `usePlayerStore`: the active session's state, kept up to date from WebSocket `player.state`.
   Progress is interpolated client-side between ticks.
 - `useScanStore`: scan progress from WebSocket `scan.progress`.
@@ -77,6 +82,8 @@ expands into a full-screen player.
 - `useEventsSocket`: a composable that manages the WebSocket with reconnect and exponential
   backoff, and fans out events to the stores.
 - `useBrowserPlayer`: wraps the `<audio>` element when "This browser" is the active device, and reports status back.
+  The desktop app plays through its own player, so there the UI registers no browser player
+  (no `player=1` on the event stream).
 
 ## UX principles
 

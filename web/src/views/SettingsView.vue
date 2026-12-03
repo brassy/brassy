@@ -3,6 +3,7 @@ import { Plus, RefreshCw, Trash2 } from '@lucide/vue';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { api } from '@/api/client';
+import { desktopVersion } from '@/lib/desktop';
 import type { ReplayGain } from '@/api/types';
 import { formatBytes, formatLongDuration } from '@/lib/format';
 import { applyTheme, currentTheme, type Theme } from '@/lib/theme';
@@ -15,6 +16,7 @@ const toasts = useToastsStore();
 const scan = useScanStore();
 const auth = useAuthStore();
 const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings });
+const appVersion = desktopVersion();
 const system = useQuery({
   queryKey: ['system'],
   queryFn: api.system,
@@ -371,8 +373,12 @@ function setTheme(t: Theme) {
     <section v-if="auth.isAdmin">
       <h2 class="mb-3 text-lg font-semibold">About</h2>
       <dl v-if="system.data.value" class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-        <dt class="text-zinc-500">Version</dt>
+        <dt class="text-zinc-500">Server version</dt>
         <dd>{{ system.data.value.version }} ({{ system.data.value.commit }})</dd>
+        <template v-if="appVersion">
+          <dt class="text-zinc-500">Desktop app version</dt>
+          <dd>{{ appVersion }}</dd>
+        </template>
         <dt class="text-zinc-500">Server name</dt>
         <dd>{{ system.data.value.serverName }}</dd>
         <dt class="text-zinc-500">Advertised address</dt>

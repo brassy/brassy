@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ArrowLeftRight, Laptop, MonitorSpeaker, Pencil, RefreshCw } from '@lucide/vue';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { api } from '@/api/client';
 import type { Device } from '@/api/types';
 import { usePlayback } from '@/composables/usePlayback';
@@ -63,6 +63,14 @@ async function useDriver(d: Device, driver: string) {
     toasts.push(String(e), 'error');
   }
 }
+/** The browser plays through HTML5 audio; the desktop app's player is a Squeezelite one. */
+const localDetail = computed(() => {
+  if (devices.localId === devices.browserId) return 'HTML5 audio';
+  const d = devices.local;
+  if (!d) return 'Connecting';
+  if (!d.online) return 'Offline';
+  return d.model ?? driverLabel(d.driver);
+});
 function stateOf(id: string) {
   const s = player.sessions[id];
   if (!s) return '';
@@ -88,24 +96,20 @@ function stateOf(id: string) {
       </button>
     </header>
     <ul class="space-y-2">
-      <li class="device-card" :class="{ 'ring-2 ring-accent': devices.isBrowserActive }">
+      <li class="device-card" :class="{ 'ring-2 ring-accent': devices.isLocalActive }">
         <Laptop class="h-6 w-6 shrink-0" aria-hidden="true" />
         <div class="min-w-0 flex-1">
-          <p class="font-medium">This browser</p>
-          <p class="text-xs text-zinc-500">HTML5 audio · {{ stateOf(devices.browserId) }}</p>
+          <p class="font-medium">{{ devices.localLabel }}</p>
+          <p class="text-xs text-zinc-500">{{ localDetail }} · {{ stateOf(devices.localId) }}</p>
         </div>
-        <button
-          v-if="!devices.isBrowserActive"
-          class="btn"
-          @click="devices.select(devices.browserId)"
-        >
+        <button v-if="!devices.isLocalActive" class="btn" @click="devices.select(devices.localId)">
           Use
         </button>
         <button
-          v-if="player.transferSource(devices.browserId)"
+          v-if="player.transferSource(devices.localId)"
           class="btn"
-          :title="`Move playback from ${devices.nameOf(player.transferSource(devices.browserId))}`"
-          @click="pb.transferTo(devices.browserId)"
+          :title="`Move playback from ${devices.nameOf(player.transferSource(devices.localId))}`"
+          @click="pb.transferTo(devices.localId)"
         >
           <ArrowLeftRight class="h-4 w-4" aria-hidden="true" /> Move playback here
         </button>
