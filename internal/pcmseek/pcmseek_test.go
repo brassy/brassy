@@ -153,6 +153,40 @@ func TestOffset(t *testing.T) {
 	}
 }
 
+// The sound data ends where the AIFF header's frame count says, also when the
+// SSND chunk's size is left unset (0) or the chunk is padded past the frames.
+func TestAIFFDataEnd(t *testing.T) {
+	file := aiff("", 16, 44100, 2, 44100)
+	ssnd := bytes.Index(file, []byte("SSND"))
+	start := int64(ssnd + 8 + 8 + 4)
+	want := start + 44100*4
+	for name, edit := range map[string]func([]byte){
+		"as written": func([]byte) {},
+		"size 0":     func(b []byte) { binary.BigEndian.PutUint32(b[ssnd+4:], 0) },
+		"padded":     func(b []byte) { binary.BigEndian.PutUint32(b[ssnd+4:], binary.BigEndian.Uint32(b[ssnd+4:])+40) },
+		"too big":    func(b []byte) { binary.BigEndian.PutUint32(b[ssnd+4:], 1<<30) },
+	} {
+		b := append([]byte(nil), file...)
+		edit(b)
+		p, err := Offset(bytes.NewReader(b), int64(len(b)), time.Hour)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if p.End != want || p.Offset != want-4 {
+			t.Errorf("%s: offset %d, end %d, want %d, %d", name, p.Offset, p.End, want-4, want)
+		}
+	}
+	// No whole frame of sound data: nothing to start at.
+	empty := aiff("", 16, 44100, 2, 0)
+	if _, err := Offset(bytes.NewReader(empty), int64(len(empty)), time.Second); err == nil {
+		t.Error("AIFF without sound data accepted")
+	}
+	emptyWAV := wav(1, 16, 44100, 2, 0, false)
+	if _, err := Offset(bytes.NewReader(emptyWAV), int64(len(emptyWAV)), time.Second); err == nil {
+		t.Error("WAV without sound data accepted")
+	}
+}
+
 func TestUnsupported(t *testing.T) {
 	for name, file := range map[string][]byte{
 		"float wav":     wav(3, 32, 48000, 2, 100, false),

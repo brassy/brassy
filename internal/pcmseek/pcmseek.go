@@ -68,13 +68,17 @@ func Offset(r io.ReadSeeker, size int64, pos time.Duration) (Point, error) {
 	}
 	frame := int64(f.Channels * f.Bits / 8)
 	frames := max(0, d.end-d.start) / frame
+	if d.frames > 0 {
+		frames = min(frames, d.frames)
+	}
+	if frames == 0 {
+		return Point{}, errors.New("pcmseek: no sound data")
+	}
 	n := int64(0)
 	if pos > 0 {
 		n = int64(pos.Seconds() * float64(f.Rate))
 	}
-	if frames > 0 {
-		n = min(n, frames-1)
-	}
+	n = min(n, frames-1)
 	at := time.Duration(float64(n) / float64(f.Rate) * float64(time.Second))
 	return Point{Offset: d.start + n*frame, End: d.start + frames*frame, At: at, Format: f}, nil
 }
@@ -82,6 +86,7 @@ func Offset(r io.ReadSeeker, size int64, pos time.Duration) (Point, error) {
 // data is where a file's sound data lies and what it holds.
 type data struct {
 	start, end int64
+	frames     int64 // the frame count the header states, or 0 when it states none
 	format     Format
 }
 
@@ -151,6 +156,7 @@ func readAIFF(r io.ReadSeeker, size int64, aifc bool) (data, error) {
 				return d, errors.New("pcmseek: short AIFF COMM chunk")
 			}
 			bits := int(binary.BigEndian.Uint16(b[6:]))
+			d.frames = int64(binary.BigEndian.Uint32(b[2:]))
 			d.format = Format{
 				Bits:      (bits + 7) / 8 * 8, // sizes that are not whole bytes are stored padded
 				Rate:      int(math.Round(extended80(b[8:18]))),
@@ -176,7 +182,10 @@ func readAIFF(r io.ReadSeeker, size int64, aifc bool) (data, error) {
 				return d, err
 			}
 			d.start = body + 8 + int64(binary.BigEndian.Uint32(b))
-			d.end = min(body+n, size)
+			d.end = body + n
+			if n < 8 || d.end > size { // streaming writers leave the size unset
+				d.end = size
+			}
 			return d, nil
 		}
 		off = body + n + n%2
