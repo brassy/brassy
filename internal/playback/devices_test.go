@@ -97,8 +97,8 @@ func TestTwins(t *testing.T) {
 		t.Errorf("during the grace: %v", visible(r))
 	}
 	r.mu.Lock()
+	r.started = time.Now().Add(-twinStartGrace)
 	r.devices[upnp.info.ID].offlineAt = time.Now().Add(-twinGrace)
-	r.started = time.Now().Add(-twinGrace)
 	r.mu.Unlock()
 	if _, ok := visible(r)[slim.info.ID]; !ok {
 		t.Errorf("fallback: %v", visible(r))
@@ -114,6 +114,22 @@ func TestTwins(t *testing.T) {
 	v = visible(r2)
 	if _, ok := v[upnp.info.ID]; !ok || len(v) != 2 || v[upnp.info.ID].Name != "Living Room" {
 		t.Errorf("after restart: %v", v)
+	}
+	// After a start, the preferred twin stays shown for longer than after going
+	// offline, as players reconnect at their own pace (a WiiM's Squeezelite player
+	// took 20 to 28 s).
+	r2.Online(ctx, slim)
+	r2.mu.Lock()
+	r2.started = time.Now().Add(-twinGrace)
+	r2.mu.Unlock()
+	if _, ok := visible(r2)[upnp.info.ID]; !ok {
+		t.Errorf("%v after the start: %v", twinGrace, visible(r2))
+	}
+	r2.mu.Lock()
+	r2.started = time.Now().Add(-twinStartGrace)
+	r2.mu.Unlock()
+	if _, ok := visible(r2)[slim.info.ID]; !ok {
+		t.Errorf("%v after the start: %v", twinStartGrace, visible(r2))
 	}
 	_ = db.Close()
 }

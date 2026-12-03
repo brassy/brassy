@@ -31,6 +31,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- After a musicd restart, the player bar no longer switches to a WiiM's UPnP side, showing its
+  old track, before the WiiM's Squeezelite player reconnects. musicd now waits 45 s after
+  starting, not 8 s, before the UPnP side stands in.
 - After a musicd restart, a WiiM in Squeezelite mode starts the track again where its sound
   stopped, instead of staying silent for as long as it had buffered and then skipping ahead. A
   WiiM goes silent as soon as its stream is cut, but reports playing on.

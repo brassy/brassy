@@ -71,10 +71,14 @@ type deviceEntry struct {
 }
 
 // twinGrace is how long the preferred twin stays the one shown after it went
-// offline, or after musicd started, before the other twin stands in: a Squeezelite
-// player reconnects a few seconds after the UPnP renderer is found (a WiiM Pro Plus
-// took 3.4 s after a restart).
-var twinGrace = 8 * time.Second
+// offline, before the other twin stands in. twinStartGrace is the same after musicd
+// starts, when players reconnect at their own pace: a WiiM Pro Plus's Squeezelite
+// player connected 20 to 28 s after musicd started, well after its UPnP renderer
+// was found.
+var (
+	twinGrace      = 8 * time.Second
+	twinStartGrace = 45 * time.Second
+)
 
 // Registry aggregates the players discovered by all drivers.
 type Registry struct {
@@ -95,7 +99,7 @@ func NewRegistry(db *store.DB, bus *events.Bus, log zerolog.Logger) *Registry {
 		devices: map[string]*deviceEntry{}, started: time.Now()}
 	// When the grace after starting ends, twins whose preferred one has not come
 	// back show the other one.
-	time.AfterFunc(twinGrace, r.publishTwins)
+	time.AfterFunc(twinStartGrace, r.publishTwins)
 	return r
 }
 
@@ -470,13 +474,13 @@ func (r *Registry) visibleTwin(a, b *deviceEntry) string {
 }
 
 // inGrace reports whether a player that is offline may still come back soon: it
-// went offline, or musicd started, less than twinGrace ago. Called with r.mu held.
+// went offline less than twinGrace ago, or has not been seen since musicd started
+// less than twinStartGrace ago. Called with r.mu held.
 func (r *Registry) inGrace(e *deviceEntry) bool {
-	since := r.started
-	if e.offlineAt.After(since) {
-		since = e.offlineAt
+	if e.offlineAt.After(r.started) {
+		return time.Since(e.offlineAt) < twinGrace
 	}
-	return time.Since(since) < twinGrace
+	return time.Since(r.started) < twinStartGrace
 }
 
 // publishTwins sends the current view of every player with a twin, after a grace
