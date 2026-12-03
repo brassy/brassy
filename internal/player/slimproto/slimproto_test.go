@@ -624,10 +624,37 @@ func TestTakeOverCompletePCMStream(t *testing.T) {
 	ctx := context.Background()
 	h := newRestartHarness(t, playback.Delivered{TrackID: 7, End: 23000}, 0, nil,
 		func(_ context.Context, id int64, pos time.Duration) (SeekPoint, error) {
-			return SeekPoint{Offset: 44, End: 23000, PCM: &PCMFormat{Bits: 16, Rate: 44100, Channels: 2}}, nil
+			return SeekPoint{Offset: 44, End: 23000, AudioEnd: 23000, PCM: &PCMFormat{Bits: 16, Rate: 44100, Channels: 2}}, nil
 		})
 	item := restartItem
 	item.MIME = "audio/aiff"
+	if err := h.p.Load(ctx, item, true); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case fr := <-h.f.frames:
+		t.Fatalf("sent %s %q instead of taking the stream over", fr.op, fr.data)
+	case <-time.After(100 * time.Millisecond):
+	}
+	waitStatus(t, h.p.Status(), "playing", func(s playback.PlayerStatus) bool {
+		return s.State == playback.StatePlaying && s.URI == item.URL
+	})
+}
+
+// A seeked M4A stream with a rebuilt head stops at the end of its mdat, before
+// anything stored after it: one that got there is taken over as sent whole, though
+// the track's start point is the file as it is.
+func TestTakeOverCompleteM4AStream(t *testing.T) {
+	ctx := context.Background()
+	h := newRestartHarness(t, playback.Delivered{TrackID: 7, End: 23000}, 0, nil,
+		func(_ context.Context, _ int64, pos time.Duration) (SeekPoint, error) {
+			if pos != 0 {
+				return SeekPoint{}, errors.New("unexpected seek")
+			}
+			return SeekPoint{AudioEnd: 23000}, nil
+		})
+	item := restartItem
+	item.MIME, item.Codec = "audio/mp4", "aac"
 	if err := h.p.Load(ctx, item, true); err != nil {
 		t.Fatal(err)
 	}

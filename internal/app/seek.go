@@ -61,7 +61,7 @@ func seeker(lib *library.Service) func(ctx context.Context, trackID int64, pos t
 		if err != nil {
 			return slimproto.SeekPoint{}, err
 		}
-		return slimproto.SeekPoint{Offset: pt.Offset, End: pt.End, At: pt.At, PCM: &slimproto.PCMFormat{
+		return slimproto.SeekPoint{Offset: pt.Offset, End: pt.End, AudioEnd: pt.End, At: pt.At, PCM: &slimproto.PCMFormat{
 			Bits: pt.Format.Bits, Rate: pt.Format.Rate, Channels: pt.Format.Channels, BigEndian: pt.Format.BigEndian,
 		}}, nil
 	}
@@ -89,10 +89,13 @@ func flacFrameAt(lib *library.Service) func(ctx context.Context, trackID int64, 
 
 // mp4Point is how to start an M4A stream at pos: the file as it is from the start,
 // unless it keeps its index after the audio, else a head rebuilt to start at the
-// sample, with where the audio ends for taking over a player after a restart.
+// sample. Either way it says where the audio ends, since a rebuilt stream stops
+// there: one that got there was sent whole, for taking over a player after a
+// restart.
 func mp4Point(pt mp4seek.Point, pos time.Duration) slimproto.SeekPoint {
 	if pos <= 0 && !pt.MoovLast {
-		return slimproto.SeekPoint{}
+		return slimproto.SeekPoint{AudioEnd: pt.End}
 	}
-	return slimproto.SeekPoint{At: pt.At, End: pt.End, Query: url.Values{"mp4sample": {strconv.FormatInt(pt.Sample, 10)}}}
+	return slimproto.SeekPoint{At: pt.At, AudioEnd: pt.End,
+		Query: url.Values{"mp4sample": {strconv.FormatInt(pt.Sample, 10)}}}
 }

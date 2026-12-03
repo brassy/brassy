@@ -275,7 +275,7 @@ func (p *Player) continueOrphan(item playback.StreamItem) error {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		pt, err := p.seek(ctx, item.TrackID, 0)
 		cancel()
-		if err == nil && pt.End > 0 && d.End >= pt.End {
+		if err == nil && pt.AudioEnd > 0 && d.End >= pt.AudioEnd {
 			d.Complete = true
 		}
 	}
