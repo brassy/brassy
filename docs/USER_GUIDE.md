@@ -75,9 +75,9 @@ support their format (FLAC works in current Chrome, Firefox and Safari).
 
 The desktop app, for macOS 13 or later, shows the web UI in its own window and plays through a
 player built into the app. There is no download yet: build it with `make desktop-app` (see
-[DEVELOPMENT.md](DEVELOPMENT.md#make-targets)) and open `bin/musicd Desktop.app`. Until its player
-library, music-client, is published, the app builds only from a checkout with `../music-client`
-beside this repository (see [DEVELOPMENT.md](DEVELOPMENT.md#prerequisites)).
+[DEVELOPMENT.md](DEVELOPMENT.md#make-targets)) and open `bin/musicd Desktop.app`. Its player
+library, music-client, is private for now, so building the app needs access to that repository
+(see [DEVELOPMENT.md](DEVELOPMENT.md#prerequisites)).
 
 On first start, the app finds musicd on the network by itself, or you name the server with
 `open "bin/musicd Desktop.app" --args -server <server-ip>`, adding
@@ -93,12 +93,12 @@ Heard on a Mac, through the built-in player:
 - Gapless: the next track follows with no gap.
 - FLAC and MP3 play, hi-res FLAC (24-bit, 96 kHz and up) included.
 
-Other formats (AAC, ALAC, Ogg, Opus) are to verify.
+Other formats (AAC, ALAC, Ogg, Opus) and the server's ReplayGain, applied per track on top of the
+volume, are to verify.
 
 Limits of this first version:
 
 - macOS 13 or later only.
-- The built-in player doesn't apply the server's ReplayGain yet.
 - No media keys and no Now Playing entry in the menu bar or Control Center.
 - The app is not signed or notarised yet.
 

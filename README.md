@@ -13,8 +13,8 @@
 - It comes with a **web UI** (Vue 3 + Tailwind) for browsing the library and running playback.
 - A **macOS desktop app** (13 or later, built with `make desktop-app`) shows the web UI in its own
   window and plays through a built-in player, gapless, with FLAC and MP3 heard on a Mac. See the
-  [user guide](docs/USER_GUIDE.md#desktop-app-macos). Until its player library, music-client, is
-  published, it builds only from a checkout with `../music-client` beside this repository (see
+  [user guide](docs/USER_GUIDE.md#desktop-app-macos). Its player library, music-client, is
+  private for now, so building it needs access to that repository (see
   [DEVELOPMENT.md](docs/DEVELOPMENT.md#prerequisites)).
 - It **drives WiiM streamers**. The queue lives on the server, playback is gapless, the original
   file bytes are streamed (bit-perfect output is to verify), and volume and transport control work
