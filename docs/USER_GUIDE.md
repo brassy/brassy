@@ -96,13 +96,14 @@ Heard on a Mac, through the built-in player:
 
 - Gapless: the next track follows with no gap.
 - FLAC and MP3 play, hi-res FLAC (24-bit, 96 kHz and up) included.
+- WAV, AIFF and Ogg Vorbis play, and seeking in them lands where you click.
 
-Other formats (AAC, ALAC, Ogg, Opus) and the server's ReplayGain, applied per track on top of the
-volume, are to verify.
+Opus and the server's ReplayGain, applied per track on top of the volume, are to verify.
 
 Limits of this first version:
 
 - macOS 13 or later only.
+- AAC and ALAC (`.m4a`) don't play.
 - No media keys and no Now Playing entry in the menu bar or Control Center.
 - The app is not signed or notarised yet.
 
