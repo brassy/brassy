@@ -405,7 +405,8 @@ answers discovery and accepts players on UDP and TCP 3483.
   from the beginning. MP3 and AAC in ADTS use an offset estimated from the file size, which their
   decoders resync from. Other Ogg streams (Opus, Ogg FLAC), and WAV or AIFF sent whole, restart
   from the beginning, since bytes from their middle decode as noise or not at all. On a WiiM Pro
-  Plus, M4A (AAC and ALAC) and Ogg Vorbis seek this way, and play on cleanly from the position.
+  Plus, AIFF, M4A (AAC and ALAC, with its `moov` before or after the audio) and Ogg Vorbis seek
+  this way, and play on cleanly from the position.
 - **Position:** the frame's start time plus the elapsed time in `STAT`. The first report after
   `STMr` is ignored, since its elapsed time can include the pause.
 - **Volume:** `audg` on a 50 dB scale; 100 is unity gain. The player does not keep it, so musicd
