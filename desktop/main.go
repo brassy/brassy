@@ -75,16 +75,13 @@ func run(o config.Overrides) error {
 	}
 	defer func() { _ = lock.Close() }()
 
-	cfg, err := loadConfig(ctx, path, o)
+	cfg, lns, err := setup(ctx, path, o, func(ctx context.Context, to netip.Addr) ([]slim.Server, error) {
+		return slim.Discover(ctx, to, discoverWait)
+	})
 	if err != nil {
 		return err
 	}
 	target, err := config.ParseHTTP(cfg.HTTP)
-	if err != nil {
-		return err
-	}
-
-	lns, err := listen(cfg.Port)
 	if err != nil {
 		return err
 	}
@@ -179,32 +176,38 @@ func listen(port int) ([]net.Listener, error) {
 	return lns, nil
 }
 
-// loadConfig loads the saved config, applies the flags, finds the server when none is known and
-// saves the result.
-func loadConfig(ctx context.Context, path string, o config.Overrides) (config.Config, error) {
+// setup loads the saved config, applies the flags, finds the server when none is known and opens
+// the proxy's port. Only then does it save the config, so that a value the app couldn't use, such
+// as a -port that is taken, isn't kept for the next launch.
+func setup(ctx context.Context, path string, o config.Overrides, discover config.Discover) (config.Config, []net.Listener, error) {
 	cfg, loaded, err := config.Load(path)
 	if err != nil {
-		return config.Config{}, err
+		return config.Config{}, nil, err
 	}
 	applied, err := cfg.Apply(o)
 	if err != nil {
-		return config.Config{}, err
+		return config.Config{}, nil, err
 	}
-	resolved, err := cfg.Resolve(ctx, func(ctx context.Context, to netip.Addr) ([]slim.Server, error) {
-		return slim.Discover(ctx, to, discoverWait)
-	})
+	resolved, err := cfg.Resolve(ctx, discover)
 	if errors.Is(err, config.ErrNoServer) {
-		return config.Config{}, fmt.Errorf("%w. Start musicd, or pass -server or -http", err)
+		return config.Config{}, nil, fmt.Errorf("%w. Start musicd, or pass -server or -http", err)
 	}
 	if err != nil {
-		return config.Config{}, err
+		return config.Config{}, nil, err
+	}
+	lns, err := listen(cfg.Port)
+	if err != nil {
+		return config.Config{}, nil, err
 	}
 	if loaded || applied || resolved {
 		if err := cfg.Save(path); err != nil {
-			return config.Config{}, err
+			for _, ln := range lns {
+				_ = ln.Close()
+			}
+			return config.Config{}, nil, err
 		}
 	}
-	return cfg, nil
+	return cfg, lns, nil
 }
 
 // showError shows msg in a dialog and exits with status 1 once it is dismissed.
