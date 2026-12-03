@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/rs/zerolog/log"
 
@@ -26,25 +27,39 @@ const MetaName = "musicd-desktop-player"
 // upstreamPrefixes are the paths musicd serves to the UI. Everything else is the UI itself.
 var upstreamPrefixes = []string{"/api/", "/art/", "/stream/"}
 
-// New returns the handler for the proxy listening on loopback port port. It forwards the API to
-// target and serves ui, with the desktop meta tag carrying playerID in index.html.
-func New(target *url.URL, ui fs.FS, playerID string, port int) http.Handler {
-	p := strconv.Itoa(port)
-	hosts := map[string]bool{"localhost:" + p: true, "127.0.0.1:" + p: true}
-	targetOrigin := target.Scheme + "://" + target.Host
+// Proxy is the handler of the loopback server.
+type Proxy struct {
+	hosts   map[string]bool
+	target  atomic.Pointer[url.URL]
+	setup   http.Handler
+	files   http.Handler
+	forward *httputil.ReverseProxy
+}
 
-	rp := &httputil.ReverseProxy{
+// New returns the handler for the proxy listening on loopback port port. It serves ui, with the
+// desktop meta tag carrying playerID in index.html, once SetTarget names musicd, and forwards the
+// API there. Until then, setup serves every path but the API. setup always serves /desktop/.
+func New(ui fs.FS, playerID string, port int, setup http.Handler) *Proxy {
+	p := strconv.Itoa(port)
+	px := &Proxy{
+		hosts: map[string]bool{"localhost:" + p: true, "127.0.0.1:" + p: true},
+		setup: setup,
+		files: spa.Handler(withMeta(ui, playerID)),
+	}
+	px.forward = &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
+			target := pr.In.Context().Value(reqKey{}).(reqInfo).target
 			pr.SetURL(target)
 			pr.Out.Host = target.Host
-			// The Origin check in New let only the proxy's own origin through.
+			// The Origin check in ServeHTTP let only the proxy's own origin through.
 			if pr.In.Header.Get("Origin") != "" {
-				pr.Out.Header.Set("Origin", targetOrigin)
+				pr.Out.Header.Set("Origin", target.Scheme+"://"+target.Host)
 			}
 		},
 		ModifyResponse: func(resp *http.Response) error {
+			info := resp.Request.Context().Value(reqKey{}).(reqInfo)
 			rewriteCookies(resp.Header)
-			rewriteLocation(resp.Header, target, "http://"+resp.Request.Context().Value(hostKey{}).(string))
+			rewriteLocation(resp.Header, info.target, "http://"+info.host)
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -54,28 +69,50 @@ func New(target *url.URL, ui fs.FS, playerID string, port int) http.Handler {
 			http.Error(w, "musicd is unreachable", http.StatusBadGateway)
 		},
 	}
-	files := spa.Handler(withMeta(ui, playerID))
-
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Any page could otherwise reach the proxy by a DNS name that resolves to loopback.
-		if !hosts[r.Host] {
-			http.Error(w, "forbidden host", http.StatusForbidden)
-			return
-		}
-		if o := r.Header.Get("Origin"); o != "" && o != "http://"+r.Host {
-			http.Error(w, "cross-origin request refused", http.StatusForbidden)
-			return
-		}
-		if upstream(r.URL.Path) {
-			rp.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), hostKey{}, r.Host)))
-			return
-		}
-		files.ServeHTTP(w, r)
-	})
+	return px
 }
 
-// hostKey carries the inbound Host into ModifyResponse, which sees only the outbound request.
-type hostKey struct{}
+// SetTarget sets musicd's base URL. The UI is served from then on.
+func (px *Proxy) SetTarget(target *url.URL) {
+	px.target.Store(target)
+}
+
+func (px *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// Any page could otherwise reach the proxy by a DNS name that resolves to loopback.
+	if !px.hosts[r.Host] {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	if o := r.Header.Get("Origin"); o != "" && o != "http://"+r.Host {
+		http.Error(w, "cross-origin request refused", http.StatusForbidden)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/desktop/") {
+		px.setup.ServeHTTP(w, r)
+		return
+	}
+	target := px.target.Load()
+	switch {
+	case upstream(r.URL.Path) && target == nil:
+		http.Error(w, "not connected to musicd", http.StatusServiceUnavailable)
+	case upstream(r.URL.Path):
+		info := reqInfo{host: r.Host, target: target}
+		px.forward.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), reqKey{}, info)))
+	case target == nil:
+		px.setup.ServeHTTP(w, r)
+	default:
+		px.files.ServeHTTP(w, r)
+	}
+}
+
+// reqKey carries a reqInfo into the reverse proxy's hooks, which see only the outbound request.
+type reqKey struct{}
+
+// reqInfo is the inbound Host and the target that a forwarded request was sent to.
+type reqInfo struct {
+	host   string
+	target *url.URL
+}
 
 func upstream(p string) bool {
 	if p == "/healthz" {

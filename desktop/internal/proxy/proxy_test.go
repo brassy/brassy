@@ -3,6 +3,7 @@ package proxy
 import (
 	"context"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -48,7 +49,7 @@ func newProxyTo(t *testing.T, target string, ui fstest.MapFS) *url.URL {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(New(u, ui, testPlayer, testPort))
+	srv := httptest.NewServer(connected(u, ui, testPlayer))
 	t.Cleanup(srv.Close)
 	pu, err := url.Parse(srv.URL)
 	if err != nil {
@@ -93,6 +94,18 @@ func do(t *testing.T, pu *url.URL, method, path string, hdr map[string]string) r
 		t.Fatal(err)
 	}
 	return reply{resp.StatusCode, resp.Header, string(b)}
+}
+
+// setupPage stands in for the connect page.
+var setupPage = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	_, _ = io.WriteString(w, "setup "+r.URL.Path)
+})
+
+// connected returns a proxy that forwards to u.
+func connected(u *url.URL, ui fs.FS, player string) *Proxy {
+	px := New(ui, player, testPort, setupPage)
+	px.SetTarget(u)
+	return px
 }
 
 func okUpstream() http.Handler {
@@ -284,7 +297,7 @@ func TestMetaIsInjected(t *testing.T) {
 
 func TestMetaIsEscaped(t *testing.T) {
 	u, _ := url.Parse("http://192.168.1.10:8080")
-	srv := httptest.NewServer(New(u, testUI, `a"><script>`, testPort))
+	srv := httptest.NewServer(connected(u, testUI, `a"><script>`))
 	t.Cleanup(srv.Close)
 	pu, _ := url.Parse(srv.URL)
 	got := do(t, pu, http.MethodGet, "/", nil).body
@@ -301,7 +314,7 @@ func TestBuiltUIGetsMeta(t *testing.T) {
 		t.Skip("web/dist/app is not built; run pnpm -C web build")
 	}
 	u, _ := url.Parse("http://192.168.1.10:8080")
-	srv := httptest.NewServer(New(u, ui, testPlayer, testPort))
+	srv := httptest.NewServer(connected(u, ui, testPlayer))
 	t.Cleanup(srv.Close)
 	pu, _ := url.Parse(srv.URL)
 	got := do(t, pu, http.MethodGet, "/", nil).body
@@ -320,5 +333,38 @@ func TestUpstreamDown(t *testing.T) {
 	}
 	if resp := do(t, pu, http.MethodGet, "/", nil); resp.status != http.StatusOK {
 		t.Errorf("UI status %d, want 200 while musicd is down", resp.status)
+	}
+}
+
+func TestBeforeTargetIsSet(t *testing.T) {
+	px := New(testUI, testPlayer, testPort, setupPage)
+	srv := httptest.NewServer(px)
+	t.Cleanup(srv.Close)
+	pu, _ := url.Parse(srv.URL)
+
+	for _, path := range []string{"/", "/albums/1", "/desktop/status"} {
+		if got := do(t, pu, http.MethodGet, path, nil); got.status != http.StatusOK || got.body != "setup "+path {
+			t.Errorf("%s: %d %q, want the setup page", path, got.status, got.body)
+		}
+	}
+	if got := do(t, pu, http.MethodGet, "/api/v1/ping", nil); got.status != http.StatusServiceUnavailable {
+		t.Errorf("/api/v1/ping: status %d, want 503", got.status)
+	}
+	if got := do(t, pu, http.MethodPost, "/desktop/connect", map[string]string{"Origin": "http://evil.example"}); got.status != http.StatusForbidden {
+		t.Errorf("foreign origin to /desktop/connect: status %d, want 403", got.status)
+	}
+
+	up := httptest.NewServer(okUpstream())
+	t.Cleanup(up.Close)
+	u, _ := url.Parse(up.URL)
+	px.SetTarget(u)
+	if got := do(t, pu, http.MethodGet, "/", nil); !strings.Contains(got.body, "<title>musicd</title>") {
+		t.Errorf("/ after SetTarget: %q, want the UI", got.body)
+	}
+	if got := do(t, pu, http.MethodGet, "/api/v1/ping", nil); got.body != "upstream /api/v1/ping" {
+		t.Errorf("/api/v1/ping after SetTarget: %q", got.body)
+	}
+	if got := do(t, pu, http.MethodGet, "/desktop/status", nil); got.body != "setup /desktop/status" {
+		t.Errorf("/desktop/status after SetTarget: %q, want the setup handler", got.body)
 	}
 }

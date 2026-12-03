@@ -16,6 +16,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -23,9 +24,9 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/tallica/music-client/slim"
 	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/tallica/music-server/desktop/internal/config"
+	"github.com/tallica/music-server/desktop/internal/connect"
 	"github.com/tallica/music-server/desktop/internal/proxy"
 	"github.com/tallica/music-server/web"
 )
@@ -34,6 +35,9 @@ const appName = "musicd"
 
 // discoverWait is how long discovery collects replies.
 const discoverWait = 3 * time.Second
+
+// firstWait is how long the window waits for the first attempt to connect before it opens.
+const firstWait = time.Second
 
 func main() {
 	var o config.Overrides
@@ -75,13 +79,7 @@ func run(o config.Overrides) error {
 	}
 	defer func() { _ = lock.Close() }()
 
-	cfg, lns, err := setup(ctx, path, o, func(ctx context.Context, to netip.Addr) ([]slim.Server, error) {
-		return slim.Discover(ctx, to, discoverWait)
-	})
-	if err != nil {
-		return err
-	}
-	target, err := config.ParseHTTP(cfg.HTTP)
+	cfg, dirty, lns, err := setup(path, o)
 	if err != nil {
 		return err
 	}
@@ -90,22 +88,33 @@ func run(o config.Overrides) error {
 	if name == "" {
 		name = defaultName()
 	}
-	client := slim.New(slim.Config{Server: cfg.Server, Name: name, MAC: cfg.HardwareAddr()})
-	playerID := "slimproto:" + client.MAC()
-	clientDone := make(chan struct{})
-	go func() {
-		defer close(clientDone)
-		client.Run(ctx)
-	}()
+	mac := cfg.HardwareAddr()
+	playerID := "slimproto:" + mac.String()
 
 	ui := web.Assets()
 	if ui == nil {
 		log.Warn().Msg("built without the web UI; build with make desktop")
 	}
-	srv := &http.Server{
-		Handler:           proxy.New(target, ui, playerID, cfg.Port),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	var (
+		px      *proxy.Proxy
+		players sync.WaitGroup
+	)
+	conn := connect.New(ctx, path, cfg, dirty, func(ctx context.Context, to netip.Addr) ([]slim.Server, error) {
+		return slim.Discover(ctx, to, discoverWait)
+	}, func(c config.Config) {
+		target, err := config.ParseHTTP(c.HTTP)
+		if err != nil { // Resolve gave or checked it
+			log.Error().Err(err).Msg("musicd address")
+			return
+		}
+		px.SetTarget(target)
+		client := slim.New(slim.Config{Server: c.Server, Name: name, MAC: mac})
+		players.Go(func() { client.Run(ctx) })
+		log.Info().Str("musicd", c.HTTP).Str("player", playerID).Int("port", c.Port).Msg("connected")
+	})
+	px = proxy.New(ui, playerID, cfg.Port, conn)
+
+	srv := &http.Server{Handler: px, ReadHeaderTimeout: 10 * time.Second}
 	for _, ln := range lns {
 		go func() {
 			if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
@@ -113,7 +122,18 @@ func run(o config.Overrides) error {
 			}
 		}()
 	}
-	log.Info().Str("musicd", cfg.HTTP).Str("player", playerID).Int("port", cfg.Port).Msg("started")
+
+	// A saved server that answers is found at once: wait a moment for it, so that the window opens
+	// on the UI rather than on the connect page for a split second.
+	first := make(chan struct{})
+	go func() {
+		defer close(first)
+		_ = conn.Connect(connect.Request{})
+	}()
+	select {
+	case <-first:
+	case <-time.After(firstWait):
+	}
 
 	app := application.New(application.Options{
 		Name: appName,
@@ -123,17 +143,15 @@ func run(o config.Overrides) error {
 			sctx, scancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer scancel()
 			_ = srv.Shutdown(sctx)
+			done := make(chan struct{})
+			go func() { players.Wait(); close(done) }()
 			select {
-			case <-clientDone:
+			case <-done:
 			case <-sctx.Done():
 			}
 		},
 	})
-	menu := app.NewMenu()
-	menu.AddRole(application.AppMenu)  // includes Quit
-	menu.AddRole(application.EditMenu) // copy and paste in the WebView need it
-	menu.AddRole(application.WindowMenu)
-	app.Menu.Set(menu)
+	setMenu(app)
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  appName,
 		Width:  1280,
@@ -144,6 +162,14 @@ func run(o config.Overrides) error {
 		return appError{err}
 	}
 	return nil
+}
+
+func setMenu(app *application.App) {
+	menu := app.NewMenu()
+	menu.AddRole(application.AppMenu)  // includes Quit
+	menu.AddRole(application.EditMenu) // copy and paste in the WebView need it
+	menu.AddRole(application.WindowMenu)
+	app.Menu.Set(menu)
 }
 
 // appError is an error of the running app, rather than one that stopped it from starting.
@@ -176,47 +202,40 @@ func listen(port int) ([]net.Listener, error) {
 	return lns, nil
 }
 
-// setup loads the saved config, applies the flags, finds the server when none is known and opens
-// the proxy's port. Only then does it save the config, so that a value the app couldn't use, such
-// as a -port that is taken, isn't kept for the next launch.
-func setup(ctx context.Context, path string, o config.Overrides, discover config.Discover) (config.Config, []net.Listener, error) {
+// setup loads the saved config, applies the flags and opens the proxy's port. It doesn't save:
+// dirty reports whether the config differs from the saved one, and the connector saves it once a
+// server is found, so that a value the app couldn't use, such as a -port that is taken or a
+// -server that doesn't answer, isn't kept for the next launch.
+func setup(path string, o config.Overrides) (cfg config.Config, dirty bool, lns []net.Listener, err error) {
 	cfg, loaded, err := config.Load(path)
 	if err != nil {
-		return config.Config{}, nil, err
+		return config.Config{}, false, nil, err
 	}
 	applied, err := cfg.Apply(o)
 	if err != nil {
-		return config.Config{}, nil, err
+		return config.Config{}, false, nil, err
 	}
-	resolved, err := cfg.Resolve(ctx, discover)
-	if errors.Is(err, config.ErrNoServer) {
-		return config.Config{}, nil, fmt.Errorf("%w. Start musicd, or pass -server or -http", err)
-	}
+	lns, err = listen(cfg.Port)
 	if err != nil {
-		return config.Config{}, nil, err
+		return config.Config{}, false, nil, err
 	}
-	lns, err := listen(cfg.Port)
-	if err != nil {
-		return config.Config{}, nil, err
-	}
-	if loaded || applied || resolved {
-		if err := cfg.Save(path); err != nil {
-			for _, ln := range lns {
-				_ = ln.Close()
-			}
-			return config.Config{}, nil, err
-		}
-	}
-	return cfg, lns, nil
+	return cfg, loaded || applied, lns, nil
 }
 
-// showError shows msg in a dialog and exits with status 1 once it is dismissed.
+// showError shows msg in a window of its own and exits with status 1 once it is closed. A
+// window, unlike a dialog with no window behind it, can't open unseen behind other apps.
 func showError(msg string) {
-	app := application.New(application.Options{Name: appName, PostShutdown: func() { os.Exit(1) }})
-	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
-		d := app.Dialog.Error().SetTitle(appName).SetMessage(msg)
-		d.AddButton("Quit").SetAsDefault().OnClick(app.Quit)
-		d.Show()
+	app := application.New(application.Options{
+		Name:         appName,
+		Mac:          application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		PostShutdown: func() { os.Exit(1) },
+	})
+	setMenu(app)
+	app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:  appName,
+		Width:  560,
+		Height: 360,
+		HTML:   connect.ErrorPage(msg),
 	})
 	_ = app.Run()
 }

@@ -47,13 +47,13 @@ func (c *Config) Resolve(ctx context.Context, discover Discover) (changed bool, 
 	}
 	if len(found) == 0 {
 		if to.IsValid() {
-			return false, fmt.Errorf("musicd at %s didn't answer discovery; pass -http", c.Server)
+			return false, fmt.Errorf("musicd at %s didn't answer discovery; give its http://host:port address instead", c.Server)
 		}
 		return false, ErrNoServer
 	}
 	srv := found[0]
 	if srv.JSONPort == 0 {
-		return false, fmt.Errorf("%s didn't report its HTTP port; pass -http", srv)
+		return false, fmt.Errorf("%s didn't report its HTTP port; give its http://host:port address instead", srv)
 	}
 	if c.Server == "" {
 		c.Server = srv.Addr.String()

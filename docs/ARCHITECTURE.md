@@ -218,6 +218,14 @@ type StreamItem struct {
   proxy refuses other Hosts and foreign Origins, rewrites Origin and Host to musicd's so its
   cross-origin checks pass, and adds a `musicd-desktop-player` meta tag with the player id to
   `index.html`, which puts the UI in desktop mode (see [WEB_UI.md](WEB_UI.md)).
+- The window opens whether or not musicd is found. `desktop/internal/connect` finds the server
+  (the saved one, Slimproto discovery, or an address typed in) and checks that `/healthz` answers.
+  Until it does, the proxy serves the connect page in place of the UI and answers the API with
+  503; the page polls `GET /desktop/status` and retries through `POST /desktop/connect`, which
+  takes JSON only. Once connected, the proxy forwards to that server, the Slimproto player starts
+  and the page reloads into the UI; the config is saved only then. Errors that stop the app from
+  starting (it is already running, the port is taken, the config is unreadable) show in a window
+  of their own.
 - Its settings (server, HTTP URL, player name and id, port) are JSON in the user's config
   directory, `musicd-desktop/config.json`. An exclusive flock on `musicd-desktop/lock`, taken
   before the config is read and held while the app runs, keeps a second copy from starting with

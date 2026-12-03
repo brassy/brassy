@@ -1,15 +1,14 @@
 package main
 
 import (
-	"context"
+	"errors"
+	"io/fs"
 	"net"
-	"net/netip"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/tallica/music-client/slim"
 
 	"github.com/tallica/music-server/desktop/internal/config"
 )
@@ -75,12 +74,8 @@ func TestSetupDoesNotSaveAPortItCannotBind(t *testing.T) {
 	if err := saved.Save(path); err != nil {
 		t.Fatal(err)
 	}
-	noDiscovery := func(context.Context, netip.Addr) ([]slim.Server, error) {
-		t.Error("discovery ran with a saved server")
-		return nil, nil
-	}
 
-	if _, _, err := setup(context.Background(), path, config.Overrides{Port: port}, noDiscovery); err == nil {
+	if _, _, _, err := setup(path, config.Overrides{Port: port}); err == nil {
 		t.Fatal("setup with a taken port: err = nil")
 	}
 	got, _, err := config.Load(path)
@@ -90,4 +85,31 @@ func TestSetupDoesNotSaveAPortItCannotBind(t *testing.T) {
 	if got != saved {
 		t.Errorf("config after a failed bind = %+v, want %+v", got, saved)
 	}
+}
+
+func TestSetupLeavesSavingToTheConnector(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	cfg, dirty, lns, err := setup(path, config.Overrides{Server: "192.168.1.10", Port: freePort(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ln := range lns {
+		_ = ln.Close()
+	}
+	if !dirty || cfg.Server != "192.168.1.10" {
+		t.Errorf("setup = %+v, dirty %v; want the -server applied and dirty", cfg, dirty)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("setup saved the config before a server was found: %v", err)
+	}
+}
+
+func freePort(t *testing.T) int {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	return ln.Addr().(*net.TCPAddr).Port
 }

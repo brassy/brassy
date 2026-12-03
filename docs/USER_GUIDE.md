@@ -79,14 +79,18 @@ player built into the app. There is no download yet: build it with `make desktop
 library, music-client, is private for now, so building the app needs access to that repository
 (see [DEVELOPMENT.md](DEVELOPMENT.md#prerequisites)).
 
-On first start, the app finds musicd on the network by itself, or you name the server with
-`open "bin/musicd Desktop.app" --args -server <server-ip>`, adding
-`-http http://<server-ip>:8080` if the server doesn't answer discovery. The app remembers both. Its
-player is listed as **This computer** in the device menu and is the one selected. musicd sends it
+On first start, the app finds musicd on the network by itself. If it finds none, or the saved
+server doesn't answer, the window says so and tries again, after 10 seconds at first and every 30
+seconds later. You can also type the server's address there (`<server-ip>`, or
+`http://<server-ip>:8080` if the server doesn't answer discovery) or search the network again. The
+app remembers the server it connects to. You can also name it at start with
+`open "bin/musicd Desktop.app" --args -server <server-ip>`, adding `-http http://<server-ip>:8080`
+as above. Its player is listed as **This computer** in the device menu and is the one selected. musicd sends it
 audio over Slimproto, so the app needs the server's port 3483 and works within your network only.
 Settings are kept in `~/Library/Application Support/musicd-desktop/config.json`. Only one copy of
-the app runs at a time: a second one reports that the app is already running. The window's page is
-served on port 47800; if another program uses it, the app says so, and `-port` picks another.
+the app runs at a time: a second one says in its window that the app is already running. The
+window's page is served on port 47800; if another program uses it, the app says so, and `-port`
+picks another.
 
 Heard on a Mac, through the built-in player:
 
