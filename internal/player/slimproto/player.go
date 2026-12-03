@@ -75,6 +75,10 @@ type Player struct {
 	orphanElapsed time.Duration
 	orphanPaused  bool
 	orphanDrained bool // its stream buffer was empty: it has decoded all it got
+	// orphanNoLevels is set when the player reports no buffer sizes, as a WiiM Pro
+	// Plus does. Such a player went silent when its stream was cut, while its elapsed
+	// time ran on, so neither says what it played.
+	orphanNoLevels bool
 	// cont continues a track whose stream was cut by a restart: the rest of it,
 	// sent as the next stream once the cut one is decoded, so it plays on without
 	// a gap.
@@ -304,6 +308,12 @@ func (p *Player) Load(_ context.Context, item playback.StreamItem, autoplay bool
 // the track follows as the next stream, from the frame the cut came in, without a
 // gap; if the track had been sent whole, nothing needs to follow but the next track.
 func (p *Player) continueOrphan(item playback.StreamItem) error {
+	p.mu.Lock()
+	noLevels := p.orphanNoLevels
+	p.mu.Unlock()
+	if noLevels {
+		return errors.New("the player reports no buffer levels and went silent when its stream was cut")
+	}
 	if p.volumes == nil {
 		return errors.New("no record of the streams sent")
 	}
@@ -565,7 +575,8 @@ func (p *Player) handleStat(s *Stat) {
 		}
 		if active {
 			p.orphanSeen, p.orphanElapsed = true, el
-			p.orphanDrained = s.BufferFullness == 0
+			p.orphanDrained = s.BufferSize > 0 && s.BufferFullness == 0
+			p.orphanNoLevels = s.BufferSize == 0
 		}
 	}
 	if s.Event == "STMt" || s.Event == "STMs" || s.Event == "STMp" || s.Event == "STMr" || s.Event == "STMu" {
@@ -648,6 +659,11 @@ func (p *Player) statusLocked() playback.PlayerStatus {
 			st.State = playback.StatePaused
 		}
 		st.Position = p.orphanElapsed
+		if p.orphanNoLevels {
+			// Its elapsed time counts the silence since the stream was cut: the
+			// session's saved position is where the sound stopped.
+			st.Position = 0
+		}
 	case p.cur == nil || p.stopped:
 		st.State = playback.StateStopped
 	case !p.started:

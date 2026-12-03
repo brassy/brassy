@@ -294,6 +294,9 @@ func (s *Server) serve(ctx context.Context, c net.Conn) {
 			}
 			if st.Event != "STMt" {
 				s.log.Debug().Str("device", p.id).Str("event", st.Event).Uint32("elapsedMs", st.ElapsedMS).Msg("player event")
+			} else {
+				s.log.Trace().Str("device", p.id).Uint32("buffer", st.BufferFullness).Uint32("bufferSize", st.BufferSize).
+					Uint32("output", st.OutputFullness).Uint32("elapsedMs", st.ElapsedMS).Msg("player status")
 			}
 			p.handleStat(st)
 		case "BYE!":

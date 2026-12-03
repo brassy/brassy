@@ -464,6 +464,7 @@ func TestPCMSeek(t *testing.T) {
 // statFull is a STAT with buffered output, as from a player that is playing.
 func statFull(event string, elapsedMS uint32) []byte {
 	b := stat(event, elapsedMS)
+	binary.BigEndian.PutUint32(b[7:11], 2<<20)
 	binary.BigEndian.PutUint32(b[29:33], 7056000)
 	binary.BigEndian.PutUint32(b[33:37], 3000000)
 	return b
@@ -516,6 +517,15 @@ func statOrphan(elapsedMS uint32, buffered uint32) []byte {
 	return b
 }
 
+// statWiiM is a STAT as a WiiM Pro Plus sends it: no buffer sizes, and levels that
+// mean nothing.
+func statWiiM(elapsedMS uint32) []byte {
+	b := stat("STMt", elapsedMS)
+	binary.BigEndian.PutUint32(b[11:15], 0xFFFFFFFF)
+	binary.BigEndian.PutUint32(b[33:37], 4294696800)
+	return b
+}
+
 // restartHarness is a server whose single player connected while still playing
 // from before a restart, after musicd sent it stream d.
 type restartHarness struct {
@@ -525,6 +535,15 @@ type restartHarness struct {
 }
 
 func newRestartHarness(t *testing.T, d playback.Delivered, buffered uint32,
+	frameAt func(context.Context, int64, int64) (int64, time.Duration, error),
+	seek func(context.Context, int64, time.Duration) (SeekPoint, error)) *restartHarness {
+	t.Helper()
+	return newRestartHarnessWith(t, d, func(el uint32) []byte { return statOrphan(el, buffered) }, frameAt, seek)
+}
+
+// newRestartHarnessWith is newRestartHarness with the player's status reports
+// built by stat.
+func newRestartHarnessWith(t *testing.T, d playback.Delivered, stat func(elapsedMS uint32) []byte,
 	frameAt func(context.Context, int64, int64) (int64, time.Duration, error),
 	seek func(context.Context, int64, time.Duration) (SeekPoint, error)) *restartHarness {
 	t.Helper()
@@ -555,8 +574,8 @@ func newRestartHarness(t *testing.T, d playback.Delivered, buffered uint32,
 	if err := reg.SaveDelivered(ctx, "127.0.0.1", "slimproto", d); err != nil {
 		t.Fatal(err)
 	}
-	f.send("STAT", statOrphan(30000, buffered))
-	f.send("STAT", statOrphan(31000, buffered))
+	f.send("STAT", stat(30000))
+	f.send("STAT", stat(31000))
 	waitStatus(t, p.Status(), "orphan playing", func(s playback.PlayerStatus) bool { return s.State == playback.StatePlaying })
 	return &restartHarness{f: f, p: p, reg: reg}
 }
@@ -596,6 +615,27 @@ func TestContinueCutStream(t *testing.T) {
 	waitStatus(t, h.p.Status(), "position in the continuation", func(s playback.PlayerStatus) bool {
 		return s.URI == restartItem.URL && s.Position == 42*time.Second
 	})
+}
+
+// A WiiM goes silent when its stream is cut, but reports playing on with an elapsed
+// time that counts the silence, and no buffer levels. Its playback is reported at
+// position 0, so the session uses its saved position, and the track is started
+// again there at once instead of being continued.
+func TestRestartOnAWiiM(t *testing.T) {
+	ctx := context.Background()
+	h := newRestartHarnessWith(t, playback.Delivered{TrackID: 7, End: 5100}, statWiiM,
+		func(context.Context, int64, int64) (int64, time.Duration, error) { return 5000, 40 * time.Second, nil }, nil)
+	h.f.send("STAT", statWiiM(32000))
+	waitStatus(t, h.p.Status(), "orphan at position 0", func(s playback.PlayerStatus) bool {
+		return s.State == playback.StatePlaying && s.Position == 0
+	})
+	if err := h.p.Load(ctx, restartItem, true); err != nil {
+		t.Fatal(err)
+	}
+	h.f.expect("strm", cmdStop)
+	if got := string(h.f.expect("strm", cmdStart).data[24:]); strings.Contains(got, "Range: bytes=5000-") {
+		t.Errorf("continued the cut stream: %q", got)
+	}
 }
 
 // A track sent whole before the restart is taken over as it plays, and the next
