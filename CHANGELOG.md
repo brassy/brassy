@@ -35,8 +35,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - Home no longer tells a user who isn't an admin to add a music folder in Settings, which only an
   admin can do. It asks them to ask an admin instead.
 - Seeking in a WAV or AIFF track on a Squeezebox-protocol player lands on the exact position
-  instead of playing noise. Seeking in an Ogg track starts it again from the beginning instead of
-  stopping playback.
+  instead of playing noise, and seeking in an Ogg Vorbis track lands within a fraction of a
+  second of it instead of stopping playback.
 
 ## [0.12.0] - 2026-12-02
 

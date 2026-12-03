@@ -44,7 +44,7 @@ scrobbles share one history, and stars and ratings are shared with the Subsonic 
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/art/{artworkId}?size=N` | JPEG/PNG, with an `ETag`. Sizes 64, 128, 300, 600 and 1200; others snap to the next one up, and `0` is the original |
-| GET/HEAD | `/stream/{trackId}?s=<token>` | Range requests, DLNA headers. `fmt=raw` is the default and the only format; transcoding (`flac`, `mp3`) comes in M5 and answers `501` until then |
+| GET/HEAD | `/stream/{trackId}?s=<token>` | Range requests, DLNA headers. `fmt=raw` is the default and the only format; transcoding (`flac`, `mp3`) comes in M5 and answers `501` until then. `head=<n>&from=<offset>` sends the file's first `n` bytes followed by those from `offset` on, as one body (Ogg Vorbis seeking for Slimproto players) |
 
 ## Devices
 

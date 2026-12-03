@@ -2,6 +2,7 @@ package stream
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"io"
 	"net"
@@ -293,5 +294,86 @@ func TestDelivery(t *testing.T) {
 	}
 	if d := get("bytes=100-199"); d.From != 100 || d.Sent != 100 || d.Complete() {
 		t.Errorf("part: %+v", d)
+	}
+}
+
+// head and from serve the file's first bytes followed by those from an offset on,
+// as one body that Range requests address; the delivery counts file offsets.
+func TestSplice(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	data := make([]byte, 1000)
+	for i := range data {
+		data[i] = byte(i % 251)
+	}
+	audio := filepath.Join(dir, "a.ogg")
+	if err := os.WriteFile(audio, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.W.Exec(`INSERT INTO library_root(id, path, name) VALUES (1, ?, 'r')`, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.W.Exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
+		container, mime, lossless, added_at, updated_at) VALUES (7, 1, ?, '', 1000, 0, 't', 'a', 1000, 'vorbis', 'ogg',
+		'audio/ogg', 0, 0, 0)`, audio); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan Delivery, 4)
+	mux := http.NewServeMux()
+	mux.Handle("/stream/{id}", &Handler{Library: library.New(db), Log: zerolog.Nop(), OnDone: func(d Delivery) { got <- d }})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	get := func(query, rng string) (int, []byte) {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/stream/7?s=x&n=1&"+query, nil)
+		if rng != "" {
+			req.Header.Set("Range", rng)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, b
+	}
+	delivery := func() Delivery {
+		t.Helper()
+		select {
+		case d := <-got:
+			return d
+		case <-time.After(2 * time.Second):
+			t.Fatal("no delivery reported")
+		}
+		return Delivery{}
+	}
+
+	want := append(append([]byte(nil), data[:100]...), data[700:]...)
+	if code, b := get("head=100&from=700", ""); code != http.StatusOK || !bytes.Equal(b, want) {
+		t.Errorf("splice: %d, %d bytes", code, len(b))
+	}
+	if d := delivery(); d.From != 0 || d.End() != 1000 || !d.Complete() {
+		t.Errorf("splice delivery: %+v", d)
+	}
+	// A range across the join reads on from the offset.
+	if code, b := get("head=100&from=700", "bytes=90-119"); code != http.StatusPartialContent || !bytes.Equal(b, want[90:120]) {
+		t.Errorf("range: %d %v", code, b)
+	}
+	if d := delivery(); d.From != 90 || d.End() != 720 || d.Complete() {
+		t.Errorf("range delivery: %+v", d)
+	}
+	for _, q := range []string{"head=0&from=10", "head=100&from=50", "head=x&from=700", "from=700"} {
+		if code, _ := get(q, ""); code != http.StatusBadRequest {
+			t.Errorf("%s: %d", q, code)
+		}
+	}
+	if code, _ := get("head=100&from=5000", ""); code != http.StatusRequestedRangeNotSatisfiable {
+		t.Errorf("from past the end: %d", code)
 	}
 }

@@ -26,6 +26,9 @@ type SeekPoint struct {
 	// PCM describes the samples from Offset on when the stream starts past a WAV
 	// or AIFF header; nil leaves the format to the stream.
 	PCM *PCMFormat
+	// Head, when set, is the length of the file's header (the Ogg Vorbis header
+	// pages), which the stream sends before the bytes from Offset on.
+	Head int64
 }
 
 // Options configure the Slimproto server.

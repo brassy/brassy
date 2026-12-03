@@ -91,7 +91,7 @@ func TestProto(t *testing.T) {
 		t.Error("replay gain encoding")
 	}
 	item := playback.StreamItem{TrackID: 1, URL: "http://192.168.1.10:8080/stream/1", MIME: "audio/flac", Gain: 0.5}
-	if f, err := streamFrame(item, 0, nil, true); err != nil || binary.BigEndian.Uint32(f[14:18]) != 32768 {
+	if f, err := streamFrame(item, SeekPoint{}, true); err != nil || binary.BigEndian.Uint32(f[14:18]) != 32768 {
 		t.Errorf("strm s replay gain: %x, %v", f, err)
 	}
 	if volumeGain(0) != 0 || volumeGain(100) != 1 || !(volumeGain(50) > volumeGain(10) && volumeGain(50) < 1) {
@@ -624,4 +624,19 @@ func TestRestartWhenTheLastStreamWasAnother(t *testing.T) {
 	}
 	h.f.expect("strm", cmdStop)
 	h.f.expect("strm", cmdStart)
+}
+
+// An Ogg Vorbis seek asks for the header pages followed by the page at the
+// position, through the stream URL rather than a Range.
+func TestOggSeek(t *testing.T) {
+	p := &Player{log: zerolog.Nop(), seek: func(context.Context, int64, time.Duration) (SeekPoint, error) {
+		return SeekPoint{Offset: 1300321, At: 59809 * time.Millisecond, Head: 3974}, nil
+	}}
+	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1?s=tok&n=2", MIME: "audio/ogg",
+		Duration: 60 * time.Second, Meta: playback.TrackMeta{Size: 16201399}}
+	f, at, err := p.startFrame(item, time.Minute, true)
+	if err != nil || at != 59809*time.Millisecond || f[2] != 'o' || string(f[3:7]) != "????" ||
+		string(f[24:]) != "GET /stream/1?from=1300321&head=3974&n=2&s=tok HTTP/1.0\r\n\r\n" {
+		t.Errorf("ogg: %q %v %v", f, at, err)
+	}
 }

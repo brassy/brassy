@@ -379,10 +379,15 @@ answers discovery and accepts players on UDP and TCP 3483.
   AIFF `internal/pcmseek` finds the sample frame past the header, and `strm s` gives the sample
   size, rate, channels and byte order in place of `????`, since the stream no longer starts with
   the header. Rates above 96 kHz use the codes after `9` (`:` 88.2k, `;` 176.4k, `<` 192k,
-  `=` 352.8k, `>` 384k). MP3 and AAC use an offset estimated from the file size, which their
-  decoders resync from. Ogg, and WAV or AIFF that the fields can't describe (floating point,
-  unsigned 8-bit, more than two channels), restart from the beginning: bytes from the middle of
-  them decode as noise or not at all. Raw PCM after a seek on a WiiM is to verify.
+  `=` 352.8k, `>` 384k). For Ogg Vorbis `internal/oggseek` finds the page by binary search over
+  the pages' granule positions; a Vorbis decoder needs the three header packets first, so the
+  request is `/stream/{id}?…&head=<header length>&from=<page offset>` without a `Range`, and
+  musicd sends the header pages followed by the pages from there. The position counts from the
+  end of the page before, which is up to a page (about 0.2 s) before the target. MP3 and AAC use
+  an offset estimated from the file size, which their decoders resync from. Other Ogg streams
+  (Opus, Ogg FLAC), and WAV or AIFF that the fields can't describe (floating point, unsigned
+  8-bit, more than two channels), restart from the beginning: bytes from the middle of them
+  decode as noise or not at all. Raw PCM and spliced Ogg after a seek on a WiiM are to verify.
 - **Position:** the frame's start time plus the elapsed time in `STAT`. The first report after
   `STMr` is ignored, since its elapsed time can include the pause.
 - **Volume:** `audg` on a 50 dB scale; 100 is unity gain. The player does not keep it, so musicd

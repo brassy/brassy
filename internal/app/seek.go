@@ -7,15 +7,17 @@ import (
 
 	"github.com/tallica/music-server/internal/flacseek"
 	"github.com/tallica/music-server/internal/library"
+	"github.com/tallica/music-server/internal/oggseek"
 	"github.com/tallica/music-server/internal/pcmseek"
 	"github.com/tallica/music-server/internal/player/slimproto"
 	"github.com/tallica/music-server/internal/zipfs"
 )
 
 // seeker finds where to start a stream to play from a position, for players that
-// seek by restarting the stream at a byte offset: the exact FLAC frame, or the
-// sample frame of a WAV or AIFF file together with the samples' format, which the
-// stream no longer carries once it starts past the header.
+// seek by restarting the stream at a byte offset: the exact FLAC frame; the sample
+// frame of a WAV or AIFF file together with the samples' format, which the stream
+// no longer carries once it starts past the header; or the Ogg Vorbis page, sent
+// after the header pages the decoder needs first.
 func seeker(lib *library.Service) func(ctx context.Context, trackID int64, pos time.Duration) (slimproto.SeekPoint, error) {
 	return func(ctx context.Context, trackID int64, pos time.Duration) (slimproto.SeekPoint, error) {
 		tf, err := lib.TrackFile(ctx, trackID)
@@ -24,7 +26,8 @@ func seeker(lib *library.Service) func(ctx context.Context, trackID int64, pos t
 		}
 		flac := tf.Codec == "flac" && tf.Container == "flac"
 		pcm := tf.Container == "wav" || tf.Container == "aiff"
-		if !flac && !pcm {
+		vorbis := tf.Codec == "vorbis" && tf.Container == "ogg"
+		if !flac && !pcm && !vorbis {
 			return slimproto.SeekPoint{}, fmt.Errorf("no exact seek in %s/%s", tf.Container, tf.Codec)
 		}
 		f, err := zipfs.Open(tf.Path)
@@ -35,6 +38,10 @@ func seeker(lib *library.Service) func(ctx context.Context, trackID int64, pos t
 		if flac {
 			off, at, err := flacseek.Offset(f, f.Size(), pos)
 			return slimproto.SeekPoint{Offset: off, At: at}, err
+		}
+		if vorbis {
+			pt, err := oggseek.Offset(f, f.Size(), pos)
+			return slimproto.SeekPoint{Offset: pt.Offset, At: pt.At, Head: pt.HeaderEnd}, err
 		}
 		pt, err := pcmseek.Offset(f, f.Size(), pos)
 		if err != nil {
