@@ -66,14 +66,17 @@ func (q *spliceRequest) open(r io.ReadSeeker, size int64) (*splice, error) {
 	if _, err := io.ReadFull(r, head); err != nil {
 		return nil, fmt.Errorf("%w: %w", errRange, err)
 	}
-	return &splice{prefix: head, from: q.from, end: size, r: r, at: -1}, nil
+	return &splice{prefix: head, filePrefix: true, from: q.from, end: size, r: r, at: -1}, nil
 }
 
 // splice serves prefix followed by the file's bytes [from, end), as one seekable
 // body.
 type splice struct {
-	prefix    []byte
-	from, end int64
+	prefix []byte
+	// filePrefix is set when prefix is the file's own first bytes (Ogg header
+	// pages), not a head built for the stream (M4A).
+	filePrefix bool
+	from, end  int64
 
 	r   io.ReadSeeker
 	pos int64 // in the spliced body
@@ -82,13 +85,18 @@ type splice struct {
 
 func (s *splice) len() int64 { return int64(len(s.prefix)) + s.end - s.from }
 
-// fileOffset maps an offset in the spliced body to one in the file; the prefix
-// counts as the file's start.
+// fileOffset maps an offset in the spliced body to one in the file. The file's own
+// first bytes map to themselves; a built head maps to from, since none of the
+// file's bytes have gone out while it is sent.
 func (s *splice) fileOffset(off int64) int64 {
-	if n := int64(len(s.prefix)); off >= n {
+	n := int64(len(s.prefix))
+	switch {
+	case off >= n:
 		return s.from + off - n
+	case s.filePrefix:
+		return off
 	}
-	return off
+	return s.from
 }
 
 func (s *splice) Seek(off int64, whence int) (int64, error) {

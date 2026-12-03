@@ -4,18 +4,22 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/rs/zerolog"
 
 	"github.com/tallica/music-server/internal/library"
+	"github.com/tallica/music-server/internal/mp4seek"
 	"github.com/tallica/music-server/internal/store"
 )
 
@@ -382,5 +386,102 @@ func TestSplice(t *testing.T) {
 	}
 	if code, _ := get("mp4sample=10", ""); code != http.StatusRequestedRangeNotSatisfiable {
 		t.Errorf("mp4sample in a file that isn't MP4: %d", code)
+	}
+}
+
+// A delivery counts file offsets: the file's own first bytes map to themselves,
+// while a head built for the stream (M4A) maps to where the file's bytes start,
+// so a stream cut inside it has sent none of the file's audio.
+func TestSpliceFileOffset(t *testing.T) {
+	own := &splice{prefix: make([]byte, 100), filePrefix: true, from: 700, end: 1000}
+	built := &splice{prefix: make([]byte, 5000), from: 700, end: 1000}
+	for _, c := range []struct {
+		sp       *splice
+		off, out int64
+	}{
+		{own, 0, 0}, {own, 50, 50}, {own, 100, 700}, {own, 400, 1000},
+		{built, 0, 700}, {built, 4999, 700}, {built, 5000, 700}, {built, 5300, 1000},
+	} {
+		if got := c.sp.fileOffset(c.off); got != c.out {
+			t.Errorf("prefix %d (own %v) at %d: %d, want %d", len(c.sp.prefix), c.sp.filePrefix, c.off, got, c.out)
+		}
+	}
+}
+
+// An M4A stream served from a sample on reports file offsets: a stream cut inside
+// the rebuilt head has sent none of the file's audio, and a whole one reaches the
+// end of the audio.
+func TestSpliceMP4Delivery(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	ctx := context.Background()
+	dir := t.TempDir()
+	audio := filepath.Join(dir, "a.m4a")
+	cmd := exec.Command("ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=3:r=48000",
+		"-c:a", "aac", "-b:a", "64k", audio)
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(audio)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const sample = 50
+	head, from, end, err := mp4seek.Header(bytes.NewReader(data), int64(len(data)), sample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(ctx, filepath.Join(dir, "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.W.Exec(`INSERT INTO library_root(id, path, name) VALUES (1, ?, 'r')`, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.W.Exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
+		container, mime, lossless, added_at, updated_at) VALUES (7, 1, ?, '', ?, 0, 't', 'a', 3000, 'aac', 'mp4',
+		'audio/mp4', 0, 0, 0)`, audio, len(data)); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan Delivery, 1)
+	mux := http.NewServeMux()
+	mux.Handle("/stream/{id}", &Handler{Library: library.New(db), Log: zerolog.Nop(), OnDone: func(d Delivery) { got <- d }})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	get := func(rng string) ([]byte, Delivery) {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/stream/7?s=x&n=1&mp4sample="+strconv.Itoa(sample), nil)
+		if rng != "" {
+			req.Header.Set("Range", rng)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		select {
+		case d := <-got:
+			return b, d
+		case <-time.After(2 * time.Second):
+			t.Fatal("no delivery reported")
+		}
+		return nil, Delivery{}
+	}
+
+	n := int64(len(head))
+	want := append(append([]byte(nil), head...), data[from:end]...)
+	if b, d := get(""); !bytes.Equal(b, want) || d.From != from || d.End() != end {
+		t.Errorf("whole: %d bytes, delivery %+v, want from %d to %d", len(b), d, from, end)
+	}
+	if _, d := get(fmt.Sprintf("bytes=0-%d", n/2)); d.From != from || d.End() != from {
+		t.Errorf("cut inside the head: %+v, want none of the file past %d", d, from)
+	}
+	if _, d := get(fmt.Sprintf("bytes=%d-%d", n-10, n+99)); d.From != from || d.End() != from+100 {
+		t.Errorf("across the join: %+v, want %d to %d", d, from, from+100)
 	}
 }
