@@ -86,6 +86,20 @@ Settings are kept in `~/Library/Application Support/musicd-desktop/config.json`.
 the app runs at a time: a second one reports that the app is already running, or that its port
 (47800, `-port` to change) is in use.
 
+Heard on a Mac, through the built-in player:
+
+- Gapless: the next track follows with no gap.
+- FLAC and MP3 play, hi-res FLAC (24-bit, 96 kHz and up) included.
+
+Other formats (AAC, ALAC, Ogg, Opus) are to verify.
+
+Limits of this first version:
+
+- macOS 13 or later only.
+- The built-in player doesn't apply the server's ReplayGain yet.
+- No media keys and no Now Playing entry in the menu bar or Control Center.
+- The app is not signed or notarised yet.
+
 ### On a WiiM over UPnP
 
 Nothing to set up: the WiiM shows in the device menu within a few seconds of musicd starting.
