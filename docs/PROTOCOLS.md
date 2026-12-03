@@ -367,9 +367,10 @@ answers discovery and accepts players on UDP and TCP 3483.
   was found within a few seconds. Until then, a web page would switch to the UPnP twin and show
   its session instead. The Devices page
   switches between them, moving a queue in progress along.
-- **Formats:** from the `HELO` codec list: FLAC, MP3, Ogg, AAC (ADTS), WAV and AIFF. M4A files go
-  only to players that list their codec: AAC as `a` with the sample size field set to `5` (an MP4
-  container), and ALAC as `l`. A WiiM Pro Plus lists both (`alc`, `aac`) and plays them. The player
+- **Formats:** from the `HELO` codec list: FLAC, MP3, Ogg, WAV and AIFF. Raw AAC (ADTS, `.aac`)
+  files are not scanned, so AAC reaches players only in M4A. M4A files go only to players that
+  list their codec: AAC as `a` with the sample size field set to `5` (an MP4 container), and ALAC
+  as `l`. A WiiM Pro Plus lists both (`alc`, `aac`) and plays them. The player
   reads the MP4 index (`moov`) as the stream comes in, so a file that keeps it after the audio
   starts with a head rebuilt by `internal/mp4seek` (see seeking), as if it had been seeked to 0.
 - **Starting:** `strm q`, then `strm s` with the `/stream` request. A start is sent again 2 s after it
@@ -402,9 +403,9 @@ answers discovery and accepts players on UDP and TCP 3483.
   sample with the chunk offsets moved to match, an `mdat` header, and the file's audio from that
   sample to the end of its `mdat`. The edit list and the sample-group tables are left out, and the
   durations are cut to what is left. Fragmented files and files with more than one track restart
-  from the beginning. MP3 and AAC in ADTS use an offset estimated from the file size, which their
-  decoders resync from. Other Ogg streams (Opus, Ogg FLAC), and WAV or AIFF sent whole, restart
-  from the beginning, since bytes from their middle decode as noise or not at all. On a WiiM Pro
+  from the beginning. MP3 uses an offset estimated from the file size, which its decoder resyncs
+  from. Other Ogg streams (Opus, Ogg FLAC), and WAV or AIFF sent whole, restart from the
+  beginning, since bytes from their middle decode as noise or not at all. On a WiiM Pro
   Plus, AIFF, M4A (AAC and ALAC, with its `moov` before or after the audio) and Ogg Vorbis seek
   this way, and play on cleanly from the position.
 - **Position:** the frame's start time plus the elapsed time in `STAT`. The first report after

@@ -97,9 +97,10 @@ Heard on a Mac, through the built-in player:
 - Gapless: the next track follows with no gap.
 - FLAC and MP3 play, hi-res FLAC (24-bit, 96 kHz and up) included.
 - WAV, AIFF and Ogg Vorbis play, and seeking in them lands where you click.
+- AAC and ALAC in `.m4a` files play gaplessly, and seeking in them lands where you click.
 
-AAC (ADTS and M4A) and ALAC (`.m4a`) are decoded in the app but not yet heard on a Mac, so they
-are to verify, as are Opus and the server's ReplayGain, applied per track on top of the volume.
+Opus and the server's ReplayGain, applied per track on top of the volume, are to verify. Raw AAC
+(`.aac`) files are not added to the library, so they play nowhere yet; use M4A.
 
 Limits of this first version:
 
