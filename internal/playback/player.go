@@ -71,6 +71,7 @@ type StreamItem struct {
 	TrackID  int64
 	URL      string
 	MIME     string
+	Codec    string // as the scanner names it: "aac" or "alac" tell M4A files apart
 	Meta     TrackMeta
 	Duration time.Duration
 	// StartAt asks the player to begin at this position. Players that cannot are

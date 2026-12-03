@@ -7,7 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
-	"strconv"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -130,17 +130,21 @@ func (p *Player) send(op string, data []byte) error {
 // startFrame builds the strm s that plays item from offset, and returns where
 // playback will really start.
 func (p *Player) startFrame(item playback.StreamItem, offset time.Duration, autostart bool) ([]byte, time.Duration, error) {
-	format, err := formatByte(item.MIME)
+	format, fields, err := streamFormat(item)
 	if err != nil {
 		return nil, 0, err
+	}
+	if c := announced(format, fields); c != "" && p.hello != nil && !slices.Contains(p.hello.Codecs, c) {
+		return nil, 0, fmt.Errorf("slimproto: the player does not play %s (%q)", item.Codec, c)
 	}
 	var (
 		pt    SeekPoint
 		exact bool
 	)
 	// WAV and AIFF always start past the header, with the format in the strm
-	// fields, as players such as the WiiM's do not read the header themselves.
-	if (offset > 0 || format == 'p') && p.seek != nil {
+	// fields, as players such as the WiiM's do not read the header themselves; an
+	// M4A file that keeps its index after the audio starts with a rebuilt head.
+	if (offset > 0 || format == 'p' || isMP4(format, fields)) && p.seek != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		sp, err := p.seek(ctx, item.TrackID, offset)
 		cancel()
@@ -155,13 +159,13 @@ func (p *Player) startFrame(item playback.StreamItem, offset time.Duration, auto
 	}
 	switch {
 	case exact || offset <= 0:
-	case resyncs(format) && item.Duration > 0 && item.Meta.Size > 0:
+	case resyncs(format, fields) && item.Duration > 0 && item.Meta.Size > 0:
 		// Estimated from the position; decoders such as FLAC's find the next
 		// frame from there, a few seconds off with a variable bitrate.
 		pt.Offset = int64(float64(item.Meta.Size) * float64(offset) / float64(item.Duration))
 	default:
-		// Bytes from the middle of a WAV, AIFF or Ogg file without their header
-		// decode as noise or not at all: play from the beginning.
+		// Bytes from the middle of a WAV, AIFF, Ogg or M4A file without their
+		// header or index decode as noise or not at all: play from the beginning.
 		p.log.Debug().Int64("track", item.TrackID).Str("mime", item.MIME).Msg("cannot seek in this stream; starting it from the beginning")
 		offset = 0
 	}
@@ -170,10 +174,10 @@ func (p *Player) startFrame(item playback.StreamItem, offset time.Duration, auto
 }
 
 // streamFrame builds the strm s that plays item from pt: from its byte offset up to
-// its end, with its PCM format in the strm fields, and after the file's header
-// when pt.Head is set.
+// its end, with its PCM format in the strm fields, or as the stream pt.Query asks
+// the stream handler for.
 func streamFrame(item playback.StreamItem, pt SeekPoint, autostart bool) ([]byte, error) {
-	format, err := formatByte(item.MIME)
+	format, fields, err := streamFormat(item)
 	if err != nil {
 		return nil, err
 	}
@@ -190,22 +194,22 @@ func streamFrame(item playback.StreamItem, pt SeekPoint, autostart bool) ([]byte
 		auto = '1'
 	}
 	from, end := pt.Offset, pt.End
-	if pt.Head > 0 {
-		// The stream handler sends the header, then the file from the offset on.
+	if len(pt.Query) > 0 {
+		// The stream handler builds the stream from the position on.
 		q := u.Query()
-		q.Set("head", strconv.FormatInt(pt.Head, 10))
-		q.Set("from", strconv.FormatInt(pt.Offset, 10))
+		for k, v := range pt.Query {
+			q[k] = v
+		}
 		u.RawQuery = q.Encode()
 		from, end = 0, 0
 	}
-	b := strm(cmdStart, auto, format, replayGain(item.Gain), server, httpRequest(u.RequestURI(), from, end))
 	if pt.PCM != nil {
-		fields, err := pt.PCM.fields()
-		if err != nil {
+		if fields, err = pt.PCM.fields(); err != nil {
 			return nil, err
 		}
-		copy(b[3:7], fields[:])
 	}
+	b := strm(cmdStart, auto, format, replayGain(item.Gain), server, httpRequest(u.RequestURI(), from, end))
+	copy(b[3:7], fields[:])
 	return b, nil
 }
 

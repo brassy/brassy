@@ -3,10 +3,13 @@ package app
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/tallica/music-server/internal/flacseek"
 	"github.com/tallica/music-server/internal/library"
+	"github.com/tallica/music-server/internal/mp4seek"
 	"github.com/tallica/music-server/internal/oggseek"
 	"github.com/tallica/music-server/internal/pcmseek"
 	"github.com/tallica/music-server/internal/player/slimproto"
@@ -16,8 +19,9 @@ import (
 // seeker finds where to start a stream to play from a position, for players that
 // seek by restarting the stream at a byte offset: the exact FLAC frame; the sample
 // frame of a WAV or AIFF file together with the samples' format, which the stream
-// no longer carries once it starts past the header; or the Ogg Vorbis page, sent
-// after the header pages the decoder needs first.
+// no longer carries once it starts past the header; the Ogg Vorbis page, sent
+// after the header pages the decoder needs first; or the M4A sample, sent after a
+// head rebuilt to start there.
 func seeker(lib *library.Service) func(ctx context.Context, trackID int64, pos time.Duration) (slimproto.SeekPoint, error) {
 	return func(ctx context.Context, trackID int64, pos time.Duration) (slimproto.SeekPoint, error) {
 		tf, err := lib.TrackFile(ctx, trackID)
@@ -27,7 +31,8 @@ func seeker(lib *library.Service) func(ctx context.Context, trackID int64, pos t
 		flac := tf.Codec == "flac" && tf.Container == "flac"
 		pcm := tf.Container == "wav" || tf.Container == "aiff"
 		vorbis := tf.Codec == "vorbis" && tf.Container == "ogg"
-		if !flac && !pcm && !vorbis {
+		mp4 := tf.Container == "mp4" && (tf.Codec == "aac" || tf.Codec == "alac")
+		if !flac && !pcm && !vorbis && !mp4 {
 			return slimproto.SeekPoint{}, fmt.Errorf("no exact seek in %s/%s", tf.Container, tf.Codec)
 		}
 		f, err := zipfs.Open(tf.Path)
@@ -41,7 +46,16 @@ func seeker(lib *library.Service) func(ctx context.Context, trackID int64, pos t
 		}
 		if vorbis {
 			pt, err := oggseek.Offset(f, f.Size(), pos)
-			return slimproto.SeekPoint{Offset: pt.Offset, At: pt.At, Head: pt.HeaderEnd}, err
+			return slimproto.SeekPoint{At: pt.At, Query: url.Values{
+				"head": {strconv.FormatInt(pt.HeaderEnd, 10)}, "from": {strconv.FormatInt(pt.Offset, 10)},
+			}}, err
+		}
+		if mp4 {
+			pt, err := mp4seek.Offset(f, f.Size(), pos)
+			if err != nil || (pt.Sample == 0 && !pt.MoovLast) {
+				return slimproto.SeekPoint{}, err // the file as it is
+			}
+			return slimproto.SeekPoint{At: pt.At, Query: url.Values{"mp4sample": {strconv.FormatInt(pt.Sample, 10)}}}, nil
 		}
 		pt, err := pcmseek.Offset(f, f.Size(), pos)
 		if err != nil {

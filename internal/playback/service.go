@@ -264,7 +264,7 @@ func (s *Service) streamItem(info PlayerInfo, t library.Track, token string, seq
 		meta.ArtworkID = t.Artwork.ID
 	}
 	return StreamItem{
-		TrackID: t.ID, URL: StreamURL(base, t.ID, token, seq), MIME: t.MIME, Meta: meta,
+		TrackID: t.ID, URL: StreamURL(base, t.ID, token, seq), MIME: t.MIME, Codec: t.Codec, Meta: meta,
 		Duration: time.Duration(t.DurationMS) * time.Millisecond, Gain: s.ReplayGain().Gain(t, shuffled),
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"sync"
 	"time"
@@ -27,9 +28,10 @@ type SeekPoint struct {
 	// PCM describes the samples from Offset on when the stream starts past a WAV
 	// or AIFF header; nil leaves the format to the stream.
 	PCM *PCMFormat
-	// Head, when set, is the length of the file's header (the Ogg Vorbis header
-	// pages), which the stream sends before the bytes from Offset on.
-	Head int64
+	// Query, when set, asks the stream handler for a stream that starts mid-file
+	// but still decodes (Ogg Vorbis header pages, or a rebuilt M4A head, in front
+	// of the audio from the position on), instead of a Range from Offset.
+	Query url.Values
 }
 
 // Options configure the Slimproto server.

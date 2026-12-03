@@ -79,12 +79,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "transcoding is not available yet", http.StatusNotImplemented)
 		return
 	}
-	sp, err := parseSplice(r.URL.Query())
+	sq, err := parseSplice(r.URL.Query())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	h.serve(w, r, id, "", sp)
+	h.serve(w, r, id, "", sq)
 }
 
 // ServeTrack serves a track's original bytes. A non-empty disposition ("attachment")
@@ -93,9 +93,8 @@ func (h *Handler) ServeTrack(w http.ResponseWriter, r *http.Request, id int64, d
 	h.serve(w, r, id, disposition, nil)
 }
 
-// serve serves a track's bytes, or with sp only its first sp.Head bytes followed by
-// those from sp.From on.
-func (h *Handler) serve(w http.ResponseWriter, r *http.Request, id int64, disposition string, sp *splice) {
+// serve serves a track's bytes, or the spliced stream sq asks for.
+func (h *Handler) serve(w http.ResponseWriter, r *http.Request, id int64, disposition string, sq *spliceRequest) {
 	tf, err := h.Library.TrackFile(r.Context(), id)
 	if errors.Is(err, library.ErrNotFound) {
 		http.NotFound(w, r)
@@ -113,12 +112,17 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, id int64, dispos
 	}
 	defer f.Close()
 	var body io.ReadSeeker = f
-	if sp != nil {
-		if sp.From > f.Size() {
-			http.Error(w, "from is past the end of the file", http.StatusRequestedRangeNotSatisfiable)
+	var sp *splice
+	if sq != nil {
+		if sp, err = sq.open(f, f.Size()); err != nil {
+			h.Log.Debug().Err(err).Int64("track", id).Msg("splice")
+			code := http.StatusInternalServerError
+			if errors.Is(err, errRange) {
+				code = http.StatusRequestedRangeNotSatisfiable
+			}
+			http.Error(w, err.Error(), code)
 			return
 		}
-		sp.r, sp.size = f, f.Size()
 		body = sp
 	}
 	hdr := w.Header()
@@ -137,7 +141,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, id int64, dispos
 	ev := h.Log.Debug().Int64("track", id).Str("remote", r.RemoteAddr).Str("range", r.Header.Get("Range")).
 		Str("method", r.Method)
 	if sp != nil {
-		ev = ev.Int64("head", sp.Head).Int64("from", sp.From)
+		ev = ev.Int("head", len(sp.prefix)).Int64("from", sp.from).Int64("end", sp.end)
 	}
 	ev.Msg("stream")
 	// A player can take minutes to fetch a track, and shutdown must not wait for it.

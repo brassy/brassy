@@ -19,6 +19,8 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+
+	"github.com/tallica/music-server/internal/playback"
 )
 
 // Port is the Slimproto discovery (UDP) and control (TCP) port.
@@ -113,9 +115,8 @@ var codecMIME = map[string][]string{
 	"mp3": {"audio/mpeg"},
 	"ogg": {"audio/ogg"},
 	"ogf": {"audio/ogg"},
-	// MP4 (AAC or ALAC in M4A) needs the container and codec in strm, which the
-	// driver does not know from the MIME type alone; it is left out for now.
-	"aac": {"audio/aac"},
+	"aac": {"audio/aac", "audio/mp4"}, // ADTS, or AAC in M4A
+	"alc": {"audio/mp4"},              // ALAC in M4A
 	"pcm": {"audio/wav", "audio/x-wav", "audio/L16"},
 	"aif": {"audio/aiff", "audio/x-aiff"},
 }
@@ -211,7 +212,8 @@ func strm(cmd byte, autostart byte, format byte, value uint32, server netip.Addr
 	return append(b, request...)
 }
 
-// formatByte is the strm format code for a MIME type.
+// formatByte is the strm format code for a MIME type. MP4 needs the codec too:
+// see streamFormat.
 func formatByte(mime string) (byte, error) {
 	switch strings.ToLower(mime) {
 	case "audio/flac", "audio/x-flac":
@@ -226,6 +228,37 @@ func formatByte(mime string) (byte, error) {
 		return 'p', nil
 	}
 	return 0, fmt.Errorf("slimproto: no stream format for %s", mime)
+}
+
+// streamFormat is the strm format code for a track, and the four fields after it
+// as the stream needs them before any PCM format is known. An M4A file is AAC,
+// with '5' (an MP4 container) as the sample size field, or ALAC.
+func streamFormat(item playback.StreamItem) (byte, [4]byte, error) {
+	fields := [4]byte{'?', '?', '?', '?'}
+	if strings.EqualFold(item.MIME, "audio/mp4") {
+		switch item.Codec {
+		case "aac":
+			fields[0] = '5'
+			return 'a', fields, nil
+		case "alac":
+			return 'l', fields, nil
+		}
+		return 0, fields, fmt.Errorf("slimproto: no stream format for %q in MP4", item.Codec)
+	}
+	f, err := formatByte(item.MIME)
+	return f, fields, err
+}
+
+// announced is the HELO codec name a player must list to be sent a strm format,
+// for the formats that are only sent to players that list them.
+func announced(format byte, fields [4]byte) string {
+	switch {
+	case format == 'l':
+		return "alc"
+	case format == 'a' && fields[0] == '5':
+		return "aac"
+	}
+	return ""
 }
 
 // PCMFormat describes raw PCM samples for the strm fields that a stream started
@@ -269,10 +302,17 @@ func (f PCMFormat) fields() ([4]byte, error) {
 	return b, nil
 }
 
+// isMP4 reports whether a strm format is AAC or ALAC in an MP4 container.
+func isMP4(format byte, fields [4]byte) bool {
+	return format == 'l' || (format == 'a' && fields[0] == '5')
+}
+
 // resyncs reports whether a player's decoder for the strm format finds the next
 // frame from any byte offset, so a seek may start the stream at an estimated one.
-func resyncs(format byte) bool {
-	return format == 'f' || format == 'm' || format == 'a'
+// AAC does only as ADTS: in MP4 its frames are found through the index at the
+// start of the file.
+func resyncs(format byte, fields [4]byte) bool {
+	return format == 'f' || format == 'm' || (format == 'a' && !isMP4(format, fields))
 }
 
 // httpRequest is the request line and headers a player sends for a stream URL

@@ -30,6 +30,7 @@ music-server/
 │   ├── flacseek/            # frame-accurate FLAC seeking
 │   ├── pcmseek/             # sample-accurate WAV and AIFF seeking
 │   ├── oggseek/             # page-accurate Ogg Vorbis seeking
+│   ├── mp4seek/             # frame-accurate M4A seeking, by rebuilding the moov
 │   ├── store/               # SQLite open, migrations/, queries
 │   ├── scanner/             # walker, watcher, writer; meta/ holds the tag + tech parsers
 │   ├── library/             # read-side queries used by all frontends

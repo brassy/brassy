@@ -103,7 +103,8 @@ Opus and the server's ReplayGain, applied per track on top of the volume, are to
 Limits of this first version:
 
 - macOS 13 or later only.
-- AAC and ALAC (`.m4a`) don't play.
+- AAC and ALAC (`.m4a`) don't play in the app, though they do on players that support them, such
+  as a WiiM.
 - No media keys and no Now Playing entry in the menu bar or Control Center.
 - The app is not signed or notarised yet.
 

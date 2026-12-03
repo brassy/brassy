@@ -365,8 +365,11 @@ answers discovery and accepts players on UDP and TCP 3483.
   Squeezelite player reconnects a few seconds after the UPnP renderer is found (a WiiM Pro Plus
   took 3.4 s after a restart). The Devices page
   switches between them, moving a queue in progress along.
-- **Formats:** from the `HELO` codec list: FLAC, MP3, Ogg, AAC (ADTS), WAV and AIFF. MP4 files (AAC
-  or ALAC in M4A) are not sent yet, since `strm` needs their container and codec.
+- **Formats:** from the `HELO` codec list: FLAC, MP3, Ogg, AAC (ADTS), WAV and AIFF. M4A files go
+  only to players that list their codec: AAC as `a` with the sample size field set to `5` (an MP4
+  container), and ALAC as `l`. A WiiM Pro Plus lists both (`alc`, `aac`) and plays them. The player
+  reads the MP4 index (`moov`) as the stream comes in, so a file that keeps it after the audio
+  starts with a head rebuilt by `internal/mp4seek` (see seeking), as if it had been seeked to 0.
 - **Starting:** `strm q`, then `strm s` with the `/stream` request. A start is sent again every 2 s
   (up to 15 times) until the player acknowledges it with `STMc` or `STMs`, because a WiiM ignores
   the first one after connecting.
@@ -385,14 +388,22 @@ answers discovery and accepts players on UDP and TCP 3483.
 - **Seeking and resuming at a position:** the stream is restarted with an HTTP `Range` request.
   For FLAC (also inside zip archives) `internal/flacseek` finds the exact frame with a binary
   search over the frame headers, and the position counts from that frame's time. For WAV and
-  AIFF `internal/pcmseek` finds the sample frame, and the range starts there. For Ogg Vorbis `internal/oggseek` finds the page by binary search over
-  the pages' granule positions; a Vorbis decoder needs the three header packets first, so the
-  request is `/stream/{id}?…&head=<header length>&from=<page offset>` without a `Range`, and
-  musicd sends the header pages followed by the pages from there. The position counts from the
-  end of the page before, which is up to a page (about 0.2 s) before the target. MP3 and AAC use
-  an offset estimated from the file size, which their decoders resync from. Other Ogg streams
-  (Opus, Ogg FLAC), and WAV or AIFF sent whole, restart from the beginning: bytes from the
-  middle of them decode as noise or not at all. Spliced Ogg after a seek on a WiiM is to verify.
+  AIFF `internal/pcmseek` finds the sample frame, and the range starts there. For Ogg Vorbis
+  `internal/oggseek` finds the page by binary search over the pages' granule positions; a Vorbis
+  decoder needs the three header packets first, so the request is
+  `/stream/{id}?…&head=<header length>&from=<page offset>` without a `Range`, and musicd sends
+  the header pages followed by the pages from there. The position counts from the end of the page
+  before, which is up to a page (about 0.2 s) before the target. For M4A, whose frames are found
+  through the index, `internal/mp4seek` finds the sample (an AAC or ALAC frame) at the position
+  from the `stts` table; the request is `/stream/{id}?…&mp4sample=<n>`, and musicd sends the
+  `ftyp` box, a `moov` whose sample tables (`stts`, `stsz`, `stsc`, `stco`/`co64`) start at that
+  sample with the chunk offsets moved to match, an `mdat` header, and the file's audio from that
+  sample to the end of its `mdat`. The edit list and the sample-group tables are left out, and the
+  durations are cut to what is left. Fragmented files and files with more than one track restart
+  from the beginning. MP3 and AAC in ADTS use an offset estimated from the file size, which their
+  decoders resync from. Other Ogg streams (Opus, Ogg FLAC), and WAV or AIFF sent whole, restart
+  from the beginning, since bytes from their middle decode as noise or not at all. On a WiiM Pro
+  Plus, M4A (AAC and ALAC) seeks this way; spliced Ogg after a seek on a WiiM is to verify.
 - **Position:** the frame's start time plus the elapsed time in `STAT`. The first report after
   `STMr` is ignored, since its elapsed time can include the pause.
 - **Volume:** `audg` on a 50 dB scale; 100 is unity gain. The player does not keep it, so musicd

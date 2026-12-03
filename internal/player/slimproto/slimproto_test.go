@@ -9,7 +9,9 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,7 +59,7 @@ func TestProto(t *testing.T) {
 	if h.MAC.String() != "02:00:00:00:00:01" || h.Model() != "Test Player" || h.MaxSampleRate() != 192000 {
 		t.Errorf("hello: %+v", h)
 	}
-	if f := strings.Join(h.Formats(), ","); !strings.Contains(f, "audio/flac") || strings.Contains(f, "audio/mp4") {
+	if f := strings.Join(h.Formats(), ","); !strings.Contains(f, "audio/flac") || !strings.Contains(f, "audio/mp4") {
 		t.Errorf("formats: %s", f)
 	}
 
@@ -654,7 +656,7 @@ func TestRestartWhenTheLastStreamWasAnother(t *testing.T) {
 // position, through the stream URL rather than a Range.
 func TestOggSeek(t *testing.T) {
 	p := &Player{log: zerolog.Nop(), seek: func(context.Context, int64, time.Duration) (SeekPoint, error) {
-		return SeekPoint{Offset: 1300321, At: 59809 * time.Millisecond, Head: 3974}, nil
+		return SeekPoint{At: 59809 * time.Millisecond, Query: url.Values{"head": {"3974"}, "from": {"1300321"}}}, nil
 	}}
 	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1?s=tok&n=2", MIME: "audio/ogg",
 		Duration: 60 * time.Second, Meta: playback.TrackMeta{Size: 16201399}}
@@ -691,5 +693,69 @@ func TestPCMStart(t *testing.T) {
 	item.MIME = "audio/wav"
 	if f, _, err := p.startFrame(item, 0, true); err != nil || string(f[3:7]) != "????" || strings.Contains(string(f[24:]), "Range") {
 		t.Errorf("unsupported wav: %q %v", f, err)
+	}
+}
+
+// M4A files are sent as AAC in an MP4 container ('a' with '5') or as ALAC ('l'),
+// only to players that announce the codec, and a seek in them starts the track
+// again, since their frames are found through the index at the start of the file.
+func TestM4A(t *testing.T) {
+	wiim := &Hello{Codecs: []string{"alc", "aac", "ogg", "flc", "aif", "pcm", "mp3"}}
+	p := &Player{log: zerolog.Nop(), hello: wiim}
+	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1", MIME: "audio/mp4", Codec: "aac",
+		Duration: time.Minute, Meta: playback.TrackMeta{Size: 6000}}
+	f, at, err := p.startFrame(item, 0, true)
+	if err != nil || at != 0 || string(f[2:7]) != "a5???" || strings.Contains(string(f[24:]), "Range") {
+		t.Errorf("aac: %q %v %v", f, at, err)
+	}
+	item.Codec = "alac"
+	if f, _, err := p.startFrame(item, 0, true); err != nil || string(f[2:7]) != "l????" {
+		t.Errorf("alac: %q %v", f, err)
+	}
+	if f, at, err := p.startFrame(item, 10*time.Second, true); err != nil || at != 0 || strings.Contains(string(f[24:]), "Range") {
+		t.Errorf("alac seek: %q %v %v", f, at, err)
+	}
+	item.Codec = "aac"
+	if f, at, err := p.startFrame(item, 10*time.Second, true); err != nil || at != 0 || strings.Contains(string(f[24:]), "Range") {
+		t.Errorf("aac seek: %q %v %v", f, at, err)
+	}
+	// An ADTS stream still seeks by an estimated offset.
+	adts := item
+	adts.MIME, adts.Codec = "audio/aac", "aac"
+	if f, at, err := p.startFrame(adts, 10*time.Second, true); err != nil || at != 10*time.Second ||
+		string(f[2:7]) != "a????" || !strings.Contains(string(f[24:]), "Range: bytes=1000-") {
+		t.Errorf("adts seek: %q %v %v", f, at, err)
+	}
+	// A player that doesn't announce the codec is not sent the file.
+	p.hello = &Hello{Codecs: []string{"flc", "pcm", "aif", "mp3", "ogg"}}
+	for _, c := range []string{"aac", "alac"} {
+		item.Codec = c
+		if _, _, err := p.startFrame(item, 0, true); err == nil {
+			t.Errorf("%s sent to a player without it", c)
+		}
+	}
+	item.Codec = "mp4a.unknown"
+	p.hello = wiim
+	if _, _, err := p.startFrame(item, 0, true); err == nil {
+		t.Error("unknown MP4 codec sent")
+	}
+	if got := wiim.Formats(); !slices.Contains(got, "audio/mp4") {
+		t.Errorf("formats: %v", got)
+	}
+}
+
+// An M4A seek asks the stream handler for a head rebuilt to start at the sample,
+// followed by the audio from there, through the stream URL rather than a Range.
+func TestM4ASeek(t *testing.T) {
+	p := &Player{log: zerolog.Nop(), hello: &Hello{Codecs: []string{"aac", "alc"}},
+		seek: func(context.Context, int64, time.Duration) (SeekPoint, error) {
+			return SeekPoint{At: 59989 * time.Millisecond, Query: url.Values{"mp4sample": {"2812"}}}, nil
+		}}
+	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1?s=tok&n=2", MIME: "audio/mp4", Codec: "aac",
+		Duration: time.Minute, Meta: playback.TrackMeta{Size: 6000}}
+	f, at, err := p.startFrame(item, time.Minute, true)
+	if err != nil || at != 59989*time.Millisecond || string(f[2:7]) != "a5???" ||
+		string(f[24:]) != "GET /stream/1?mp4sample=2812&n=2&s=tok HTTP/1.0\r\n\r\n" {
+		t.Errorf("m4a seek: %q %v %v", f, at, err)
 	}
 }

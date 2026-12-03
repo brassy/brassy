@@ -2,25 +2,36 @@ package stream
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"strconv"
+
+	"github.com/tallica/music-server/internal/mp4seek"
 )
 
-// splice serves a file's first Head bytes followed by those from From on, as one
-// seekable body. A player that seeks in an Ogg Vorbis file by restarting the
-// stream needs the header pages in front of the pages from the position on.
-type splice struct {
-	Head, From int64
-
-	r    io.ReadSeeker
-	size int64 // the file's
-	pos  int64 // in the spliced body
-	at   int64 // r's offset, or -1 when unknown
+// spliceRequest asks for a stream that starts mid-file but still decodes, for
+// players that seek by restarting the stream:
+//
+//   - head=<n>&from=<offset>: the file's first n bytes (the Ogg Vorbis header
+//     pages), then the file from offset on;
+//   - mp4sample=<n>: an M4A file's head rebuilt to start at sample n, then the
+//     file's audio from that sample on.
+type spliceRequest struct {
+	head, from int64
+	mp4Sample  int64
+	mp4        bool
 }
 
-// parseSplice reads the head and from query parameters; neither means the whole file.
-func parseSplice(q url.Values) (*splice, error) {
+// parseSplice reads the splice parameters; none means the whole file.
+func parseSplice(q url.Values) (*spliceRequest, error) {
+	if s := q.Get("mp4sample"); s != "" {
+		n, err := strconv.ParseInt(s, 10, 64)
+		if err != nil || n < 0 {
+			return nil, errors.New("mp4sample must be a sample number")
+		}
+		return &spliceRequest{mp4: true, mp4Sample: n}, nil
+	}
 	hs, fs := q.Get("head"), q.Get("from")
 	if hs == "" && fs == "" {
 		return nil, nil
@@ -30,17 +41,54 @@ func parseSplice(q url.Values) (*splice, error) {
 	if err1 != nil || err2 != nil || head <= 0 || from < head {
 		return nil, errors.New("head and from must be byte offsets, with 0 < head <= from")
 	}
-	return &splice{Head: head, From: from, at: -1}, nil
+	return &spliceRequest{head: head, from: from}, nil
 }
 
-func (s *splice) len() int64 { return s.Head + s.size - s.From }
+// errRange is returned for a splice that does not fit the file.
+var errRange = errors.New("the splice does not fit the file")
 
-// fileOffset maps an offset in the spliced body to one in the file.
-func (s *splice) fileOffset(off int64) int64 {
-	if off < s.Head {
-		return off
+// open builds the spliced body over the file r of size bytes.
+func (q *spliceRequest) open(r io.ReadSeeker, size int64) (*splice, error) {
+	if q.mp4 {
+		head, from, end, err := mp4seek.Header(r, size, q.mp4Sample)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", errRange, err)
+		}
+		return &splice{prefix: head, from: from, end: end, r: r, at: -1}, nil
 	}
-	return s.From + off - s.Head
+	if q.from > size {
+		return nil, errRange
+	}
+	head := make([]byte, q.head)
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	if _, err := io.ReadFull(r, head); err != nil {
+		return nil, fmt.Errorf("%w: %w", errRange, err)
+	}
+	return &splice{prefix: head, from: q.from, end: size, r: r, at: -1}, nil
+}
+
+// splice serves prefix followed by the file's bytes [from, end), as one seekable
+// body.
+type splice struct {
+	prefix    []byte
+	from, end int64
+
+	r   io.ReadSeeker
+	pos int64 // in the spliced body
+	at  int64 // r's offset, or -1 when unknown
+}
+
+func (s *splice) len() int64 { return int64(len(s.prefix)) + s.end - s.from }
+
+// fileOffset maps an offset in the spliced body to one in the file; the prefix
+// counts as the file's start.
+func (s *splice) fileOffset(off int64) int64 {
+	if n := int64(len(s.prefix)); off >= n {
+		return s.from + off - n
+	}
+	return off
 }
 
 func (s *splice) Seek(off int64, whence int) (int64, error) {
@@ -61,10 +109,12 @@ func (s *splice) Read(p []byte) (int, error) {
 	if s.pos >= s.len() {
 		return 0, io.EOF
 	}
-	file, left := s.fileOffset(s.pos), s.len()-s.pos
-	if s.pos < s.Head {
-		left = s.Head - s.pos
+	if n := int64(len(s.prefix)); s.pos < n {
+		k := copy(p, s.prefix[s.pos:])
+		s.pos += int64(k)
+		return k, nil
 	}
+	file := s.fileOffset(s.pos)
 	if file != s.at {
 		if _, err := s.r.Seek(file, io.SeekStart); err != nil {
 			s.at = -1
@@ -72,7 +122,7 @@ func (s *splice) Read(p []byte) (int, error) {
 		}
 		s.at = file
 	}
-	if int64(len(p)) > left {
+	if left := s.len() - s.pos; int64(len(p)) > left {
 		p = p[:left]
 	}
 	n, err := s.r.Read(p)

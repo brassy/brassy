@@ -376,4 +376,11 @@ func TestSplice(t *testing.T) {
 	if code, _ := get("head=100&from=5000", ""); code != http.StatusRequestedRangeNotSatisfiable {
 		t.Errorf("from past the end: %d", code)
 	}
+	// An M4A head is rebuilt by mp4seek (tested there); a file it can't cut is refused.
+	if code, _ := get("mp4sample=x", ""); code != http.StatusBadRequest {
+		t.Errorf("bad mp4sample: %d", code)
+	}
+	if code, _ := get("mp4sample=10", ""); code != http.StatusRequestedRangeNotSatisfiable {
+		t.Errorf("mp4sample in a file that isn't MP4: %d", code)
+	}
 }
