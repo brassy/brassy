@@ -270,7 +270,8 @@ func (p *Player) continueOrphan(item playback.StreamItem) error {
 		return errors.New("the last stream sent before the restart was for another track")
 	}
 	if !d.Complete && p.seek != nil {
-		// A WAV or AIFF stream stops where the sound data ends, before any tags.
+		// A WAV, AIFF or rebuilt M4A stream stops where the audio ends, before
+		// any tags or index after it.
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		pt, err := p.seek(ctx, item.TrackID, 0)
 		cancel()
