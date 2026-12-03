@@ -171,8 +171,11 @@ type Session struct {
 	staleOrphan bool
 	scrobbled   bool
 	lastPersist time.Time
-	dirtyQueue  bool
-	dirtyState  bool
+	// savedPlaying is whether the last saved state was playing; restoredPlaying is
+	// whether the session was playing when musicd last stopped.
+	savedPlaying, restoredPlaying bool
+	dirtyQueue                    bool
+	dirtyState                    bool
 }
 
 func newSession(svc *Service, id string) *Session {
@@ -387,6 +390,17 @@ func (s *Session) handleStatus(st PlayerStatus) {
 			if !s.staleOrphan {
 				s.log.Debug().Dur("position", st.Position).Dur("duration", d).
 					Msg("player reports playing past the end of the current entry; not continuing it")
+				s.staleOrphan = true
+			}
+			return
+		}
+		// A session that was not playing when musicd stopped is not started again:
+		// a player that went silent when its stream was cut (a WiiM) still reports
+		// playing, with its elapsed time running on. Play starts it from the saved
+		// position.
+		if !s.restoredPlaying {
+			if !s.staleOrphan {
+				s.log.Debug().Msg("player reports playing, but the session was not playing before the restart; not continuing it")
 				s.staleOrphan = true
 			}
 			return
@@ -1746,6 +1760,12 @@ func (s *Session) publishSnapshot() {
 // persist writes dirty state to the database: the queue on every change, the
 // position at most every 10 seconds (or immediately when force is set).
 func (s *Session) persist(force bool) {
+	// Starting or stopping playback is saved at once, so a restart after a pause
+	// does not start the player again.
+	playing := s.state == StatePlaying
+	if playing != s.savedPlaying {
+		s.dirtyState = true
+	}
 	if !s.dirtyQueue && !s.dirtyState && !force && s.state != StatePlaying {
 		return
 	}
@@ -1759,12 +1779,14 @@ func (s *Session) persist(force bool) {
 	if s.dirtyQueue || force {
 		queue = append([]QueueItem{}, s.queue...)
 	}
-	st := persistedState{cur: s.cur, pos: s.position(), shuffle: s.shuffle, repeat: s.repeat, token: s.token, seq: s.seq}
+	st := persistedState{cur: s.cur, pos: s.position(), shuffle: s.shuffle, repeat: s.repeat, token: s.token, seq: s.seq,
+		playing: playing}
 	if err := s.svc.saveSession(s.id, st, queue, s.dirtyQueue || force); err != nil {
 		s.log.Warn().Err(err).Msg("persist session")
 		return
 	}
 	s.dirtyQueue, s.dirtyState = false, false
+	s.savedPlaying = playing
 	s.lastPersist = time.Now()
 }
 
@@ -1775,6 +1797,7 @@ type persistedState struct {
 	repeat  string
 	token   string // stream URL token, kept so the renderer's current URL is still ours
 	seq     int    // last stream URL sequence number
+	playing bool   // the session was playing
 }
 
 // seqSkip is how far the stream sequence jumps after a restart. Sequence numbers are
@@ -1796,6 +1819,7 @@ func (s *Session) restore(st persistedState, queue []QueueItem) {
 	}
 	s.shuffle = st.shuffle
 	s.repeat = st.repeat
+	s.restoredPlaying, s.savedPlaying = st.playing, st.playing
 	if s.repeat == "" {
 		s.repeat = RepeatOff
 	}

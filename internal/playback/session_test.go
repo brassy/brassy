@@ -1625,3 +1625,60 @@ func TestRemoveLeavingNothingPlayableStops(t *testing.T) {
 		t.Errorf("state %s, calls %v; want stopped", snap.State, calls)
 	}
 }
+
+// After a restart, a player that reports playing with no URI (a Slimproto player
+// whose stream was cut) is continued only if the session was playing when musicd
+// stopped: a WiiM goes silent when its stream is cut and reports playing anyway,
+// also when it had been paused.
+func TestContinueAfterRestartOnlyIfPlaying(t *testing.T) {
+	for _, wasPlaying := range []bool{true, false} {
+		t.Run(fmt.Sprintf("playing=%v", wasPlaying), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "t.db")
+			ctx := context.Background()
+			h := newHarness(t, path, 3)
+			p := newFake("slimproto:restart", true)
+			s := h.session(p)
+			if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+				t.Fatal(err)
+			}
+			cur, _ := p.URLs()
+			started(t, s, p, cur)
+			if !wasPlaying {
+				if err := s.Pause(ctx); err != nil {
+					t.Fatal(err)
+				}
+				p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 20 * time.Second, Volume: -1}
+				sync_(t, s)
+			}
+			h.stop()
+
+			h2 := newHarness(t, path, 3)
+			defer h2.stop()
+			if err := h2.svc.Restore(ctx); err != nil {
+				t.Fatal(err)
+			}
+			p2 := newFake("slimproto:restart", true)
+			p2.startAt = true
+			s2 := h2.session(p2)
+			p2.status <- PlayerStatus{State: StatePlaying, Position: 30 * time.Second, Volume: -1}
+			sync_(t, s2)
+			if wasPlaying {
+				waitFor(t, "the current entry loaded", func() bool { return len(p2.Calls()) > 0 })
+			} else {
+				time.Sleep(100 * time.Millisecond) // a load would have been made by now
+			}
+			calls := p2.Calls()
+			if wasPlaying && (len(calls) != 1 || calls[0] != "load 1 true") {
+				t.Errorf("a playing session was not continued: %v", calls)
+			}
+			if !wasPlaying {
+				if len(calls) != 0 {
+					t.Errorf("a paused session started the player: %v", calls)
+				}
+				if st := s2.Snapshot().State; st != StatePaused {
+					t.Errorf("state %s, want paused", st)
+				}
+			}
+		})
+	}
+}

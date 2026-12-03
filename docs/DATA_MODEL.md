@@ -182,6 +182,7 @@ CREATE TABLE session (
   repeat        TEXT NOT NULL DEFAULT 'off', -- off | one | all
   stream_token  TEXT NOT NULL DEFAULT '',    -- `s=` in stream URLs, kept across restarts
   stream_seq    INTEGER NOT NULL DEFAULT 0,  -- last `n=` used in stream URLs
+  playing       INTEGER NOT NULL DEFAULT 0,  -- was playing; saved as soon as that changes
   updated_at    INTEGER NOT NULL
 );
 CREATE TABLE queue_item (

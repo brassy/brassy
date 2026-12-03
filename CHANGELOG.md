@@ -31,6 +31,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- A player that was paused when musicd stopped no longer starts playing when it reconnects. A
+  WiiM reports playing after a restart even when it had been paused.
 - After a musicd restart, the player bar no longer switches to a WiiM's UPnP side, showing its
   old track, before the WiiM's Squeezelite player reconnects. musicd now waits 45 s after
   starting, not 8 s, before the UPnP side stands in.
