@@ -30,24 +30,38 @@ const maxMoov = 64 << 20
 type Point struct {
 	Sample int64         // the first sample (audio frame) to play, from 0
 	At     time.Duration // the time it plays at
+	// End is where the audio from Sample on ends: the end of its mdat.
+	End int64
 	// MoovLast is set when the file keeps its moov after the audio, so even a
 	// stream from the start needs a rebuilt head to be played as it comes in.
 	MoovLast bool
 }
 
-// Offset finds the sample that plays at pos in the file r of size bytes.
+// Offset finds the sample that plays at pos in the file r of size bytes. It fails
+// when the stream cannot be cut there, so Header will build its head.
 func Offset(r io.ReadSeeker, size int64, pos time.Duration) (Point, error) {
 	f, err := parse(r, size)
 	if err != nil {
 		return Point{}, err
 	}
+	return f.offset(pos)
+}
+
+func (f *file) offset(pos time.Duration) (Point, error) {
 	// The start is sample 0, before the encoder delay the edit list skips: the
 	// whole file, as it plays.
 	k := int64(0)
 	if pos > 0 {
 		k = f.sampleAt(f.editStart + int64(math.Round(pos.Seconds()*float64(f.timescale))))
 	}
-	return Point{Sample: k, At: f.position(k), MoovLast: f.moovLast}, nil
+	// The same checks as Header: the audio from k on must lie in one mdat, in order.
+	// The tables are rewritten in place, so they are read before.
+	at, moovLast := f.position(k), f.moovLast
+	_, _, end, err := f.header(k)
+	if err != nil {
+		return Point{}, err
+	}
+	return Point{Sample: k, At: at, End: end, MoovLast: moovLast}, nil
 }
 
 // Header returns the head of a stream that starts at sample: the ftyp box, the
@@ -472,6 +486,13 @@ func (f *file) header(k int64) ([]byte, int64, int64, error) {
 		return nil, 0, 0, fmt.Errorf("%w: audio outside mdat", ErrUnsupported)
 	}
 	end := mdat.off + mdat.total
+	chunkEnd := f.offsets[c]
+	for s := f.chunkFirst[c]; s < f.chunkFirst[c]+f.chunkN[c]; s++ {
+		chunkEnd += f.size(s)
+	}
+	if chunkEnd > end {
+		return nil, 0, 0, fmt.Errorf("%w: audio past the end of its mdat", ErrUnsupported)
+	}
 	offsets := []int64{cut}
 	counts := []int64{f.chunkN[c] - (k - f.chunkFirst[c])}
 	descs := []uint32{f.chunkDesc[c]}
@@ -481,7 +502,7 @@ func (f *file) header(k int64) ([]byte, int64, int64, error) {
 			n += f.size(s)
 		}
 		if f.offsets[i] < cut || f.offsets[i]+n > end {
-			return nil, 0, 0, fmt.Errorf("%w: chunks out of order", ErrUnsupported)
+			return nil, 0, 0, fmt.Errorf("%w: chunks out of order or past the end of their mdat", ErrUnsupported)
 		}
 		offsets = append(offsets, f.offsets[i])
 		counts = append(counts, f.chunkN[i])

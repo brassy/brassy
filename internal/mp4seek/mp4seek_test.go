@@ -73,6 +73,9 @@ func TestHeader(t *testing.T) {
 				if err != nil {
 					t.Fatalf("at %v: %v", target, err)
 				}
+				if end != p.End {
+					t.Errorf("at %v: Header ends at %d, Offset at %d", target, end, p.End)
+				}
 				// The head and the file's bytes from the cut on are a file that
 				// decodes, for as long as the rest of the track plays.
 				splice := filepath.Join(dir, "splice.m4a")
@@ -101,5 +104,29 @@ func TestHeader(t *testing.T) {
 	}
 	if _, err := Offset(bytes.NewReader([]byte("not an mp4 file at all")), 22, time.Second); err == nil {
 		t.Error("not MP4 accepted")
+	}
+}
+
+// Audio that runs past its mdat (into a second one, or a truncated file) can't be
+// cut: Offset says so, rather than a seek that Header then refuses.
+func TestAudioOutsideMdat(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	path := filepath.Join(t.TempDir(), "a.m4a")
+	ffmpeg(t, "-f", "lavfi", "-i", "anoisesrc=d=10:c=pink:r=48000:a=0.3", "-ac", "2", "-c:a", "aac",
+		"-movflags", "+faststart", path)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := parse(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The mdat ends halfway through the audio.
+	f.mdat[0].total /= 2
+	if _, err := f.offset(time.Second); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("audio past the mdat: %v", err)
 	}
 }
