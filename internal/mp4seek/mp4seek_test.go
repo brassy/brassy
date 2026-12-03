@@ -58,6 +58,11 @@ func TestHeader(t *testing.T) {
 				if err != nil {
 					t.Fatalf("at %v: %v", target, err)
 				}
+				// The start is the whole file, encoder delay included (AAC has an
+				// edit list that skips it).
+				if target == 0 && (p.Sample != 0 || p.At != 0) {
+					t.Errorf("at 0: %+v", p)
+				}
 				if want := name == "aac moov last.m4a" || name == "alac 24-bit.m4a"; p.MoovLast != want {
 					t.Errorf("moov last: %v, want %v", p.MoovLast, want)
 				}

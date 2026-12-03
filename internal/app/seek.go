@@ -52,7 +52,7 @@ func seeker(lib *library.Service) func(ctx context.Context, trackID int64, pos t
 		}
 		if mp4 {
 			pt, err := mp4seek.Offset(f, f.Size(), pos)
-			if err != nil || (pt.Sample == 0 && !pt.MoovLast) {
+			if err != nil || (pos <= 0 && !pt.MoovLast) {
 				return slimproto.SeekPoint{}, err // the file as it is
 			}
 			return slimproto.SeekPoint{At: pt.At, Query: url.Values{"mp4sample": {strconv.FormatInt(pt.Sample, 10)}}}, nil

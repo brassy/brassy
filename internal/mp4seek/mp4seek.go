@@ -41,8 +41,12 @@ func Offset(r io.ReadSeeker, size int64, pos time.Duration) (Point, error) {
 	if err != nil {
 		return Point{}, err
 	}
-	target := f.editStart + int64(math.Round(pos.Seconds()*float64(f.timescale)))
-	k := f.sampleAt(target)
+	// The start is sample 0, before the encoder delay the edit list skips: the
+	// whole file, as it plays.
+	k := int64(0)
+	if pos > 0 {
+		k = f.sampleAt(f.editStart + int64(math.Round(pos.Seconds()*float64(f.timescale))))
+	}
 	return Point{Sample: k, At: f.position(k), MoovLast: f.moovLast}, nil
 }
 
