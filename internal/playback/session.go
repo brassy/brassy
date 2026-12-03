@@ -172,10 +172,12 @@ type Session struct {
 	scrobbled   bool
 	lastPersist time.Time
 	// savedPlaying is whether the last saved state was playing; restoredPlaying is
-	// whether the session was playing when musicd last stopped.
-	savedPlaying, restoredPlaying bool
-	dirtyQueue                    bool
-	dirtyState                    bool
+	// whether the session was playing when musicd last stopped. playingWhenGone is
+	// whether it was playing when its player went away (offline, or not yet back
+	// after a restart): that is saved as playing, since the user did not pause it.
+	savedPlaying, restoredPlaying, playingWhenGone bool
+	dirtyQueue                                     bool
+	dirtyState                                     bool
 }
 
 func newSession(svc *Service, id string) *Session {
@@ -287,11 +289,13 @@ func (s *Session) attach(p Player) {
 	s.player = p
 	s.statusCh = nil
 	if p != nil {
+		s.playingWhenGone = false
 		s.statusCh = p.Status()
 		s.detached, s.ext = false, nil
 		s.lastErr = ""
 	} else {
-		if s.state == StatePlaying || s.state == StateLoading {
+		s.playingWhenGone = s.state == StatePlaying || s.state == StateLoading
+		if s.playingWhenGone {
 			s.pos = s.position()
 		}
 		s.state = StatePaused
@@ -1762,7 +1766,7 @@ func (s *Session) publishSnapshot() {
 func (s *Session) persist(force bool) {
 	// Starting or stopping playback is saved at once, so a restart after a pause
 	// does not start the player again.
-	playing := s.state == StatePlaying
+	playing := s.state == StatePlaying || (s.player == nil && s.playingWhenGone)
 	if playing != s.savedPlaying {
 		s.dirtyState = true
 	}
@@ -1819,7 +1823,7 @@ func (s *Session) restore(st persistedState, queue []QueueItem) {
 	}
 	s.shuffle = st.shuffle
 	s.repeat = st.repeat
-	s.restoredPlaying, s.savedPlaying = st.playing, st.playing
+	s.restoredPlaying, s.savedPlaying, s.playingWhenGone = st.playing, st.playing, st.playing
 	if s.repeat == "" {
 		s.repeat = RepeatOff
 	}

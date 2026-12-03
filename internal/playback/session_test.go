@@ -1650,12 +1650,27 @@ func TestContinueAfterRestartOnlyIfPlaying(t *testing.T) {
 				p.status <- PlayerStatus{State: StatePaused, URI: cur, Position: 20 * time.Second, Volume: -1}
 				sync_(t, s)
 			}
+			// At shutdown the player's connection closes before the session is saved.
+			h.reg.Offline(p.id, p)
+			waitFor(t, "the player detached", func() bool { return s.Snapshot().State != StatePlaying })
 			h.stop()
 
 			h2 := newHarness(t, path, 3)
 			defer h2.stop()
 			if err := h2.svc.Restore(ctx); err != nil {
 				t.Fatal(err)
+			}
+			// Until the player is back, the session is still saved as it was.
+			pending, err := h2.svc.Session("slimproto:restart")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := pending.do(ctx, func() error { pending.persist(true); return nil }); err != nil {
+				t.Fatal(err)
+			}
+			var saved bool
+			if err := h2.db.R.QueryRow(`SELECT playing FROM session`).Scan(&saved); err != nil || saved != wasPlaying {
+				t.Errorf("saved playing before the player is back: %v (%v), want %v", saved, err, wasPlaying)
 			}
 			p2 := newFake("slimproto:restart", true)
 			p2.startAt = true
