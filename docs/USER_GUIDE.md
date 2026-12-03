@@ -71,6 +71,21 @@ player found, and **Move playback here** moves what is playing to another player
 Choose **This browser** in the device menu. The browser plays the original files, so it needs to
 support their format (FLAC works in current Chrome, Firefox and Safari).
 
+### Desktop app (macOS)
+
+The desktop app, for macOS 13 or later, shows the web UI in its own window and plays through a
+player built into the app. There is no download yet: build it with `make desktop-app` (see
+[DEVELOPMENT.md](DEVELOPMENT.md#make-targets)) and open `bin/musicd Desktop.app`.
+
+On first start, the app finds musicd on the network by itself, or you name the server with
+`open "bin/musicd Desktop.app" --args -server <server-ip>`, adding
+`-http http://<server-ip>:8080` if the server doesn't answer discovery. The app remembers both. Its
+player is listed as **This computer** in the device menu and is the one selected. musicd sends it
+audio over Slimproto, so the app needs the server's port 3483 and works within your network only.
+Settings are kept in `~/Library/Application Support/musicd-desktop/config.json`. Only one copy of
+the app runs at a time: a second one reports that the app is already running, or that its port
+(47800, `-port` to change) is in use.
+
 ### On a WiiM over UPnP
 
 Nothing to set up: the WiiM shows in the device menu within a few seconds of musicd starting.
