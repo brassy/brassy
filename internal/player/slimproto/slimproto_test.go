@@ -824,3 +824,21 @@ func TestRetryStartWaits(t *testing.T) {
 		t.Errorf("resent again at once: attempts %d", p.attempts)
 	}
 }
+
+// The log of a start shows what it asks for, without the session token.
+func TestSentRequest(t *testing.T) {
+	for _, c := range []struct{ req, path, rng string }{
+		{httpRequest("/stream/7?s=secret&n=3", 0, 0), "/stream/7?n=3", ""},
+		{httpRequest("/stream/7?s=secret&n=3&mp4sample=50", 1000, 0), "/stream/7?mp4sample=50&n=3", "bytes=1000-"},
+		{httpRequest("/stream/7?s=secret&n=3", 10, 20), "/stream/7?n=3", "bytes=10-19"},
+		{"", "", ""},
+	} {
+		path, rng := sentRequest(c.req)
+		if path != c.path || rng != c.rng {
+			t.Errorf("%q: %q %q, want %q %q", c.req, path, rng, c.path, c.rng)
+		}
+		if strings.Contains(path, "secret") {
+			t.Errorf("token logged: %q", path)
+		}
+	}
+}

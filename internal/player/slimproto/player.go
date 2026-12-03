@@ -119,6 +119,7 @@ func (p *Player) Capabilities() playback.Capabilities {
 
 // send writes a frame to the player.
 func (p *Player) send(op string, data []byte) error {
+	p.logSent(op, data)
 	p.wmu.Lock()
 	defer p.wmu.Unlock()
 	_ = p.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
@@ -126,6 +127,48 @@ func (p *Player) send(op string, data []byte) error {
 		return &playback.PlayerError{Err: err}
 	}
 	return nil
+}
+
+// logSent logs a command sent to the player: a start with what it asks for, and
+// the status poll, sent every few seconds, only at trace level.
+func (p *Player) logSent(op string, data []byte) {
+	ev := p.log.Debug()
+	if op == "strm" && len(data) >= 24 {
+		if data[0] == cmdStatus {
+			ev = p.log.Trace()
+		}
+		ev = ev.Str("command", string(data[0]))
+		if path, rng := sentRequest(string(data[24:])); path != "" {
+			ev = ev.Str("path", path).Str("range", rng)
+		}
+	}
+	ev.Str("op", op).Msg("sent to player")
+}
+
+// sentRequest is the path, without the session token, and the Range of the HTTP
+// request in a strm s, for the log.
+func sentRequest(req string) (path, rng string) {
+	lines := strings.Split(req, "\r\n")
+	fields := strings.Fields(lines[0])
+	if len(fields) < 2 {
+		return "", ""
+	}
+	u, err := url.Parse(fields[1])
+	if err != nil {
+		return "", ""
+	}
+	q := u.Query()
+	q.Del("s")
+	path = u.Path
+	if len(q) > 0 {
+		path += "?" + q.Encode()
+	}
+	for _, l := range lines[1:] {
+		if v, ok := strings.CutPrefix(l, "Range: "); ok {
+			rng = v
+		}
+	}
+	return path, rng
 }
 
 // startFrame builds the strm s that plays item from offset, and returns where
