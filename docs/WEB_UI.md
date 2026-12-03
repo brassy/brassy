@@ -66,6 +66,11 @@ expands into a full-screen player.
 ## State (Pinia stores)
 
 - `useDevicesStore`: the device list and the **active device ID**, which is persisted in `localStorage` per browser.
+  The local player, listed first as "This browser", is the browser's own `browser:<clientId>`.
+  In the desktop app, whose loopback proxy adds
+  `<meta name="musicd-desktop-player" content="slimproto:<mac>">` to `index.html`, it is
+  the app's own Squeezelite player instead, listed as "This computer". The local player is the
+  default active device.
 - `usePlayerStore`: the active session's state, kept up to date from WebSocket `player.state`.
   Progress is interpolated client-side between ticks.
 - `useScanStore`: scan progress from WebSocket `scan.progress`.
@@ -77,6 +82,8 @@ expands into a full-screen player.
 - `useEventsSocket`: a composable that manages the WebSocket with reconnect and exponential
   backoff, and fans out events to the stores.
 - `useBrowserPlayer`: wraps the `<audio>` element when "This browser" is the active device, and reports status back.
+  The desktop app plays through its own player, so there the UI registers no browser player
+  (no `player=1` on the event stream).
 
 ## UX principles
 

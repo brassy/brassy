@@ -14,7 +14,7 @@ const open = ref(false);
 const root = ref<HTMLElement>();
 
 const activeName = computed(() =>
-  devices.isBrowserActive ? 'This browser' : (devices.active?.name ?? 'Unknown player'),
+  devices.isLocalActive ? devices.localLabel : (devices.active?.name ?? 'Unknown player'),
 );
 
 function onDoc(e: MouseEvent) {
@@ -54,7 +54,7 @@ function playingOn(id: string) {
       :aria-label="`Output device: ${activeName}`"
       @click.stop="toggle"
     >
-      <Laptop v-if="devices.isBrowserActive" class="h-4 w-4 shrink-0" aria-hidden="true" />
+      <Laptop v-if="devices.isLocalActive" class="h-4 w-4 shrink-0" aria-hidden="true" />
       <MonitorSpeaker v-else class="h-4 w-4 shrink-0" aria-hidden="true" />
       <span class="truncate">{{ activeName }}</span>
       <span
@@ -72,20 +72,20 @@ function playingOn(id: string) {
       <div class="flex">
         <button
           role="option"
-          :aria-selected="devices.isBrowserActive"
+          :aria-selected="devices.isLocalActive"
           class="device-row"
-          @click="pick(devices.browserId)"
+          @click="pick(devices.localId)"
         >
           <Laptop class="h-5 w-5" aria-hidden="true" />
-          <span class="flex-1 text-left">This browser</span>
-          <Check v-if="devices.isBrowserActive" class="h-4 w-4 text-accent" aria-hidden="true" />
+          <span class="flex-1 text-left">{{ devices.localLabel }}</span>
+          <Check v-if="devices.isLocalActive" class="h-4 w-4 text-accent" aria-hidden="true" />
         </button>
         <button
-          v-if="player.transferSource(devices.browserId)"
+          v-if="player.transferSource(devices.localId)"
           class="move-btn"
-          :title="`Move playback from ${devices.nameOf(player.transferSource(devices.browserId))}`"
-          :aria-label="`Move playback from ${devices.nameOf(player.transferSource(devices.browserId))} to this browser`"
-          @click="move(devices.browserId)"
+          :title="`Move playback from ${devices.nameOf(player.transferSource(devices.localId))}`"
+          :aria-label="`Move playback from ${devices.nameOf(player.transferSource(devices.localId))} to ${devices.nameOf(devices.localId)}`"
+          @click="move(devices.localId)"
         >
           <ArrowLeftRight class="h-4 w-4" aria-hidden="true" />
         </button>

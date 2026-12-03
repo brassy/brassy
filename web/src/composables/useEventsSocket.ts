@@ -7,6 +7,7 @@ import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 import { useScanStore, type ScanProgress } from '@/stores/scan';
 import { useToastsStore } from '@/stores/toasts';
+import { desktopPlayerId } from '@/lib/desktop';
 import { browserName, clientId } from '@/lib/storage';
 import { BrowserPlayer, type BrowserCommand } from './useBrowserPlayer';
 
@@ -28,7 +29,10 @@ function send(msg: unknown) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
 }
 
-/** The browser's own player; exists once the socket has been started. */
+/**
+ * The browser's own player; exists once the socket has been started, and never in the
+ * desktop app, which plays through its own Squeezelite player.
+ */
 export function browserPlayer(): BrowserPlayer | null {
   return player;
 }
@@ -58,16 +62,26 @@ export function startEventsSocket(queryClient: QueryClient) {
   const toasts = useToastsStore();
   // The version of musicd this page was loaded from, from the first hello.
   let serverVersion: string | null = null;
-  player = new BrowserPlayer((status) => send({ type: 'browser.status', data: status }));
+  const desktop = desktopPlayerId() !== null;
+  if (!desktop) {
+    player = new BrowserPlayer((status) => send({ type: 'browser.status', data: status }));
+  }
   let attempt = 0;
 
   const handlers: Record<string, (data: never) => void> = {
     hello: (d: { version?: string; devices?: Device[]; sessions?: Session[] }) => {
       if (d.devices) devices.setAll(d.devices);
       if (d.sessions) playerStore.setAll(d.sessions, true);
-      // musicd was restarted with another build: this page still runs the old UI.
+      // musicd was restarted with another build: this page still runs the old UI. The
+      // desktop app embeds its own UI, which a reload would not replace.
       if (d.version && serverVersion && d.version !== serverVersion) {
-        if (playerStore.sessions[devices.browserId]?.state === 'playing') {
+        if (desktop) {
+          toasts.push(
+            'musicd was updated. Update the desktop app if something stops working.',
+            'info',
+            15_000,
+          );
+        } else if (playerStore.sessions[devices.browserId]?.state === 'playing') {
           toasts.push(
             'musicd was updated. Reload the page to use the new version.',
             'info',
@@ -101,7 +115,11 @@ export function startEventsSocket(queryClient: QueryClient) {
 
   function connect() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const params = new URLSearchParams({ client: clientId(), player: '1', name: browserName() });
+    const params = new URLSearchParams({ client: clientId() });
+    if (!desktop) {
+      params.set('player', '1');
+      params.set('name', browserName());
+    }
     const ws = new WebSocket(`${proto}//${location.host}/api/v1/events?${params}`);
     let opened = false;
     socket = ws;
