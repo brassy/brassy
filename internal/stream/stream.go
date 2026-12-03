@@ -47,12 +47,16 @@ type Handler struct {
 	OnDone func(Delivery)
 }
 
-// Delivery is how much of a track one stream request sent.
+// Delivery is how far into a track's file one stream request got, as file offsets.
+// A spliced stream's prefix counts as the file's first bytes when it is them (Ogg
+// header pages), and as none of them when it was built for the stream (an M4A
+// head). The bytes a splice skips count as reached, so From and Sent are not the
+// body's offset and length, and Sent is not a count of bytes written.
 type Delivery struct {
 	TrackID int64
 	Addr    string // the player's IP address
-	From    int64  // the file offset the stream started at
-	Sent    int64  // bytes written to the player
+	From    int64  // the file offset the stream starts at
+	Sent    int64  // the span from From to End, skipped bytes included
 	Size    int64  // the file's size
 }
 
