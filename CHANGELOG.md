@@ -21,7 +21,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - A macOS desktop app (`make desktop-app`), with its own icon, that shows the web UI in its own
   window and plays through a built-in Slimproto player, listed as "This computer". When it can't
   find musicd, or the saved server doesn't answer, its window says so, keeps trying and takes a
-  server address.
+  server address. Settings → About shows the app's version beside the server's.
 
 ### Changed
 

@@ -34,7 +34,7 @@ DESKTOP_ENV := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0 \
 	CGO_CFLAGS=-mmacosx-version-min=13.0 CGO_LDFLAGS=-mmacosx-version-min=13.0
 
 desktop: web
-	cd desktop && $(DESKTOP_ENV) $(GO) build -tags production -trimpath -ldflags "-s -w" -o ../$(DESKTOP_BIN) .
+	cd desktop && $(DESKTOP_ENV) $(GO) build -tags production -trimpath -ldflags "$(LDFLAGS)" -o ../$(DESKTOP_BIN) .
 
 desktop-app: desktop
 	mkdir -p "$(DESKTOP_APP)/Contents/MacOS" "$(DESKTOP_APP)/Contents/Resources"

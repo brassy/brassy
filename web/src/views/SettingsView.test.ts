@@ -41,6 +41,8 @@ function setup(admin: boolean, patch?: () => Promise<Response>, current: object 
         updateId: 1,
       });
     if (url.startsWith('/api/v1/scan')) return respond(200, { running: false, errors: [] });
+    if (url.startsWith('/api/v1/system'))
+      return respond(200, { version: 'v1.2.0', commit: 'abc1234', serverName: 'musicd' });
     return respond(200, {});
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -148,5 +150,32 @@ describe('SettingsView ListenBrainz', () => {
     const { wrapper } = setup(false);
     await flushPromises();
     expect(wrapper.find('[aria-label="ListenBrainz user token"]').exists()).toBe(false);
+  });
+});
+
+describe('SettingsView About', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.head.querySelector('meta[name="musicd-desktop-version"]')?.remove();
+  });
+
+  it('shows the server version only in a browser', async () => {
+    const { wrapper } = setup(true);
+    await flushPromises();
+    const about = wrapper.findAll('section').find((s) => s.text().startsWith('About'))!;
+    expect(about.text()).toContain('Server versionv1.2.0 (abc1234)');
+    expect(about.text()).not.toContain('Desktop app version');
+  });
+
+  it('shows the desktop app version beside the server one in the app', async () => {
+    const meta = document.createElement('meta');
+    meta.name = 'musicd-desktop-version';
+    meta.content = 'v1.3.0 (def5678)';
+    document.head.append(meta);
+    const { wrapper } = setup(true);
+    await flushPromises();
+    const about = wrapper.findAll('section').find((s) => s.text().startsWith('About'))!;
+    expect(about.text()).toContain('Server versionv1.2.0 (abc1234)');
+    expect(about.text()).toContain('Desktop app versionv1.3.0 (def5678)');
   });
 });

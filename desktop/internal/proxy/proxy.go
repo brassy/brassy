@@ -24,6 +24,16 @@ import (
 // is the app's player id.
 const MetaName = "musicd-desktop-player"
 
+// VersionMetaName is the name of the meta tag that carries the app's own version, which the UI
+// shows in About beside musicd's.
+const VersionMetaName = "musicd-desktop-version"
+
+// Meta is what the proxy tells the UI about the app, in meta tags of index.html.
+type Meta struct {
+	PlayerID string // the app's player id; always set
+	Version  string // the app's version; no tag when empty
+}
+
 // upstreamPrefixes are the paths musicd serves to the UI. Everything else is the UI itself.
 var upstreamPrefixes = []string{"/api/", "/art/", "/stream/"}
 
@@ -37,14 +47,14 @@ type Proxy struct {
 }
 
 // New returns the handler for the proxy listening on loopback port port. It serves ui, with the
-// desktop meta tag carrying playerID in index.html, once SetTarget names musicd, and forwards the
-// API there. Until then, setup serves every path but the API. setup always serves /desktop/.
-func New(ui fs.FS, playerID string, port int, setup http.Handler) *Proxy {
+// desktop meta tags from meta in index.html, once SetTarget names musicd, and forwards the API
+// there. Until then, setup serves every path but the API. setup always serves /desktop/.
+func New(ui fs.FS, meta Meta, port int, setup http.Handler) *Proxy {
 	p := strconv.Itoa(port)
 	px := &Proxy{
 		hosts: map[string]bool{"localhost:" + p: true, "127.0.0.1:" + p: true},
 		setup: setup,
-		files: spa.Handler(withMeta(ui, playerID)),
+		files: spa.Handler(withMeta(ui, meta)),
 	}
 	px.forward = &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
@@ -155,9 +165,9 @@ func rewriteLocation(h http.Header, target *url.URL, origin string) {
 	h.Set("Location", origin+loc.RequestURI())
 }
 
-// withMeta returns ui with the desktop meta tag inserted into index.html. A nil ui stays nil, so
+// withMeta returns ui with the desktop meta tags inserted into index.html. A nil ui stays nil, so
 // that spa.Handler serves its placeholder page.
-func withMeta(ui fs.FS, playerID string) fs.FS {
+func withMeta(ui fs.FS, m Meta) fs.FS {
 	if ui == nil {
 		return nil
 	}
@@ -165,7 +175,11 @@ func withMeta(ui fs.FS, playerID string) fs.FS {
 	if err != nil {
 		return ui
 	}
-	meta := `<meta name="` + MetaName + `" content="` + html.EscapeString(playerID) + `">`
+	var meta string
+	if m.Version != "" {
+		meta = metaTag(VersionMetaName, m.Version)
+	}
+	meta += metaTag(MetaName, m.PlayerID)
 	i := bytes.Index(index, []byte("</head>"))
 	if i < 0 {
 		return ui
@@ -184,4 +198,8 @@ func (m metaFS) ReadFile(name string) ([]byte, error) {
 		return bytes.Clone(m.index), nil
 	}
 	return fs.ReadFile(m.FS, name)
+}
+
+func metaTag(name, content string) string {
+	return `<meta name="` + name + `" content="` + html.EscapeString(content) + `">`
 }

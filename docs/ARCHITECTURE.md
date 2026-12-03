@@ -217,7 +217,9 @@ type StreamItem struct {
   `/healthz` to musicd instead, and the page, its REST calls and the socket share one origin. The
   proxy refuses other Hosts and foreign Origins, rewrites Origin and Host to musicd's so its
   cross-origin checks pass, and adds a `musicd-desktop-player` meta tag with the player id to
-  `index.html`, which puts the UI in desktop mode (see [WEB_UI.md](WEB_UI.md)).
+  `index.html`, which puts the UI in desktop mode (see [WEB_UI.md](WEB_UI.md)), and a
+  `musicd-desktop-version` tag with the app's own version, which Settings → About shows beside
+  musicd's.
 - The window opens whether or not musicd is found. `desktop/internal/connect` finds the server
   (the saved one, Slimproto discovery, or an address typed in) and checks that `/healthz` answers.
   Until it does, the proxy serves the connect page in place of the UI and answers the API with

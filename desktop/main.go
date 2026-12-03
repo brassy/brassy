@@ -29,6 +29,7 @@ import (
 	"github.com/tallica/music-server/desktop/internal/config"
 	"github.com/tallica/music-server/desktop/internal/connect"
 	"github.com/tallica/music-server/desktop/internal/proxy"
+	"github.com/tallica/music-server/internal/version"
 	"github.com/tallica/music-server/web"
 )
 
@@ -119,7 +120,7 @@ func run(o config.Overrides) error {
 		players.Go(func() { client.Run(ctx) })
 		log.Info().Str("musicd", c.HTTP).Str("player", playerID).Int("port", c.Port).Msg("connected")
 	})
-	px = proxy.New(ui, playerID, cfg.Port, conn)
+	px = proxy.New(ui, proxy.Meta{PlayerID: playerID, Version: version.Version + " (" + version.Commit + ")"}, cfg.Port, conn)
 
 	srv := &http.Server{Handler: px, ReadHeaderTimeout: 10 * time.Second}
 	for _, ln := range lns {

@@ -103,7 +103,7 @@ var setupPage = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 
 // connected returns a proxy that forwards to u.
 func connected(u *url.URL, ui fs.FS, player string) *Proxy {
-	px := New(ui, player, testPort, setupPage)
+	px := New(ui, Meta{PlayerID: player}, testPort, setupPage)
 	px.SetTarget(u)
 	return px
 }
@@ -306,6 +306,21 @@ func TestMetaIsEscaped(t *testing.T) {
 	}
 }
 
+func TestVersionMeta(t *testing.T) {
+	u, _ := url.Parse("http://192.168.1.10:8080")
+	px := New(testUI, Meta{PlayerID: testPlayer, Version: `v1.2.0 (abc1234) <b>`}, testPort, setupPage)
+	px.SetTarget(u)
+	srv := httptest.NewServer(px)
+	t.Cleanup(srv.Close)
+	pu, _ := url.Parse(srv.URL)
+	got := do(t, pu, http.MethodGet, "/", nil).body
+	want := `<meta name="musicd-desktop-version" content="v1.2.0 (abc1234) &lt;b&gt;">` +
+		`<meta name="musicd-desktop-player" content="slimproto:02:00:00:00:00:01"></head>`
+	if !strings.Contains(got, want) {
+		t.Errorf("body %q, want the escaped version meta before the player meta", got)
+	}
+}
+
 // The built UI is what the app embeds; its index.html must take the meta too. The other tests
 // cover the proxy with an in-memory UI, so a tree without web/dist/app skips only this one.
 func TestBuiltUIGetsMeta(t *testing.T) {
@@ -337,7 +352,7 @@ func TestUpstreamDown(t *testing.T) {
 }
 
 func TestBeforeTargetIsSet(t *testing.T) {
-	px := New(testUI, testPlayer, testPort, setupPage)
+	px := New(testUI, Meta{PlayerID: testPlayer}, testPort, setupPage)
 	srv := httptest.NewServer(px)
 	t.Cleanup(srv.Close)
 	pu, _ := url.Parse(srv.URL)
