@@ -40,6 +40,11 @@ CI runs `go-licenses check ./... --allowed_licenses=MIT,BSD-2-Clause,BSD-3-Claus
 and `license-checker-rseidelsohn --onlyAllow "MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0;0BSD;MPL-2.0"`
 for `web/` (both via `make licenses`). MPL-2.0 is allowed for build tools such as `lightningcss`, used unmodified.
 
+`rsvg-convert` (librsvg, LGPL) is used unmodified by `make desktop-icon` only, to redraw the
+desktop app's icon. It is a developer tool, not a dependency: only its output, the icon images,
+is committed, and none of its code ships. The icon artwork (`desktop/build/icon.svg`) is this
+repository's own, under its MIT license.
+
 ## 3. Dependencies in use
 
 Direct dependencies, as in `go.mod` and `web/package.json`. Re-verify the license when adding one.

@@ -18,9 +18,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   is sent, from players, the browser and Subsonic apps, and plays made while offline are sent later.
 - Subsonic apps can browse one music folder at a time: the artist, album, random, genre, starred
   and search lists take a `musicFolderId`.
-- A macOS desktop app (`make desktop-app`) that shows the web UI in its own window and plays
-  through a built-in Slimproto player, listed as "This computer". When it can't find musicd, or
-  the saved server doesn't answer, its window says so, keeps trying and takes a server address.
+- A macOS desktop app (`make desktop-app`), with its own icon, that shows the web UI in its own
+  window and plays through a built-in Slimproto player, listed as "This computer". When it can't
+  find musicd, or the saved server doesn't answer, its window says so, keeps trying and takes a
+  server address.
 
 ### Changed
 

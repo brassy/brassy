@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6e3a1"/><stop offset="0.45" stop-color="#cfa54e"/><stop offset="1" stop-color="#7f5a1e"/>
+    </linearGradient>
+    <radialGradient id="throat" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#0c0a09"/><stop offset="0.7" stop-color="#2a1e0b"/><stop offset="1" stop-color="#6b4c17"/>
+    </radialGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#body)"/>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="184" fill="none" stroke="#ffffff" stroke-opacity="0.1" stroke-width="3"/>
+  <circle cx="512" cy="512" r="300" fill="url(#throat)"/>
+  <circle cx="512" cy="512" r="300" fill="none" stroke="#fbeec0" stroke-width="26"/>
+  <circle cx="512" cy="512" r="226" fill="none" stroke="#cfa54e" stroke-opacity="0.45" stroke-width="6"/>
+  <circle cx="512" cy="512" r="160" fill="none" stroke="#cfa54e" stroke-opacity="0.3" stroke-width="6"/>
+  <circle cx="512" cy="512" r="56" fill="#a78bfa"/>
+</svg>

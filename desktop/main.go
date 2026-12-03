@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"flag"
 	"fmt"
@@ -32,6 +33,12 @@ import (
 )
 
 const appName = "musicd"
+
+// appIcon is the Dock icon when the app runs outside its bundle, which has AppIcon.icns.
+// make desktop-icon redraws it from build/icon.svg.
+//
+//go:embed build/appicon.png
+var appIcon []byte
 
 // discoverWait is how long discovery collects replies.
 const discoverWait = 3 * time.Second
@@ -137,6 +144,7 @@ func run(o config.Overrides) error {
 
 	app := application.New(application.Options{
 		Name: appName,
+		Icon: appIcon,
 		Mac:  application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		OnShutdown: func() {
 			cancel()
@@ -227,6 +235,7 @@ func setup(path string, o config.Overrides) (cfg config.Config, dirty bool, lns 
 func showError(msg string) {
 	app := application.New(application.Options{
 		Name:         appName,
+		Icon:         appIcon,
 		Mac:          application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		PostShutdown: func() { os.Exit(1) },
 	})
