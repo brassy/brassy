@@ -211,6 +211,13 @@ type StreamItem struct {
   musicd's build. It is macOS only, because its player outputs through AudioQueue.
 - It plays through music-client's Slimproto player in the same process. musicd sees it as any
   Squeezelite player, `slimproto:<mac>`, and needs no change for it.
+- Why Slimproto and not OpenSubsonic: musicd owns the queue and controls a Slimproto player, so
+  the app is one more device that the web UI's device picker, playback transfer and, later,
+  multi-room sync work with. An OpenSubsonic client owns its own queue, and musicd only serves it
+  files. music-client's player also gives gapless, bit-perfect output and shares the ReplayGain,
+  seek and format handling of the WiiM path. The cost is that the app works on the LAN only
+  (port 3483, no logins on Slimproto). Remote and phone use is left to third-party OpenSubsonic
+  apps.
 - Its window shows the web UI embedded from `web/dist/app`, served by a proxy on
   `http://localhost:<port>` (`desktop/internal/proxy`, port 47800 by default). The Wails asset
   server can't carry the events WebSocket, so the proxy forwards `/api/`, `/art/`, `/stream/` and
