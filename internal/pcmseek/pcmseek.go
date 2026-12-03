@@ -33,6 +33,7 @@ type Format struct {
 // Point is where to start a stream to play from a position.
 type Point struct {
 	Offset int64         // byte offset of the frame
+	End    int64         // where the sound data ends: chunks such as tags may follow
 	At     time.Duration // the time that frame plays at
 	Format Format
 }
@@ -75,7 +76,7 @@ func Offset(r io.ReadSeeker, size int64, pos time.Duration) (Point, error) {
 		n = min(n, frames-1)
 	}
 	at := time.Duration(float64(n) / float64(f.Rate) * float64(time.Second))
-	return Point{Offset: d.start + n*frame, At: at, Format: f}, nil
+	return Point{Offset: d.start + n*frame, End: d.start + frames*frame, At: at, Format: f}, nil
 }
 
 // data is where a file's sound data lies and what it holds.

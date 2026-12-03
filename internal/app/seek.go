@@ -47,7 +47,7 @@ func seeker(lib *library.Service) func(ctx context.Context, trackID int64, pos t
 		if err != nil {
 			return slimproto.SeekPoint{}, err
 		}
-		return slimproto.SeekPoint{Offset: pt.Offset, At: pt.At, PCM: &slimproto.PCMFormat{
+		return slimproto.SeekPoint{Offset: pt.Offset, End: pt.End, At: pt.At, PCM: &slimproto.PCMFormat{
 			Bits: pt.Format.Bits, Rate: pt.Format.Rate, Channels: pt.Format.Channels, BigEndian: pt.Format.BigEndian,
 		}}, nil
 	}

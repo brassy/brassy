@@ -22,6 +22,7 @@ import (
 // SeekPoint is where a track's stream must start to play from a position.
 type SeekPoint struct {
 	Offset int64         // byte offset to request
+	End    int64         // where the audio ends, when chunks such as tags follow; 0 for the file's end
 	At     time.Duration // the time playback really starts at
 	// PCM describes the samples from Offset on when the stream starts past a WAV
 	// or AIFF header; nil leaves the format to the stream.

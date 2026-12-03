@@ -138,39 +138,40 @@ func (p *Player) startFrame(item playback.StreamItem, offset time.Duration, auto
 		pt    SeekPoint
 		exact bool
 	)
-	if offset > 0 {
-		if p.seek != nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			sp, err := p.seek(ctx, item.TrackID, offset)
-			cancel()
-			if err == nil && sp.PCM != nil {
-				_, err = sp.PCM.fields()
-			}
-			if err == nil {
-				pt, offset, exact = sp, sp.At, true
-			} else {
-				p.log.Debug().Err(err).Int64("track", item.TrackID).Msg("exact seek unavailable")
-			}
+	// WAV and AIFF always start past the header, with the format in the strm
+	// fields, as players such as the WiiM's do not read the header themselves.
+	if (offset > 0 || format == 'p') && p.seek != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		sp, err := p.seek(ctx, item.TrackID, offset)
+		cancel()
+		if err == nil && sp.PCM != nil {
+			_, err = sp.PCM.fields()
 		}
-		switch {
-		case exact:
-		case resyncs(format) && item.Duration > 0 && item.Meta.Size > 0:
-			// Estimated from the position; decoders such as FLAC's find the next
-			// frame from there, a few seconds off with a variable bitrate.
-			pt.Offset = int64(float64(item.Meta.Size) * float64(offset) / float64(item.Duration))
-		default:
-			// Bytes from the middle of a WAV, AIFF or Ogg file without their header
-			// decode as noise or not at all: play from the beginning.
-			p.log.Debug().Int64("track", item.TrackID).Str("mime", item.MIME).Msg("cannot seek in this stream; starting it from the beginning")
-			offset = 0
+		if err == nil {
+			pt, offset, exact = sp, sp.At, true
+		} else {
+			p.log.Debug().Err(err).Int64("track", item.TrackID).Dur("at", offset).Msg("exact start unavailable")
 		}
+	}
+	switch {
+	case exact || offset <= 0:
+	case resyncs(format) && item.Duration > 0 && item.Meta.Size > 0:
+		// Estimated from the position; decoders such as FLAC's find the next
+		// frame from there, a few seconds off with a variable bitrate.
+		pt.Offset = int64(float64(item.Meta.Size) * float64(offset) / float64(item.Duration))
+	default:
+		// Bytes from the middle of a WAV, AIFF or Ogg file without their header
+		// decode as noise or not at all: play from the beginning.
+		p.log.Debug().Int64("track", item.TrackID).Str("mime", item.MIME).Msg("cannot seek in this stream; starting it from the beginning")
+		offset = 0
 	}
 	f, err := streamFrame(item, pt, autostart)
 	return f, offset, err
 }
 
-// streamFrame builds the strm s that plays item from pt: from its byte offset, with
-// its PCM format in the strm fields, and after the file's header when pt.Head is set.
+// streamFrame builds the strm s that plays item from pt: from its byte offset up to
+// its end, with its PCM format in the strm fields, and after the file's header
+// when pt.Head is set.
 func streamFrame(item playback.StreamItem, pt SeekPoint, autostart bool) ([]byte, error) {
 	format, err := formatByte(item.MIME)
 	if err != nil {
@@ -188,16 +189,16 @@ func streamFrame(item playback.StreamItem, pt SeekPoint, autostart bool) ([]byte
 	if autostart {
 		auto = '1'
 	}
-	from := pt.Offset
+	from, end := pt.Offset, pt.End
 	if pt.Head > 0 {
 		// The stream handler sends the header, then the file from the offset on.
 		q := u.Query()
 		q.Set("head", strconv.FormatInt(pt.Head, 10))
 		q.Set("from", strconv.FormatInt(pt.Offset, 10))
 		u.RawQuery = q.Encode()
-		from = 0
+		from, end = 0, 0
 	}
-	b := strm(cmdStart, auto, format, replayGain(item.Gain), server, httpRequest(u.RequestURI(), from))
+	b := strm(cmdStart, auto, format, replayGain(item.Gain), server, httpRequest(u.RequestURI(), from, end))
 	if pt.PCM != nil {
 		fields, err := pt.PCM.fields()
 		if err != nil {
@@ -263,6 +264,15 @@ func (p *Player) continueOrphan(item playback.StreamItem) error {
 	d, ok := p.volumes.LastDelivered(p.id)
 	if !ok || d.TrackID != item.TrackID {
 		return errors.New("the last stream sent before the restart was for another track")
+	}
+	if !d.Complete && p.seek != nil {
+		// A WAV or AIFF stream stops where the sound data ends, before any tags.
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		pt, err := p.seek(ctx, item.TrackID, 0)
+		cancel()
+		if err == nil && pt.End > 0 && d.End >= pt.End {
+			d.Complete = true
+		}
 	}
 	p.mu.Lock()
 	elapsed, drained := p.orphanElapsed, p.orphanDrained

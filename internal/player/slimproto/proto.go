@@ -276,11 +276,15 @@ func resyncs(format byte) bool {
 }
 
 // httpRequest is the request line and headers a player sends for a stream URL
-// path, starting at byte offset from (0 for the start).
-func httpRequest(path string, from int64) string {
+// path, for the bytes from offset from (0 for the start) up to end (exclusive; 0
+// for the end of the file).
+func httpRequest(path string, from, end int64) string {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "GET %s HTTP/1.0\r\n", path)
-	if from > 0 {
+	switch {
+	case end > from:
+		fmt.Fprintf(&b, "Range: bytes=%d-%d\r\n", from, end-1)
+	case from > 0:
 		fmt.Fprintf(&b, "Range: bytes=%d-\r\n", from)
 	}
 	b.WriteString("\r\n")

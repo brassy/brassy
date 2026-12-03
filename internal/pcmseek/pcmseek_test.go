@@ -43,7 +43,8 @@ func wav(tag uint16, bits, rate, ch, frames int, ext bool) []byte {
 	return out.Bytes()
 }
 
-// aiff builds an AIFF (or AIFF-C, with comp) file with an SSND data offset of 4.
+// aiff builds an AIFF (or AIFF-C, with comp) file with an SSND data offset of 4
+// and an ID3 chunk after the sound data.
 func aiff(comp string, bits, rate, ch, frames int) []byte {
 	be := binary.BigEndian
 	var comm bytes.Buffer
@@ -67,6 +68,7 @@ func aiff(comp string, bits, rate, ch, frames int) []byte {
 	}
 	chunk(&body, be, "COMM", comm.Bytes())
 	chunk(&body, be, "SSND", ssnd.Bytes())
+	chunk(&body, be, "ID3 ", []byte("ID3 tags follow the sound data"))
 	var out bytes.Buffer
 	out.WriteString("FORM")
 	_ = binary.Write(&out, be, uint32(body.Len()))
@@ -139,6 +141,9 @@ func TestOffset(t *testing.T) {
 				}
 				if p.Format != c.want {
 					t.Errorf("format: %+v, want %+v", p.Format, c.want)
+				}
+				if end := start + int64(3*c.want.Rate)*frame; p.End != end {
+					t.Errorf("at %v: data ends at %d, want %d", tc.pos, p.End, end)
 				}
 				if want := start + tc.frame*frame; p.Offset != want || p.At != tc.at {
 					t.Errorf("at %v: offset %d at %v, want %d at %v", tc.pos, p.Offset, p.At, want, tc.at)

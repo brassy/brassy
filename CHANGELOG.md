@@ -37,6 +37,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - Seeking in a WAV or AIFF track on a Squeezebox-protocol player lands on the exact position
   instead of playing noise, and seeking in an Ogg Vorbis track lands within a fraction of a
   second of it instead of stopping playback.
+- WAV and AIFF tracks on a Squeezebox-protocol player are sent as raw samples with their format,
+  for players that don't read the file's header themselves. A WiiM skipped them after a second.
+  The stream also stops before tags stored after the audio, which played as a burst of noise at
+  the end of an AIFF track after a seek.
 
 ## [0.12.0] - 2026-12-02
 

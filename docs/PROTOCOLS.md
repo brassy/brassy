@@ -370,24 +370,29 @@ answers discovery and accepts players on UDP and TCP 3483.
 - **Starting:** `strm q`, then `strm s` with the `/stream` request. A start is sent again every 2 s
   (up to 15 times) until the player acknowledges it with `STMc` or `STMs`, because a WiiM ignores
   the first one after connecting.
+- **WAV and AIFF:** always sent as raw PCM, from the start too. `internal/pcmseek` reads the
+  header, and `strm s` gives the sample size, rate, channels and byte order in place of `????`,
+  with `Range: bytes=<data start>-<data end>`, so the stream holds only the samples: no header
+  and no chunks after the sound data, such as an AIFF's `ID3 ` tags. A WiiM given a whole file
+  with `????` underruns at once (`STMo`), reports the track decoded (`STMd`) after about a second
+  of it and moves on. Rates above 96 kHz use the codes after `9` (`:` 88.2k, `;` 176.4k, `<`
+  192k, `=` 352.8k, `>` 384k). Files the fields can't describe (floating point, unsigned 8-bit,
+  more than two channels) are sent whole with `????`. On a WiiM Pro Plus, WAV and AIFF play
+  this way, seeking included.
 - **Gapless:** the next track is sent once the current one is fully decoded (`STMd`) and becomes
   current at the next `STMs`. A short next track can be decoded before it starts; its `STMd` is
   carried over, so the track after it is sent at once.
 - **Seeking and resuming at a position:** the stream is restarted with an HTTP `Range` request.
   For FLAC (also inside zip archives) `internal/flacseek` finds the exact frame with a binary
   search over the frame headers, and the position counts from that frame's time. For WAV and
-  AIFF `internal/pcmseek` finds the sample frame past the header, and `strm s` gives the sample
-  size, rate, channels and byte order in place of `????`, since the stream no longer starts with
-  the header. Rates above 96 kHz use the codes after `9` (`:` 88.2k, `;` 176.4k, `<` 192k,
-  `=` 352.8k, `>` 384k). For Ogg Vorbis `internal/oggseek` finds the page by binary search over
+  AIFF `internal/pcmseek` finds the sample frame, and the range starts there. For Ogg Vorbis `internal/oggseek` finds the page by binary search over
   the pages' granule positions; a Vorbis decoder needs the three header packets first, so the
   request is `/stream/{id}?…&head=<header length>&from=<page offset>` without a `Range`, and
   musicd sends the header pages followed by the pages from there. The position counts from the
   end of the page before, which is up to a page (about 0.2 s) before the target. MP3 and AAC use
   an offset estimated from the file size, which their decoders resync from. Other Ogg streams
-  (Opus, Ogg FLAC), and WAV or AIFF that the fields can't describe (floating point, unsigned
-  8-bit, more than two channels), restart from the beginning: bytes from the middle of them
-  decode as noise or not at all. Raw PCM and spliced Ogg after a seek on a WiiM are to verify.
+  (Opus, Ogg FLAC), and WAV or AIFF sent whole, restart from the beginning: bytes from the
+  middle of them decode as noise or not at all. Spliced Ogg after a seek on a WiiM is to verify.
 - **Position:** the frame's start time plus the elapsed time in `STAT`. The first report after
   `STMr` is ignored, since its elapsed time can include the pause.
 - **Volume:** `audg` on a 50 dB scale; 100 is unity gain. The player does not keep it, so musicd

@@ -81,7 +81,7 @@ func TestProto(t *testing.T) {
 		t.Error("unknown discovery answered")
 	}
 
-	b := strm(cmdStart, '1', 'f', 0, netip.MustParseAddrPort("192.168.1.10:8080"), httpRequest("/stream/1?s=a", 500))
+	b := strm(cmdStart, '1', 'f', 0, netip.MustParseAddrPort("192.168.1.10:8080"), httpRequest("/stream/1?s=a", 500, 0))
 	if b[0] != 's' || b[1] != '1' || b[2] != 'f' || binary.BigEndian.Uint16(b[18:20]) != 8080 ||
 		!bytes.Equal(b[20:24], []byte{192, 168, 1, 10}) ||
 		string(b[24:]) != "GET /stream/1?s=a HTTP/1.0\r\nRange: bytes=500-\r\n\r\n" {
@@ -523,7 +523,8 @@ type restartHarness struct {
 }
 
 func newRestartHarness(t *testing.T, d playback.Delivered, buffered uint32,
-	frameAt func(context.Context, int64, int64) (int64, time.Duration, error)) *restartHarness {
+	frameAt func(context.Context, int64, int64) (int64, time.Duration, error),
+	seek func(context.Context, int64, time.Duration) (SeekPoint, error)) *restartHarness {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -539,7 +540,7 @@ func newRestartHarness(t *testing.T, d playback.Delivered, buffered uint32,
 			online <- p
 		}
 	})
-	srv := New(Options{Log: zerolog.Nop(), Registry: reg, ListenAddr: "127.0.0.1:0", FrameAt: frameAt})
+	srv := New(Options{Log: zerolog.Nop(), Registry: reg, ListenAddr: "127.0.0.1:0", FrameAt: frameAt, Seek: seek})
 	go func() { _ = srv.Run(ctx) }()
 	for srv.Addr() == nil {
 		time.Sleep(10 * time.Millisecond)
@@ -571,7 +572,7 @@ func TestContinueCutStream(t *testing.T) {
 				return 0, 0, errors.New("unexpected lookup")
 			}
 			return 5000, 40 * time.Second, nil
-		})
+		}, nil)
 	if err := h.p.Load(ctx, restartItem, true); err != nil {
 		t.Fatal(err)
 	}
@@ -599,7 +600,7 @@ func TestContinueCutStream(t *testing.T) {
 // track follows gaplessly; its decoder is done (the stream buffer is drained).
 func TestTakeOverCompleteStream(t *testing.T) {
 	ctx := context.Background()
-	h := newRestartHarness(t, playback.Delivered{TrackID: 7, End: 24000, Complete: true}, 0, nil)
+	h := newRestartHarness(t, playback.Delivered{TrackID: 7, End: 24000, Complete: true}, 0, nil, nil)
 	if err := h.p.Load(ctx, restartItem, true); err != nil {
 		t.Fatal(err)
 	}
@@ -615,10 +616,33 @@ func TestTakeOverCompleteStream(t *testing.T) {
 	}
 }
 
+// A WAV or AIFF stream stops where the sound data ends, before any tags: one that
+// got there before the restart is taken over as sent whole.
+func TestTakeOverCompletePCMStream(t *testing.T) {
+	ctx := context.Background()
+	h := newRestartHarness(t, playback.Delivered{TrackID: 7, End: 23000}, 0, nil,
+		func(_ context.Context, id int64, pos time.Duration) (SeekPoint, error) {
+			return SeekPoint{Offset: 44, End: 23000, PCM: &PCMFormat{Bits: 16, Rate: 44100, Channels: 2}}, nil
+		})
+	item := restartItem
+	item.MIME = "audio/aiff"
+	if err := h.p.Load(ctx, item, true); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case fr := <-h.f.frames:
+		t.Fatalf("sent %s %q instead of taking the stream over", fr.op, fr.data)
+	case <-time.After(100 * time.Millisecond):
+	}
+	waitStatus(t, h.p.Status(), "playing", func(s playback.PlayerStatus) bool {
+		return s.State == playback.StatePlaying && s.URI == item.URL
+	})
+}
+
 // When the last stream was for another track (the next one was already being
 // fetched), the current entry is started again.
 func TestRestartWhenTheLastStreamWasAnother(t *testing.T) {
-	h := newRestartHarness(t, playback.Delivered{TrackID: 8, End: 100}, 2000, nil)
+	h := newRestartHarness(t, playback.Delivered{TrackID: 8, End: 100}, 2000, nil, nil)
 	if err := h.p.Load(context.Background(), restartItem, true); err != nil {
 		t.Fatal(err)
 	}
@@ -638,5 +662,34 @@ func TestOggSeek(t *testing.T) {
 	if err != nil || at != 59809*time.Millisecond || f[2] != 'o' || string(f[3:7]) != "????" ||
 		string(f[24:]) != "GET /stream/1?from=1300321&head=3974&n=2&s=tok HTTP/1.0\r\n\r\n" {
 		t.Errorf("ogg: %q %v %v", f, at, err)
+	}
+}
+
+// A WAV or AIFF track starts past its header with its format in the strm fields,
+// from the start too, and stops where the sound data ends, before any tags.
+func TestPCMStart(t *testing.T) {
+	var asked []time.Duration
+	seekErr := error(nil)
+	p := &Player{log: zerolog.Nop(), seek: func(_ context.Context, _ int64, pos time.Duration) (SeekPoint, error) {
+		asked = append(asked, pos)
+		return SeekPoint{Offset: 72 + 16, End: 225177428, At: 0, PCM: &PCMFormat{Bits: 24, Rate: 48000, Channels: 2, BigEndian: true}}, seekErr
+	}}
+	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1", MIME: "audio/aiff", Duration: time.Minute}
+	f, at, err := p.startFrame(item, 0, true)
+	if err != nil || at != 0 || string(f[2:7]) != "p2420" ||
+		string(f[24:]) != "GET /stream/1 HTTP/1.0\r\nRange: bytes=88-225177427\r\n\r\n" || len(asked) != 1 || asked[0] != 0 {
+		t.Errorf("aiff from the start: %q %v %v %v", f, at, err, asked)
+	}
+	// Other formats need no lookup to start from the beginning.
+	asked = nil
+	item.MIME = "audio/flac"
+	if f, _, err := p.startFrame(item, 0, true); err != nil || len(asked) != 0 || strings.Contains(string(f[24:]), "Range") {
+		t.Errorf("flac from the start: %q %v %v", f, err, asked)
+	}
+	// A file the lookup can't describe plays whole, its format left to the stream.
+	seekErr = errors.New("float samples")
+	item.MIME = "audio/wav"
+	if f, _, err := p.startFrame(item, 0, true); err != nil || string(f[3:7]) != "????" || strings.Contains(string(f[24:]), "Range") {
+		t.Errorf("unsupported wav: %q %v", f, err)
 	}
 }
