@@ -375,8 +375,14 @@ answers discovery and accepts players on UDP and TCP 3483.
   carried over, so the track after it is sent at once.
 - **Seeking and resuming at a position:** the stream is restarted with an HTTP `Range` request.
   For FLAC (also inside zip archives) `internal/flacseek` finds the exact frame with a binary
-  search over the frame headers, and the position counts from that frame's time. Other formats
-  use an offset estimated from the file size.
+  search over the frame headers, and the position counts from that frame's time. For WAV and
+  AIFF `internal/pcmseek` finds the sample frame past the header, and `strm s` gives the sample
+  size, rate, channels and byte order in place of `????`, since the stream no longer starts with
+  the header. Rates above 96 kHz use the codes after `9` (`:` 88.2k, `;` 176.4k, `<` 192k,
+  `=` 352.8k, `>` 384k). MP3 and AAC use an offset estimated from the file size, which their
+  decoders resync from. Ogg, and WAV or AIFF that the fields can't describe (floating point,
+  unsigned 8-bit, more than two channels), restart from the beginning: bytes from the middle of
+  them decode as noise or not at all. Raw PCM after a seek on a WiiM is to verify.
 - **Position:** the frame's start time plus the elapsed time in `STAT`. The first report after
   `STMr` is ignored, since its elapsed time can include the pause.
 - **Volume:** `audg` on a 50 dB scale; 100 is unity gain. The player does not keep it, so musicd

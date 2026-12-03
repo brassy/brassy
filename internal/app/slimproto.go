@@ -25,7 +25,7 @@ func runSlimproto(ctx context.Context, env driverEnv) error {
 	}
 	s := slimproto.New(slimproto.Options{
 		Log: env.log, Registry: env.reg, Name: env.cfg.ServerName, Advertise: env.advertise, HTTPPort: env.port,
-		Version: version.Version, LANOnly: env.cfg.LANOnly, Seek: flacSeeker(env.lib), FrameAt: flacFrameAt(env.lib),
+		Version: version.Version, LANOnly: env.cfg.LANOnly, Seek: seeker(env.lib), FrameAt: flacFrameAt(env.lib),
 		Session: env.pb.Session,
 	})
 	// A WiiM asks what plays over JSON-RPC on the HTTP port, and its app loads the

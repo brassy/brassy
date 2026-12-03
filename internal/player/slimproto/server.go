@@ -19,6 +19,15 @@ import (
 	"github.com/tallica/music-server/internal/playback"
 )
 
+// SeekPoint is where a track's stream must start to play from a position.
+type SeekPoint struct {
+	Offset int64         // byte offset to request
+	At     time.Duration // the time playback really starts at
+	// PCM describes the samples from Offset on when the stream starts past a WAV
+	// or AIFF header; nil leaves the format to the stream.
+	PCM *PCMFormat
+}
+
 // Options configure the Slimproto server.
 type Options struct {
 	Log      zerolog.Logger
@@ -38,10 +47,11 @@ type Options struct {
 	// CLIAddr overrides where the command line listens: port 9090 on ListenAddr's
 	// host, or a random port when ListenAddr's is.
 	CLIAddr string
-	// Seek finds where a track's stream must start to play from pos: the byte
-	// offset and the time playback really starts at. Without it, or when it fails,
-	// the offset is estimated from the file size.
-	Seek func(ctx context.Context, trackID int64, pos time.Duration) (int64, time.Duration, error)
+	// Seek finds where a track's stream must start to play from pos. Without it,
+	// or when it fails, the offset is estimated from the file size for formats
+	// whose decoders find the next frame from anywhere (FLAC, MP3, AAC), and the
+	// others start again from the beginning.
+	Seek func(ctx context.Context, trackID int64, pos time.Duration) (SeekPoint, error)
 	// FrameAt finds where a track's stream must start to continue one cut off at
 	// byte off: the frame it was cut in, and that frame's time. Without it, playback
 	// kept going across a restart is started again, with a short gap.

@@ -228,6 +228,53 @@ func formatByte(mime string) (byte, error) {
 	return 0, fmt.Errorf("slimproto: no stream format for %s", mime)
 }
 
+// PCMFormat describes raw PCM samples for the strm fields that a stream started
+// past its WAV or AIFF header needs, since the samples no longer describe themselves.
+type PCMFormat struct {
+	Bits      int // 8, 16, 24 or 32
+	Rate      int
+	Channels  int
+	BigEndian bool
+}
+
+// pcmRates are the strm sample rate codes; squeezelite and other current players
+// take the ones past '9'.
+var pcmRates = map[int]byte{
+	11025: '0', 22050: '1', 32000: '2', 44100: '3', 48000: '4', 8000: '5', 12000: '6', 16000: '7',
+	24000: '8', 96000: '9', 88200: ':', 176400: ';', 192000: '<', 352800: '=', 384000: '>',
+}
+
+// fields encodes f as the strm sample size, rate, channels and endianness.
+func (f PCMFormat) fields() ([4]byte, error) {
+	var b [4]byte
+	switch f.Bits {
+	case 8, 16, 24, 32:
+		b[0] = byte('0' + f.Bits/8 - 1)
+	default:
+		return b, fmt.Errorf("slimproto: no strm code for %d-bit PCM", f.Bits)
+	}
+	rate, ok := pcmRates[f.Rate]
+	if !ok {
+		return b, fmt.Errorf("slimproto: no strm code for %d Hz", f.Rate)
+	}
+	b[1] = rate
+	if f.Channels != 1 && f.Channels != 2 {
+		return b, fmt.Errorf("slimproto: no strm code for %d channels", f.Channels)
+	}
+	b[2] = byte('0' + f.Channels)
+	b[3] = '1'
+	if f.BigEndian {
+		b[3] = '0'
+	}
+	return b, nil
+}
+
+// resyncs reports whether a player's decoder for the strm format finds the next
+// frame from any byte offset, so a seek may start the stream at an estimated one.
+func resyncs(format byte) bool {
+	return format == 'f' || format == 'm' || format == 'a'
+}
+
 // httpRequest is the request line and headers a player sends for a stream URL
 // path, starting at byte offset from (0 for the start).
 func httpRequest(path string, from int64) string {

@@ -28,6 +28,7 @@ music-server/
 │   ├── version/             # build version and commit
 │   ├── zipfs/               # zip archives read as folders
 │   ├── flacseek/            # frame-accurate FLAC seeking
+│   ├── pcmseek/             # sample-accurate WAV and AIFF seeking
 │   ├── store/               # SQLite open, migrations/, queries
 │   ├── scanner/             # walker, watcher, writer; meta/ holds the tag + tech parsers
 │   ├── library/             # read-side queries used by all frontends

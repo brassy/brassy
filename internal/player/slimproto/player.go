@@ -43,7 +43,7 @@ type Player struct {
 	addr     netip.Addr
 	hello    *Hello
 	log      zerolog.Logger
-	seek     func(ctx context.Context, trackID int64, pos time.Duration) (int64, time.Duration, error)
+	seek     func(ctx context.Context, trackID int64, pos time.Duration) (SeekPoint, error)
 	volumes  volumeStore
 
 	wmu  sync.Mutex // serializes writes
@@ -129,33 +129,49 @@ func (p *Player) send(op string, data []byte) error {
 // startFrame builds the strm s that plays item from offset, and returns where
 // playback will really start.
 func (p *Player) startFrame(item playback.StreamItem, offset time.Duration, autostart bool) ([]byte, time.Duration, error) {
-	if _, err := formatByte(item.MIME); err != nil {
+	format, err := formatByte(item.MIME)
+	if err != nil {
 		return nil, 0, err
 	}
-	var from int64
+	var (
+		from  int64
+		pcm   *PCMFormat
+		exact bool
+	)
 	if offset > 0 {
 		if p.seek != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			off, at, err := p.seek(ctx, item.TrackID, offset)
+			pt, err := p.seek(ctx, item.TrackID, offset)
 			cancel()
+			if err == nil && pt.PCM != nil {
+				_, err = pt.PCM.fields()
+			}
 			if err == nil {
-				from, offset = off, at
+				from, offset, pcm, exact = pt.Offset, pt.At, pt.PCM, true
 			} else {
-				p.log.Debug().Err(err).Int64("track", item.TrackID).Msg("exact seek unavailable; estimating")
+				p.log.Debug().Err(err).Int64("track", item.TrackID).Msg("exact seek unavailable")
 			}
 		}
-		if from == 0 && item.Duration > 0 && item.Meta.Size > 0 {
+		switch {
+		case exact:
+		case resyncs(format) && item.Duration > 0 && item.Meta.Size > 0:
 			// Estimated from the position; decoders such as FLAC's find the next
 			// frame from there, a few seconds off with a variable bitrate.
 			from = int64(float64(item.Meta.Size) * float64(offset) / float64(item.Duration))
+		default:
+			// Bytes from the middle of a WAV, AIFF or Ogg file without their header
+			// decode as noise or not at all: play from the beginning.
+			p.log.Debug().Int64("track", item.TrackID).Str("mime", item.MIME).Msg("cannot seek in this stream; starting it from the beginning")
+			offset = 0
 		}
 	}
-	f, err := streamFrame(item, from, autostart)
+	f, err := streamFrame(item, from, pcm, autostart)
 	return f, offset, err
 }
 
-// streamFrame builds the strm s that plays item from byte offset from.
-func streamFrame(item playback.StreamItem, from int64, autostart bool) ([]byte, error) {
+// streamFrame builds the strm s that plays item from byte offset from. pcm, when
+// set, describes the raw samples there, for a stream started past its header.
+func streamFrame(item playback.StreamItem, from int64, pcm *PCMFormat, autostart bool) ([]byte, error) {
 	format, err := formatByte(item.MIME)
 	if err != nil {
 		return nil, err
@@ -172,7 +188,15 @@ func streamFrame(item playback.StreamItem, from int64, autostart bool) ([]byte, 
 	if autostart {
 		auto = '1'
 	}
-	return strm(cmdStart, auto, format, replayGain(item.Gain), server, httpRequest(u.RequestURI(), from)), nil
+	b := strm(cmdStart, auto, format, replayGain(item.Gain), server, httpRequest(u.RequestURI(), from))
+	if pcm != nil {
+		fields, err := pcm.fields()
+		if err != nil {
+			return nil, err
+		}
+		copy(b[3:7], fields[:])
+	}
+	return b, nil
 }
 
 // start stops whatever plays and starts cur, resending until the player confirms.
@@ -253,7 +277,7 @@ func (p *Player) continueOrphan(item playback.StreamItem) error {
 		if at+2*time.Second < item.StartAt || at > item.StartAt+5*time.Minute {
 			return fmt.Errorf("the stream before the restart ends at %v, while %v plays", at, item.StartAt)
 		}
-		if f, err = streamFrame(item, off, true); err != nil {
+		if f, err = streamFrame(item, off, nil, true); err != nil {
 			return err
 		}
 		cont = &track{item: item, offset: at}

@@ -91,7 +91,7 @@ func TestProto(t *testing.T) {
 		t.Error("replay gain encoding")
 	}
 	item := playback.StreamItem{TrackID: 1, URL: "http://192.168.1.10:8080/stream/1", MIME: "audio/flac", Gain: 0.5}
-	if f, err := streamFrame(item, 0, true); err != nil || binary.BigEndian.Uint32(f[14:18]) != 32768 {
+	if f, err := streamFrame(item, 0, nil, true); err != nil || binary.BigEndian.Uint32(f[14:18]) != 32768 {
 		t.Errorf("strm s replay gain: %x, %v", f, err)
 	}
 	if volumeGain(0) != 0 || volumeGain(100) != 1 || !(volumeGain(50) > volumeGain(10) && volumeGain(50) < 1) {
@@ -215,11 +215,11 @@ func TestPlayer(t *testing.T) {
 	})
 	srv := New(Options{Log: zerolog.Nop(), Registry: reg, ListenAddr: "127.0.0.1:0", Version: "test",
 		// Track 3 seeks exactly, to the frame starting at 9.5 s; others are estimated.
-		Seek: func(_ context.Context, id int64, _ time.Duration) (int64, time.Duration, error) {
+		Seek: func(_ context.Context, id int64, _ time.Duration) (SeekPoint, error) {
 			if id == 3 {
-				return 777, 9500 * time.Millisecond, nil
+				return SeekPoint{Offset: 777, At: 9500 * time.Millisecond}, nil
 			}
-			return 0, 0, errors.New("not FLAC")
+			return SeekPoint{}, errors.New("not FLAC")
 		}})
 	go func() { _ = srv.Run(ctx) }()
 	for srv.Addr() == nil {
@@ -399,14 +399,63 @@ func TestShutdownWithPlayer(t *testing.T) {
 	}
 }
 
-// Without an exact seek, the byte offset is estimated from the file size.
+// Without an exact seek, the byte offset is estimated from the file size for
+// formats whose decoders find the next frame from anywhere; the others start again
+// from the beginning, since their bytes past the header do not decode.
 func TestEstimatedSeek(t *testing.T) {
 	p := &Player{log: zerolog.Nop()}
-	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1", MIME: "audio/flac", Duration: 60 * time.Second,
+	for _, c := range []struct {
+		mime  string
+		at    time.Duration
+		bytes string
+	}{
+		{"audio/flac", 10 * time.Second, "Range: bytes=1000-"},
+		{"audio/mpeg", 10 * time.Second, "Range: bytes=1000-"},
+		{"audio/ogg", 0, ""},
+		{"audio/wav", 0, ""},
+		{"audio/aiff", 0, ""},
+	} {
+		item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1", MIME: c.mime, Duration: 60 * time.Second,
+			Meta: playback.TrackMeta{Size: 6000}}
+		f, at, err := p.startFrame(item, 10*time.Second, true)
+		req := string(f[24:])
+		if err != nil || at != c.at || string(f[3:7]) != "????" ||
+			(c.bytes == "" && strings.Contains(req, "Range")) || !strings.Contains(req, c.bytes) {
+			t.Errorf("%s: %q %v %v", c.mime, f, at, err)
+		}
+	}
+}
+
+// A WAV or AIFF seek starts the stream at the exact sample frame and describes the
+// samples in the strm fields, since the stream starts past the header.
+func TestPCMSeek(t *testing.T) {
+	pcm := PCMFormat{Bits: 24, Rate: 48000, Channels: 2}
+	p := &Player{log: zerolog.Nop(), seek: func(context.Context, int64, time.Duration) (SeekPoint, error) {
+		return SeekPoint{Offset: 2880104, At: 10 * time.Second, PCM: &pcm}, nil
+	}}
+	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1", MIME: "audio/wav", Duration: 60 * time.Second,
 		Meta: playback.TrackMeta{Size: 6000}}
 	f, at, err := p.startFrame(item, 10*time.Second, true)
-	if err != nil || at != 10*time.Second || !strings.Contains(string(f[24:]), "Range: bytes=1000-") {
-		t.Errorf("estimate: %q %v %v", f, at, err)
+	if err != nil || at != 10*time.Second || string(f[2:7]) != "p2421" || !strings.Contains(string(f[24:]), "Range: bytes=2880104-") {
+		t.Errorf("wav: %q %v %v", f, at, err)
+	}
+	// AIFF is big-endian; mono 16-bit at 44.1 kHz.
+	pcm = PCMFormat{Bits: 16, Rate: 44100, Channels: 1, BigEndian: true}
+	if f, _, err := p.startFrame(item, 10*time.Second, true); err != nil || string(f[3:7]) != "1310" {
+		t.Errorf("aiff: %q %v", f, err)
+	}
+	// A format the strm fields cannot describe starts from the beginning.
+	pcm = PCMFormat{Bits: 16, Rate: 44100, Channels: 6}
+	if f, at, err := p.startFrame(item, 10*time.Second, true); err != nil || at != 0 || strings.Contains(string(f[24:]), "Range") {
+		t.Errorf("6 channels: %q %v %v", f, at, err)
+	}
+	for rate, code := range map[int]byte{8000: '5', 88200: ':', 96000: '9', 176400: ';', 192000: '<', 352800: '=', 384000: '>'} {
+		if b, err := (PCMFormat{Bits: 32, Rate: rate, Channels: 2}).fields(); err != nil || b != [4]byte{'3', code, '2', '1'} {
+			t.Errorf("%d Hz: %q %v", rate, b, err)
+		}
+	}
+	if _, err := (PCMFormat{Bits: 16, Rate: 705600, Channels: 2}).fields(); err == nil {
+		t.Error("705.6 kHz encoded")
 	}
 }
 

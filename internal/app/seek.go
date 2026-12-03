@@ -2,30 +2,47 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/tallica/music-server/internal/flacseek"
 	"github.com/tallica/music-server/internal/library"
+	"github.com/tallica/music-server/internal/pcmseek"
+	"github.com/tallica/music-server/internal/player/slimproto"
 	"github.com/tallica/music-server/internal/zipfs"
 )
 
-// flacSeeker finds the exact frame to start a FLAC stream at, for players that
-// seek by restarting the stream at a byte offset.
-func flacSeeker(lib *library.Service) func(ctx context.Context, trackID int64, pos time.Duration) (int64, time.Duration, error) {
-	return func(ctx context.Context, trackID int64, pos time.Duration) (int64, time.Duration, error) {
+// seeker finds where to start a stream to play from a position, for players that
+// seek by restarting the stream at a byte offset: the exact FLAC frame, or the
+// sample frame of a WAV or AIFF file together with the samples' format, which the
+// stream no longer carries once it starts past the header.
+func seeker(lib *library.Service) func(ctx context.Context, trackID int64, pos time.Duration) (slimproto.SeekPoint, error) {
+	return func(ctx context.Context, trackID int64, pos time.Duration) (slimproto.SeekPoint, error) {
 		tf, err := lib.TrackFile(ctx, trackID)
 		if err != nil {
-			return 0, 0, err
+			return slimproto.SeekPoint{}, err
 		}
-		if tf.Codec != "flac" || tf.Container != "flac" {
-			return 0, 0, flacseek.ErrNotFLAC
+		flac := tf.Codec == "flac" && tf.Container == "flac"
+		pcm := tf.Container == "wav" || tf.Container == "aiff"
+		if !flac && !pcm {
+			return slimproto.SeekPoint{}, fmt.Errorf("no exact seek in %s/%s", tf.Container, tf.Codec)
 		}
 		f, err := zipfs.Open(tf.Path)
 		if err != nil {
-			return 0, 0, err
+			return slimproto.SeekPoint{}, err
 		}
 		defer f.Close()
-		return flacseek.Offset(f, f.Size(), pos)
+		if flac {
+			off, at, err := flacseek.Offset(f, f.Size(), pos)
+			return slimproto.SeekPoint{Offset: off, At: at}, err
+		}
+		pt, err := pcmseek.Offset(f, f.Size(), pos)
+		if err != nil {
+			return slimproto.SeekPoint{}, err
+		}
+		return slimproto.SeekPoint{Offset: pt.Offset, At: pt.At, PCM: &slimproto.PCMFormat{
+			Bits: pt.Format.Bits, Rate: pt.Format.Rate, Channels: pt.Format.Channels, BigEndian: pt.Format.BigEndian,
+		}}, nil
 	}
 }
 
