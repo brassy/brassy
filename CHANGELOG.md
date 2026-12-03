@@ -31,6 +31,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- A track start or seek on a Squeezebox-protocol player is no longer sent twice. The resend
+  meant for a player that ignores a start could fire milliseconds after the start, so the player
+  stopped and started the stream twice.
 - musicd starts when a music folder given with `--music` or `music_dirs` doesn't exist, such as a
   drive that mounts late. The folder shows as "Not found" in Settings until it is back.
 - On the Albums and Genre pages, an album's Play button no longer covers its title on hover.

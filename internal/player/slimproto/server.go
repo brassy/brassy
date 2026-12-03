@@ -308,7 +308,9 @@ func (s *Server) serve(ctx context.Context, c net.Conn) {
 // tick asks an idle player for status and resends unacknowledged starts.
 func (s *Server) tick(p *Player) {
 	status := time.NewTicker(statusInterval)
-	retry := time.NewTicker(startRetry)
+	// Check for an unacknowledged start often, so it is resent close to startRetry
+	// after it was sent.
+	retry := time.NewTicker(startRetry / 4)
 	defer status.Stop()
 	defer retry.Stop()
 	for {

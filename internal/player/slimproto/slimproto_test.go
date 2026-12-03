@@ -786,3 +786,41 @@ func TestM4ASeek(t *testing.T) {
 		t.Errorf("m4a seek: %q %v %v", f, at, err)
 	}
 }
+
+// A start is resent only once startRetry has passed since it was last sent, not
+// at whichever retry tick comes first: a seek sent just before a tick would
+// otherwise reach the player twice.
+func TestRetryStartWaits(t *testing.T) {
+	conn, peer := net.Pipe()
+	defer conn.Close()
+	defer peer.Close()
+	sent := make(chan struct{}, 4)
+	go func() {
+		buf := make([]byte, 256)
+		for {
+			if _, err := peer.Read(buf); err != nil {
+				return
+			}
+			sent <- struct{}{}
+		}
+	}()
+	p := &Player{conn: conn, log: zerolog.Nop(), pending: []byte("start"), attempts: 1, sentAt: time.Now()}
+	p.retryStart()
+	if p.attempts != 1 {
+		t.Fatalf("resent %v after sending: attempts %d", time.Since(p.sentAt), p.attempts)
+	}
+	p.sentAt = time.Now().Add(-startRetry)
+	p.retryStart()
+	if p.attempts != 2 || time.Since(p.sentAt) >= startRetry {
+		t.Fatalf("not resent after startRetry: attempts %d", p.attempts)
+	}
+	select {
+	case <-sent:
+	case <-time.After(time.Second):
+		t.Fatal("no frame written")
+	}
+	p.retryStart()
+	if p.attempts != 2 {
+		t.Errorf("resent again at once: attempts %d", p.attempts)
+	}
+}

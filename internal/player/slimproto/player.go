@@ -27,7 +27,7 @@ var (
 	readTimeout    = 35 * time.Second
 	writeTimeout   = 5 * time.Second
 	// A WiiM ignores a strm s sent right after it connects, so a start is resent
-	// until the player acknowledges it.
+	// until the player acknowledges it, startRetry after it was last sent.
 	startRetry    = 2 * time.Second
 	startAttempts = 15
 )
@@ -84,6 +84,7 @@ type Player struct {
 	// pending is a start the player has not acknowledged yet.
 	pending  []byte
 	attempts int
+	sentAt   time.Time // when pending was last sent
 	lastErr  error
 
 	status chan playback.PlayerStatus
@@ -227,7 +228,7 @@ func (p *Player) start(item playback.StreamItem, offset time.Duration, autoplay 
 	p.decoded, p.nextDecoded, p.started, p.ended, p.stopped = false, false, false, false, false
 	p.paused = !autoplay
 	p.elapsed = 0
-	p.pending, p.attempts = f, 1
+	p.pending, p.attempts, p.sentAt = f, 1, time.Now()
 	p.lastErr = nil
 	p.mu.Unlock()
 	if err := p.send("strm", strm(cmdStop, '0', 'f', 0, netip.AddrPort{}, "")); err != nil {
@@ -541,11 +542,12 @@ func (p *Player) handleStat(s *Stat) {
 	p.report()
 }
 
-// retryStart resends an unacknowledged start.
+// retryStart resends a start the player has not acknowledged within startRetry of
+// its last sending.
 func (p *Player) retryStart() {
 	p.mu.Lock()
 	f := p.pending
-	if f == nil {
+	if f == nil || time.Since(p.sentAt) < startRetry {
 		p.mu.Unlock()
 		return
 	}
@@ -558,6 +560,7 @@ func (p *Player) retryStart() {
 		return
 	}
 	p.attempts++
+	p.sentAt = time.Now()
 	n := p.attempts
 	p.mu.Unlock()
 	p.log.Debug().Int("attempt", n).Msg("start not acknowledged; sending it again")

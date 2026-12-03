@@ -370,9 +370,9 @@ answers discovery and accepts players on UDP and TCP 3483.
   container), and ALAC as `l`. A WiiM Pro Plus lists both (`alc`, `aac`) and plays them. The player
   reads the MP4 index (`moov`) as the stream comes in, so a file that keeps it after the audio
   starts with a head rebuilt by `internal/mp4seek` (see seeking), as if it had been seeked to 0.
-- **Starting:** `strm q`, then `strm s` with the `/stream` request. A start is sent again every 2 s
-  (up to 15 times) until the player acknowledges it with `STMc` or `STMs`, because a WiiM ignores
-  the first one after connecting.
+- **Starting:** `strm q`, then `strm s` with the `/stream` request. A start is sent again 2 s after it
+  was last sent (up to 15 times) until the player acknowledges it with `STMc` or `STMs`, because a
+  WiiM ignores the first one after connecting.
 - **WAV and AIFF:** always sent as raw PCM, from the start too. `internal/pcmseek` reads the
   header, and `strm s` gives the sample size, rate, channels and byte order in place of `????`,
   with `Range: bytes=<data start>-<data end>`, so the stream holds only the samples: no header
