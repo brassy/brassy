@@ -251,3 +251,25 @@ func TestApplyNewServerDropsTheOldOnesOtherHalf(t *testing.T) {
 		})
 	}
 }
+
+func TestLockAllowsOneHolder(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "musicd-desktop", "config.json")
+	first, err := Lock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, err := Lock(path); !errors.Is(err, ErrRunning) {
+		if f != nil {
+			_ = f.Close()
+		}
+		t.Fatalf("second Lock: err = %v, want ErrRunning", err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Lock(path)
+	if err != nil {
+		t.Fatalf("Lock after release: %v", err)
+	}
+	_ = again.Close()
+}

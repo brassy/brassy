@@ -2,6 +2,7 @@ package main
 
 import (
 	"net"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -34,8 +35,8 @@ func TestListenRefusesATakenPort(t *testing.T) {
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("listening on %v, want %v", got, want)
 	}
-	if _, err := listen(port); err == nil || !strings.Contains(err.Error(), "already running") {
-		t.Errorf("second listen: err = %v, want already running", err)
+	if _, err := listen(port); err == nil || !strings.Contains(err.Error(), "port "+strconv.Itoa(port)+" is in use") {
+		t.Errorf("second listen: err = %v, want port %d is in use", err, port)
 	}
 }
 

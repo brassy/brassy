@@ -65,7 +65,17 @@ func run(o config.Overrides) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	cfg, err := loadConfig(ctx, o)
+	path, err := config.Path()
+	if err != nil {
+		return err
+	}
+	lock, err := config.Lock(path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
+
+	cfg, err := loadConfig(ctx, path, o)
 	if err != nil {
 		return err
 	}
@@ -152,7 +162,7 @@ func listen(port int) ([]net.Listener, error) {
 			for _, l := range lns {
 				_ = l.Close()
 			}
-			return nil, fmt.Errorf("musicd desktop is already running, or port %d is in use", port)
+			return nil, fmt.Errorf("port %d is in use; pass -port to use another", port)
 		}
 		if host == "::1" && (errors.Is(err, syscall.EADDRNOTAVAIL) || errors.Is(err, syscall.EAFNOSUPPORT)) {
 			log.Debug().Err(err).Msg("no IPv6 loopback")
@@ -171,11 +181,7 @@ func listen(port int) ([]net.Listener, error) {
 
 // loadConfig loads the saved config, applies the flags, finds the server when none is known and
 // saves the result.
-func loadConfig(ctx context.Context, o config.Overrides) (config.Config, error) {
-	path, err := config.Path()
-	if err != nil {
-		return config.Config{}, err
-	}
+func loadConfig(ctx context.Context, path string, o config.Overrides) (config.Config, error) {
 	cfg, loaded, err := config.Load(path)
 	if err != nil {
 		return config.Config{}, err

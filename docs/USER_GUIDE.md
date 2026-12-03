@@ -83,8 +83,8 @@ On first start, the app finds musicd on the network by itself, or you name the s
 player is listed as **This computer** in the device menu and is the one selected. musicd sends it
 audio over Slimproto, so the app needs the server's port 3483 and works within your network only.
 Settings are kept in `~/Library/Application Support/musicd-desktop/config.json`. Only one copy of
-the app runs at a time: a second one reports that the app is already running, or that its port
-(47800, `-port` to change) is in use.
+the app runs at a time: a second one reports that the app is already running. The window's page is
+served on port 47800; if another program uses it, the app says so, and `-port` picks another.
 
 Heard on a Mac, through the built-in player:
 

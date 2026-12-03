@@ -219,7 +219,9 @@ type StreamItem struct {
   cross-origin checks pass, and adds a `musicd-desktop-player` meta tag with the player id to
   `index.html`, which puts the UI in desktop mode (see [WEB_UI.md](WEB_UI.md)).
 - Its settings (server, HTTP URL, player name and id, port) are JSON in the user's config
-  directory, `musicd-desktop/config.json`.
+  directory, `musicd-desktop/config.json`. An exclusive flock on `musicd-desktop/lock`, taken
+  before the config is read and held while the app runs, keeps a second copy from starting with
+  the same player id, whatever port it is given.
 
 ## Key flows
 

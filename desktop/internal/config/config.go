@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/tallica/music-client/slim"
 )
@@ -51,6 +52,31 @@ func Path() (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, "musicd-desktop", "config.json"), nil
+}
+
+// ErrRunning means another copy of the app holds the lock.
+var ErrRunning = errors.New("musicd desktop is already running")
+
+// Lock takes the lock that lets one copy of the app run at a time: an exclusive flock on the file
+// lock beside the config at path, whatever port each copy uses. The lock is held until the file
+// is closed or the process exits. A lock held elsewhere gives ErrRunning.
+func Lock(path string) (*os.File, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	name := filepath.Join(filepath.Dir(path), "lock")
+	f, err := os.OpenFile(name, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, ErrRunning
+		}
+		return nil, fmt.Errorf("lock %s: %w", name, err)
+	}
+	return f, nil
 }
 
 // Load reads the config at path. A missing file gives a new config with a new MAC. A missing port
