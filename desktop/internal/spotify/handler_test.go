@@ -119,14 +119,14 @@ func TestRoutesAndMethods(t *testing.T) {
 func TestStateShape(t *testing.T) {
 	s, _ := newService(t, Settings{})
 	r := call(t, s, http.MethodGet, "/desktop/spotify/state", "")
-	var got map[string]map[string]any
+	var got map[string]any
 	decode(t, r, &got)
-	for _, k := range []string{"soloist", "account"} {
+	for _, k := range []string{"soloist", "account", "player", "devices"} {
 		if _, ok := got[k]; !ok {
 			t.Errorf("state has no %q: %s", k, r.body)
 		}
 	}
-	so := got["soloist"]
+	so, _ := got["soloist"].(map[string]any)
 	for _, k := range []string{"mode", "state", "deviceName", "remote", "snapshot"} {
 		if _, ok := so[k]; !ok {
 			t.Errorf("soloist has no %q: %s", k, r.body)

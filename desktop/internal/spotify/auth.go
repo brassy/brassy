@@ -237,6 +237,14 @@ func (s *Service) serveDisconnect(w http.ResponseWriter, r *http.Request) {
 func (s *Service) TokenSource() (oauth2.TokenSource, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	ts, err := s.tokenSourceLocked()
+	if err != nil {
+		return nil, err
+	}
+	return ts, nil
+}
+
+func (s *Service) tokenSourceLocked() (*savingSource, error) {
 	a := s.settings.Account
 	if a.Token == nil {
 		return nil, ErrDisconnected
@@ -286,6 +294,23 @@ func (t *savingSource) current() bool {
 	t.s.mu.Lock()
 	defer t.s.mu.Unlock()
 	return t.s.accountGen == t.gen
+}
+
+// dropToken forgets the token that Spotify no longer takes, unless the account changed since gen.
+func (s *Service) dropToken(gen uint64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.accountGen != gen {
+		return
+	}
+	next := s.settings
+	next.Account.Token = nil
+	// Forget it in memory even when saving fails, so the page offers a new sign-in.
+	if err := next.Save(s.opts.SettingsPath); err != nil {
+		log.Error().Err(err).Msg("spotify: save settings")
+	}
+	s.settings = next
+	s.accountGen++
 }
 
 // saveToken saves a refreshed token, unless the account changed since gen.

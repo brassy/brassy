@@ -85,6 +85,10 @@ func newAccountService(t *testing.T, f *fakeAccounts, account AccountSettings) (
 		TokenURL:  f.srv.URL + "/api/token",
 		AuthStyle: oauth2.AuthStyleInParams,
 	}
+	// The fake has no Web API, so a test that polls never reaches Spotify.
+	s.mu.Lock()
+	s.apiBase = f.srv.URL + "/v1"
+	s.mu.Unlock()
 	now := time.Now()
 	s.signIns.now = func() time.Time { return now }
 	return s, path, &now

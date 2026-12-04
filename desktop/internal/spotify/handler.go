@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +24,8 @@ const (
 	maxBody = 16 << 10
 	// sendTimeout bounds a command sent to Soloist.
 	sendTimeout = 5 * time.Second
+	// commandTimeout bounds a player command sent to the Web API.
+	commandTimeout = 10 * time.Second
 )
 
 // Options are where the service keeps its files, and the device name it falls back to.
@@ -46,6 +49,11 @@ type Service struct {
 	mux      *http.ServeMux
 	endpoint oauth2.Endpoint
 	signIns  signIns
+	// apiBase is the Web API's address, which tests replace.
+	apiBase    string
+	poll       *poller
+	pollCancel context.CancelFunc
+	pollDone   chan struct{}
 
 	ctx      context.Context
 	mu       sync.Mutex
@@ -69,6 +77,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 		opts:     opts,
 		goarch:   runtime.GOARCH,
 		endpoint: spotifyEndpoint,
+		apiBase:  apiBase,
 		signIns:  signIns{now: time.Now, pending: map[string]signIn{}},
 		ctx:      ctx,
 		settings: settings,
@@ -81,19 +90,30 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("POST /desktop/spotify/authorize", s.serveAuthorize)
 	s.mux.HandleFunc("GET "+callbackPath, s.serveCallback)
 	s.mux.HandleFunc("DELETE /desktop/spotify/account", s.serveDisconnect)
+	s.mux.HandleFunc("POST /desktop/spotify/player/{action}", s.servePlayer)
+	s.mux.HandleFunc("POST /desktop/spotify/transfer", s.serveTransfer)
 	s.mu.Lock()
 	s.restartLocked()
 	s.mu.Unlock()
+	s.poll = newPoller(s.remote)
+	pollCtx, pollCancel := context.WithCancel(ctx)
+	s.pollCancel, s.pollDone = pollCancel, make(chan struct{})
+	go func() {
+		defer close(s.pollDone)
+		s.poll.run(pollCtx)
+	}()
 	return s, nil
 }
 
-// Stop stops the runner and returns once a launched Soloist has exited.
+// Stop stops the runner and the poller, and returns once a launched Soloist has exited.
 func (s *Service) Stop() {
+	s.pollCancel()
 	s.mu.Lock()
 	s.cancel()
 	done := s.done
 	s.mu.Unlock()
 	<-done
+	<-s.pollDone
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -147,33 +167,209 @@ func (s *Service) currentRunner() *soloist.Runner {
 	return s.runner
 }
 
-// stateView is GET /desktop/spotify/state.
+// stateView is GET /desktop/spotify/state. Player is nil when nothing plays on the account, or
+// no account is connected.
 type stateView struct {
 	Soloist soloist.Status `json:"soloist"`
 	Account accountState   `json:"account"`
+	Player  *Player        `json:"player"`
+	Devices []Device       `json:"devices"`
 }
 
 // accountState says whether a client ID is set and an account connected, never the token.
 type accountState struct {
 	Configured bool `json:"configured"`
 	Connected  bool `json:"connected"`
+	// User is the account's name, once fetched.
+	User string `json:"user"`
+	// Error says why the last poll of the Web API failed.
+	Error string `json:"error"`
 	// RedirectURI is what the user registers in their Spotify developer app.
 	RedirectURI string `json:"redirectUri"`
 }
 
+// serveState answers the state, and keeps the poller polling the Web API for the page.
 func (s *Service) serveState(w http.ResponseWriter, _ *http.Request) {
+	s.poll.touch()
 	s.mu.Lock()
 	a := s.settings.Account
+	gen := s.accountGen
 	runner := s.runner
 	s.mu.Unlock()
-	writeJSON(w, http.StatusOK, stateView{
-		Soloist: runner.Status(),
+	st := runner.Status()
+	v := stateView{
+		Soloist: st,
 		Account: accountState{
 			Configured:  a.ClientID != "",
 			Connected:   a.Token != nil,
 			RedirectURI: s.redirectURI(),
 		},
-	})
+		Devices: []Device{},
+	}
+	if a.Token != nil {
+		d := s.poll.snapshot(gen)
+		v.Player, v.Account.Error = d.player, d.err()
+		if d.user != nil {
+			v.Account.User = d.user.Name
+		}
+		name := reportedName(st)
+		for _, dev := range d.devices {
+			dev.Soloist = name != "" && dev.Name == name
+			v.Devices = append(v.Devices, dev)
+		}
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+// reportedName is the device name a connected Soloist reported, or "". The configured name
+// isn't used: the Spotify app on this Mac may carry it too.
+func reportedName(st soloist.Status) string {
+	if st.Snapshot == nil {
+		return ""
+	}
+	return st.Snapshot.DeviceName
+}
+
+// remote returns the Web API for the current sign-in and its generation, or ErrDisconnected.
+func (s *Service) remote() (remote, uint64, error) {
+	api, gen, err := s.webAPI()
+	if err != nil {
+		return nil, gen, err
+	}
+	return api, gen, nil
+}
+
+func (s *Service) webAPI() (*webAPI, uint64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ts, err := s.tokenSourceLocked()
+	if err != nil {
+		return nil, s.accountGen, err
+	}
+	return &webAPI{
+		base:   s.apiBase,
+		client: oauth2.NewClient(s.ctx, ts),
+		drop:   func() { s.dropToken(ts.gen) },
+	}, ts.gen, nil
+}
+
+// playerRequest is the body of POST /desktop/spotify/player/{action}: the argument the action
+// takes, if any.
+type playerRequest struct {
+	PositionMS *int64 `json:"positionMs"`
+	Volume     *int   `json:"volume"`
+	Enabled    *bool  `json:"enabled"`
+	Mode       string `json:"mode"`
+}
+
+// action returns the Web API call for an action and its argument, refusing unknown actions and
+// missing or out-of-range arguments.
+func (req playerRequest) action(name string) (func(context.Context, *webAPI) error, error) {
+	switch name {
+	case "play":
+		return func(ctx context.Context, a *webAPI) error { return a.Play(ctx) }, nil
+	case "pause":
+		return func(ctx context.Context, a *webAPI) error { return a.Pause(ctx) }, nil
+	case "next":
+		return func(ctx context.Context, a *webAPI) error { return a.Next(ctx) }, nil
+	case "previous":
+		return func(ctx context.Context, a *webAPI) error { return a.Previous(ctx) }, nil
+	case "seek":
+		if req.PositionMS == nil || *req.PositionMS < 0 {
+			return nil, errors.New("seek needs positionMs of 0 or more")
+		}
+		ms := *req.PositionMS
+		return func(ctx context.Context, a *webAPI) error { return a.Seek(ctx, ms) }, nil
+	case "volume":
+		if req.Volume == nil || *req.Volume < 0 || *req.Volume > 100 {
+			return nil, errors.New("volume needs volume from 0 to 100")
+		}
+		pct := *req.Volume
+		return func(ctx context.Context, a *webAPI) error { return a.Volume(ctx, pct) }, nil
+	case "shuffle":
+		if req.Enabled == nil {
+			return nil, errors.New("shuffle needs enabled")
+		}
+		on := *req.Enabled
+		return func(ctx context.Context, a *webAPI) error { return a.Shuffle(ctx, on) }, nil
+	case "repeat":
+		switch req.Mode {
+		case "off", "context", "track":
+		default:
+			return nil, errors.New("repeat needs mode off, context or track")
+		}
+		mode := req.Mode
+		return func(ctx context.Context, a *webAPI) error { return a.Repeat(ctx, mode) }, nil
+	}
+	return nil, fmt.Errorf("unknown action %q", name)
+}
+
+func (s *Service) servePlayer(w http.ResponseWriter, r *http.Request) {
+	var req playerRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	f, err := req.action(r.PathValue("action"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.runWebAPI(w, r, f)
+}
+
+// transferRequest is the body of POST /desktop/spotify/transfer.
+type transferRequest struct {
+	DeviceID string `json:"deviceId"`
+	Play     bool   `json:"play"`
+}
+
+func (s *Service) serveTransfer(w http.ResponseWriter, r *http.Request) {
+	var req transferRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	id := strings.TrimSpace(req.DeviceID)
+	if id == "" {
+		http.Error(w, "transfer needs deviceId", http.StatusBadRequest)
+		return
+	}
+	s.runWebAPI(w, r, func(ctx context.Context, a *webAPI) error { return a.Transfer(ctx, id, req.Play) })
+}
+
+// runWebAPI sends a command to the Web API and answers 204, then has the poller fetch the
+// playback and devices it changed. Errors answer 409 (no account, or the playback refused it),
+// 403 (Premium or allowlisting needed), 429 with Retry-After, or 502. While Spotify asks to wait,
+// it answers 429 without calling it.
+func (s *Service) runWebAPI(w http.ResponseWriter, r *http.Request, f func(context.Context, *webAPI) error) {
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return
+	}
+	api, _, err := s.webAPI()
+	if err == nil {
+		ctx, cancel := context.WithTimeout(r.Context(), commandTimeout)
+		defer cancel()
+		err = f(ctx, api)
+	}
+	var rl *RateLimitError
+	var pe *PlayerError
+	switch {
+	case err == nil:
+		s.poll.refresh()
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, ErrDisconnected):
+		http.Error(w, "not connected", http.StatusConflict)
+	case errors.Is(err, ErrForbidden):
+		http.Error(w, "Premium or allowlisting needed", http.StatusForbidden)
+	case errors.As(err, &rl):
+		s.poll.holdOff(rl.RetryAfter)
+		tooMany(w, rl.RetryAfter)
+	case errors.As(err, &pe):
+		http.Error(w, pe.Error(), http.StatusConflict)
+	default:
+		log.Warn().Err(err).Str("path", r.URL.Path).Msg("spotify: Web API command")
+		http.Error(w, "Spotify didn't take the command", http.StatusBadGateway)
+	}
 }
 
 // settingsView is GET /desktop/spotify/settings. It says whether a key is saved, never the key.
@@ -363,6 +559,12 @@ func (s *Service) serveCommand(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// tooMany answers 429 with Retry-After in whole seconds, rounded up.
+func tooMany(w http.ResponseWriter, d time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(int((d+time.Second-1)/time.Second)))
+	http.Error(w, "Spotify asked to wait", http.StatusTooManyRequests)
 }
 
 // decodeJSON decodes a JSON body into v, or answers the error and returns false.

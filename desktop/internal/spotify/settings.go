@@ -1,5 +1,6 @@
 // Package spotify holds the desktop app's Spotify settings and serves its /desktop/spotify/ routes,
-// which run or connect to Spotify Soloist (internal/soloist) and sign in to a Spotify account.
+// which run or connect to Spotify Soloist (internal/soloist), sign in to a Spotify account, and
+// show and control the account's playback through the Web API.
 package spotify
 
 import (

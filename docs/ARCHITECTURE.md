@@ -250,8 +250,8 @@ type StreamItem struct {
 - `desktop/internal/spotify` keeps those settings in `musicd-desktop/spotify.json` beside
   `config.json`, written readable by the user only since it holds the Soloist API key and the
   Spotify account's token, and serves them on the proxy under `/desktop/spotify/`, whether or not
-  musicd is connected: `GET /desktop/spotify/state` (the runner's status, and whether a client ID
-  is set and an account connected), `GET` and `PUT /desktop/spotify/settings` (the Soloist's mode,
+  musicd is connected: `GET /desktop/spotify/state` (the runner's status, whether a client ID is
+  set and an account connected, and the account's playback and devices), `GET` and `PUT /desktop/spotify/settings` (the Soloist's mode,
   binary path, device name and address, and the account's client ID; the key is never sent back,
   only `hasApiKey`, a `PUT` without `apiKey` keeps it, and a section left out of a `PUT` keeps its
   settings), and `POST /desktop/spotify/soloist` (one Soloist command, from the commands in
@@ -271,6 +271,20 @@ type StreamItem struct {
   forgets the token, and a new client ID drops it too. All Web API calls share one token source,
   which saves a refreshed token before it is used, since Spotify may rotate the refresh token and
   the old one then stops working.
+- With an account connected, the app shows and controls its playback on any Spotify Connect
+  device through a small Web API client of its own (`webapi.go`): `POST
+  /desktop/spotify/player/{action}` (play, pause, next, previous, seek, volume, shuffle, repeat)
+  and `POST /desktop/spotify/transfer` (one device id; Spotify takes exactly one). A 401, or a
+  refresh token Spotify refuses, disconnects the account; a 403 means the account lacks Premium
+  or isn't on the developer app's allowlist, unless it names a playback reason such as
+  `NO_NEXT_TRACK`, which answers 409 as a 404 `NO_ACTIVE_DEVICE` does; a 429 answers 429 with
+  Spotify's `Retry-After`. A poller fetches the playback and the devices only while the page asks:
+  each `GET /desktop/spotify/state` renews a 10 s lease, and without one the Web API isn't
+  called. Within it, the playback is fetched every 2 s while something plays and every 5 s
+  otherwise, the devices every 15 s, the account's name once, and the playback and devices again
+  right after a command. After a 429, from a poll or a command, nothing is fetched and commands
+  answer 429 without calling Spotify until `Retry-After` has passed. A device is marked as the
+  Soloist when a connected Soloist has reported its name and the device has it.
 
 ## Key flows
 
