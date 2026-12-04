@@ -1,5 +1,5 @@
 // Package spotify holds the desktop app's Spotify settings and serves its /desktop/spotify/ routes,
-// which run or connect to Spotify Soloist (internal/soloist).
+// which run or connect to Spotify Soloist (internal/soloist) and sign in to a Spotify account.
 package spotify
 
 import (
@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/oauth2"
+
 	"github.com/tallica/music-server/desktop/internal/config"
 	"github.com/tallica/music-server/desktop/internal/soloist"
 )
@@ -24,6 +26,14 @@ const SettingsFile = "spotify.json"
 // and never sent to the page as it is.
 type Settings struct {
 	Soloist SoloistSettings `json:"soloist"`
+	Account AccountSettings `json:"account"`
+}
+
+// AccountSettings is the Spotify account the remote uses: the client ID of the user's own Spotify
+// developer app, and the token from signing in with it. No token means not connected.
+type AccountSettings struct {
+	ClientID string        `json:"clientId,omitempty"`
+	Token    *oauth2.Token `json:"token,omitempty"`
 }
 
 // SoloistSettings says how the app reaches Soloist. Launch uses Path, APIKey and DeviceName;
@@ -59,6 +69,10 @@ func LoadSettings(path string) (Settings, error) {
 	}
 	if err := s.Soloist.validate(); err != nil {
 		return Settings{}, fmt.Errorf("%s: %w", path, err)
+	}
+	// A token is only good with the client ID it was issued to.
+	if s.Account.ClientID == "" {
+		s.Account.Token = nil
 	}
 	return s, nil
 }

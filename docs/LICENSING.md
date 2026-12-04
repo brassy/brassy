@@ -78,6 +78,7 @@ dependencies:
 | `github.com/hajimehoshi/go-mp3` (through music-client) | MP3 decoding | Apache-2.0 |
 | `github.com/jfreymuth/oggvorbis` (through music-client) | Ogg Vorbis decoding | MIT |
 | `github.com/mewkiz/flac`, `github.com/mewkiz/pkg/errutil`, `github.com/mewpkg/term` (through music-client) | FLAC decoding | Unlicense |
+| `golang.org/x/oauth2` | Spotify sign-in (PKCE) and token refresh | BSD-3-Clause |
 
 Tags, UPnP (SOAP, SSDP, GENA) and the Slimproto codec are our own code, written from the
 specifications under the rules in section 1.

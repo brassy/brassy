@@ -133,8 +133,23 @@ than loopback, anyone on your network can control it. The app keeps
 these settings, the API key included, in
 `~/Library/Application Support/musicd-desktop/spotify.json`, readable by your user only.
 
-The steps above follow Spotify's Soloist documentation and are to verify with a real Soloist and
-account.
+The app can also connect your Spotify account, to show and control what plays on it. It signs in
+with a Spotify developer app of your own, since Spotify gives no shared one to apps like this:
+
+1. In the [Spotify developer dashboard](https://developer.spotify.com/dashboard), create an app
+   with the Web API. As its redirect URI, add the one the app's Spotify settings show, such as
+   `http://127.0.0.1:47800/desktop/spotify/callback`. It has the app's port in it, so add another
+   if you change the port.
+2. Paste the app's client ID into the app's Spotify settings, then choose **Connect** and sign in
+   to Spotify. You come back to Settings once it's done.
+
+A developer app starts in Development Mode: at most 5 Spotify users, each added to its allowlist
+in the dashboard, can sign in with it, and its owner needs Spotify Premium. Spotify ends a
+sign-in after 6 months; then choose **Connect** again. **Disconnect** forgets the sign-in, and so
+does changing the client ID. The sign-in is kept in `spotify.json` too.
+
+The steps above follow Spotify's Soloist and Web API documentation and are to verify with a real
+Soloist and account.
 
 ### On a WiiM over UPnP
 

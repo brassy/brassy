@@ -8,10 +8,12 @@ import (
 	"mime"
 	"net/http"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
+	"golang.org/x/oauth2"
 
 	"github.com/tallica/music-server/desktop/internal/soloist"
 )
@@ -32,14 +34,18 @@ type Options struct {
 	CacheDir string
 	// DefaultDeviceName is the Soloist device name when none is saved: the computer's name.
 	DefaultDeviceName string
+	// Port is the app's proxy port, which the sign-in's redirect URI uses.
+	Port int
 }
 
-// Service runs the Soloist runner for the saved settings and serves the /desktop/spotify/
-// routes. A settings change replaces the runner.
+// Service runs the Soloist runner for the saved settings, signs in to the Spotify account and
+// serves the /desktop/spotify/ routes. A change to the Soloist settings replaces the runner.
 type Service struct {
-	opts   Options
-	goarch string
-	mux    *http.ServeMux
+	opts     Options
+	goarch   string
+	mux      *http.ServeMux
+	endpoint oauth2.Endpoint
+	signIns  signIns
 
 	ctx      context.Context
 	mu       sync.Mutex
@@ -47,6 +53,10 @@ type Service struct {
 	runner   *soloist.Runner
 	cancel   context.CancelFunc
 	done     chan struct{}
+	// accountGen counts connects and disconnects, so a token source of an earlier sign-in stops.
+	accountGen uint64
+	// tokens is the one token source for the current sign-in (TokenSource).
+	tokens *savingSource
 }
 
 // New loads the settings and starts the runner for them; it runs until ctx is cancelled or Stop.
@@ -55,12 +65,22 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{opts: opts, goarch: runtime.GOARCH, ctx: ctx, settings: settings}
+	s := &Service{
+		opts:     opts,
+		goarch:   runtime.GOARCH,
+		endpoint: spotifyEndpoint,
+		signIns:  signIns{now: time.Now, pending: map[string]signIn{}},
+		ctx:      ctx,
+		settings: settings,
+	}
 	s.mux = http.NewServeMux()
 	s.mux.HandleFunc("GET /desktop/spotify/state", s.serveState)
 	s.mux.HandleFunc("GET /desktop/spotify/settings", s.serveSettings)
 	s.mux.HandleFunc("PUT /desktop/spotify/settings", s.saveSettings)
 	s.mux.HandleFunc("POST /desktop/spotify/soloist", s.serveCommand)
+	s.mux.HandleFunc("POST /desktop/spotify/authorize", s.serveAuthorize)
+	s.mux.HandleFunc("GET "+callbackPath, s.serveCallback)
+	s.mux.HandleFunc("DELETE /desktop/spotify/account", s.serveDisconnect)
 	s.mu.Lock()
 	s.restartLocked()
 	s.mu.Unlock()
@@ -130,15 +150,40 @@ func (s *Service) currentRunner() *soloist.Runner {
 // stateView is GET /desktop/spotify/state.
 type stateView struct {
 	Soloist soloist.Status `json:"soloist"`
+	Account accountState   `json:"account"`
+}
+
+// accountState says whether a client ID is set and an account connected, never the token.
+type accountState struct {
+	Configured bool `json:"configured"`
+	Connected  bool `json:"connected"`
+	// RedirectURI is what the user registers in their Spotify developer app.
+	RedirectURI string `json:"redirectUri"`
 }
 
 func (s *Service) serveState(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, stateView{Soloist: s.currentRunner().Status()})
+	s.mu.Lock()
+	a := s.settings.Account
+	runner := s.runner
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, stateView{
+		Soloist: runner.Status(),
+		Account: accountState{
+			Configured:  a.ClientID != "",
+			Connected:   a.Token != nil,
+			RedirectURI: s.redirectURI(),
+		},
+	})
 }
 
 // settingsView is GET /desktop/spotify/settings. It says whether a key is saved, never the key.
 type settingsView struct {
 	Soloist soloistView `json:"soloist"`
+	Account accountView `json:"account"`
+}
+
+type accountView struct {
+	ClientID string `json:"clientId"`
 }
 
 type soloistView struct {
@@ -160,7 +205,7 @@ func (s *Service) viewLocked() settingsView {
 		DeviceName:      s.deviceName(),
 		Addr:            so.Addr,
 		LaunchSupported: s.goarch == "arm64",
-	}}
+	}, Account: accountView{ClientID: s.settings.Account.ClientID}}
 }
 
 func (s *Service) serveSettings(w http.ResponseWriter, _ *http.Request) {
@@ -171,15 +216,19 @@ func (s *Service) serveSettings(w http.ResponseWriter, _ *http.Request) {
 }
 
 // settingsUpdate is the body of PUT /desktop/spotify/settings: the GET shape, plus apiKey when it
-// changes. An apiKey left out keeps the saved key; an empty one removes it.
+// changes. An apiKey left out keeps the saved key; an empty one removes it. A section left out
+// keeps its saved settings.
 type settingsUpdate struct {
-	Soloist struct {
-		Mode       soloist.Mode `json:"mode"`
-		Path       string       `json:"path"`
-		APIKey     *string      `json:"apiKey"`
-		DeviceName string       `json:"deviceName"`
-		Addr       string       `json:"addr"`
-	} `json:"soloist"`
+	Soloist *soloistUpdate `json:"soloist"`
+	Account *accountView   `json:"account"`
+}
+
+type soloistUpdate struct {
+	Mode       soloist.Mode `json:"mode"`
+	Path       string       `json:"path"`
+	APIKey     *string      `json:"apiKey"`
+	DeviceName string       `json:"deviceName"`
+	Addr       string       `json:"addr"`
 }
 
 func (s *Service) saveSettings(w http.ResponseWriter, r *http.Request) {
@@ -187,27 +236,27 @@ func (s *Service) saveSettings(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	if req.Soloist == nil && req.Account == nil {
+		http.Error(w, "nothing to save", http.StatusBadRequest)
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := s.settings
-	next.Soloist = SoloistSettings{
-		Mode:       req.Soloist.Mode,
-		Path:       req.Soloist.Path,
-		APIKey:     s.settings.Soloist.APIKey,
-		DeviceName: req.Soloist.DeviceName,
-		Addr:       req.Soloist.Addr,
+	if req.Soloist != nil {
+		var err error
+		if next.Soloist, err = s.soloistSettings(*req.Soloist); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 	}
-	if req.Soloist.APIKey != nil {
-		next.Soloist.APIKey = *req.Soloist.APIKey
-	}
-	next.Soloist = next.Soloist.trim()
-	// The default name is kept unsaved, so it follows the computer's name.
-	if next.Soloist.DeviceName == s.opts.DefaultDeviceName {
-		next.Soloist.DeviceName = ""
-	}
-	if err := next.Soloist.validate(); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+	accountChanged := false
+	if req.Account != nil {
+		// A token is only good with the client ID it was issued to.
+		if id := strings.TrimSpace(req.Account.ClientID); id != next.Account.ClientID {
+			next.Account = AccountSettings{ClientID: id}
+			accountChanged = true
+		}
 	}
 	if err := next.Save(s.opts.SettingsPath); err != nil {
 		log.Error().Err(err).Msg("spotify: save settings")
@@ -215,11 +264,37 @@ func (s *Service) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.settings = next
-	// Restarting even when nothing changed lets a Soloist build replaced at the same path, after
-	// the old one expired, start without other changes.
-	s.restartLocked()
-	log.Info().Str("mode", string(next.Soloist.Mode)).Msg("spotify: Soloist settings saved")
+	if accountChanged {
+		s.accountGen++
+		log.Info().Bool("clientId", next.Account.ClientID != "").Msg("spotify: client ID saved")
+	}
+	if req.Soloist != nil {
+		// Restarting even when nothing changed lets a Soloist build replaced at the same path,
+		// after the old one expired, start without other changes.
+		s.restartLocked()
+		log.Info().Str("mode", string(next.Soloist.Mode)).Msg("spotify: Soloist settings saved")
+	}
 	writeJSON(w, http.StatusOK, s.viewLocked())
+}
+
+// soloistSettings makes the Soloist settings from an update. The default device name is kept
+// unsaved, so it follows the computer's name.
+func (s *Service) soloistSettings(req soloistUpdate) (SoloistSettings, error) {
+	next := SoloistSettings{
+		Mode:       req.Mode,
+		Path:       req.Path,
+		APIKey:     s.settings.Soloist.APIKey,
+		DeviceName: req.DeviceName,
+		Addr:       req.Addr,
+	}
+	if req.APIKey != nil {
+		next.APIKey = *req.APIKey
+	}
+	next = next.trim()
+	if next.DeviceName == s.opts.DefaultDeviceName {
+		next.DeviceName = ""
+	}
+	return next, next.validate()
 }
 
 // commandRequest is the body of POST /desktop/spotify/soloist.
@@ -290,15 +365,23 @@ func (s *Service) serveCommand(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// decodeJSON decodes a JSON body into v, or answers the error and returns false. A JSON body can't
-// come from a plain form on another site.
+// decodeJSON decodes a JSON body into v, or answers the error and returns false.
 func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
-		http.Error(w, "want application/json", http.StatusUnsupportedMediaType)
+	if !requireJSON(w, r) {
 		return false
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+// requireJSON answers 415 and returns false unless the request says its body is JSON, which a
+// plain form on another site can't send. Routes that take no body still ask for it.
+func requireJSON(w http.ResponseWriter, r *http.Request) bool {
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
+		http.Error(w, "want application/json", http.StatusUnsupportedMediaType)
 		return false
 	}
 	return true

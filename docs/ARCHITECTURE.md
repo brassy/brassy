@@ -248,16 +248,29 @@ type StreamItem struct {
   a Pi, and retries while it doesn't answer. Its status says when that address isn't loopback,
   so the UI can warn that anyone on the network can control it.
 - `desktop/internal/spotify` keeps those settings in `musicd-desktop/spotify.json` beside
-  `config.json`, written readable by the user only since it holds the Soloist API key, and serves
-  them on the proxy under `/desktop/spotify/`, whether or not musicd is connected:
-  `GET /desktop/spotify/state` (the runner's status), `GET` and `PUT /desktop/spotify/settings`
-  (the mode, binary path, device name and address; the key is never sent back, only `hasApiKey`,
-  and a `PUT` without `apiKey` keeps it), and `POST /desktop/spotify/soloist` (one Soloist
-  command, from the commands in [PROTOCOLS.md](PROTOCOLS.md) §5 only). Changes take JSON only. A
-  saved change replaces the runner; the new one starts once the old Soloist has exited. A
+  `config.json`, written readable by the user only since it holds the Soloist API key and the
+  Spotify account's token, and serves them on the proxy under `/desktop/spotify/`, whether or not
+  musicd is connected: `GET /desktop/spotify/state` (the runner's status, and whether a client ID
+  is set and an account connected), `GET` and `PUT /desktop/spotify/settings` (the Soloist's mode,
+  binary path, device name and address, and the account's client ID; the key is never sent back,
+  only `hasApiKey`, a `PUT` without `apiKey` keeps it, and a section left out of a `PUT` keeps its
+  settings), and `POST /desktop/spotify/soloist` (one Soloist command, from the commands in
+  [PROTOCOLS.md](PROTOCOLS.md) §5 only). Changes take JSON only. A saved change to the Soloist
+  settings replaces the runner; the new one starts once the old Soloist has exited. A
   launched Soloist keeps its data in `musicd-desktop/soloist/` and its cache in the user's cache
   directory, and the device name defaults to the computer's name. An unreadable `spotify.json`
   stops the app from starting, as an unreadable `config.json` does.
+- The same package signs in to one Spotify account for the Web API, with OAuth's authorization
+  code flow and PKCE (`golang.org/x/oauth2`), using the client ID of the user's own Spotify
+  developer app; there is no client secret. `POST /desktop/spotify/authorize` answers the URL of
+  Spotify's consent page; its `state` is good for one callback within 10 minutes. Spotify sends
+  the browser back to `GET /desktop/spotify/callback` on `http://127.0.0.1:<port>`, the proxy's
+  port, since Spotify allows plain http only on a loopback IP. The app exchanges the code and
+  redirects to `http://localhost:<port>/settings#spotify`, the origin that holds the musicd
+  session, adding `spotify_error` when the sign-in failed. `DELETE /desktop/spotify/account`
+  forgets the token, and a new client ID drops it too. All Web API calls share one token source,
+  which saves a refreshed token before it is used, since Spotify may rotate the refresh token and
+  the old one then stops working.
 
 ## Key flows
 

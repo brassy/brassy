@@ -122,7 +122,7 @@ func run(o config.Overrides) error {
 		players.Go(func() { client.Run(ctx) })
 		log.Info().Str("musicd", c.HTTP).Str("player", playerID).Int("port", c.Port).Msg("connected")
 	})
-	sp, err := newSpotify(ctx, path)
+	sp, err := newSpotify(ctx, path, cfg.Port)
 	if err != nil {
 		return err
 	}
@@ -264,12 +264,14 @@ func showError(msg string) {
 }
 
 // newSpotify starts the Spotify service on the settings beside the config at path. A launched
-// Soloist keeps its data in the config dir and its cache in the user's cache dir.
-func newSpotify(ctx context.Context, path string) (*spotify.Service, error) {
+// Soloist keeps its data in the config dir and its cache in the user's cache dir. port is the
+// proxy's, where Spotify sends the browser back after signing in.
+func newSpotify(ctx context.Context, path string, port int) (*spotify.Service, error) {
 	opts := spotify.Options{
 		SettingsPath:      spotify.SettingsPath(path),
 		DataDir:           filepath.Join(filepath.Dir(path), "soloist"),
 		DefaultDeviceName: defaultName(),
+		Port:              port,
 	}
 	if dir, err := os.UserCacheDir(); err == nil {
 		opts.CacheDir = filepath.Join(dir, "musicd-desktop", "soloist")

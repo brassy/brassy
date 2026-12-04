@@ -121,8 +121,10 @@ func TestStateShape(t *testing.T) {
 	r := call(t, s, http.MethodGet, "/desktop/spotify/state", "")
 	var got map[string]map[string]any
 	decode(t, r, &got)
-	if keys := slices.Sorted(maps.Keys(got)); !reflect.DeepEqual(keys, []string{"soloist"}) {
-		t.Errorf("state keys %v, want [soloist]", keys)
+	for _, k := range []string{"soloist", "account"} {
+		if _, ok := got[k]; !ok {
+			t.Errorf("state has no %q: %s", k, r.body)
+		}
 	}
 	so := got["soloist"]
 	for _, k := range []string{"mode", "state", "deviceName", "remote", "snapshot"} {
