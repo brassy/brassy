@@ -39,3 +39,37 @@ export type QueueSource =
   | { artistId: number }
   | { playlistId: number }
   | { folder: string };
+
+/** The desktop app's Spotify settings (GET /desktop/spotify/settings). The API key is never sent. */
+export type SpotifySettings = {
+  soloist: {
+    mode: 'off' | 'launch' | 'connect';
+    path: string;
+    hasApiKey: boolean;
+    deviceName: string;
+    addr: string;
+    launchSupported: boolean;
+  };
+  account: { clientId: string };
+};
+
+/** The body of PUT /desktop/spotify/settings. An apiKey left out keeps the saved key. */
+export type SpotifySettingsUpdate = {
+  soloist?: {
+    mode: SpotifySettings['soloist']['mode'];
+    path: string;
+    apiKey?: string;
+    deviceName: string;
+    addr: string;
+  };
+  account?: { clientId: string };
+};
+
+/** The account part of GET /desktop/spotify/state. */
+export type SpotifyAccountState = {
+  configured: boolean;
+  connected: boolean;
+  user: string;
+  error: string;
+  redirectUri: string;
+};
