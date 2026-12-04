@@ -567,6 +567,38 @@ makes the WiiM end the Spotify Connect session. The command comes from community
 LinkPlay API. Before adopting it, check on hardware that it releases Spotify, that it does not
 interrupt or delay our stream, and that it is harmless when the WiiM is already in network mode.
 
+## 5. Spotify Soloist (desktop app)
+
+[Soloist](https://github.com/spotify/soloist) is Spotify's own headless Spotify Connect receiver. It
+plays to the sound output of the machine it runs on and has a local WebSocket API. The desktop app
+talks to it through `desktop/internal/soloist`; musicd itself has no Spotify code. Soloist is a
+closed binary that the user installs: the app never bundles or downloads it.
+
+Everything below is **from Spotify's
+[WebSocket reference](https://developer.spotify.com/documentation/soloist/reference/websocket-api),
+to verify against a real binary**.
+
+- **No security:** the WebSocket has no authentication, no Origin check and no TLS. Anyone who can
+  reach its address can control the receiver.
+- **Frames:** JSON text frames. A command is `{"type":"command","command":"<name>", …}` with its
+  parameters at the top level. An event is `{"type":"<event>", …}`, also with its fields at the top
+  level.
+- **Commands used:** `get_auth_state` and `get_state` on connect; `play` (optional `uri`), `pause`,
+  `skip_next`, `skip_prev`, `seek` (`position_ms`), `set_volume` (`volume`, 0–100), `set_shuffle`,
+  `set_repeat_context` and `set_repeat_track` (`enabled`), `add_to_queue` (`uri`), `activate` and
+  `deactivate`. An accepted command gets a `command_result`; the state change follows as events.
+- **Events applied to the app's snapshot:** `auth_state` (`logged_in`, `is_active`, `device_name`),
+  `device_changed`, `playback_state` (the full snapshot), `track_changed`, `playback_changed`
+  (`status`: `idle`, `playing`, `paused` or `buffering`), `volume_changed`, `options_changed`
+  (`shuffle`, `repeat`: `off`, `context` or `track`) and `position_sync`.
+- **Position:** an anchor, `position_ms` at `timestamp_ms` (Unix ms on Soloist's clock) moving at
+  `speed`. The app extrapolates from it, so a Soloist on another host needs a synced clock.
+- **Ignored:** `context_changed`, `queue_changed` and `command_result`. An `error` (`message`) is
+  logged; the connection stays open after one. Frames of unknown types are logged at debug level.
+- **Metadata:** tracks carry `uri` and `decorations`: `identity.name`, `visual_identity.cover[]`
+  (`url`, `size`), `parent.entity` (the album), `creators[]` (the artists) and
+  `playback.duration_ms`.
+
 ---
 
 ## Transcoding and device profiles
