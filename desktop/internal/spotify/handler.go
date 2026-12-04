@@ -314,7 +314,7 @@ func (s *Service) servePlayer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	s.runWebAPI(w, r, f)
+	s.runWebAPI(w, r, "", f)
 }
 
 // transferRequest is the body of POST /desktop/spotify/transfer.
@@ -333,18 +333,19 @@ func (s *Service) serveTransfer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "transfer needs deviceId", http.StatusBadRequest)
 		return
 	}
-	s.runWebAPI(w, r, func(ctx context.Context, a *webAPI) error { return a.Transfer(ctx, id, req.Play) })
+	s.runWebAPI(w, r, id, func(ctx context.Context, a *webAPI) error { return a.Transfer(ctx, id, req.Play) })
 }
 
 // runWebAPI sends a command to the Web API and answers 204, then has the poller fetch the
-// playback and devices it changed. Errors answer 409 (no account, or the playback refused it),
-// 403 (Premium or allowlisting needed), 429 with Retry-After, or 502. While Spotify asks to wait,
-// it answers 429 without calling it.
-func (s *Service) runWebAPI(w http.ResponseWriter, r *http.Request, f func(context.Context, *webAPI) error) {
+// playback it changed; target is the device a transfer moves it to, or "". Errors answer 409
+// (no account, or the playback refused it), 403 (Premium or allowlisting needed), 429 with
+// Retry-After, or 502. While Spotify asks to wait, it answers 429 without calling it.
+func (s *Service) runWebAPI(w http.ResponseWriter, r *http.Request, target string, f func(context.Context, *webAPI) error) {
 	if d := s.poll.heldFor(); d > 0 {
 		tooMany(w, d)
 		return
 	}
+	before := s.poll.current()
 	api, _, err := s.webAPI()
 	if err == nil {
 		ctx, cancel := context.WithTimeout(r.Context(), commandTimeout)
@@ -355,7 +356,7 @@ func (s *Service) runWebAPI(w http.ResponseWriter, r *http.Request, f func(conte
 	var pe *PlayerError
 	switch {
 	case err == nil:
-		s.poll.refresh()
+		s.poll.refresh(before, target)
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, ErrDisconnected):
 		http.Error(w, "not connected", http.StatusConflict)

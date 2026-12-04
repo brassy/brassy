@@ -18,6 +18,17 @@ const (
 	idleEvery    = 5 * time.Second
 	// devicesEvery is how often the device list is polled.
 	devicesEvery = 15 * time.Second
+	// After a command the playback is polled every settleEvery until it shows the change, for
+	// at most settleFor: the Web API often reports the old track or device for a moment.
+	settleFor   = 4 * time.Second
+	settleEvery = 500 * time.Millisecond
+	// For guardFor after a command, an empty reading is dropped as stale, and so is one of the
+	// state from before it once the change has shown: right after a transfer, Spotify can answer
+	// with nothing, or with the old device again.
+	guardFor = 8 * time.Second
+	// trackEndSlack is how long after the track should end the playback is polled, so the
+	// next track shows without waiting for the regular poll.
+	trackEndSlack = 500 * time.Millisecond
 	// fetchTimeout bounds one Web API request.
 	fetchTimeout = 10 * time.Second
 )
@@ -60,8 +71,8 @@ func (d accountData) err() string {
 }
 
 // poller fetches the account's playback and devices while the page asks for them: only within
-// leaseTTL of the last state request, at the rates above, and right after a command. It waits
-// out a 429's Retry-After.
+// leaseTTL of the last state request, at the rates above, often after a command until it shows,
+// and when the track should end. It waits out a 429's Retry-After.
 type poller struct {
 	// api returns the current sign-in's Web API and its generation, or ErrDisconnected.
 	api  func() (remote, uint64, error)
@@ -74,6 +85,45 @@ type poller struct {
 	nextPlayer  time.Time
 	nextDevices time.Time
 	retryAt     time.Time
+	// settle is what the poller watches for after the last command.
+	settle settle
+}
+
+// settle is what the poller watches for after a command.
+type settle struct {
+	// until ends the fast polling, and guardUntil the dropping of stale readings.
+	until, guardUntil time.Time
+	// before is the playback when the command was sent.
+	before playKey
+	// target is the device a transfer moves the playback to, or "".
+	target string
+	// seen is set once a reading shows the change.
+	seen bool
+}
+
+// playKey is what a command can change in the playback, to tell a reading from before it.
+type playKey struct {
+	device, track    string
+	playing, shuffle bool
+	repeat           string
+	volume           int
+}
+
+func keyOf(pl *Player) playKey {
+	if pl == nil {
+		return playKey{volume: -1}
+	}
+	k := playKey{playing: pl.Playing, shuffle: pl.Shuffle, repeat: pl.Repeat, volume: -1}
+	if pl.Device != nil {
+		k.device = pl.Device.ID
+		if pl.Device.Volume != nil {
+			k.volume = *pl.Device.Volume
+		}
+	}
+	if pl.Track != nil {
+		k.track = pl.Track.URI
+	}
+	return k
 }
 
 func newPoller(api func() (remote, uint64, error)) *poller {
@@ -88,12 +138,65 @@ func (p *poller) touch() {
 	p.poke()
 }
 
-// refresh makes the playback and devices due now, after a command changed them.
-func (p *poller) refresh() {
+// current returns the playback as last fetched, for refresh's before: taken before the command
+// is sent, since a poll that lands while it is sent may already show its effect.
+func (p *poller) current() playKey {
 	p.mu.Lock()
-	p.nextPlayer, p.nextDevices = time.Time{}, time.Time{}
+	defer p.mu.Unlock()
+	return keyOf(p.data.player)
+}
+
+// refresh makes the playback due now after a command changed it, and polls it often until it
+// shows the change. before is the playback from before the command, from current. target is the
+// device a transfer moved the playback to, or "": the devices are fetched once the playback
+// shows it there.
+func (p *poller) refresh(before playKey, target string) {
+	p.mu.Lock()
+	now := p.now()
+	p.nextPlayer = time.Time{}
+	p.settle = settle{
+		until:      now.Add(settleFor),
+		guardUntil: now.Add(guardFor),
+		before:     before,
+		target:     target,
+	}
 	p.mu.Unlock()
 	p.poke()
+}
+
+// acceptPlayerLocked keeps a fetched playback unless it is stale after a command, and sets when
+// to fetch the playback next.
+func (p *poller) acceptPlayerLocked(now time.Time, pl *Player) {
+	s := &p.settle
+	if !now.Before(s.guardUntil) {
+		p.data.player = pl
+		p.nextPlayer = nextPlayerPoll(now, pl, false)
+		return
+	}
+	k := keyOf(pl)
+	var shows, stale bool
+	if s.target != "" {
+		shows = k.device == s.target
+		stale = k.device == s.before.device
+	} else {
+		shows = k != s.before
+		stale = !shows
+	}
+	switch {
+	case pl == nil:
+		// Nothing plays, for a moment, while the playback moves: keep what was there.
+	case shows:
+		if !s.seen && s.target != "" {
+			p.nextDevices = now
+		}
+		s.seen = true
+		p.data.player = pl
+	case s.seen && stale:
+		log.Debug().Msg("spotify: dropped a stale playback reading")
+	default:
+		p.data.player = pl
+	}
+	p.nextPlayer = nextPlayerPoll(now, p.data.player, !s.seen && now.Before(s.until))
 }
 
 func (p *poller) poke() {
@@ -153,6 +256,7 @@ func (p *poller) step(ctx context.Context) (wait time.Duration, ok bool) {
 	if gen != p.data.gen {
 		p.data = accountData{gen: gen}
 		p.nextPlayer, p.nextDevices, p.retryAt = time.Time{}, time.Time{}, time.Time{}
+		p.settle = settle{}
 	}
 	if err != nil {
 		p.mu.Unlock()
@@ -170,14 +274,7 @@ func (p *poller) step(ctx context.Context) (wait time.Duration, ok bool) {
 	var rl *RateLimitError
 	if doPlayer {
 		pl, err := fetch(ctx, api.Player)
-		p.store(gen, now, fetchPlayer, err, func(d *accountData) {
-			d.player = pl
-			every := idleEvery
-			if pl != nil && pl.Playing {
-				every = playingEvery
-			}
-			p.nextPlayer = now.Add(every)
-		})
+		p.store(gen, now, fetchPlayer, err, func(*accountData) { p.acceptPlayerLocked(now, pl) })
 		doDevices = doDevices && !errors.As(err, &rl)
 		doMe = doMe && doDevices
 	}
@@ -210,6 +307,28 @@ func (p *poller) step(ctx context.Context) (wait time.Duration, ok bool) {
 		next = p.retryAt
 	}
 	return max(next.Sub(p.now()), 0), true
+}
+
+// nextPlayerPoll is when to poll the playback next, after fetching pl at now: soon while
+// waiting for a command to show, at the regular rate otherwise, and sooner when the track should
+// end before then.
+func nextPlayerPoll(now time.Time, pl *Player, settling bool) time.Time {
+	every := idleEvery
+	switch {
+	case settling:
+		every = settleEvery
+	case pl != nil && pl.Playing:
+		every = playingEvery
+	}
+	next := now.Add(every)
+	if pl != nil && pl.Playing && pl.Track != nil && pl.Track.DurationMS > 0 {
+		// A reading at or past the end gets no earlier poll, so a stale one can't make it spin.
+		left := time.Duration(pl.Track.DurationMS-pl.PositionMS) * time.Millisecond
+		if end := now.Add(left + trackEndSlack); left > 0 && end.Before(next) {
+			next = end
+		}
+	}
+	return next
 }
 
 func fetch[T any](ctx context.Context, f func(context.Context) (T, error)) (T, error) {

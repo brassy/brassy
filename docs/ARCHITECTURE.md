@@ -281,10 +281,16 @@ type StreamItem struct {
   Spotify's `Retry-After`. A poller fetches the playback and the devices only while the page asks:
   each `GET /desktop/spotify/state` renews a 10 s lease, and without one the Web API isn't
   called. Within it, the playback is fetched every 2 s while something plays and every 5 s
-  otherwise, the devices every 15 s, the account's name once, and the playback and devices again
-  right after a command. After a 429, from a poll or a command, nothing is fetched and commands
-  answer 429 without calling Spotify until `Retry-After` has passed. A device is marked as the
-  Soloist when a connected Soloist has reported its name and the device has it.
+  otherwise, the devices every 15 s, and the account's name once. The playback is also fetched
+  0.5 s after the playing track should end. After a command the playback is fetched at once,
+  then every 0.5 s until it shows the change (for a transfer, the target device; otherwise any
+  change of device, track, play state, shuffle, repeat or volume), for at most 4 s; after a
+  transfer the devices are fetched once it shows. For 8 s after a command, an empty reading is
+  dropped as stale, and so is one of the state from before it once the change has shown: Spotify
+  can answer with nothing or the old device for a moment after a transfer. After a 429, from a
+  poll or a command, nothing is fetched and commands answer 429 without calling Spotify until
+  `Retry-After` has passed. A device is marked as the Soloist when a connected Soloist has
+  reported its name and the device has it.
 
 ## Key flows
 

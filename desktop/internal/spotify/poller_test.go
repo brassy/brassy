@@ -23,6 +23,8 @@ type fakeRemote struct {
 	err                error
 	// playerErr fails only the playback fetch.
 	playerErr error
+	// player, when set, is the playback answered, nil included.
+	player func() *Player
 }
 
 func (f *fakeRemote) Player(context.Context) (*Player, error) {
@@ -34,6 +36,9 @@ func (f *fakeRemote) Player(context.Context) (*Player, error) {
 	}
 	if f.playerErr != nil {
 		return nil, f.playerErr
+	}
+	if f.player != nil {
+		return f.player(), nil
 	}
 	return &Player{Playing: f.playing}, nil
 }
@@ -154,9 +159,145 @@ func TestCommandRefreshesAtOnce(t *testing.T) {
 	tp.at(0)
 	tp.at(time.Second)
 	tp.want(t, "before the command", 1, 1)
-	tp.refresh()
+	tp.refresh(tp.current(), "")
 	tp.at(time.Second)
-	tp.want(t, "after the command", 2, 2)
+	tp.want(t, "after the command", 2, 1)
+}
+
+func TestCommandPollsOftenForAMoment(t *testing.T) {
+	tp := newTestPoller()
+	tp.remote.set(true, nil)
+	tp.touch()
+	tp.at(0)
+	tp.refresh(tp.current(), "")
+	for ms := 0; ms <= 6000; ms += 250 {
+		tp.touch()
+		tp.at(time.Duration(ms) * time.Millisecond)
+	}
+	// The playback never shows a change: every 0.5 s from 0 to 3.5 s, then at 4 s, which sets the
+	// playing rate (next at 6 s), and at 6 s. The devices aren't fetched again.
+	tp.want(t, "after a command", 1+10, 1)
+}
+
+func TestCommandStopsPollingOftenOnceItShows(t *testing.T) {
+	tp := newTestPoller()
+	track := "spotify:track:a"
+	tp.remote.player = func() *Player {
+		return &Player{Playing: true, Track: &Track{URI: track}}
+	}
+	tp.touch()
+	tp.at(0)
+	tp.refresh(tp.current(), "")
+	tp.at(0)
+	tp.at(500 * time.Millisecond)
+	tp.want(t, "before it shows", 3, 1)
+	track = "spotify:track:b"
+	tp.at(time.Second)
+	tp.want(t, "it shows", 4, 1)
+	for ms := 1250; ms < 3000; ms += 250 {
+		tp.touch()
+		tp.at(time.Duration(ms) * time.Millisecond)
+	}
+	tp.want(t, "after it showed", 4, 1)
+	tp.at(3 * time.Second)
+	tp.want(t, "the playing rate", 5, 1)
+}
+
+func TestTransferDropsStaleReadings(t *testing.T) {
+	tp := newTestPoller()
+	vol := 40
+	on := func(id string) *Player {
+		return &Player{Playing: true, Device: &PlayerDevice{ID: id, Volume: &vol}}
+	}
+	var answer *Player
+	tp.remote.player = func() *Player { return answer }
+	answer = on("dev-1")
+	tp.touch()
+	tp.at(0)
+	shown := func(when, want string) {
+		t.Helper()
+		got := ""
+		if pl := tp.snapshot(tp.gen).player; pl != nil && pl.Device != nil {
+			got = pl.Device.ID
+		}
+		if got != want {
+			t.Errorf("%s: playback on %q, want %q", when, got, want)
+		}
+	}
+
+	tp.refresh(tp.current(), "dev-2")
+	tp.at(0)
+	shown("not moved yet", "dev-1")
+	answer = nil
+	tp.at(500 * time.Millisecond)
+	shown("nothing playing for a moment", "dev-1")
+	answer = on("dev-2")
+	tp.at(time.Second)
+	shown("moved", "dev-2")
+	// Once it shows, the devices are fetched at once.
+	tp.at(time.Second)
+	tp.want(t, "moved", 4, 2)
+
+	answer = on("dev-1")
+	tp.touch()
+	tp.at(3 * time.Second)
+	shown("stale old device", "dev-2")
+	answer = nil
+	tp.touch()
+	tp.at(5 * time.Second)
+	shown("stale nothing", "dev-2")
+	// After the guard, any reading is taken: the playback may really have moved back.
+	answer = on("dev-1")
+	tp.touch()
+	tp.at(8 * time.Second)
+	shown("after the guard", "dev-1")
+}
+
+func TestTransferKnowsTheDeviceFromBeforeIt(t *testing.T) {
+	tp := newTestPoller()
+	answer := &Player{Playing: true, Device: &PlayerDevice{ID: "dev-1"}}
+	tp.remote.player = func() *Player { return answer }
+	tp.touch()
+	tp.at(0)
+	// An earlier command keeps the poller fetching every 0.5 s.
+	tp.refresh(tp.current(), "")
+	tp.at(0)
+	before := tp.current()
+	// While the transfer is sent, a poll already sees it on dev-2.
+	answer = &Player{Playing: true, Device: &PlayerDevice{ID: "dev-2"}}
+	tp.at(500 * time.Millisecond)
+	tp.refresh(before, "dev-2")
+	tp.at(500 * time.Millisecond)
+	answer = &Player{Playing: true, Device: &PlayerDevice{ID: "dev-1"}}
+	tp.touch()
+	tp.at(3 * time.Second)
+	if pl := tp.snapshot(tp.gen).player; pl == nil || pl.Device.ID != "dev-2" {
+		t.Errorf("playback %+v after a stale reading, want it kept on dev-2", pl)
+	}
+}
+
+func TestPollsWhenTheTrackShouldEnd(t *testing.T) {
+	cases := []struct {
+		name string
+		pl   *Player
+		want time.Duration
+	}{
+		{"paused", &Player{Track: &Track{DurationMS: 10_000}, PositionMS: 9_000}, idleEvery},
+		{"far from the end", &Player{Playing: true, Track: &Track{DurationMS: 10_000}, PositionMS: 1_000}, playingEvery},
+		{"near the end", &Player{Playing: true, Track: &Track{DurationMS: 10_000}, PositionMS: 9_000}, time.Second + trackEndSlack},
+		{"past the end", &Player{Playing: true, Track: &Track{DurationMS: 10_000}, PositionMS: 10_500}, playingEvery},
+		{"no duration", &Player{Playing: true, Track: &Track{}}, playingEvery},
+	}
+	now := time.Unix(1_000_000, 0)
+	for _, c := range cases {
+		if got := nextPlayerPoll(now, c.pl, false).Sub(now); got != c.want {
+			t.Errorf("%s: next poll in %s, want %s", c.name, got, c.want)
+		}
+	}
+	near := cases[2].pl
+	if got := nextPlayerPoll(now, near, true).Sub(now); got != settleEvery {
+		t.Errorf("settling near the end: next poll in %s, want %s", got, settleEvery)
+	}
 }
 
 func TestRateLimitHoldsOff(t *testing.T) {
@@ -172,7 +313,7 @@ func TestRateLimitHoldsOff(t *testing.T) {
 	tp.remote.set(false, nil)
 	for s := 1; s < 30; s++ {
 		tp.touch()
-		tp.refresh()
+		tp.refresh(tp.current(), "")
 		tp.at(time.Duration(s) * time.Second)
 	}
 	tp.want(t, "within Retry-After", 1, 0)
