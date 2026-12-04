@@ -1,4 +1,5 @@
 import {
+  AudioLines,
   CircleUser,
   Disc3,
   Folder,
@@ -14,6 +15,10 @@ import {
   UserCog,
   Users,
 } from '@lucide/vue';
+import { desktopPlayerId } from '@/lib/desktop';
+
+/** Shown only in the desktop app (see inThisApp). */
+const spotify = { name: 'spotify', label: 'Spotify', icon: AudioLines, desktop: true } as const;
 
 export const navItems = [
   { name: 'home', label: 'Home', icon: House },
@@ -25,6 +30,7 @@ export const navItems = [
   { name: 'favourites', label: 'Favourites', icon: Heart },
   { name: 'history', label: 'History', icon: History },
   { name: 'queue', label: 'Queue', icon: ListMusic },
+  spotify,
 ] as const;
 
 /** The phone bottom bar; everything else is under More (mobileMoreItems). */
@@ -43,8 +49,14 @@ export const mobileMoreItems = [
   { name: 'history', label: 'History', icon: History },
   { name: 'queue', label: 'Queue', icon: ListMusic },
   { name: 'devices', label: 'Devices', icon: MonitorSpeaker },
+  spotify,
   { name: 'settings', label: 'Settings', icon: Settings },
 ] as const;
+
+/** The entries to show: those marked desktop only inside the desktop app. */
+export function inThisApp<T extends object>(items: readonly T[]): readonly T[] {
+  return desktopPlayerId() ? items : items.filter((i) => !('desktop' in i && i.desktop));
+}
 
 /** Shown only when logins are on; Users only to admins. */
 export const accountItems = [

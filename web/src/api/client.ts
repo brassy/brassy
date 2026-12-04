@@ -24,8 +24,11 @@ import type {
   Root,
   Settings,
   SpotifyAccountState,
+  SoloistCommand,
+  SpotifyPlayerAction,
   SpotifySettings,
   SpotifySettingsUpdate,
+  SpotifyState,
   Stats,
   SystemInfo,
   Track,
@@ -239,4 +242,10 @@ export const api = {
     desktopRequest<{ account: SpotifyAccountState }>('GET', '/state').then((s) => s.account),
   spotifyAuthorize: () => desktopRequest<{ url: string }>('POST', '/authorize', {}),
   spotifyDisconnect: () => desktopRequest<void>('DELETE', '/account', {}),
+  spotifyState: () => desktopRequest<SpotifyState>('GET', '/state'),
+  spotifyPlayer: ({ action, ...args }: SpotifyPlayerAction) =>
+    desktopRequest<void>('POST', `/player/${action}`, args),
+  spotifyTransfer: (deviceId: string, play: boolean) =>
+    desktopRequest<void>('POST', '/transfer', { deviceId, play }),
+  spotifySoloist: (cmd: SoloistCommand) => desktopRequest<void>('POST', '/soloist', cmd),
 };

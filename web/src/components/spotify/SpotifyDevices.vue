@@ -1,0 +1,62 @@
+<script setup lang="ts">
+import { MonitorSpeaker } from '@lucide/vue';
+import type { SpotifyDevice } from '@/api/types';
+import { useSpotifyStore } from '@/stores/spotify';
+import { useToastsStore } from '@/stores/toasts';
+
+defineProps<{ devices: SpotifyDevice[] }>();
+const spotify = useSpotifyStore();
+const toasts = useToastsStore();
+
+async function playHere(d: SpotifyDevice) {
+  try {
+    await spotify.transfer(d.id);
+  } catch (e) {
+    toasts.push(e instanceof Error ? e.message : String(e), 'error');
+  }
+}
+</script>
+
+<template>
+  <section aria-labelledby="spotify-devices-heading">
+    <h2 id="spotify-devices-heading" class="mb-2 text-lg font-semibold">Devices</h2>
+    <ul v-if="devices.length" class="space-y-2">
+      <li
+        v-for="d in devices"
+        :key="d.id"
+        class="flex items-center gap-3 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800"
+        :class="{ 'ring-2 ring-accent': d.active, 'opacity-50': d.restricted }"
+        :data-device="d.id"
+      >
+        <MonitorSpeaker class="h-5 w-5 shrink-0" aria-hidden="true" />
+        <div class="min-w-0 flex-1">
+          <p class="flex items-center gap-2 truncate text-sm font-medium">
+            {{ d.name }}
+            <span
+              v-if="d.soloist"
+              class="rounded-full bg-zinc-500/15 px-2 py-0.5 text-[11px] font-normal"
+              >Soloist</span
+            >
+          </p>
+          <p class="truncate text-xs text-zinc-500">
+            {{ d.type }}<template v-if="d.active"> · playing here</template
+            ><template v-if="d.restricted"> · can't be controlled from here</template>
+          </p>
+        </div>
+        <button
+          v-if="!d.active"
+          type="button"
+          class="rounded-full border border-zinc-300 px-4 py-1.5 text-sm hover:bg-zinc-500/10 disabled:opacity-50 dark:border-zinc-700"
+          :disabled="d.restricted"
+          :aria-label="`Play on ${d.name}`"
+          @click="playHere(d)"
+        >
+          Play here
+        </button>
+      </li>
+    </ul>
+    <p v-else class="text-sm text-zinc-500">
+      No Spotify Connect devices. Open Spotify on a device, or wake the speaker, to see it here.
+    </p>
+  </section>
+</template>

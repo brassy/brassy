@@ -1,0 +1,204 @@
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import type { SoloistStatus, SpotifyDevice, SpotifyState } from '@/api/types';
+import { useAuthStore } from '@/stores/auth';
+import SpotifyView from './SpotifyView.vue';
+
+const disconnected = {
+  configured: false,
+  connected: false,
+  user: '',
+  error: '',
+  redirectUri: 'http://127.0.0.1:8321/desktop/spotify/callback',
+};
+
+function soloist(patch: Partial<SoloistStatus> = {}): SoloistStatus {
+  return {
+    mode: 'launch',
+    state: 'ready',
+    deviceName: 'Test Mac',
+    remote: false,
+    snapshot: null,
+    ...patch,
+  };
+}
+
+function state(patch: Partial<SpotifyState> = {}): SpotifyState {
+  return { soloist: soloist(), account: disconnected, player: null, devices: [], ...patch };
+}
+
+function device(patch: Partial<SpotifyDevice>): SpotifyDevice {
+  return {
+    id: 'dev',
+    name: 'Speaker',
+    type: 'Speaker',
+    active: false,
+    volume: 50,
+    restricted: false,
+    soloist: false,
+    ...patch,
+  };
+}
+
+function respond(status: number, body?: unknown) {
+  return Promise.resolve(
+    new Response(body === undefined ? null : JSON.stringify(body), { status }),
+  );
+}
+
+let wrapper: VueWrapper | undefined;
+
+async function setup(current: SpotifyState, settings: object = {}) {
+  const meta = document.createElement('meta');
+  meta.name = 'musicd-desktop-player';
+  meta.content = 'slimproto:00:00:00:00:00:00';
+  document.head.append(meta);
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') return respond(204);
+    if (url === '/desktop/spotify/state') return respond(200, current);
+    if (url === '/desktop/spotify/settings') return respond(200, settings);
+    return respond(404, {});
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: ['home', 'settings', 'spotify'].map((name) => ({
+      path: `/${name}`,
+      name,
+      component: { template: '<p />' },
+    })),
+  });
+  wrapper = mount(SpotifyView, {
+    global: { plugins: [pinia, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
+  });
+  await flushPromises();
+  return { wrapper, fetchMock };
+}
+
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = undefined;
+  vi.unstubAllGlobals();
+  document.head.querySelectorAll('meta[name="musicd-desktop-player"]').forEach((m) => m.remove());
+});
+
+describe('SpotifyView Soloist', () => {
+  it.each([
+    [soloist({ state: 'not_paired' }), "Pick 'Test Mac' in the Spotify app"],
+    [soloist({ state: 'expired' }), 'Download a new Soloist build'],
+    [soloist({ state: 'ready' }), "'Test Mac' is ready. Pick it in the Spotify app to play on it."],
+    [soloist({ state: 'not_installed' }), "Soloist isn't installed"],
+    [soloist({ state: 'unsupported' }), 'Soloist has no build for this Mac'],
+    [soloist({ state: 'starting', mode: 'connect' }), 'Connecting to Soloist'],
+    [soloist({ state: 'error', message: 'no Soloist address set' }), 'no Soloist address set'],
+  ])('says what to do next (%#)', async (st, text) => {
+    const { wrapper } = await setup(state({ soloist: st }));
+    expect(wrapper.get('[data-testid="soloist-message"]').text()).toContain(text);
+  });
+
+  it('names the address an unreachable Soloist is set to', async () => {
+    const { wrapper } = await setup(
+      state({ soloist: soloist({ mode: 'connect', state: 'unreachable', remote: true }) }),
+      { soloist: { addr: '192.168.1.10:9000' }, account: { clientId: '' } },
+    );
+    expect(wrapper.get('[data-testid="soloist-message"]').text()).toBe(
+      "Soloist isn't answering at 192.168.1.10:9000.",
+    );
+    expect(wrapper.text()).toContain('anyone on its network can control it');
+  });
+});
+
+describe('SpotifyView playback', () => {
+  it("shows the Soloist's track without an account, linked to open.spotify.com", async () => {
+    const { wrapper, fetchMock } = await setup(
+      state({
+        soloist: soloist({
+          state: 'playing',
+          snapshot: {
+            loggedIn: true,
+            active: true,
+            deviceName: 'Test Mac',
+            playing: true,
+            track: {
+              uri: 'spotify:track:0000000000000000000002',
+              name: 'Square',
+              artists: ['Test Artist'],
+              album: 'Test Album',
+              coverUrl: '',
+              durationMs: 100_000,
+            },
+            positionMs: 5_000,
+            volume: 70,
+            shuffle: false,
+            repeatContext: false,
+            repeatTrack: false,
+          },
+        }),
+      }),
+    );
+    const url = 'https://open.spotify.com/track/0000000000000000000002';
+    const title = wrapper.findAll('a').find((a) => a.text() === 'Square')!;
+    expect(title.attributes('href')).toBe(url);
+    expect(wrapper.get('[data-testid="spotify-cover"]').attributes('href')).toBe(url);
+    expect(wrapper.text()).toContain('Test Artist · Test Album');
+    expect(wrapper.text()).toContain('Connect your Spotify account');
+
+    await wrapper.get('button[aria-label="Pause"]').trigger('click');
+    await flushPromises();
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    expect(post[0]).toBe('/desktop/spotify/soloist');
+    expect(JSON.parse(post[1]!.body as string)).toEqual({ command: 'pause' });
+  });
+
+  it('moves playback with Play here, never to a restricted device', async () => {
+    const { wrapper, fetchMock } = await setup(
+      state({
+        account: { ...disconnected, configured: true, connected: true },
+        devices: [
+          device({ id: 'dev-wiim', name: 'WiiM', active: true }),
+          device({ id: 'dev-mac', name: 'Test Mac', soloist: true }),
+          device({ id: 'dev-tv', name: 'TV', restricted: true }),
+        ],
+      }),
+    );
+    const items = wrapper.findAll('li');
+    expect(items[0]!.find('button').exists()).toBe(false);
+    expect(items[1]!.text()).toContain('Soloist');
+    expect(items[2]!.get('button').attributes()).toHaveProperty('disabled');
+
+    await wrapper.get('button[aria-label="Play on Test Mac"]').trigger('click');
+    await flushPromises();
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    expect(post[0]).toBe('/desktop/spotify/transfer');
+    expect(JSON.parse(post[1]!.body as string)).toEqual({ deviceId: 'dev-mac', play: true });
+  });
+});
+
+describe('/spotify route', () => {
+  async function open() {
+    setActivePinia(createPinia());
+    const auth = useAuthStore();
+    auth.status = { enabled: false, setup: false };
+    const { router } = await import('@/router');
+    await router.push('/');
+    await router.push('/spotify');
+    return router.currentRoute.value.name;
+  }
+
+  it('redirects home outside the desktop app', async () => {
+    expect(await open()).toBe('home');
+  });
+
+  it('opens in the desktop app', async () => {
+    const meta = document.createElement('meta');
+    meta.name = 'musicd-desktop-player';
+    meta.content = 'slimproto:00:00:00:00:00:00';
+    document.head.append(meta);
+    expect(await open()).toBe('spotify');
+  });
+});

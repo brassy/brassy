@@ -73,3 +73,101 @@ export type SpotifyAccountState = {
   error: string;
   redirectUri: string;
 };
+
+/** What a Soloist reported (the desktop app's soloist.Snapshot). Volume is 0 to 100. */
+export type SoloistSnapshot = {
+  loggedIn: boolean;
+  active: boolean;
+  deviceName: string;
+  playing: boolean;
+  track: {
+    uri: string;
+    name: string;
+    artists: string[] | null;
+    album: string;
+    coverUrl: string;
+    durationMs: number;
+  } | null;
+  positionMs: number;
+  volume: number;
+  shuffle: boolean;
+  repeatContext: boolean;
+  repeatTrack: boolean;
+};
+
+/** The Soloist part of GET /desktop/spotify/state. */
+export type SoloistStatus = {
+  mode: SpotifySettings['soloist']['mode'];
+  state:
+    | 'off'
+    | 'not_installed'
+    | 'unsupported'
+    | 'starting'
+    | 'unreachable'
+    | 'not_paired'
+    | 'ready'
+    | 'playing'
+    | 'expired'
+    | 'error';
+  message?: string;
+  deviceName: string;
+  /** A connect address that isn't this Mac. */
+  remote: boolean;
+  snapshot: SoloistSnapshot | null;
+};
+
+export type SpotifyRepeat = 'off' | 'context' | 'track';
+
+/** What plays on the Spotify account; url opens it on open.spotify.com, when known. */
+export type SpotifyTrack = {
+  uri: string;
+  name: string;
+  artists: string[] | null;
+  album: string;
+  coverUrl: string;
+  durationMs: number;
+  url: string;
+};
+
+export type SpotifyPlayer = {
+  device: { id: string; name: string; type: string; volume: number | null } | null;
+  playing: boolean;
+  track: SpotifyTrack | null;
+  positionMs: number;
+  shuffle: boolean;
+  repeat: SpotifyRepeat;
+};
+
+/** A Spotify Connect device of the account; soloist marks the app's Soloist. */
+export type SpotifyDevice = {
+  id: string;
+  name: string;
+  type: string;
+  active: boolean;
+  volume: number | null;
+  restricted: boolean;
+  soloist: boolean;
+};
+
+/** GET /desktop/spotify/state. player is null when nothing plays or no account is connected. */
+export type SpotifyState = {
+  soloist: SoloistStatus;
+  account: SpotifyAccountState;
+  player: SpotifyPlayer | null;
+  devices: SpotifyDevice[] | null;
+};
+
+/** An action of POST /desktop/spotify/player/{action} and its argument. */
+export type SpotifyPlayerAction =
+  | { action: 'play' | 'pause' | 'next' | 'previous' }
+  | { action: 'seek'; positionMs: number }
+  | { action: 'volume'; volume: number }
+  | { action: 'shuffle'; enabled: boolean }
+  | { action: 'repeat'; mode: SpotifyRepeat };
+
+/** The body of POST /desktop/spotify/soloist: a Soloist command and its argument. */
+export type SoloistCommand =
+  | { command: 'play' | 'pause' | 'skip_next' | 'skip_prev' }
+  | { command: 'seek'; positionMs: number }
+  | { command: 'set_volume'; volume: number }
+  | { command: 'set_shuffle' | 'set_repeat_context' | 'set_repeat_track'; enabled: boolean };

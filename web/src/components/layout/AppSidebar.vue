@@ -2,16 +2,17 @@
 import { MonitorSpeaker, Settings } from '@lucide/vue';
 import { useAuthStore } from '@/stores/auth';
 import { useScanStore } from '@/stores/scan';
-import { navItems } from './navItems';
+import { inThisApp, navItems } from './navItems';
 
 const scan = useScanStore();
 const auth = useAuthStore();
+const items = inThisApp(navItems);
 </script>
 
 <template>
   <nav aria-label="Main" class="flex h-full flex-col gap-1 p-3">
     <RouterLink
-      v-for="item in navItems"
+      v-for="item in items"
       :key="item.name"
       :to="{ name: item.name }"
       class="nav-link"

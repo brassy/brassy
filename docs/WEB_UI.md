@@ -58,6 +58,7 @@ expands into a full-screen player.
 | `/now-playing` | Now playing | Large art, technical info (codec, rate, depth, bitrate, "bit-perfect" or "transcoded" badge, ZIP badge, path with a copy button for the full path) |
 | `/queue` | Queue | Drag-to-reorder, remove, clear, save as playlist |
 | `/devices` | Devices | Discovered players with status, driver, profile and rename. A player reachable through UPnP and Squeezelite shows once, with a Protocol switch. "Move playback here" moves whatever is playing (the selected player's session, or else any playing one) to that player |
+| `/spotify` | Spotify | In the desktop app only; elsewhere the route goes home and the entry is hidden. What plays on the connected Spotify account, on any Spotify Connect device, or without an account on the app's Soloist: cover, title linked to open.spotify.com, progress and seek, transport, volume, shuffle and repeat. The account's devices with "Play here" (restricted ones greyed out, the Soloist marked), and the Soloist's state with what to do next. Polls the app's `/desktop/spotify/state` every second while open and the window is visible |
 | `/settings` | Settings | Music folders (admins switch each one on or off; a folder that can't be found is marked "Not found"), rescan, ReplayGain (mode, preamp, clipping prevention), ListenBrainz (admins connect with a user token or disconnect; everyone sees the connected user and an error when the token stops working), protocol toggles, about (the server version, and in the desktop app its own version too). In the desktop app only, a "Spotify (this app)" section sets up Soloist (off, run on this Mac, or connect to a running one, with a warning for an address that isn't this Mac) and the Spotify account (client ID, the redirect URI to register, Connect and Disconnect); the API key is never shown, and plain users can change it too, since it is the Mac's own. Plain users see the rest read-only, without rescan and about |
 | `/account` | Account | With logins on: change password, sessions, API tokens and app passwords (each secret shown once, with a copy button), sign out |
 | `/users` | Users | With logins on, admins only: add, rename, promote, delete, set a new password |
@@ -117,12 +118,13 @@ web/
 │   ├── App.vue
 │   ├── router/index.ts
 │   ├── api/            # generated types + thin fetch client
-│   ├── stores/         # auth, devices, player, scan, toasts
+│   ├── stores/         # auth, devices, player, scan, spotify, toasts
 │   ├── composables/    # useEventsSocket, useBrowserPlayer, usePlayback, useKeyboard, …
 │   ├── components/
 │   │   ├── layout/     # TopBar, AppSidebar, MobileNav, NowPlayingBar, DevicePicker
 │   │   ├── library/    # AlbumCard, AlbumGrid, TrackList, ArtistChips, FileInfoDialog
 │   │   ├── account/    # CredentialList (API tokens and app passwords)
+│   │   ├── spotify/    # the desktop app's Spotify page and its Settings section
 │   │   └── common/     # IconButton, SelectMenu, ModalDialog, SliderBar, FormatBadge, CopyButton
 │   ├── views/          # one per route
 │   └── styles/main.css # @import "tailwindcss"; theme tokens

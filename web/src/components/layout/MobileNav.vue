@@ -3,11 +3,12 @@ import { Ellipsis } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
-import { mobileMoreItems, mobileMoreRoutes, mobileNavItems } from './navItems';
+import { inThisApp, mobileMoreItems, mobileMoreRoutes, mobileNavItems } from './navItems';
 
 const route = useRoute();
 const auth = useAuthStore();
 const open = ref(false);
+const moreItems = inThisApp(mobileMoreItems);
 const root = ref<HTMLElement>();
 const inMore = computed(() => mobileMoreRoutes.includes(String(route.name)));
 
@@ -46,7 +47,7 @@ onBeforeUnmount(() => (open.value = false));
       class="absolute inset-x-2 bottom-full mb-2 grid grid-cols-4 gap-1 rounded-2xl border border-zinc-200 bg-white p-2 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900"
     >
       <RouterLink
-        v-for="item in [...mobileMoreItems, ...auth.accountItems]"
+        v-for="item in [...moreItems, ...auth.accountItems]"
         :key="item.name"
         :to="{ name: item.name }"
         class="flex flex-col items-center gap-1 rounded-xl px-1 py-3 text-[11px] text-zinc-500 hover:bg-zinc-500/10"

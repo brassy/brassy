@@ -28,6 +28,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   separately.
 - The desktop app can connect your Spotify account, with the client ID of your own Spotify
   developer app.
+- In the desktop app, a Spotify page shows what plays on your Spotify account and on Soloist,
+  controls it, and moves playback between Spotify Connect devices such as the WiiM.
 - M4A files (AAC and ALAC) play and seek on Squeezebox-protocol players that support them, such
   as a WiiM in Squeezelite mode, also when the file keeps its index after the audio.
 

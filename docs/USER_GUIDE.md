@@ -148,6 +148,13 @@ in the dashboard, can sign in with it, and its owner needs Spotify Premium. Spot
 sign-in after 6 months; then choose **Connect** again. **Disconnect** forgets the sign-in, and so
 does changing the client ID. The sign-in is kept in `spotify.json` too.
 
+The app's **Spotify** page, in the sidebar (under **More** on a narrow window), shows what plays
+on your account, on any device such as the WiiM, with its controls and a link to open it in
+Spotify. Under **Devices**, **Play here** moves the playback to another Spotify Connect device;
+greyed-out devices don't take commands from other apps. Without a connected account, the page
+shows and controls what plays on Soloist. Its **Soloist** part says what Soloist is doing and what
+to do next, such as picking it in the Spotify app or downloading a new build.
+
 The steps above follow Spotify's Soloist and Web API documentation and are to verify with a real
 Soloist and account.
 
