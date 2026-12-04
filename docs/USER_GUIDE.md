@@ -108,6 +108,34 @@ Limits of this first version:
 - No media keys and no Now Playing entry in the menu bar or Control Center.
 - The app is not signed or notarised yet.
 
+#### Spotify
+
+The app can make this Mac a Spotify Connect speaker by running Spotify Soloist, Spotify's own
+Connect receiver, or connect to a Soloist you run elsewhere, such as on a Raspberry Pi with a DAC.
+Soloist's sound plays on the machine it runs on, not on musicd's players; a WiiM is a Spotify
+Connect speaker of its own. Soloist is not part of the app: download it yourself from
+[Spotify](https://github.com/spotify/soloist). Running it on this Mac needs Apple Silicon.
+
+1. In the [Spotify developer dashboard](https://developer.spotify.com/dashboard), get a Soloist
+   API key.
+2. In the app's Spotify settings, choose **Run Soloist on this Mac**, with the path of the binary
+   and the key, or **Connect to a running Soloist**, with its address as `host:port`. The device
+   name defaults to the computer's name.
+3. In the Spotify app, pick that device from the list of devices to play on. Soloist remembers the
+   account from then on.
+
+Soloist builds expire 90 days after they are built. Then download a new one; saving the settings
+again starts it, also when it replaced the old one at the same path.
+
+To run Soloist yourself, start it with `--ws <address>:<port>` so the app can reach it, for
+example `--ws 127.0.0.1:9000` on this Mac. Soloist's WebSocket has no password: on an address other
+than loopback, anyone on your network can control it. The app keeps
+these settings, the API key included, in
+`~/Library/Application Support/musicd-desktop/spotify.json`, readable by your user only.
+
+The steps above follow Spotify's Soloist documentation and are to verify with a real Soloist and
+account.
+
 ### On a WiiM over UPnP
 
 Nothing to set up: the WiiM shows in the device menu within a few seconds of musicd starting.

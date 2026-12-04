@@ -95,8 +95,14 @@ ffmpeg is LGPL or GPL depending on the build. We **never link or bundle it**. We
 image may include the distribution's ffmpeg package as a separate program. The Containerfiles note that ffmpeg
 keeps its own license; it is installed from the Alpine package, which carries its license terms.
 
-## 6. Trademarks
+## 6. Spotify Soloist
 
-"WiiM", "LinkPlay", "Squeezebox", "Subsonic", "DLNA" and "UPnP" are trademarks of
+Spotify Soloist is Spotify's closed-source Spotify Connect receiver, under Spotify's own terms. We
+**never bundle, download or redistribute it**. The desktop app runs a binary the user installs, as
+a separate process, or connects to one the user runs, and talks to it over its WebSocket API.
+
+## 7. Trademarks
+
+"WiiM", "LinkPlay", "Squeezebox", "Subsonic", "Spotify", "DLNA" and "UPnP" are trademarks of
 their respective owners. We use them only descriptively, to say what we are compatible with. We don't
 use them in the project name or logo.

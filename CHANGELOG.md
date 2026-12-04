@@ -23,6 +23,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   find musicd, or the saved server doesn't answer, its window says so, keeps trying and takes a
   server address. Settings → About shows the app's version beside the server's. It plays FLAC,
   WAV, AIFF, MP3, Ogg Vorbis, AAC and ALAC.
+- The desktop app can run Spotify Soloist, Spotify's Connect receiver, so this Mac shows up in the
+  Spotify app as a speaker, or connect to a Soloist running elsewhere. Soloist is installed
+  separately.
 - M4A files (AAC and ALAC) play and seek on Squeezebox-protocol players that support them, such
   as a WiiM in Squeezelite mode, also when the file keeps its index after the audio.
 

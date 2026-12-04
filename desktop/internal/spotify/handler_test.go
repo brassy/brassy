@@ -1,0 +1,265 @@
+package spotify
+
+import (
+	"context"
+	"encoding/json"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/tallica/music-server/desktop/internal/soloist"
+)
+
+const testDeviceName = "Test Mac"
+
+// newService starts a service on the given saved settings (none when the mode is empty), stopped
+// at the end of the test.
+func newService(t *testing.T, saved Settings) (*Service, string) {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, SettingsFile)
+	if saved.Soloist.Mode != "" {
+		if err := saved.Save(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := New(context.Background(), Options{
+		SettingsPath:      path,
+		DataDir:           filepath.Join(dir, "soloist"),
+		DefaultDeviceName: testDeviceName,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Stop)
+	return s, path
+}
+
+type response struct {
+	status int
+	header http.Header
+	body   string
+}
+
+func call(t *testing.T, h http.Handler, method, path, body string) response {
+	t.Helper()
+	return callAs(t, h, method, path, body, "application/json")
+}
+
+func callAs(t *testing.T, h http.Handler, method, path, body, contentType string) response {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return response{rec.Code, rec.Header(), rec.Body.String()}
+}
+
+func decode(t *testing.T, r response, v any) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(r.body), v); err != nil {
+		t.Fatalf("decode %q: %v", r.body, err)
+	}
+}
+
+func TestChangesTakeJSONOnly(t *testing.T) {
+	s, _ := newService(t, Settings{})
+	for _, path := range []string{"/desktop/spotify/settings", "/desktop/spotify/soloist"} {
+		method := http.MethodPost
+		if strings.HasSuffix(path, "/settings") {
+			method = http.MethodPut
+		}
+		for _, ct := range []string{"", "text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"} {
+			req := httptest.NewRequest(method, path, strings.NewReader(`{"soloist":{"mode":"off"},"command":"pause"}`))
+			if ct != "" {
+				req.Header.Set("Content-Type", ct)
+			}
+			rec := httptest.NewRecorder()
+			s.ServeHTTP(rec, req)
+			if rec.Code != http.StatusUnsupportedMediaType {
+				t.Errorf("%s %s as %q: status %d, want 415", method, path, ct, rec.Code)
+			}
+		}
+	}
+}
+
+func TestRoutesAndMethods(t *testing.T) {
+	s, _ := newService(t, Settings{})
+	for _, tc := range []struct {
+		method, path string
+		want         int
+	}{
+		{http.MethodGet, "/desktop/spotify/state", http.StatusOK},
+		{http.MethodPost, "/desktop/spotify/state", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/desktop/spotify/settings", http.StatusOK},
+		{http.MethodDelete, "/desktop/spotify/settings", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/desktop/spotify/soloist", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/desktop/spotify/nothing", http.StatusNotFound},
+	} {
+		r := call(t, s, tc.method, tc.path, "")
+		if r.status != tc.want {
+			t.Errorf("%s %s: status %d, want %d", tc.method, tc.path, r.status, tc.want)
+		}
+		if r.status == http.StatusOK && r.header.Get("Cache-Control") != "no-store" {
+			t.Errorf("%s %s: Cache-Control %q, want no-store", tc.method, tc.path, r.header.Get("Cache-Control"))
+		}
+	}
+}
+
+func TestStateShape(t *testing.T) {
+	s, _ := newService(t, Settings{})
+	r := call(t, s, http.MethodGet, "/desktop/spotify/state", "")
+	var got map[string]map[string]any
+	decode(t, r, &got)
+	if keys := slices.Sorted(maps.Keys(got)); !reflect.DeepEqual(keys, []string{"soloist"}) {
+		t.Errorf("state keys %v, want [soloist]", keys)
+	}
+	so := got["soloist"]
+	for _, k := range []string{"mode", "state", "deviceName", "remote", "snapshot"} {
+		if _, ok := so[k]; !ok {
+			t.Errorf("soloist has no %q: %s", k, r.body)
+		}
+	}
+	if so["mode"] != "off" || so["state"] != "off" || so["deviceName"] != testDeviceName || so["snapshot"] != nil {
+		t.Errorf("soloist %v, want off, off, %q and no snapshot", so, testDeviceName)
+	}
+}
+
+func TestSettingsShape(t *testing.T) {
+	s, _ := newService(t, Settings{})
+	r := call(t, s, http.MethodGet, "/desktop/spotify/settings", "")
+	var got map[string]map[string]any
+	decode(t, r, &got)
+	keys := slices.Sorted(maps.Keys(got["soloist"]))
+	want := []string{"addr", "deviceName", "hasApiKey", "launchSupported", "mode", "path"}
+	if !reflect.DeepEqual(keys, want) {
+		t.Errorf("soloist keys %v, want %v", keys, want)
+	}
+	for _, arch := range []string{"arm64", "amd64"} {
+		s.goarch = arch
+		var v settingsView
+		decode(t, call(t, s, http.MethodGet, "/desktop/spotify/settings", ""), &v)
+		if v.Soloist.LaunchSupported != (arch == "arm64") {
+			t.Errorf("%s: launchSupported %v", arch, v.Soloist.LaunchSupported)
+		}
+	}
+}
+
+func TestCommandsAreChecked(t *testing.T) {
+	s, _ := newService(t, Settings{})
+	for _, body := range []string{
+		`{}`,
+		`{"command":"shutdown"}`,
+		`{"command":"PAUSE"}`,
+		`{"command":"seek"}`,
+		`{"command":"seek","positionMs":-1}`,
+		`{"command":"set_volume"}`,
+		`{"command":"set_volume","volume":101}`,
+		`{"command":"set_volume","volume":-1}`,
+		`{"command":"set_shuffle"}`,
+		`{"command":"set_repeat_context"}`,
+		`{"command":"set_repeat_track"}`,
+		`{"command":"add_to_queue"}`,
+		`not json`,
+	} {
+		if r := call(t, s, http.MethodPost, "/desktop/spotify/soloist", body); r.status != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", body, r.status)
+		}
+	}
+	// A valid command with no Soloist connected.
+	if r := call(t, s, http.MethodPost, "/desktop/spotify/soloist", `{"command":"pause"}`); r.status != http.StatusConflict {
+		t.Errorf("pause while off: status %d, want 409", r.status)
+	}
+}
+
+func TestCommandReachesSoloist(t *testing.T) {
+	frames := make(chan string, 16)
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			t.Errorf("accept: %v", err)
+			return
+		}
+		ctx := context.Background()
+		_ = conn.Write(ctx, websocket.MessageText, []byte(`{"type":"auth_state","logged_in":true,"is_active":false,"device_name":"Soloist"}`))
+		for {
+			_, data, err := conn.Read(ctx)
+			if err != nil {
+				return
+			}
+			frames <- string(data)
+		}
+	}))
+	t.Cleanup(fake.Close)
+	addr := strings.TrimPrefix(fake.URL, "http://")
+	s, _ := newService(t, Settings{Soloist: SoloistSettings{Mode: soloist.ModeConnect, Addr: addr}})
+
+	deadline := time.Now().Add(5 * time.Second)
+	var st stateView
+	for {
+		decode(t, call(t, s, http.MethodGet, "/desktop/spotify/state", ""), &st)
+		if st.Soloist.State == soloist.StateReady {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("never ready: %+v", st.Soloist)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if st.Soloist.Remote || st.Soloist.Mode != soloist.ModeConnect || st.Soloist.Snapshot == nil {
+		t.Errorf("status %+v, want connect to loopback with a snapshot", st.Soloist)
+	}
+
+	for _, tc := range []struct{ body, frame string }{
+		{`{"command":"set_volume","volume":40,"enabled":true,"uri":"spotify:track:x"}`, `{"type":"command","command":"set_volume","volume":40}`},
+		{`{"command":"set_repeat_context","enabled":false}`, `{"type":"command","command":"set_repeat_context","enabled":false}`},
+		{`{"command":"seek","positionMs":0}`, `{"type":"command","command":"seek","position_ms":0}`},
+	} {
+		if r := call(t, s, http.MethodPost, "/desktop/spotify/soloist", tc.body); r.status != http.StatusNoContent {
+			t.Fatalf("%s: status %d: %s", tc.body, r.status, r.body)
+		}
+		if got := nextCommand(t, frames); got != tc.frame {
+			t.Errorf("%s: Soloist got %s, want %s", tc.body, got, tc.frame)
+		}
+	}
+}
+
+// nextCommand returns the next frame, skipping the requests the client sends on connect.
+func nextCommand(t *testing.T, frames <-chan string) string {
+	t.Helper()
+	for {
+		select {
+		case f := <-frames:
+			if strings.Contains(f, soloist.CmdGetAuthState) || strings.Contains(f, soloist.CmdGetState) {
+				continue
+			}
+			return f
+		case <-time.After(5 * time.Second):
+			t.Fatal("no command reached Soloist")
+			return ""
+		}
+	}
+}
+
+func TestSettingsChangeReplacesTheRunner(t *testing.T) {
+	s, _ := newService(t, Settings{})
+	r := call(t, s, http.MethodPut, "/desktop/spotify/settings", `{"soloist":{"mode":"connect","addr":"127.0.0.1:1"}}`)
+	if r.status != http.StatusOK {
+		t.Fatalf("status %d: %s", r.status, r.body)
+	}
+	var st stateView
+	decode(t, call(t, s, http.MethodGet, "/desktop/spotify/state", ""), &st)
+	if st.Soloist.Mode != soloist.ModeConnect {
+		t.Errorf("mode %q after the change, want connect", st.Soloist.Mode)
+	}
+}

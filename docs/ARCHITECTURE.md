@@ -247,6 +247,17 @@ type StreamItem struct {
   connect mode the app connects to a Soloist the user runs, on this Mac or another host such as
   a Pi, and retries while it doesn't answer. Its status says when that address isn't loopback,
   so the UI can warn that anyone on the network can control it.
+- `desktop/internal/spotify` keeps those settings in `musicd-desktop/spotify.json` beside
+  `config.json`, written readable by the user only since it holds the Soloist API key, and serves
+  them on the proxy under `/desktop/spotify/`, whether or not musicd is connected:
+  `GET /desktop/spotify/state` (the runner's status), `GET` and `PUT /desktop/spotify/settings`
+  (the mode, binary path, device name and address; the key is never sent back, only `hasApiKey`,
+  and a `PUT` without `apiKey` keeps it), and `POST /desktop/spotify/soloist` (one Soloist
+  command, from the commands in [PROTOCOLS.md](PROTOCOLS.md) §5 only). Changes take JSON only. A
+  saved change replaces the runner; the new one starts once the old Soloist has exited. A
+  launched Soloist keeps its data in `musicd-desktop/soloist/` and its cache in the user's cache
+  directory, and the device name defaults to the computer's name. An unreadable `spotify.json`
+  stops the app from starting, as an unreadable `config.json` does.
 
 ## Key flows
 

@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,6 +30,7 @@ import (
 	"github.com/tallica/music-server/desktop/internal/config"
 	"github.com/tallica/music-server/desktop/internal/connect"
 	"github.com/tallica/music-server/desktop/internal/proxy"
+	"github.com/tallica/music-server/desktop/internal/spotify"
 	"github.com/tallica/music-server/internal/version"
 	"github.com/tallica/music-server/web"
 )
@@ -120,7 +122,16 @@ func run(o config.Overrides) error {
 		players.Go(func() { client.Run(ctx) })
 		log.Info().Str("musicd", c.HTTP).Str("player", playerID).Int("port", c.Port).Msg("connected")
 	})
-	px = proxy.New(ui, proxy.Meta{PlayerID: playerID, Version: version.Version + " (" + version.Commit + ")"}, cfg.Port, conn)
+	sp, err := newSpotify(ctx, path)
+	if err != nil {
+		return err
+	}
+	defer sp.Stop()
+	// The Spotify routes answer whether or not musicd is connected.
+	desktop := http.NewServeMux()
+	desktop.Handle("/desktop/spotify/", sp)
+	desktop.Handle("/", conn)
+	px = proxy.New(ui, proxy.Meta{PlayerID: playerID, Version: version.Version + " (" + version.Commit + ")"}, cfg.Port, desktop)
 
 	srv := &http.Server{Handler: px, ReadHeaderTimeout: 10 * time.Second}
 	for _, ln := range lns {
@@ -149,6 +160,8 @@ func run(o config.Overrides) error {
 		Mac:  application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		OnShutdown: func() {
 			cancel()
+			// Before the server: a launched Soloist is stopped, and waited for, here.
+			sp.Stop()
 			sctx, scancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer scancel()
 			_ = srv.Shutdown(sctx)
@@ -248,6 +261,20 @@ func showError(msg string) {
 		HTML:   connect.ErrorPage(msg),
 	})
 	_ = app.Run()
+}
+
+// newSpotify starts the Spotify service on the settings beside the config at path. A launched
+// Soloist keeps its data in the config dir and its cache in the user's cache dir.
+func newSpotify(ctx context.Context, path string) (*spotify.Service, error) {
+	opts := spotify.Options{
+		SettingsPath:      spotify.SettingsPath(path),
+		DataDir:           filepath.Join(filepath.Dir(path), "soloist"),
+		DefaultDeviceName: defaultName(),
+	}
+	if dir, err := os.UserCacheDir(); err == nil {
+		opts.CacheDir = filepath.Join(dir, "musicd-desktop", "soloist")
+	}
+	return spotify.New(ctx, opts)
 }
 
 // defaultName is the computer's name, as the player name.
