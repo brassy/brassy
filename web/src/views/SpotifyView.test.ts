@@ -101,6 +101,19 @@ describe('SpotifyView Soloist', () => {
     expect(wrapper.get('[data-testid="soloist-message"]').text()).toContain(text);
   });
 
+  it('sends an expired Soloist to both a new build and the settings that restart it', async () => {
+    const { wrapper } = await setup(state({ soloist: soloist({ state: 'expired' }) }));
+    expect(wrapper.get('[data-testid="soloist-message"]').text()).toContain(
+      'save the Spotify settings',
+    );
+    const links = wrapper
+      .get('[aria-labelledby="soloist-heading"]')
+      .findAll('a')
+      .map((a) => a.text());
+    expect(links).toContain('Get Soloist');
+    expect(links).toContain('Spotify settings');
+  });
+
   it('names the address an unreachable Soloist is set to', async () => {
     const { wrapper } = await setup(
       state({ soloist: soloist({ mode: 'connect', state: 'unreachable', remote: true }) }),

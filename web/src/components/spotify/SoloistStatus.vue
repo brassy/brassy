@@ -38,14 +38,16 @@ const message = computed(() => {
     case 'playing':
       return `'${name.value}' is playing.`;
     case 'expired':
-      return 'This Soloist build has expired. Download a new Soloist build.';
+      return 'This Soloist build has expired. Download a new Soloist build, then save the Spotify settings to restart it.';
     case 'error':
       return s.message ? `Soloist failed: ${s.message}` : 'Soloist failed.';
   }
   return '';
 });
 const showsSettings = computed(() =>
-  ['off', 'not_installed', 'unsupported', 'unreachable', 'error'].includes(props.status.state),
+  ['off', 'not_installed', 'unsupported', 'unreachable', 'expired', 'error'].includes(
+    props.status.state,
+  ),
 );
 </script>
 
