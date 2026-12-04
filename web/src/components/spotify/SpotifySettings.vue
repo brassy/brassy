@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Copy } from '@lucide/vue';
-import { useQuery, useQueryClient } from '@tanstack/vue-query';
-import { computed, ref, watch } from 'vue';
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/vue-query';
+import { computed, nextTick, ref, watch } from 'vue';
 import { api } from '@/api/client';
 import type { SpotifySettings } from '@/api/types';
 import { desktopNavigate } from '@/lib/desktop';
@@ -135,6 +135,24 @@ const errors: Record<string, string> = {
   client_id_changed: 'The client ID changed during the sign-in. Try again.',
   save_failed: "The app couldn't save the account.",
 };
+// The sign-in and the "Spotify settings" links land on #spotify. The section is the last on the
+// page, so it is scrolled to once nothing above it is still loading and growing.
+const section = ref<HTMLElement>();
+const fetching = useIsFetching();
+if (window.location.hash === '#spotify') {
+  let scrolled = false;
+  watch(
+    [() => settings.data.value, fetching],
+    async ([s, n]) => {
+      if (scrolled || !s || n > 0) return;
+      scrolled = true;
+      await nextTick();
+      section.value?.scrollIntoView({ block: 'start' });
+    },
+    { immediate: true },
+  );
+}
+
 const signInError = (() => {
   const code = new URLSearchParams(window.location.search).get('spotify_error');
   return code ? (errors[code] ?? `Spotify sign-in failed (${code}).`) : '';
@@ -142,7 +160,7 @@ const signInError = (() => {
 </script>
 
 <template>
-  <section id="spotify">
+  <section id="spotify" ref="section">
     <h2 class="mb-3 text-lg font-semibold">Spotify (this app)</h2>
     <p class="mb-3 text-xs text-zinc-500">
       These settings belong to this Mac's app, not to the server. Soloist is Spotify's own receiver,

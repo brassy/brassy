@@ -96,8 +96,10 @@ export const router = createRouter({
       component: () => import('@/views/NotFoundView.vue'),
     },
   ],
-  scrollBehavior: () => {
-    document.getElementById('main-scroll')?.scrollTo({ top: 0 });
+  // The page scrolls #main-scroll, not the window. A page given a #fragment scrolls to it once
+  // its content has loaded, as Settings does for #spotify.
+  scrollBehavior: (to) => {
+    if (!to.hash) document.getElementById('main-scroll')?.scrollTo({ top: 0 });
     return false;
   },
 });

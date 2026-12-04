@@ -334,6 +334,24 @@ describe('SettingsView Spotify', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('did not get your permission');
   });
 
+  it('scrolls to the Spotify section only when the URL names it', async () => {
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+    try {
+      const plain = desktopSetup();
+      await flushPromises();
+      expect(scroll).not.toHaveBeenCalled();
+      plain.wrapper.unmount();
+
+      window.history.replaceState(null, '', '/settings#spotify');
+      desktopSetup();
+      await flushPromises();
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll.mock.contexts[0]).toHaveProperty('id', 'spotify');
+    } finally {
+      scroll.mockRestore();
+    }
+  });
+
   it('disconnects with a JSON request, as the app requires', async () => {
     const { wrapper, fetchMock } = desktopSetup(
       spotify,
