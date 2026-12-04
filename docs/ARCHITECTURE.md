@@ -239,6 +239,14 @@ type StreamItem struct {
   directory, `musicd-desktop/config.json`. An exclusive flock on `musicd-desktop/lock`, taken
   before the config is read and held while the app runs, keeps a second copy from starting with
   the same player id, whatever port it is given.
+- It can be a Spotify Connect speaker, or control one, through Spotify Soloist
+  (`desktop/internal/soloist`; the protocol is in [PROTOCOLS.md](PROTOCOLS.md) §5). In launch
+  mode the app runs the user-installed binary itself and binds its WebSocket to loopback, since
+  the WebSocket has no authentication. It restarts Soloist after a crash, with a backoff of 1 s
+  to 60 s, but not once the build has expired. Soloist runs on Apple Silicon Macs only. In
+  connect mode the app connects to a Soloist the user runs, on this Mac or another host such as
+  a Pi, and retries while it doesn't answer. Its status says when that address isn't loopback,
+  so the UI can warn that anyone on the network can control it.
 
 ## Key flows
 

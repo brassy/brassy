@@ -578,6 +578,12 @@ Everything below is **from Spotify's
 [WebSocket reference](https://developer.spotify.com/documentation/soloist/reference/websocket-api),
 to verify against a real binary**.
 
+- **Launching:** `-n` (device name) and `-k` (API key) are required. The app also passes `-D`
+  (data dir), `-C` (cache dir), `-v` and `-w 127.0.0.1:0`. With port 0, Soloist writes its address
+  and port to `ws.addr` and `ws.port` in the data dir and removes them on shutdown. Exit code 10
+  means the build has expired (builds expire 90 days after they are built); 1 covers other
+  failures, such as a data dir already in use. The API key goes in argv, where other local users
+  can see it with `ps`.
 - **No security:** the WebSocket has no authentication, no Origin check and no TLS. Anyone who can
   reach its address can control the receiver.
 - **Frames:** JSON text frames. A command is `{"type":"command","command":"<name>", …}` with its
