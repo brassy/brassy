@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import { api } from '@/api/client';
 import type { SoloistSnapshot, SpotifyRepeat, SpotifyState } from '@/api/types';
 import { desktopPlayerId } from '@/lib/desktop';
@@ -52,6 +52,19 @@ function fromSoloist(s: SoloistSnapshot, deviceName: string): SpotifyNowPlaying 
 
 const pollMs = 1000;
 const tickMs = 250;
+/** For burstMs after a command the page polls every tick, so its effect shows sooner. */
+const burstMs = 4000;
+/** How long a transfer shows as done without the app confirming it. */
+const transferMs = 10_000;
+
+/** A transfer the page shows as done until the account's playback reports it. */
+type PendingTransfer = {
+  id: string;
+  name: string;
+  volume: number | null;
+  soloist: boolean;
+  until: number;
+};
 
 /**
  * The desktop app's Spotify state, polled from its proxy while the Spotify page is open and
@@ -68,17 +81,46 @@ export const useSpotifyStore = defineStore('spotify', () => {
   const soloist = computed(() => state.value?.soloist ?? null);
   const account = computed(() => state.value?.account ?? null);
   const player = computed(() => state.value?.player ?? null);
-  const devices = computed(() => state.value?.devices ?? []);
+  const pending = shallowRef<PendingTransfer | null>(null);
+  /**
+   * The account's devices, with the one the playback is on marked active: a pending transfer's
+   * target, or the playback's device. The device list is fetched less often than the playback,
+   * so its own flags lag behind it.
+   */
+  const devices = computed(() => {
+    const list = state.value?.devices ?? [];
+    const on = pending.value?.id ?? state.value?.player?.device?.id;
+    return on ? list.map((d) => ({ ...d, active: d.id === on })) : list;
+  });
+
+  /**
+   * Whether the page follows the Soloist rather than the account's playback: without an
+   * account, or while the account plays on the Soloist. Soloist pushes its changes as they
+   * happen, while the account's playback is only as fresh as the app's last Web API poll.
+   */
+  const followSoloist = computed(() => {
+    const s = state.value;
+    if (!s) return false;
+    if (!s.account.connected) return true;
+    const snap = s.soloist.snapshot;
+    if (!snap?.active || !snap.track) return false;
+    // Moving away from the Soloist: it stays active until Spotify takes the playback away.
+    if (pending.value && !pending.value.soloist) return false;
+    // Right after a transfer to the Soloist the Web API may not say so yet.
+    const on = s.player?.device?.name;
+    return !on || on === snap.deviceName;
+  });
 
   const nowPlaying = computed<SpotifyNowPlaying | null>(() => {
     const s = state.value;
     if (!s) return null;
-    if (s.account.connected) {
+    if (!followSoloist.value) {
       const p = s.player;
       if (!p) return null;
+      const t = pending.value;
       return {
         source: 'account',
-        deviceName: p.device?.name ?? '',
+        deviceName: t ? t.name : (p.device?.name ?? ''),
         playing: p.playing,
         track: p.track
           ? {
@@ -88,7 +130,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
             }
           : null,
         positionMs: p.positionMs,
-        volume: p.device?.volume ?? null,
+        volume: t ? t.volume : (p.device?.volume ?? null),
         shuffle: p.shuffle,
         repeat: p.repeat,
       };
@@ -110,6 +152,13 @@ export const useSpotifyStore = defineStore('spotify', () => {
   function setState(next: SpotifyState) {
     const prev = nowPlaying.value;
     state.value = next;
+    const t = pending.value;
+    if (
+      t &&
+      (next.player?.device?.id === t.id || !next.account.connected || Date.now() > t.until)
+    ) {
+      pending.value = null;
+    }
     const np = nowPlaying.value;
     // The account's position is as old as the app's last Web API poll, so a repeat of it is
     // not a fresh reading: keep counting from the first.
@@ -124,9 +173,13 @@ export const useSpotifyStore = defineStore('spotify', () => {
   }
 
   let inFlight = false;
+  /** When the last poll started, and until when the page polls every tick. */
+  let polledAt = 0;
+  let burstUntil = 0;
   async function refresh() {
     if (inFlight) return;
     inFlight = true;
+    polledAt = Date.now();
     try {
       setState(await api.spotifyState());
       error.value = '';
@@ -138,19 +191,23 @@ export const useSpotifyStore = defineStore('spotify', () => {
   }
 
   let watching = false;
-  let poll: ReturnType<typeof setInterval> | undefined;
   let tick: ReturnType<typeof setInterval> | undefined;
+
+  /** Moves the clock on, and polls when due: each second, or each tick after a command. */
+  function onTick() {
+    const t = Date.now();
+    now.value = t;
+    if (t - polledAt >= (t < burstUntil ? tickMs : pollMs)) void refresh();
+  }
 
   function schedule() {
     const run = watching && document.visibilityState === 'visible';
-    if (run && !poll) {
+    if (run && !tick) {
       void refresh();
-      poll = setInterval(() => void refresh(), pollMs);
-      tick = setInterval(() => (now.value = Date.now()), tickMs);
-    } else if (!run && poll) {
-      clearInterval(poll);
+      tick = setInterval(onTick, tickMs);
+    } else if (!run && tick) {
       clearInterval(tick);
-      poll = tick = undefined;
+      tick = undefined;
     }
   }
 
@@ -169,17 +226,18 @@ export const useSpotifyStore = defineStore('spotify', () => {
     schedule();
   }
 
-  /** Runs a command, then polls at once so the page shows its effect. */
+  /** Runs a command, then polls at once and often for a moment, so the page shows its effect. */
   async function send(run: () => Promise<void>) {
     try {
       await run();
     } finally {
+      burstUntil = Date.now() + burstMs;
       void refresh();
     }
   }
 
-  // Each control goes to the account's playback when one is connected, and else to Soloist.
-  const viaAccount = () => !!account.value?.connected;
+  // Each control goes to the playback the page shows: the Soloist's, or else the account's.
+  const viaAccount = () => !followSoloist.value;
 
   const play = () =>
     send(() =>
@@ -236,8 +294,29 @@ export const useSpotifyStore = defineStore('spotify', () => {
       await api.spotifySoloist({ command: 'set_repeat_track', enabled: false });
       await api.spotifySoloist({ command: 'set_repeat_context', enabled: mode === 'context' });
     });
-  /** Moves the account's playback to a device, playing there. */
-  const transfer = (deviceId: string) => send(() => api.spotifyTransfer(deviceId, true));
+  /**
+   * Moves the account's playback to a device, playing there. The page shows it there at once,
+   * until the account's playback reports it or the transfer fails.
+   */
+  async function transfer(deviceId: string) {
+    const d = state.value?.devices?.find((x) => x.id === deviceId);
+    const t: PendingTransfer | null = d
+      ? {
+          id: d.id,
+          name: d.name,
+          volume: d.volume,
+          soloist: d.soloist,
+          until: Date.now() + transferMs,
+        }
+      : null;
+    pending.value = t;
+    try {
+      await send(() => api.spotifyTransfer(deviceId, true));
+    } catch (e) {
+      if (pending.value === t) pending.value = null;
+      throw e;
+    }
+  }
 
   return {
     state,

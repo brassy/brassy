@@ -164,6 +164,147 @@ describe('spotify store polling', () => {
   });
 });
 
+describe('spotify store commands', () => {
+  it('polls every tick for a moment after a command', async () => {
+    inApp();
+    const s = useSpotifyStore();
+    s.start();
+    await vi.advanceTimersByTimeAsync(0);
+    await s.next();
+    const after = stateCalls();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(stateCalls() - after).toBe(4);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const later = stateCalls();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(stateCalls() - later).toBe(1);
+  });
+
+  const twoDevices = (): SpotifyState =>
+    state({
+      devices: [
+        {
+          id: 'dev-1',
+          name: 'Living room',
+          type: 'Speaker',
+          active: true,
+          volume: 40,
+          restricted: false,
+          soloist: false,
+        },
+        {
+          id: 'dev-2',
+          name: 'Kitchen',
+          type: 'Speaker',
+          active: false,
+          volume: 25,
+          restricted: false,
+          soloist: false,
+        },
+      ],
+    });
+
+  it('shows a transfer at once, until the playback reports it', async () => {
+    inApp();
+    current = twoDevices();
+    const s = useSpotifyStore();
+    s.start();
+    await vi.advanceTimersByTimeAsync(0);
+    const done = s.transfer('dev-2');
+    // Before the app answers.
+    expect(s.nowPlaying).toMatchObject({ deviceName: 'Kitchen', volume: 25 });
+    expect(s.devices.map((d) => d.active)).toEqual([false, true]);
+    await done;
+    // The Web API still reports the old device.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(s.nowPlaying).toMatchObject({ deviceName: 'Kitchen' });
+
+    const moved = twoDevices();
+    moved.player!.device = { id: 'dev-2', name: 'Kitchen', type: 'Speaker', volume: 30 };
+    current = moved;
+    await vi.advanceTimersByTimeAsync(250);
+    expect(s.nowPlaying).toMatchObject({ deviceName: 'Kitchen', volume: 30 });
+    // Confirmed: what the app reports shows again.
+    current = twoDevices();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(s.nowPlaying).toMatchObject({ deviceName: 'Living room' });
+  });
+
+  it('marks the device the playback is on, over the device list', async () => {
+    inApp();
+    const moved = twoDevices();
+    moved.player!.device = { id: 'dev-2', name: 'Kitchen', type: 'Speaker', volume: 30 };
+    current = moved;
+    const s = useSpotifyStore();
+    s.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.devices.map((d) => d.active)).toEqual([false, true]);
+  });
+
+  it('shows the playback where it was when a transfer fails, or is never confirmed', async () => {
+    inApp();
+    current = twoDevices();
+    const s = useSpotifyStore();
+    s.start();
+    await vi.advanceTimersByTimeAsync(0);
+    const ok = fetchMock.getMockImplementation() as (
+      url: string,
+      init?: RequestInit,
+    ) => Promise<Response>;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url === '/desktop/spotify/transfer'
+        ? Promise.resolve(new Response('Device not found', { status: 409 }))
+        : ok(url, init),
+    );
+    await expect(s.transfer('dev-2')).rejects.toThrow();
+    expect(s.nowPlaying).toMatchObject({ deviceName: 'Living room' });
+    expect(s.devices.map((d) => d.active)).toEqual([true, false]);
+
+    fetchMock.mockImplementation(ok);
+    await s.transfer('dev-2');
+    expect(s.nowPlaying).toMatchObject({ deviceName: 'Kitchen' });
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(s.nowPlaying).toMatchObject({ deviceName: 'Living room' });
+  });
+
+  it('stops following the Soloist at once when moving away from it', async () => {
+    inApp();
+    const solo = soloistState();
+    const p = state().player!;
+    current = {
+      ...solo,
+      account,
+      player: { ...p, device: { ...p.device!, name: 'Test Mac' } },
+      devices: [
+        {
+          id: 'dev-s',
+          name: 'Test Mac',
+          type: 'Computer',
+          active: true,
+          volume: 70,
+          restricted: false,
+          soloist: true,
+        },
+        {
+          id: 'dev-2',
+          name: 'Kitchen',
+          type: 'Speaker',
+          active: false,
+          volume: 25,
+          restricted: false,
+          soloist: false,
+        },
+      ],
+    };
+    const s = useSpotifyStore();
+    s.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.nowPlaying).toMatchObject({ source: 'soloist' });
+    await s.transfer('dev-2');
+    expect(s.nowPlaying).toMatchObject({ source: 'account', deviceName: 'Kitchen' });
+  });
+});
+
 describe('spotify store progress', () => {
   it('counts on between polls while playing, from the first of repeated readings', async () => {
     inApp();
@@ -247,9 +388,35 @@ describe('spotify store sources', () => {
     ]);
   });
 
+  it("follows the Soloist's snapshot while the account plays on it, and controls Soloist", async () => {
+    inApp();
+    const p = state().player!;
+    current = {
+      ...soloistState(),
+      account,
+      player: { ...p, device: { ...p.device!, name: 'Test Mac' } },
+    };
+    const s = useSpotifyStore();
+    s.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.nowPlaying).toMatchObject({ source: 'soloist', track: { name: 'Square' } });
+    await s.next();
+    // Right after a transfer the Web API may not report the playback yet.
+    current = { ...soloistState(), account, player: null };
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(s.nowPlaying).toMatchObject({ source: 'soloist', track: { name: 'Square' } });
+    expect(posts()).toEqual([['/desktop/spotify/soloist', { command: 'skip_next' }]]);
+  });
+
   it('shows nothing playing when the account plays nothing', async () => {
     inApp();
-    current = { ...soloistState(), account, player: null };
+    const solo = soloistState();
+    current = {
+      ...solo,
+      account,
+      player: null,
+      soloist: { ...solo.soloist, snapshot: { ...solo.soloist.snapshot!, active: false } },
+    };
     const s = useSpotifyStore();
     s.start();
     await vi.advanceTimersByTimeAsync(0);
