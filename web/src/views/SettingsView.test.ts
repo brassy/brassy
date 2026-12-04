@@ -352,6 +352,42 @@ describe('SettingsView Spotify', () => {
     }
   });
 
+  it('follows a connected account: its name, then a dropped token', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const reads = [
+        { ...account, connected: true, user: '' },
+        { ...account, connected: true, user: 'tester' },
+        account,
+      ];
+      let read = 0;
+      const { wrapper, fetchMock } = desktopSetup(spotify, account, (url) =>
+        url === '/desktop/spotify/state'
+          ? respond(200, { account: reads[Math.min(read++, reads.length - 1)] })
+          : undefined,
+      );
+      await flushPromises();
+      expect(wrapper.text()).toContain('Connected');
+      expect(wrapper.text()).not.toContain('Connected as');
+
+      vi.advanceTimersByTime(5000);
+      await flushPromises();
+      expect(wrapper.text()).toContain('Connected as tester');
+
+      vi.advanceTimersByTime(5000);
+      await flushPromises();
+      expect(wrapper.find('[aria-label="Connect Spotify account"]').exists()).toBe(true);
+
+      // A disconnected account is not read again.
+      const before = fetchMock.mock.calls.length;
+      vi.advanceTimersByTime(15000);
+      await flushPromises();
+      expect(fetchMock.mock.calls.length).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('disconnects with a JSON request, as the app requires', async () => {
     const { wrapper, fetchMock } = desktopSetup(
       spotify,

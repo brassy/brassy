@@ -14,10 +14,14 @@ const settings = useQuery({
   queryFn: api.spotifySettings,
   staleTime: Infinity,
 });
+// The app learns the user's name, and that Spotify refused the token, only after a state
+// request, so a connected account is read again while the page is open.
+const accountEvery = 5000;
 const account = useQuery({
   queryKey: ['spotify-account'],
   queryFn: api.spotifyAccount,
   staleTime: Infinity,
+  refetchInterval: (q) => (q.state.data?.connected ? accountEvery : false),
 });
 
 type Mode = SpotifySettings['soloist']['mode'];
