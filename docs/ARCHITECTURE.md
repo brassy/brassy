@@ -246,7 +246,9 @@ type StreamItem struct {
   to 60 s, but not once the build has expired. Soloist runs on Apple Silicon Macs only. In
   connect mode the app connects to a Soloist the user runs, on this Mac or another host such as
   a Pi, and retries while it doesn't answer. Its status says when that address isn't loopback,
-  so the UI can warn that anyone on the network can control it.
+  so the UI can warn that anyone on the network can control it. Its snapshot carries the queue
+  Soloist pushes, the upcoming tracks; the app asks for it once Soloist reports a sign-in, so the
+  snapshot has one before the queue first changes.
 - `desktop/internal/spotify` keeps those settings in `musicd-desktop/spotify.json` beside
   `config.json`, written readable by the user only since it holds the Soloist API key and the
   Spotify account's token, and serves them on the proxy under `/desktop/spotify/`, whether or not
@@ -274,9 +276,10 @@ type StreamItem struct {
 - With an account connected, the app shows and controls its playback on any Spotify Connect
   device through a small Web API client of its own (`webapi.go`): `POST
   /desktop/spotify/player/{action}` (play, pause, next, previous, seek, volume, shuffle, repeat)
-  and `POST /desktop/spotify/transfer` (one device id; Spotify takes exactly one). A 401, or a
-  refresh token Spotify refuses, disconnects the account; a 403 means the account lacks Premium
-  or isn't on the developer app's allowlist, unless it names a playback reason such as
+  and `POST /desktop/spotify/transfer` (one device id; Spotify takes exactly one), and `GET
+  /desktop/spotify/queue` answers what is queued after the playing track, fetched from Spotify on
+  each request and never by the poller. A 401, or a refresh token Spotify refuses, disconnects
+  the account; a 403 means the account lacks Premium or isn't on the developer app's allowlist, unless it names a playback reason such as
   `NO_NEXT_TRACK`, which answers 409 as a 404 `NO_ACTIVE_DEVICE` does; a 429 answers 429 with
   Spotify's `Retry-After`. A poller fetches the playback and the devices only while the app asks:
   each `GET /desktop/spotify/state` renews a 10 s lease, the page's, or with `?mode=background`
@@ -294,9 +297,9 @@ type StreamItem struct {
   transfer the devices are fetched once it shows. For 8 s after a command, an empty reading is
   dropped as stale, and so is one of the state from before it once the change has shown: Spotify
   can answer with nothing or the old device for a moment after a transfer. After a 429, from a
-  poll or a command, nothing is fetched and commands answer 429 without calling Spotify until
-  `Retry-After` has passed. A device is marked as the Soloist when a connected Soloist has
-  reported its name and the device has it.
+  poll, a command or the queue, nothing is fetched and commands and the queue answer 429 without
+  calling Spotify until `Retry-After` has passed. A device is marked as the Soloist when a
+  connected Soloist has reported its name and the device has it.
 
 ## Key flows
 

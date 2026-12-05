@@ -116,6 +116,32 @@ func TestRoutesAndMethods(t *testing.T) {
 	}
 }
 
+func TestQueueRoute(t *testing.T) {
+	s, _ := newService(t, Settings{})
+	if r := call(t, s, http.MethodGet, "/desktop/spotify/queue", ""); r.status != http.StatusConflict {
+		t.Errorf("queue without an account: status %d, want 409", r.status)
+	}
+
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"currently_playing": null, "queue": [
+		{"uri": "spotify:track:0000000000000000000001", "name": "Next", "artists": [{"name": "A"}]}]}`))
+	s, _, _ = newConnectedService(t, validToken(), api)
+	r := call(t, s, http.MethodGet, "/desktop/spotify/queue", "")
+	if r.status != http.StatusOK || r.header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("queue: status %d, Cache-Control %q; want 200 and no-store", r.status, r.header.Get("Cache-Control"))
+	}
+	var got queueView
+	decode(t, r, &got)
+	want := queueView{Tracks: []Track{{URI: "spotify:track:0000000000000000000001", Name: "Next", Artists: []string{"A"}}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("queue %+v, want %+v", got, want)
+	}
+
+	api.setHandle(answer(http.StatusNoContent, ""))
+	if r := call(t, s, http.MethodGet, "/desktop/spotify/queue", ""); r.body != "{\"tracks\":[]}\n" {
+		t.Errorf("queue with nothing playing: %q, want an empty list", r.body)
+	}
+}
+
 func TestStateShape(t *testing.T) {
 	s, _ := newService(t, Settings{})
 	r := call(t, s, http.MethodGet, "/desktop/spotify/state", "")
@@ -266,7 +292,8 @@ func nextCommand(t *testing.T, frames <-chan string) string {
 	for {
 		select {
 		case f := <-frames:
-			if strings.Contains(f, soloist.CmdGetAuthState) || strings.Contains(f, soloist.CmdGetState) {
+			if strings.Contains(f, soloist.CmdGetAuthState) || strings.Contains(f, soloist.CmdGetState) ||
+				strings.Contains(f, soloist.CmdGetQueue) {
 				continue
 			}
 			return f

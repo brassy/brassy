@@ -131,6 +131,81 @@ func TestDialAsksForAuthAndState(t *testing.T) {
 	}
 }
 
+func TestSignInAsksForQueue(t *testing.T) {
+	f := newFake(t)
+	c, conn, _ := connect(t, f, time.Now())
+	write(t, conn, `{"type":"auth_state","logged_in":false,"is_active":false,"device_name":"Test speaker"}`)
+	waitFor(t, c, func(s Snapshot) bool { return s.DeviceName == "Test speaker" })
+	write(t, conn, `{"type":"auth_state","logged_in":true,"is_active":false,"device_name":"Test speaker"}`)
+	want := `{"type":"command","command":"get_queue","limit":10}`
+	if got := f.frame(t); got != want {
+		t.Fatalf("frame = %s, want %s", got, want)
+	}
+
+	// Staying signed in asks no more.
+	write(t, conn, `{"type":"device_changed","logged_in":true,"is_active":true}`)
+	waitFor(t, c, func(s Snapshot) bool { return s.Active })
+	select {
+	case got := <-f.frames:
+		t.Errorf("frame %s while staying signed in, want none", got)
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+func TestQueueChangedFillsUpcoming(t *testing.T) {
+	frame := func(s string) Event {
+		t.Helper()
+		e, err := decodeEvent([]byte(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	now := time.UnixMilli(1_000_000)
+	var s state
+	s.apply(Event{Type: EvAuthState, LoggedIn: new(true)}, now)
+	s.apply(frame(`{"type":"queue_changed",
+		"previous":[{"uid":"p1","source":"context","item":{"uri":"spotify:track:0000000000000000000009"}}],
+		"upcoming":[
+			{"uid":"u1","source":"queue","item":{"uri":"spotify:track:0000000000000000000001","entity_type":"track",
+				"decorations":{"identity":{"name":"Next Song"},"playback":{"duration_ms":180000},
+					"creators":[{"entity":{"decorations":{"identity":{"name":"Artist A"}}}}]}}},
+			{"uid":"u2","source":"context"},
+			{"uid":"u3","source":"autoplay","item":{"uri":"spotify:episode:0000000000000000000002",
+				"decorations":{"identity":{"name":"Later Episode"}}}}]}`), now)
+	want := []Track{
+		{URI: "spotify:track:0000000000000000000001", Name: "Next Song", Artists: []string{"Artist A"}, DurationMS: 180000},
+		{URI: "spotify:episode:0000000000000000000002", Name: "Later Episode"},
+	}
+	if got := s.snapshot(now).Upcoming; !reflect.DeepEqual(got, want) {
+		t.Fatalf("upcoming = %+v, want %+v", got, want)
+	}
+
+	// A change replaces the list; an empty one, or one without upcoming, empties it.
+	s.apply(frame(`{"type":"queue_changed","previous":[],"upcoming":[
+		{"uid":"u3","source":"autoplay","item":{"uri":"spotify:episode:0000000000000000000002",
+			"decorations":{"identity":{"name":"Later Episode"}}}}]}`), now)
+	if got := s.snapshot(now).Upcoming; !reflect.DeepEqual(got, want[1:]) {
+		t.Errorf("upcoming after a change = %+v, want %+v", got, want[1:])
+	}
+	s.apply(frame(`{"type":"queue_changed","previous":[],"upcoming":[]}`), now)
+	if got := s.snapshot(now).Upcoming; len(got) != 0 {
+		t.Errorf("upcoming after an empty queue = %+v, want none", got)
+	}
+	s.apply(frame(`{"type":"queue_changed","upcoming":[{"item":{"uri":"spotify:track:0000000000000000000001"}}]}`), now)
+	s.apply(frame(`{"type":"queue_changed","previous":[{"item":{"uri":"spotify:track:0000000000000000000001"}}]}`), now)
+	if got := s.snapshot(now).Upcoming; len(got) != 0 {
+		t.Errorf("upcoming after a frame without it = %+v, want none", got)
+	}
+
+	// Signing out clears it.
+	s.apply(frame(`{"type":"queue_changed","upcoming":[{"item":{"uri":"spotify:track:0000000000000000000001"}}]}`), now)
+	s.apply(Event{Type: EvAuthState, LoggedIn: new(false)}, now)
+	if got := s.snapshot(now).Upcoming; got != nil {
+		t.Errorf("upcoming after signing out = %+v, want none", got)
+	}
+}
+
 func TestDialRejectsBadAddress(t *testing.T) {
 	for _, addr := range []string{"", "ws://127.0.0.1:9090"} {
 		if _, err := Dial(context.Background(), addr); err == nil {
@@ -222,7 +297,6 @@ func TestUnknownFramesAreIgnored(t *testing.T) {
 		`not json`,
 		`{"no":"type"}`,
 		`{"type":"something_new","volume":99}`,
-		`{"type":"queue_changed","previous":[],"upcoming":[]}`,
 		`{"type":"context_changed","context":{"uri":"spotify:playlist:p1"}}`,
 		`{"type":"command_result","command":"pause"}`,
 		`{"type":"error","message":"command requires authentication"}`,
@@ -253,6 +327,7 @@ func TestSendEncoding(t *testing.T) {
 		{Command{Name: CmdSeek, PositionMS: new(int64(30000))}, `{"type":"command","command":"seek","position_ms":30000}`},
 		{Command{Name: CmdSetVolume, Volume: new(0)}, `{"type":"command","command":"set_volume","volume":0}`},
 		{Command{Name: CmdSetShuffle, Enabled: new(false)}, `{"type":"command","command":"set_shuffle","enabled":false}`},
+		{Command{Name: CmdGetQueue, Limit: new(10)}, `{"type":"command","command":"get_queue","limit":10}`},
 	}
 	for _, tc := range cases {
 		if err := c.Send(context.Background(), tc.cmd); err != nil {

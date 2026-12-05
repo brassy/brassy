@@ -184,6 +184,24 @@ func (a *webAPI) Player(ctx context.Context) (*Player, error) {
 	return out, nil
 }
 
+// Queue returns the tracks and episodes queued after the one playing, the next first; none when
+// nothing plays.
+func (a *webAPI) Queue(ctx context.Context) ([]Track, error) {
+	var q struct {
+		Queue []*apiItem `json:"queue"`
+	}
+	if _, err := a.do(ctx, http.MethodGet, "/me/player/queue", url.Values{"additional_types": {"track,episode"}}, nil, &q); err != nil {
+		return nil, err
+	}
+	out := []Track{}
+	for _, it := range q.Queue {
+		if it != nil {
+			out = append(out, *it.track())
+		}
+	}
+	return out, nil
+}
+
 func (it *apiItem) track() *Track {
 	t := &Track{URI: it.URI, Name: it.Name, DurationMS: it.DurationMS, URL: openURL(it.ExternalURLs["spotify"])}
 	for _, a := range it.Artists {

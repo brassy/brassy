@@ -147,6 +147,43 @@ func TestEpisodeAndForeignLink(t *testing.T) {
 	}
 }
 
+func TestQueueDecodesTracksAndEpisodes(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{
+		"currently_playing": {"uri": "spotify:track:0000000000000000000000", "name": "Now"},
+		"queue": [
+			{"uri": "spotify:track:0000000000000000000001", "name": "Next", "duration_ms": 200000,
+				"external_urls": {"spotify": "https://open.spotify.com/track/0000000000000000000001"},
+				"artists": [{"name": "A"}],
+				"album": {"name": "Album", "images": [{"url": "https://i.scdn.co/image/big"}]}},
+			null,
+			{"uri": "spotify:episode:0000000000000000000002", "name": "Episode", "duration_ms": 60000,
+				"show": {"name": "Show"}, "images": [{"url": "https://i.scdn.co/image/ep"}]}
+		]}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	got, err := mustAPI(t, s).Queue(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Track{
+		{URI: "spotify:track:0000000000000000000001", Name: "Next", Artists: []string{"A"}, Album: "Album",
+			CoverURL: "https://i.scdn.co/image/big", DurationMS: 200000, URL: "https://open.spotify.com/track/0000000000000000000001"},
+		{URI: "spotify:episode:0000000000000000000002", Name: "Episode", Artists: []string{"Show"}, Album: "Show",
+			CoverURL: "https://i.scdn.co/image/ep", DurationMS: 60000},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("queue %+v\nwant %+v", got, want)
+	}
+	if r := api.seen()[0]; r.method != http.MethodGet || r.path != "/v1/me/player/queue" || r.query != "additional_types=track%2Cepisode" {
+		t.Errorf("request %+v, want GET /v1/me/player/queue for tracks and episodes", r)
+	}
+
+	// Nothing playing is an empty queue, not an error.
+	api.setHandle(answer(http.StatusNoContent, ""))
+	if got, err := mustAPI(t, s).Queue(context.Background()); err != nil || got == nil || len(got) != 0 {
+		t.Errorf("queue with nothing playing: %+v, %v; want an empty list", got, err)
+	}
+}
+
 func TestPlayerDeviceRestrictedWithoutVolume(t *testing.T) {
 	api := newFakeSpotify(t, answer(http.StatusOK, `{
 		"device": {"id": "dev-1", "name": "Car", "type": "Automobile", "volume_percent": 50,
@@ -276,6 +313,45 @@ func TestRateLimitSaysRetryAfter(t *testing.T) {
 	}
 	if got := retryAfter("soon"); got != defaultRetryAfter {
 		t.Errorf("unreadable Retry-After: %s, want %s", got, defaultRetryAfter)
+	}
+}
+
+func TestQueueUnauthorizedDropsTheToken(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusUnauthorized, `{"error":{"status":401,"message":"The access token expired"}}`))
+	s, path, _ := newConnectedService(t, validToken(), api)
+	if _, err := mustAPI(t, s).Queue(context.Background()); !errors.Is(err, ErrDisconnected) {
+		t.Fatalf("queue: %v, want ErrDisconnected", err)
+	}
+	if got := load(t, path).Account.Token; got != nil {
+		t.Errorf("saved token %+v, want none", got)
+	}
+	if r := call(t, s, http.MethodGet, "/desktop/spotify/queue", ""); r.status != http.StatusConflict {
+		t.Errorf("GET queue after the token was dropped: status %d, want 409", r.status)
+	}
+}
+
+func TestQueueRateLimit(t *testing.T) {
+	api := newFakeSpotify(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "3")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	s, _, _ := newConnectedService(t, validToken(), api)
+	var rl *RateLimitError
+	if _, err := mustAPI(t, s).Queue(context.Background()); !errors.As(err, &rl) || rl.RetryAfter != 3*time.Second {
+		t.Errorf("queue: %v, want a RateLimitError of 3s", err)
+	}
+	r := call(t, s, http.MethodGet, "/desktop/spotify/queue", "")
+	if r.status != http.StatusTooManyRequests || r.header.Get("Retry-After") != "3" {
+		t.Errorf("GET queue: status %d, Retry-After %q; want 429 and 3", r.status, r.header.Get("Retry-After"))
+	}
+	// Within the wait, the queue is answered without calling Spotify.
+	before := len(api.seen())
+	r = call(t, s, http.MethodGet, "/desktop/spotify/queue", "")
+	if r.status != http.StatusTooManyRequests || r.header.Get("Retry-After") == "" {
+		t.Errorf("GET queue while waiting: status %d, Retry-After %q; want 429 with a wait", r.status, r.header.Get("Retry-After"))
+	}
+	if n := len(api.seen()) - before; n != 0 {
+		t.Errorf("%d requests while waiting, want none", n)
 	}
 }
 

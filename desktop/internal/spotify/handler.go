@@ -24,7 +24,7 @@ const (
 	maxBody = 16 << 10
 	// sendTimeout bounds a command sent to Soloist.
 	sendTimeout = 5 * time.Second
-	// commandTimeout bounds a player command sent to the Web API.
+	// commandTimeout bounds a player command, or a queue request, sent to the Web API.
 	commandTimeout = 10 * time.Second
 )
 
@@ -92,6 +92,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("DELETE /desktop/spotify/account", s.serveDisconnect)
 	s.mux.HandleFunc("POST /desktop/spotify/player/{action}", s.servePlayer)
 	s.mux.HandleFunc("POST /desktop/spotify/transfer", s.serveTransfer)
+	s.mux.HandleFunc("GET /desktop/spotify/queue", s.serveQueue)
 	s.mu.Lock()
 	s.restartLocked()
 	s.mu.Unlock()
@@ -354,12 +355,45 @@ func (s *Service) runWebAPI(w http.ResponseWriter, r *http.Request, target strin
 		defer cancel()
 		err = f(ctx, api)
 	}
+	if err != nil {
+		s.webAPIError(w, r, err, "Spotify didn't take the command")
+		return
+	}
+	s.poll.refresh(before, target)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// queueView is GET /desktop/spotify/queue.
+type queueView struct {
+	Tracks []Track `json:"tracks"`
+}
+
+// serveQueue answers what is queued after the track playing on the account, fetched from the
+// Web API on each request, with runWebAPI's errors.
+func (s *Service) serveQueue(w http.ResponseWriter, r *http.Request) {
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return
+	}
+	api, _, err := s.webAPI()
+	var tracks []Track
+	if err == nil {
+		ctx, cancel := context.WithTimeout(r.Context(), commandTimeout)
+		defer cancel()
+		tracks, err = api.Queue(ctx)
+	}
+	if err != nil {
+		s.webAPIError(w, r, err, "Spotify didn't send the queue")
+		return
+	}
+	writeJSON(w, http.StatusOK, queueView{Tracks: tracks})
+}
+
+// webAPIError answers a failed Web API call as runWebAPI says; failed is the 502's message.
+func (s *Service) webAPIError(w http.ResponseWriter, r *http.Request, err error, failed string) {
 	var rl *RateLimitError
 	var pe *PlayerError
 	switch {
-	case err == nil:
-		s.poll.refresh(before, target)
-		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, ErrDisconnected):
 		http.Error(w, "not connected", http.StatusConflict)
 	case errors.Is(err, ErrForbidden):
@@ -370,8 +404,8 @@ func (s *Service) runWebAPI(w http.ResponseWriter, r *http.Request, target strin
 	case errors.As(err, &pe):
 		http.Error(w, pe.Error(), http.StatusConflict)
 	default:
-		log.Warn().Err(err).Str("path", r.URL.Path).Msg("spotify: Web API command")
-		http.Error(w, "Spotify didn't take the command", http.StatusBadGateway)
+		log.Warn().Err(err).Str("path", r.URL.Path).Msg("spotify: Web API call")
+		http.Error(w, failed, http.StatusBadGateway)
 	}
 }
 

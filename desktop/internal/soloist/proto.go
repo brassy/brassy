@@ -4,14 +4,16 @@
 // The frames follow Spotify's published reference
 // (https://developer.spotify.com/documentation/soloist/reference/websocket-api) and are not yet
 // checked against a real binary, so decoding is tolerant: numbers decode as float64, missing
-// fields leave the snapshot as it was, and frames of an unknown type are ignored. The exception is
-// playback_state, a full snapshot: there a missing item means nothing is loaded.
+// fields leave the snapshot as it was, and frames of an unknown type are ignored. The exceptions
+// are full snapshots: a playback_state without an item means nothing is loaded, and a
+// queue_changed without upcoming entries means nothing is queued.
 package soloist
 
 import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 	"time"
 )
 
@@ -58,6 +60,8 @@ type Command struct {
 	PositionMS *int64
 	Volume     *int
 	Enabled    *bool
+	// Limit caps the entries a get_queue answers with; 0 asks for all of them.
+	Limit *int
 }
 
 // errNoCommand is returned for a Command without a name.
@@ -75,7 +79,8 @@ func (c Command) MarshalJSON() ([]byte, error) {
 		PositionMS *int64 `json:"position_ms,omitempty"`
 		Volume     *int   `json:"volume,omitempty"`
 		Enabled    *bool  `json:"enabled,omitempty"`
-	}{"command", c.Name, c.URI, c.PositionMS, c.Volume, c.Enabled})
+		Limit      *int   `json:"limit,omitempty"`
+	}{"command", c.Name, c.URI, c.PositionMS, c.Volume, c.Enabled, c.Limit})
 }
 
 // Event is one frame from Soloist. Which fields are set depends on Type; Raw keeps the whole
@@ -90,11 +95,22 @@ type Event struct {
 	Position   *Position `json:"position"`
 	Volume     *float64  `json:"volume"`
 	Options    *Options  `json:"options"`
+	// Previous and Upcoming are a queue_changed's entries: the most recently played first, and
+	// the next to play first.
+	Previous []QueueEntry `json:"previous"`
+	Upcoming []QueueEntry `json:"upcoming"`
 	// Command is the accepted command in a command_result.
 	Command string `json:"command"`
 	// Message says what went wrong in an error.
 	Message string          `json:"message"`
 	Raw     json.RawMessage `json:"-"`
+}
+
+// QueueEntry is one entry of the queue; Source is context, queue or autoplay.
+type QueueEntry struct {
+	UID    string  `json:"uid"`
+	Source string  `json:"source"`
+	Item   *Entity `json:"item"`
 }
 
 // Entity is Soloist's envelope for tracks, episodes, albums, artists and contexts.
@@ -182,6 +198,8 @@ type Snapshot struct {
 	Shuffle       bool   `json:"shuffle"`
 	RepeatContext bool   `json:"repeatContext"`
 	RepeatTrack   bool   `json:"repeatTrack"`
+	// Upcoming is the queue after the track, the next first, as far as Soloist reported it.
+	Upcoming []Track `json:"upcoming"`
 }
 
 // state is the snapshot plus the position anchor it is extrapolated from.
@@ -241,6 +259,13 @@ func (s *state) apply(e Event, now time.Time) {
 		if e.Position != nil {
 			s.setPosition(*e.Position, now)
 		}
+	case EvQueueChanged:
+		s.snap.Upcoming = nil
+		for _, q := range e.Upcoming {
+			if t := trackOf(q.Item); t != nil {
+				s.snap.Upcoming = append(s.snap.Upcoming, *t)
+			}
+		}
 	}
 }
 
@@ -291,6 +316,7 @@ func (s *state) snapshot(now time.Time) Snapshot {
 		t.Artists = append([]string(nil), t.Artists...)
 		snap.Track = &t
 	}
+	snap.Upcoming = slices.Clone(snap.Upcoming)
 	return snap
 }
 

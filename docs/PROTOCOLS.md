@@ -589,18 +589,24 @@ to verify against a real binary**.
 - **Frames:** JSON text frames. A command is `{"type":"command","command":"<name>", …}` with its
   parameters at the top level. An event is `{"type":"<event>", …}`, also with its fields at the top
   level.
-- **Commands used:** `get_auth_state` and `get_state` on connect; `play` (optional `uri`), `pause`,
-  `skip_next`, `skip_prev`, `seek` (`position_ms`), `set_volume` (`volume`, 0–100), `set_shuffle`,
-  `set_repeat_context` and `set_repeat_track` (`enabled`), `add_to_queue` (`uri`), `activate` and
-  `deactivate`. An accepted command gets a `command_result`; the state change follows as events.
+- **Commands used:** `get_auth_state` and `get_state` on connect; `get_queue` (`limit` 10) once
+  `auth_state` reports a sign-in, answered with a `queue_changed` and no `command_result`; `play`
+  (optional `uri`), `pause`, `skip_next`, `skip_prev`, `seek` (`position_ms`), `set_volume`
+  (`volume`, 0–100), `set_shuffle`, `set_repeat_context` and `set_repeat_track` (`enabled`),
+  `add_to_queue` (`uri`), `activate` and `deactivate`. An accepted command gets a
+  `command_result`; the state change follows as events.
 - **Events applied to the app's snapshot:** `auth_state` (`logged_in`, `is_active`, `device_name`),
   `device_changed`, `playback_state` (the full snapshot), `track_changed`, `playback_changed`
   (`status`: `idle`, `playing`, `paused` or `buffering`), `volume_changed`, `options_changed`
-  (`shuffle`, `repeat`: `off`, `context` or `track`) and `position_sync`.
+  (`shuffle`, `repeat`: `off`, `context` or `track`), `position_sync` and `queue_changed`
+  (`previous[]` and `upcoming[]` of `{uid, source, item}`, where `source` is `context`, `queue` or
+  `autoplay`; the app keeps the items of `upcoming`, the next first, and skips entries without
+  one). A broadcast `queue_changed` holds at most 10 entries.
 - **Position:** an anchor, `position_ms` at `timestamp_ms` (Unix ms on Soloist's clock) moving at
   `speed`. The app extrapolates from it, so a Soloist on another host needs a synced clock.
-- **Ignored:** `context_changed`, `queue_changed` and `command_result`. An `error` (`message`) is
-  logged; the connection stays open after one. Frames of unknown types are logged at debug level.
+- **Ignored:** `context_changed` and `command_result`. An `error` (`message`) is logged; the
+  connection stays open after one. Frames of unknown types are logged at debug level, and so are
+  whole `playback_state`, `track_changed` and `queue_changed` frames.
 - **Metadata:** tracks carry `uri` and `decorations`: `identity.name`, `visual_identity.cover[]`
   (`url`, `size`), `parent.entity` (the album), `creators[]` (the artists) and
   `playback.duration_ms`.

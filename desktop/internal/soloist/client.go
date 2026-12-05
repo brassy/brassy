@@ -19,6 +19,9 @@ const (
 	// readLimit is the largest frame accepted. A queue_changed for a long queue can exceed
 	// the library's 32 KiB default.
 	readLimit = 1 << 20
+	// queueLimit is how many upcoming entries get_queue asks for: as many as Soloist pushes in
+	// a queue_changed, so the list doesn't shrink at the first change.
+	queueLimit = 10
 )
 
 // Client is one WebSocket connection to Soloist. It keeps a snapshot of what Soloist reported.
@@ -34,9 +37,9 @@ type Client struct {
 	err  error
 }
 
-// Dial connects to Soloist at addr (host:port) and asks for its auth and playback state. The
-// connection stays open until ctx is cancelled, which closes it cleanly, or until Soloist closes
-// it; Done tells when either happened.
+// Dial connects to Soloist at addr (host:port) and asks for its auth and playback state, and for
+// the queue once Soloist reports a sign-in. The connection stays open until ctx is cancelled,
+// which closes it cleanly, or until Soloist closes it; Done tells when either happened.
 func Dial(ctx context.Context, addr string) (*Client, error) {
 	return dial(ctx, addr, time.Now)
 }
@@ -132,15 +135,32 @@ func (c *Client) handle(data []byte) {
 		return
 	}
 	switch e.Type {
+	case EvPlaybackState, EvTrackChanged, EvQueueChanged:
+		log.Debug().RawJSON("frame", e.Raw).Str("type", e.Type).Msg("soloist: frame")
+	}
+	switch e.Type {
 	case EvAuthState, EvDeviceChanged, EvPlaybackState, EvTrackChanged, EvPlaybackChanged,
-		EvVolumeChanged, EvOptionsChanged, EvPositionSync:
+		EvVolumeChanged, EvOptionsChanged, EvPositionSync, EvQueueChanged:
 		c.mu.Lock()
+		wasIn := c.state.snap.LoggedIn
 		c.state.apply(e, c.now())
+		loggedIn := !wasIn && c.state.snap.LoggedIn
 		c.mu.Unlock()
-	case EvContextChanged, EvQueueChanged, EvCommandResult:
+		if loggedIn {
+			c.askForQueue()
+		}
+	case EvContextChanged, EvCommandResult:
 	case EvError:
 		log.Warn().Str("message", e.Message).Msg("soloist: command refused")
 	default:
 		log.Debug().RawJSON("frame", e.Raw).Msg("soloist: ignoring unknown event")
+	}
+}
+
+// askForQueue asks for the queue once Soloist reports a sign-in, which get_queue needs, so the
+// snapshot has one before the queue first changes.
+func (c *Client) askForQueue() {
+	if err := c.Send(c.ctx, Command{Name: CmdGetQueue, Limit: new(queueLimit)}); err != nil {
+		log.Debug().Err(err).Msg("soloist: asking for the queue")
 	}
 }
