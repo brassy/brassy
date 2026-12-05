@@ -439,9 +439,14 @@ func (p *Player) SetNext(_ context.Context, item *playback.StreamItem) error {
 // clears one that is still waiting for the decoder.
 
 // sendNext sends the next track once the current one is fully decoded, so the
-// player starts it right after the current one (gapless).
+// player starts it right after the current one (gapless). While another input owns
+// the player it sends nothing, as a next stream would take the player back.
 func (p *Player) sendNext() error {
 	p.mu.Lock()
+	if p.otherSource != "" {
+		p.mu.Unlock()
+		return nil
+	}
 	if p.cont != nil && p.nextSent == nil {
 		cont, f := p.cont, p.contFrame
 		p.cont, p.contFrame = nil, nil
@@ -623,8 +628,6 @@ func (p *Player) handleStat(s *Stat) {
 			p.elapsed = time.Duration(s.ElapsedMS) * time.Millisecond
 		}
 	}
-	// While another input owns the player, a next stream would take it back.
-	sendNext = sendNext && p.otherSource == ""
 	p.mu.Unlock()
 	if checkInput {
 		go p.checkInput()

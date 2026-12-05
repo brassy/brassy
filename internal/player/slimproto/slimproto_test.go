@@ -951,6 +951,42 @@ func TestOtherInputDetaches(t *testing.T) {
 	}
 }
 
+// A next track set while another input owns the player waits: sending it would take
+// the player back, even before the session has seen the player detach.
+func TestSetNextWaitsWhileAnotherInputOwns(t *testing.T) {
+	conn, peer := net.Pipe()
+	defer conn.Close()
+	defer peer.Close()
+	sent := make(chan struct{}, 4)
+	go func() {
+		buf := make([]byte, 256)
+		for {
+			if _, err := peer.Read(buf); err != nil {
+				return
+			}
+			sent <- struct{}{}
+		}
+	}()
+	p := &Player{conn: conn, log: zerolog.Nop(), volume: 100, status: make(chan playback.PlayerStatus, 8),
+		hello: &Hello{Codecs: []string{"flc"}}, cur: &track{}, started: true, decoded: true,
+		otherSource: "Spotify Connect"}
+	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/2?s=tok", MIME: "audio/flac", Codec: "flac",
+		Duration: time.Minute}
+	if err := p.SetNext(context.Background(), &item); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-sent:
+		t.Fatal("next track sent while another input owns the player")
+	case <-time.After(100 * time.Millisecond):
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.nextSent != nil || p.next == nil {
+		t.Errorf("next track not kept waiting: sent %v, next %v", p.nextSent, p.next)
+	}
+}
+
 // A reading taken while a new stream was sent describes the old one, and is dropped.
 func TestOtherInputReadAcrossAStart(t *testing.T) {
 	p := &Player{log: zerolog.Nop(), status: make(chan playback.PlayerStatus, 8),
