@@ -597,11 +597,11 @@ to verify against a real binary**.
 - **Launching:** `-n` (device name) and `-k` (API key) are required. The app also passes `-D` (data
   dir), `-C` (cache dir), `-v` and `-w 127.0.0.1:0`, and `-i` (initial volume, 0–100) with the last
   volume the launched Soloist reported (`volume_changed` or `playback_state`), since without it
-  Soloist starts at the system's volume and keeps none between runs. With port 0, Soloist writes its
-  address and port to `ws.addr` and `ws.port` in the data dir and removes them on shutdown. Exit
-  code 10 means the build has expired (builds expire 90 days after they are built); 1 covers other
-  failures, such as a data dir already in use. The API key goes in argv, where other local users can
-  see it with `ps`.
+  Soloist starts at the system's volume and keeps none between runs (`-i` seen working in Soloist
+  2.0.0.1). With port 0, Soloist writes its address and port to `ws.addr` and `ws.port` in the data
+  dir and removes them on shutdown. Exit code 10 means the build has expired (builds expire 90 days
+  after they are built); 1 covers other failures, such as a data dir already in use. The API key
+  goes in argv, where other local users can see it with `ps`.
 - **No security:** the WebSocket has no authentication, no Origin check and no TLS. Anyone who can
   reach its address can control the receiver.
 - **Frames:** JSON text frames. A command is `{"type":"command","command":"<name>", …}` with its
@@ -648,7 +648,8 @@ to verify against a real binary**.
   its clearing, carries over to the next connection to the same process, such as a redial, and a
   block logged while none is open goes to the next one; a relaunched Soloist starts without one. A
   connected Soloist's log is out of reach, so it has no format. The log text is undocumented, seen
-  in Soloist 2.0.0.1 with Lossless on and off, and is **to verify** on later releases.
+  in Soloist 2.0.0.1 with Lossless on and off and across a gapless track change, and is **to
+  verify** on later releases.
 - **Setting the quality:** no Soloist flag or command and no Web API field sets the streaming
   quality (Spotify's docs as of 2026-12). Soloist follows the quality set for it in the Spotify app,
   as its log shows (seen in Soloist 2.0.0.1).
