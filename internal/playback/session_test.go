@@ -1758,6 +1758,42 @@ func TestContinueOnReturnOnlyIfPlayingWhenGone(t *testing.T) {
 	}
 }
 
+// A Stop made after a player came back, but before its first report, holds: the
+// leftover "playing" report that follows does not load the entry again.
+func TestStopAfterReturnIsNotUndoneByLeftoverPlayback(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 3)
+	defer h.stop()
+	ctx := context.Background()
+	p := newFake("slimproto:stopped", true)
+	s := h.session(p)
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	started(t, s, p, cur)
+	h.reg.Offline(p.id, p)
+	waitFor(t, "the player went away", func() bool { return !s.Snapshot().Online })
+
+	p2 := newFake("slimproto:stopped", true)
+	p2.startAt = true
+	h.reg.Online(ctx, p2)
+	waitFor(t, "the player came back", func() bool { return s.Snapshot().Online })
+	if err := s.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	p2.status <- PlayerStatus{State: StatePlaying, Position: 30 * time.Second, Volume: -1}
+	sync_(t, s)
+	time.Sleep(100 * time.Millisecond) // a load would have been made by now
+	for _, c := range p2.Calls() {
+		if c != "stop" {
+			t.Fatalf("the stop was undone: %v", p2.Calls())
+		}
+	}
+	if st := s.Snapshot().State; st != StateStopped {
+		t.Errorf("state = %s, want stopped", st)
+	}
+}
+
 // After a restart that continued playback, a later return of the player does not
 // continue it again: the session being playing when musicd stopped holds for the
 // return after the restart only.
