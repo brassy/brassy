@@ -454,8 +454,9 @@ answers discovery and accepts players on UDP and TCP 3483.
   fetching was cut. When it reconnects still playing (buffered output and an elapsed time that
   moves across two reports), the driver reports it playing with no URI, and the restored session
   loads its current entry again at that position (or at the persisted one, if the elapsed time
-  is more than 5 s behind it). It does so only if the session was playing when musicd stopped
-  (`session.playing`): a WiiM reports playing after it reconnects even when it had been paused.
+  is more than 5 s behind it). It does so only if the session was playing when the player went
+  away, offline or because musicd stopped (`session.playing`), and only on that return: a WiiM
+  reports playing after it reconnects even when it had been paused, or when Spotify plays on it.
   An elapsed time past the end of the entry is ignored: a WiiM left
   idle at the end of its queue can report one. The driver does not restart the player. The stream handler
   records how far each stream got (track, end offset, finished or not) for the player at that

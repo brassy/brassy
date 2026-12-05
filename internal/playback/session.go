@@ -171,13 +171,15 @@ type Session struct {
 	staleOrphan bool
 	scrobbled   bool
 	lastPersist time.Time
-	// savedPlaying is whether the last saved state was playing; restoredPlaying is
-	// whether the session was playing when musicd last stopped. playingWhenGone is
+	// savedPlaying is whether the last saved state was playing. playingWhenGone is
 	// whether it was playing when its player went away (offline, or not yet back
 	// after a restart): that is saved as playing, since the user did not pause it.
-	savedPlaying, restoredPlaying, playingWhenGone bool
-	dirtyQueue                                     bool
-	dirtyState                                     bool
+	// resumeOnReturn is playingWhenGone as it was when the player came back: whether
+	// playback the player reports then, left over from before, is continued. It
+	// holds for that return only.
+	savedPlaying, playingWhenGone, resumeOnReturn bool
+	dirtyQueue                                    bool
+	dirtyState                                    bool
 }
 
 func newSession(svc *Service, id string) *Session {
@@ -289,7 +291,8 @@ func (s *Session) attach(p Player) {
 	s.player = p
 	s.statusCh = nil
 	if p != nil {
-		s.playingWhenGone = false
+		s.resumeOnReturn, s.playingWhenGone = s.playingWhenGone, false
+		s.staleOrphan = false
 		s.statusCh = p.Status()
 		s.detached, s.ext = false, nil
 		s.lastErr = ""
@@ -398,17 +401,20 @@ func (s *Session) handleStatus(st PlayerStatus) {
 			}
 			return
 		}
-		// A session that was not playing when musicd stopped is not started again:
-		// a player that went silent when its stream was cut (a WiiM) still reports
-		// playing, with its elapsed time running on. Play starts it from the saved
-		// position.
-		if !s.restoredPlaying {
+		// A session that was not playing when its player went away (offline, or
+		// musicd stopped) is not started again: a player that went silent when its
+		// stream was cut (a WiiM) still reports playing, with its elapsed time running
+		// on, and so does a WiiM whose Squeezelite client reconnects while Spotify
+		// plays on it, which a start of ours would take back. Play starts it from the
+		// saved position.
+		if !s.resumeOnReturn {
 			if !s.staleOrphan {
-				s.log.Debug().Msg("player reports playing, but the session was not playing before the restart; not continuing it")
+				s.log.Debug().Msg("player reports playing, but the session was not playing when it went away; not continuing it")
 				s.staleOrphan = true
 			}
 			return
 		}
+		s.resumeOnReturn = false
 		pos := st.Position
 		if s.pos > pos+resumeSlack {
 			pos = s.pos
@@ -874,6 +880,7 @@ func (s *Session) loadAt(pos int, autoplay bool, startAt time.Duration) error {
 	s.pendingSeek = false
 	s.scrobbled = false
 	s.detached, s.ext = false, nil
+	s.resumeOnReturn = false
 	s.lastErr = ""
 	s.expectStop = false
 	s.state = StateLoading
@@ -1823,7 +1830,7 @@ func (s *Session) restore(st persistedState, queue []QueueItem) {
 	}
 	s.shuffle = st.shuffle
 	s.repeat = st.repeat
-	s.restoredPlaying, s.savedPlaying, s.playingWhenGone = st.playing, st.playing, st.playing
+	s.savedPlaying, s.playingWhenGone = st.playing, st.playing
 	if s.repeat == "" {
 		s.repeat = RepeatOff
 	}
