@@ -471,6 +471,23 @@ func TestContextRateLimitHoldsOff(t *testing.T) {
 	}
 }
 
+// A failed fetch names the list the page asked for, which shows the message as it is.
+func TestContextFailureNamesTheList(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusInternalServerError, `{"error":{"status":500,"message":"Server error"}}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	for _, tc := range []struct{ uri, want string }{
+		{"spotify:album:0000000000000000000001", "Spotify didn't send the album"},
+		{"spotify:playlist:0000000000000000000002", "Spotify didn't send the playlist"},
+		{"spotify:artist:0000000000000000000005", "Spotify didn't send the artist"},
+		{"spotify:user:user-1:collection", "Spotify didn't send Liked Songs"},
+	} {
+		r := call(t, s, http.MethodGet, "/desktop/spotify/context?uri="+url.QueryEscape(tc.uri), "")
+		if r.status != http.StatusBadGateway || strings.TrimSpace(r.body) != tc.want {
+			t.Errorf("%s: status %d, body %q; want 502 and %q", tc.uri, r.status, r.body, tc.want)
+		}
+	}
+}
+
 func TestContextWithoutAccount(t *testing.T) {
 	s, _ := newService(t, Settings{})
 	if r := call(t, s, http.MethodGet, "/desktop/spotify/context?uri=spotify:album:0000000000000000000001", ""); r.status != http.StatusConflict {

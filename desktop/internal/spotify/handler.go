@@ -454,6 +454,14 @@ type contextRef struct {
 	kind, id string
 }
 
+// name is how a failure message names the list: the page shows that message as it is.
+func (c contextRef) name() string {
+	if c.kind == "collection" {
+		return "Liked Songs"
+	}
+	return "the " + c.kind
+}
+
 // parseContextURI reads spotify:album:<id>, spotify:playlist:<id>, spotify:artist:<id> and Liked
 // Songs as spotify:user:<id>:collection; ids are base62.
 func parseContextURI(uri string) (contextRef, bool) {
@@ -511,7 +519,7 @@ func (s *Service) serveContext(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		s.webAPIError(w, r, err, "Spotify didn't send the album or playlist")
+		s.webAPIError(w, r, err, "Spotify didn't send "+ref.name())
 		return
 	}
 	if ref.kind == "collection" {
