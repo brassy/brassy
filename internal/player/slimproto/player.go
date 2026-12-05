@@ -104,8 +104,10 @@ type Player struct {
 	otherInput  func(ctx context.Context) (string, error)
 	otherSource string
 	// inputChecked is set once a reading succeeded on this connection, and inputBusy
-	// while one is out.
+	// while one is out. inputTried is when the last reading started, so leftover
+	// playback retries a failing one every inputEvery, not on every report.
 	inputChecked, inputBusy bool
+	inputTried              time.Time
 
 	status chan playback.PlayerStatus
 	done   chan struct{}
@@ -609,7 +611,7 @@ func (p *Player) handleStat(s *Stat) {
 			// A WiiM's Squeezelite client that reconnects while Spotify Connect plays
 			// on it reports playing too: not ours until its input says so, as a start
 			// of ours would take the WiiM back.
-			checkInput = !p.inputChecked
+			checkInput = !p.inputChecked && time.Since(p.inputTried) >= inputEvery
 		case p.orphanSeen:
 			// Elapsed time that moves means playing; it stands still while paused.
 			p.orphan, p.orphanPaused = true, el == p.orphanElapsed
@@ -675,7 +677,7 @@ func (p *Player) checkInput() {
 	due := p.otherInput != nil && !p.inputBusy && (ours || leftover)
 	sent := p.sentAt
 	if due {
-		p.inputBusy = true
+		p.inputBusy, p.inputTried = true, time.Now()
 	}
 	p.mu.Unlock()
 	if !due {

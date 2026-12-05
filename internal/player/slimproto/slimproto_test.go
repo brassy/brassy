@@ -1054,6 +1054,72 @@ func TestLeftoverPlaybackWaitsForTheInput(t *testing.T) {
 	}
 }
 
+// A failed reading of a leftover player's input, started by a report or by the
+// watchInput ticker, is retried every inputEvery, not on each of the reports that come
+// about once a second.
+func TestLeftoverInputReadBacksOff(t *testing.T) {
+	read := make(chan struct{}, 16)
+	p := &Player{log: zerolog.Nop(), volume: 100, status: make(chan playback.PlayerStatus, 16),
+		otherInput: func(context.Context) (string, error) {
+			read <- struct{}{}
+			return "", errors.New("unreachable")
+		}}
+	leftover := func(el uint32) {
+		p.handleStat(&Stat{Event: "STMt", OutputFullness: 1, BufferFullness: 0xFFFFFFFF, ElapsedMS: el})
+	}
+	waitRead := func() {
+		t.Helper()
+		select {
+		case <-read:
+		case <-time.After(time.Second):
+			t.Fatal("the input was not read")
+		}
+	}
+	leftover(1000)
+	leftover(2000)
+	waitRead()
+	// idle lets a failed reading finish, so inputBusy does not hold back a new one.
+	idle := func() {
+		deadline := time.Now().Add(time.Second)
+		for {
+			p.mu.Lock()
+			busy := p.inputBusy
+			p.mu.Unlock()
+			if !busy || time.Now().After(deadline) {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	reports := func(from uint32) {
+		t.Helper()
+		for el := from; el < from+5000; el += 1000 {
+			idle()
+			leftover(el)
+		}
+		select {
+		case <-read:
+			t.Fatal("a failed reading retried on the next report")
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	reports(3000)
+	p.mu.Lock()
+	p.inputTried = time.Now().Add(-inputEvery)
+	p.mu.Unlock()
+	leftover(8000)
+	waitRead()
+
+	// A reading of the ticker's counts too.
+	idle()
+	p.mu.Lock()
+	p.inputTried = time.Now().Add(-inputEvery)
+	p.mu.Unlock()
+	p.checkInput()
+	waitRead()
+	reports(9000)
+}
+
 func drainStatus(p *Player) []playback.PlayerStatus {
 	var out []playback.PlayerStatus
 	for len(p.status) > 0 {

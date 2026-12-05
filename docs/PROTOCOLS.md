@@ -449,7 +449,8 @@ answers discovery and accepts players on UDP and TCP 3483.
   which would take the WiiM back. A start of ours ends it: the WiiM switches to Squeezelite by
   itself when it gets one. The client also drops off and reconnects while Spotify plays, then
   reports playing as after a restart; so a WiiM's leftover playback is reported only once its
-  input mode has been read and is not another source, and otherwise as detached.
+  input mode has been read and is not another source, and otherwise as detached. A read that
+  fails is tried again 5 s later, not on each of the client's reports.
 - **Restarts:** a player plays on from its buffer while musicd is down, but the stream it was
   fetching was cut. When it reconnects still playing (buffered output and an elapsed time that
   moves across two reports), the driver reports it playing with no URI, and the restored session
