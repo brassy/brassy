@@ -58,7 +58,8 @@ and hands the bar to musicd. Picking the device Spotify plays on only hands the 
 picking another one transfers playback there, then pauses musicd and hands the bar to Spotify,
 and a failed transfer changes neither. Starts and moves of musicd pause Spotify only once they
 succeeded, and a failed move gives the bar back. The choice holds until the next start, which
-takes the bar as before.
+takes the bar as before. While the bar shows Spotify, musicd's selected player carries the note
+"musicd plays here" instead of a mark, since a musicd start plays there.
 
 On mobile (under 768 px), the sidebar becomes a bottom tab bar (Home, Albums, Artists, Search and
 More, which opens a panel with the other sections, Devices and Settings), and the now-playing bar

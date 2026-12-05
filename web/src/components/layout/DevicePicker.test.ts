@@ -176,6 +176,61 @@ describe('DevicePicker', () => {
     w.unmount();
   });
 
+  describe("the note on musicd's selected player", () => {
+    const setup = (select: string | null, online = true) => {
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const devices = useDevicesStore();
+      const net = device('slimproto:a', 'Kitchen') as unknown as Record<string, unknown>;
+      net.online = online;
+      devices.setAll([net as never]);
+      if (select) devices.select(select);
+      useSpotifyStore().state = spotifyState({ devices: [sd('sp-1', 'Living room')] });
+      return { devices, source: useSourceStore() };
+    };
+
+    it('says musicd plays on the selected network player while the bar shows Spotify', async () => {
+      setup('slimproto:a');
+      const w = await openPicker();
+      const rows = w.findAll('[role="option"]:not([data-spotify-device])');
+      const kitchen = rows.find((r) => r.text().includes('Kitchen'))!;
+      expect(kitchen.text()).toContain('musicd plays here');
+      expect(kitchen.attributes('aria-selected')).toBe('false');
+      expect(w.findAll('[aria-selected="true"]')).toHaveLength(1);
+      expect(w.get('[data-spotify-device="sp-1"]').attributes('aria-selected')).toBe('true');
+      w.unmount();
+    });
+
+    it("puts the note on the local row when that is musicd's player", async () => {
+      const { devices } = setup(null);
+      devices.select(devices.localId);
+      const w = await openPicker();
+      const local = w.findAll('[role="option"]')[0]!;
+      expect(local.text()).toContain(devices.localLabel);
+      expect(local.text()).toContain('musicd plays here');
+      const kitchen = w.findAll('[role="option"]').find((r) => r.text().includes('Kitchen'))!;
+      expect(kitchen.text()).not.toContain('musicd plays here');
+      w.unmount();
+    });
+
+    it('shows no note while the bar is on musicd', async () => {
+      const { source } = setup('slimproto:a');
+      source.select('musicd');
+      const w = await openPicker();
+      expect(w.text()).not.toContain('musicd plays here');
+      const kitchen = w.findAll('[role="option"]').find((r) => r.text().includes('Kitchen'))!;
+      expect(kitchen.attributes('aria-selected')).toBe('true');
+      w.unmount();
+    });
+
+    it('keeps Offline next to the note', async () => {
+      setup('slimproto:a', false);
+      const w = await openPicker();
+      expect(w.text()).toContain('Offline · musicd plays here');
+      w.unmount();
+    });
+  });
+
   it('shows no Spotify section without a connected account', async () => {
     const pinia = createPinia();
     setActivePinia(pinia);

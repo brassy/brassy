@@ -2,7 +2,7 @@
 import { ArrowLeftRight, Check, Laptop, MonitorSpeaker, RefreshCw } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { api } from '@/api/client';
-import type { SpotifyDevice } from '@/api/types';
+import type { Device, SpotifyDevice } from '@/api/types';
 import { usePlayback } from '@/composables/usePlayback';
 import { driverLabel } from '@/lib/format';
 import { useDevicesStore } from '@/stores/devices';
@@ -21,7 +21,8 @@ const open = ref(false);
 const root = ref<HTMLElement>();
 
 // One choice for what the player bar controls: a musicd player, or the Spotify device that
-// plays. The menu marks only that one, so musicd's selected player shows unmarked meanwhile.
+// plays. The menu marks only that one; musicd's selected player carries a note instead while the
+// bar shows Spotify.
 const onSpotify = computed(() => source.kind === 'spotify');
 const spotifyName = computed(() => spotify.nowPlaying?.deviceName || 'Spotify');
 const musicdName = computed(() =>
@@ -29,6 +30,16 @@ const musicdName = computed(() =>
 );
 const activeName = computed(() => (onSpotify.value ? spotifyName.value : musicdName.value));
 const musicdChosen = (id: string) => !onSpotify.value && id === devices.activeId;
+const musicdTarget = (id: string) => onSpotify.value && id === devices.activeId;
+const NOTE = 'musicd plays here';
+function musicdNote(d: Device) {
+  const target = musicdTarget(d.id);
+  let text: string;
+  if (!d.online) text = target ? `Offline · ${NOTE}` : 'Offline';
+  else if (playingOn(d.id)) text = target ? `Playing · ${NOTE}` : 'Playing';
+  else text = target ? NOTE : (d.model ?? d.driver);
+  return d.endpoints ? `${text} · ${driverLabel(d.driver)}` : text;
+}
 
 function onDoc(e: MouseEvent) {
   if (root.value && !root.value.contains(e.target as Node)) close();
@@ -155,7 +166,14 @@ function spotifyLabel(d: SpotifyDevice) {
           @click="pick(devices.localId)"
         >
           <Laptop class="h-5 w-5" aria-hidden="true" />
-          <span class="flex-1 text-left">{{ devices.localLabel }}</span>
+          <span class="min-w-0 flex-1 text-left">
+            <span class="block truncate">{{ devices.localLabel }}</span>
+            <span
+              v-if="musicdTarget(devices.localId)"
+              class="block truncate text-xs text-zinc-500"
+              >{{ NOTE }}</span
+            >
+          </span>
           <Check
             v-if="musicdChosen(devices.localId)"
             class="h-4 w-4 text-accent"
@@ -184,8 +202,7 @@ function spotifyLabel(d: SpotifyDevice) {
           <span class="min-w-0 flex-1 text-left">
             <span class="block truncate">{{ d.name }}</span>
             <span class="block truncate text-xs text-zinc-500">
-              {{ d.online ? (playingOn(d.id) ? 'Playing' : (d.model ?? d.driver)) : 'Offline'
-              }}<template v-if="d.endpoints"> · {{ driverLabel(d.driver) }}</template>
+              {{ musicdNote(d) }}
             </span>
           </span>
           <Check v-if="musicdChosen(d.id)" class="h-4 w-4 text-accent" aria-hidden="true" />

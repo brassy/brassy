@@ -167,7 +167,8 @@ The output picker at the top lists your Spotify Connect devices under **Spotify*
 players, and marks the one choice the bar and the shortcuts control. Picking a musicd player hands
 the bar to musicd. Picking the device Spotify plays on hands the bar to Spotify; picking another
 one moves Spotify's playback there, pauses musicd and hands the bar to Spotify. The next start
-takes the bar again.
+takes the bar again. While the bar shows Spotify, musicd's selected player reads "musicd plays here":
+a start from the library plays there.
 While the bar shows Spotify, the queue page (and the bar's queue button) lists what plays next on
 Spotify, read-only; musicd's queue shows again when the bar goes back to musicd.
 

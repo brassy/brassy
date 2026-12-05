@@ -37,7 +37,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   Spotify.
 - In the desktop app, the output picker also lists your Spotify Connect devices. It marks one
   choice, which the player bar controls: picking a musicd player shows musicd in the bar, and
-  picking a Spotify device moves Spotify's playback there and shows Spotify.
+  picking a Spotify device moves Spotify's playback there and shows Spotify. While it shows
+  Spotify, musicd's player says that musicd plays there.
 - In the desktop app, the player bar shows the quality of what plays on a Soloist the app runs,
   such as `FLAC 44.1` or `OGG 160k`, from Soloist's log.
 - M4A files (AAC and ALAC) play and seek on Squeezebox-protocol players that support them, such
