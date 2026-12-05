@@ -1,6 +1,7 @@
 package soloist
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -100,6 +101,21 @@ func TestLogWriterPassesFormats(t *testing.T) {
 	_, _ = w.Write([]byte(logLine("sample rate: 44100 Hz\n")))
 	if len(got) != 1 || got[0] != (Format{Codec: "flac", Bitrate: 700000, SampleRate: 44100}) {
 		t.Errorf("formats = %+v", got)
+	}
+}
+
+// Soloist colours its log: each line ends with a colour reset, which must not hide the format.
+func TestLogWriterIgnoresColourCodes(t *testing.T) {
+	var got []Format
+	w := &logWriter{onFormat: func(f Format) { got = append(got, f) }}
+	for _, l := range []string{"codec: vorbis", "bitrate: 160000 bits/s", "sample rate: 44100 Hz"} {
+		_, _ = w.Write([]byte(logLine(l) + "\x1b[0m\n"))
+	}
+	if len(got) != 1 || got[0] != (Format{Codec: "vorbis", Bitrate: 160000, SampleRate: 44100}) {
+		t.Errorf("formats = %+v", got)
+	}
+	if strings.Contains(w.lastLine(), "\x1b") {
+		t.Errorf("last line keeps an escape code: %q", w.lastLine())
 	}
 }
 

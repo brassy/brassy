@@ -520,7 +520,7 @@ func (w *logWriter) Write(p []byte) (int, error) {
 }
 
 func (w *logWriter) line(b []byte) {
-	s := strings.TrimSpace(string(b))
+	s := strings.TrimSpace(stripANSI(string(b)))
 	if s == "" {
 		return
 	}

@@ -36,7 +36,17 @@ var (
 	codecLine   = regexp.MustCompile(`(?:^|\s)codec: ([A-Za-z0-9_.-]+)$`)
 	bitrateLine = regexp.MustCompile(`(?:^|\s)bitrate: (\d+) bits/s$`)
 	rateLine    = regexp.MustCompile(`(?:^|\s)sample rate: (\d+) Hz$`)
+	// ansiCSI is a terminal escape sequence, such as the colour reset Soloist ends its lines with.
+	ansiCSI = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
 )
+
+// stripANSI removes terminal escape sequences from a log line.
+func stripANSI(s string) string {
+	if !strings.Contains(s, "\x1b") {
+		return s
+	}
+	return ansiCSI.ReplaceAllString(s, "")
+}
 
 // formatParser reads Soloist's log lines, one at a time, for the format blocks in them.
 type formatParser struct {

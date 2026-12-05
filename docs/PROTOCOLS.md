@@ -613,7 +613,8 @@ to verify against a real binary**.
 - **Stream format, from the log:** no frame and no Web API field says what quality plays. With
   `-v`, Soloist logs each stream it opens as indented lines after its own timestamp and thread
   header: `codec: flac` (or `vorbis`), `bitrate: 700000 bits/s`, `sample rate: 44100 Hz` and
-  `sample format: 32-bit-float-pcm`. The app reads a launched Soloist's output for that block, and
+  `sample format: 32-bit-float-pcm`, each line ending in a terminal colour reset (`ESC[0m`), which
+  the app strips. The app reads a launched Soloist's output for that block, and
   only a block with the codec, bitrate and sample rate sets the snapshot's `format`; other lines
   change nothing. A track change clears it unless a block came within 3 s before, since a skip's
   stream is logged in the same second as its `track_changed`, in either order; nothing loaded and a
