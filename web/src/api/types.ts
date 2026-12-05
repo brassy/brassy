@@ -93,6 +93,8 @@ export type SoloistSnapshot = {
   shuffle: boolean;
   repeatContext: boolean;
   repeatTrack: boolean;
+  /** The tracks queued after the current one, the next first; absent or null when none. */
+  upcoming?: NonNullable<SoloistSnapshot['track']>[] | null;
 };
 
 /** The Soloist part of GET /desktop/spotify/state. */
@@ -128,6 +130,9 @@ export type SpotifyTrack = {
   durationMs: number;
   url: string;
 };
+
+/** GET /desktop/spotify/queue: the account's upcoming tracks, the next first. */
+export type SpotifyQueue = { tracks: SpotifyTrack[] };
 
 export type SpotifyPlayer = {
   /** restricted: the device takes no commands from the app. */

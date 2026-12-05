@@ -26,6 +26,7 @@ import type {
   SpotifyAccountState,
   SoloistCommand,
   SpotifyPlayerAction,
+  SpotifyQueue,
   SpotifySettings,
   SpotifySettingsUpdate,
   SpotifyState,
@@ -249,6 +250,7 @@ export const api = {
     ),
   spotifyPlayer: ({ action, ...args }: SpotifyPlayerAction) =>
     desktopRequest<void>('POST', `/player/${action}`, args),
+  spotifyQueue: () => desktopRequest<SpotifyQueue>('GET', '/queue'),
   spotifyTransfer: (deviceId: string, play: boolean) =>
     desktopRequest<void>('POST', '/transfer', { deviceId, play }),
   spotifySoloist: (cmd: SoloistCommand) => desktopRequest<void>('POST', '/soloist', cmd),

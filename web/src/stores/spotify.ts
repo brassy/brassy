@@ -147,6 +147,16 @@ export const useSpotifyStore = defineStore('spotify', () => {
     return snap?.track ? fromSoloist(snap, s.soloist.deviceName) : null;
   });
 
+  /** The Soloist's queued tracks, when the page follows it; the account's come from the app's API. */
+  const upcoming = computed<NonNullable<SpotifyNowPlaying['track']>[]>(() => {
+    if (!followSoloist.value) return [];
+    return (state.value?.soloist.snapshot?.upcoming ?? []).map((t) => ({
+      ...t,
+      artists: t.artists ?? [],
+      url: spotifyUrl(t.uri),
+    }));
+  });
+
   /** The position counted on from the last one reported while playing, up to the duration. */
   const positionMs = computed(() => {
     const np = nowPlaying.value;
@@ -353,6 +363,8 @@ export const useSpotifyStore = defineStore('spotify', () => {
     player,
     devices,
     nowPlaying,
+    followSoloist,
+    upcoming,
     positionMs,
     refresh,
     watch,

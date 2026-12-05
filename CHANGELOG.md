@@ -34,6 +34,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - In the desktop app, the player bar shows and controls Spotify while it plays, on any page.
 - In the desktop app, a switch in the player bar picks whether it controls musicd or Spotify while
   both have a track.
+- In the desktop app, the queue page shows what plays next on Spotify while the player bar shows
+  Spotify.
 - M4A files (AAC and ALAC) play and seek on Squeezebox-protocol players that support them, such
   as a WiiM in Squeezelite mode, also when the file keeps its index after the audio.
 
