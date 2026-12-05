@@ -24,7 +24,11 @@ onBeforeUnmount(() => unwatch?.());
       <p v-if="spotify.account?.error" class="text-sm text-red-600 dark:text-red-400">
         {{ spotify.account.error }}
       </p>
-      <SpotifyDevices v-if="spotify.account?.connected" :devices="spotify.devices" />
+      <SpotifyDevices
+        v-if="spotify.account?.connected"
+        :devices="spotify.devices"
+        :loading="spotify.devicesLoading && !spotify.account.error"
+      />
       <section v-else aria-labelledby="spotify-account-heading">
         <h2 id="spotify-account-heading" class="mb-2 text-lg font-semibold">Spotify account</h2>
         <p class="text-sm text-zinc-500">

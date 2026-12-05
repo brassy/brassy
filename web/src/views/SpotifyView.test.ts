@@ -334,3 +334,28 @@ describe('/spotify route', () => {
     expect(await open()).toBe('spotify');
   });
 });
+
+describe('SpotifyView devices', () => {
+  const connected = { ...disconnected, configured: true, connected: true };
+  const section = '[aria-labelledby="spotify-devices-heading"]';
+
+  it('shows a spinner, not "no devices", until the list is fetched', async () => {
+    const { wrapper } = await setup(state({ account: connected, devices: null }));
+    expect(wrapper.find(`${section} [role="status"]`).exists()).toBe(true);
+    expect(wrapper.get(section).text()).not.toContain('No Spotify Connect devices');
+  });
+
+  it('says there are none once an empty list is fetched', async () => {
+    const { wrapper } = await setup(state({ account: connected, devices: [] }));
+    expect(wrapper.find(`${section} [role="status"]`).exists()).toBe(false);
+    expect(wrapper.get(section).text()).toContain('No Spotify Connect devices');
+  });
+
+  it('drops the spinner when fetching fails, as the error says why', async () => {
+    const { wrapper } = await setup(
+      state({ account: { ...connected, error: "Spotify didn't answer" }, devices: null }),
+    );
+    expect(wrapper.find(`${section} [role="status"]`).exists()).toBe(false);
+    expect(wrapper.text()).toContain("Spotify didn't answer");
+  });
+});

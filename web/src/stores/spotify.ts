@@ -102,6 +102,11 @@ export const useSpotifyStore = defineStore('spotify', () => {
     return on ? list.map((d) => ({ ...d, active: d.id === on })) : list;
   });
 
+  /** Whether the connected account's device list hasn't been fetched yet. */
+  const devicesLoading = computed(
+    () => !!state.value?.account.connected && state.value.devices === null,
+  );
+
   /**
    * Whether the page follows the Soloist rather than the account's playback: without an
    * account, or while the account plays on the Soloist. Soloist pushes its changes as they
@@ -365,6 +370,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
     account,
     player,
     devices,
+    devicesLoading,
     nowPlaying,
     followSoloist,
     upcoming,

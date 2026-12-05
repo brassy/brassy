@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { MonitorSpeaker } from '@lucide/vue';
 import type { SoloistStatus, SpotifyDevice } from '@/api/types';
+import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 
-defineProps<{ devices: SpotifyDevice[] }>();
+defineProps<{ devices: SpotifyDevice[]; loading?: boolean }>();
 const spotify = useSpotifyStore();
 const toasts = useToastsStore();
 
@@ -66,6 +67,7 @@ async function playHere(d: SpotifyDevice) {
         </button>
       </li>
     </ul>
+    <LoadingSpinner v-else-if="loading" />
     <p v-else class="text-sm text-zinc-500">
       No Spotify Connect devices. Open Spotify on a device, or wake the speaker, to see it here.
     </p>
