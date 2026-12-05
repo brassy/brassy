@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SoloistStatus from '@/components/spotify/SoloistStatus.vue';
 import { useSpotifyOutputs } from '@/composables/useSpotifyOutputs';
@@ -13,11 +14,27 @@ const spotify = useSpotifyStore();
 let unwatch: (() => void) | undefined;
 onMounted(() => (unwatch = spotify.watch('page')));
 onBeforeUnmount(() => unwatch?.());
+
+// The Spotify page's "Devices" link lands on #spotify. The section shows once the Spotify state
+// is in, which may be after the page opened, so it is scrolled to when it first appears.
+const route = useRoute();
+const section = ref<HTMLElement>();
+const stop = watch(section, (el) => {
+  if (!el || route.hash !== '#spotify') return;
+  el.scrollIntoView({ block: 'start' });
+  stop();
+});
 const { show, rows, chosen, offered, note, pick, pickable, label } = useSpotifyOutputs();
 </script>
 
 <template>
-  <section v-if="spotify.state" aria-labelledby="spotify-devices-heading" class="space-y-3">
+  <section
+    v-if="spotify.state"
+    id="spotify"
+    ref="section"
+    class="scroll-mt-4 space-y-3"
+    aria-labelledby="spotify-devices-heading"
+  >
     <div>
       <h2 id="spotify-devices-heading" class="text-lg font-semibold">Spotify Connect</h2>
       <p v-if="show && rows.length" class="text-xs text-zinc-500">

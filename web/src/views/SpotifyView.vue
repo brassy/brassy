@@ -33,7 +33,9 @@ onBeforeUnmount(() => unwatch?.());
               ? 'Move it to another speaker in'
               : 'Start something in the Spotify app, or pick a speaker in'
           }}
-          <RouterLink :to="{ name: 'devices' }" class="underline">Devices</RouterLink>.
+          <RouterLink :to="{ name: 'devices', hash: '#spotify' }" class="underline"
+            >Devices</RouterLink
+          >.
         </span>
       </p>
       <section v-if="!spotify.account?.connected" aria-labelledby="spotify-account-heading">

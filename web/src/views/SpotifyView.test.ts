@@ -57,6 +57,7 @@ async function setup(
   current: SpotifyState,
   settings: object = {},
   component: Component = SpotifyDevices,
+  at = '/devices',
 ) {
   const meta = document.createElement('meta');
   meta.name = 'musicd-desktop-player';
@@ -79,6 +80,7 @@ async function setup(
       component: { template: '<p />' },
     })),
   });
+  await router.push(at);
   wrapper = mount(component, {
     global: { plugins: [pinia, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
   });
@@ -332,7 +334,8 @@ describe('SpotifyView devices link', () => {
       SpotifyView,
     );
     expect(wrapper.find('[data-device]').exists()).toBe(false);
-    expect(wrapper.findAll('a').some((a) => a.text() === 'Devices')).toBe(true);
+    const link = wrapper.findAll('a').find((a) => a.text() === 'Devices')!;
+    expect(link.attributes('href')).toBe('/devices#spotify');
     expect(wrapper.text()).toContain('pick a speaker in Devices.');
   });
 });
@@ -395,6 +398,24 @@ describe('Devices page: Spotify devices', () => {
     expect(wrapper.get(section).text()).toContain("Spotify didn't answer");
     expect(wrapper.get(section).text()).not.toContain('No Spotify Connect devices');
     expect(wrapper.text().split("Spotify didn't answer")).toHaveLength(2);
+  });
+
+  it('scrolls to the section when the page opens at #spotify', async () => {
+    const scroll = vi.fn();
+    const proto = HTMLElement.prototype as { scrollIntoView: (o?: unknown) => void };
+    const original = proto.scrollIntoView;
+    proto.scrollIntoView = scroll;
+    try {
+      await setup(
+        state({ account: connected, devices: [] }),
+        {},
+        SpotifyDevices,
+        '/devices#spotify',
+      );
+      expect(scroll).toHaveBeenCalledOnce();
+    } finally {
+      proto.scrollIntoView = original;
+    }
   });
 
   it('keeps a fetched list when a later fetch fails', async () => {
