@@ -1,14 +1,14 @@
-import { defineStore } from 'pinia';
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 import type { SpotifyRepeat } from '@/api/types';
 import { formatQuality, isHiRes } from '@/lib/format';
+import { useSourceStore, type NowPlayingKind } from '@/stores/nowPlayingSource';
 import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 import { usePlayback } from './usePlayback';
 import { useReconnecting } from './useReconnecting';
 
-export type NowPlayingKind = 'musicd' | 'spotify';
+export type { NowPlayingKind };
 export type NowPlayingRepeat = 'off' | 'all' | 'one';
 
 /** What the player bar shows, from musicd's selected player or from Spotify. */
@@ -51,45 +51,6 @@ const nextSpotify: Record<SpotifyRepeat, SpotifyRepeat> = {
   context: 'track',
   track: 'off',
 };
-
-/**
- * Which source the bar shows: the one that most recently started playing, musicd at first. A
- * paused source stays shown until the other starts; Spotify without a track gives way to musicd.
- * A store, so the bar and the keyboard agree.
- */
-const useSourceStore = defineStore('nowPlayingSource', () => {
-  const player = usePlayerStore();
-  const spotify = useSpotifyStore();
-  const source = ref<NowPlayingKind>('musicd');
-
-  // A player another app took over (a WiiM playing Spotify) is detached: not musicd playing.
-  const musicdPlaying = computed(() => {
-    const s = player.session;
-    return !!s && (s.state === 'playing' || s.state === 'loading') && !s.detached;
-  });
-  const spotifyPlaying = computed(() => !!spotify.nowPlaying?.track && spotify.nowPlaying.playing);
-  const spotifyTrack = computed(() => !!spotify.nowPlaying?.track);
-
-  // musicd wins when both play at load: Spotify's first reading doesn't take the bar from a
-  // musicd session already playing, whichever arrived first. musicd's watch comes after
-  // Spotify's, so it wins when both are there before the store.
-  let spotifyRead = false;
-  watch(
-    [spotifyPlaying, () => spotify.state !== null],
-    ([playing, read]) => {
-      if (playing && (spotifyRead || !musicdPlaying.value)) source.value = 'spotify';
-      spotifyRead = read;
-    },
-    { immediate: true },
-  );
-  watch(musicdPlaying, (p) => p && (source.value = 'musicd'), { immediate: true });
-  watch(spotifyTrack, (t) => !t && (source.value = 'musicd'), { immediate: true });
-
-  const kind = computed<NowPlayingKind>(() =>
-    source.value === 'spotify' && spotifyTrack.value ? 'spotify' : 'musicd',
-  );
-  return { kind, musicdPlaying };
-});
 
 /** The player bar's source, musicd or Spotify, with the controls aimed at it. */
 export function useNowPlayingSource() {
@@ -184,6 +145,9 @@ export function useNowPlayingSource() {
 
   return {
     state,
+    /** Whether both sources have a track, so the bar can switch between them. */
+    canSwitch: computed(() => choice.canSwitch),
+    select: choice.select,
     toggle: () => (onSpotify() ? toggleSpotify() : pb.toggle()),
     next: () => (onSpotify() ? run(spotify.next) : pb.next()),
     previous: () => (onSpotify() ? run(spotify.previous) : pb.previous()),

@@ -32,6 +32,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   moves playback between Spotify Connect devices such as the WiiM. The controls are in the player
   bar; the Soloist's state shows on its device row.
 - In the desktop app, the player bar shows and controls Spotify while it plays, on any page.
+- In the desktop app, a switch in the player bar picks whether it controls musicd or Spotify while
+  both have a track.
 - M4A files (AAC and ALAC) play and seek on Squeezebox-protocol players that support them, such
   as a WiiM in Squeezelite mode, also when the file keeps its index after the audio.
 

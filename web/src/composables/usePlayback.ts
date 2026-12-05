@@ -1,6 +1,7 @@
 import { api, ApiError } from '@/api/client';
 import type { QueueMode, QueueSource } from '@/api/types';
 import { useDevicesStore } from '@/stores/devices';
+import { useSourceStore } from '@/stores/nowPlayingSource';
 import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
@@ -16,6 +17,7 @@ export function usePlayback() {
   const player = usePlayerStore();
   const toasts = useToastsStore();
   const spotify = useSpotifyStore();
+  const source = useSourceStore();
 
   /**
    * Pauses Spotify when it plays, for a start of musicd from this app. Not awaited: the start
@@ -25,6 +27,14 @@ export function usePlayback() {
     const np = spotify.nowPlaying;
     if (!np?.track || !np.playing || np.restricted) return;
     spotify.pause().catch((e) => toasts.push(e instanceof Error ? e.message : String(e), 'error'));
+  }
+
+  /** Runs a start of musicd; once it succeeded, the bar shows musicd, even if it played already. */
+  async function start<T>(f: () => Promise<T>): Promise<T> {
+    pauseSpotify();
+    const res = await f();
+    source.select('musicd');
+    return res;
   }
 
   async function run(fn: (id: string) => Promise<unknown>) {
@@ -51,8 +61,8 @@ export function usePlayback() {
       startIndex?: number,
     ) =>
       run(async (id) => {
-        if (play) pauseSpotify();
-        const s = await api.enqueue(id, source, mode, play, startIndex);
+        const go = () => api.enqueue(id, source, mode, play, startIndex);
+        const s = await (play ? start(go) : go());
         if (labels[mode]) toasts.push(labels[mode]);
         return s;
       }),
@@ -60,14 +70,9 @@ export function usePlayback() {
       run((id) => {
         const st = player.session?.state;
         if (st === 'playing' || st === 'loading') return api.pause(id);
-        pauseSpotify();
-        return api.play(id);
+        return start(() => api.play(id));
       }),
-    playIndex: (index: number) =>
-      run((id) => {
-        pauseSpotify();
-        return api.play(id, index);
-      }),
+    playIndex: (index: number) => run((id) => start(() => api.play(id, index))),
     pause: () => run((id) => api.pause(id)),
     next: () => run((id) => api.next(id)),
     previous: () => run((id) => api.previous(id)),

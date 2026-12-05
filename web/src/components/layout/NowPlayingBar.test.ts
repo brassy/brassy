@@ -120,4 +120,72 @@ describe('NowPlayingBar', () => {
     expect(pause).toHaveBeenCalledOnce();
     w.unmount();
   });
+
+  it('switches between musicd and Spotify while both have a track', async () => {
+    connected.value = true;
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    usePlayerStore().set({
+      deviceId: useDevicesStore().activeId,
+      state: 'playing',
+      index: 0,
+      queueLength: 1,
+      positionMs: 0,
+      positionAt: 0,
+      durationMs: 5000,
+      online: true,
+      volume: 30,
+      track: { title: 'Local', artist: 'Someone', codec: 'flac', lossless: true },
+      rev: 1,
+    } as never);
+    const spotify = useSpotifyStore();
+    const mountBar = () =>
+      mount(NowPlayingBar, {
+        global: { plugins: [pinia], stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+      });
+    const w = mountBar();
+    const group = () => w.find('[role="group"][aria-label="Player bar source"]');
+    expect(group().exists()).toBe(false);
+
+    spotify.state = {
+      soloist: { mode: 'off', state: 'off', deviceName: 'Test Mac', remote: false, snapshot: null },
+      account: { configured: true, connected: true, user: 'Listener', error: '', redirectUri: '' },
+      player: {
+        device: {
+          id: 'dev-1',
+          name: 'Living room',
+          type: 'Speaker',
+          volume: 40,
+          restricted: false,
+        },
+        playing: false,
+        track: {
+          uri: 'spotify:track:0000000000000000000001',
+          name: 'Sine',
+          artists: ['Test Artist'],
+          album: 'Test Album',
+          coverUrl: '',
+          durationMs: 200_000,
+          url: '',
+        },
+        positionMs: 0,
+        shuffle: false,
+        repeat: 'off',
+      },
+      devices: [],
+    };
+    await w.vm.$nextTick();
+    expect(group().exists()).toBe(true);
+    const buttons = group().findAll('button');
+    expect(buttons.map((b) => b.text())).toEqual(['musicd', 'Spotify']);
+    expect(buttons[0]!.attributes('aria-pressed')).toBe('true');
+
+    const play = vi.spyOn(spotify, 'play').mockResolvedValue();
+    await buttons[1]!.trigger('click');
+    expect(group().findAll('button')[1]!.attributes('aria-pressed')).toBe('true');
+    expect(w.text()).toContain('Sine');
+    await w.get('button[aria-label="Play"]').trigger('click');
+    expect(play).toHaveBeenCalledOnce();
+    w.unmount();
+  });
 });

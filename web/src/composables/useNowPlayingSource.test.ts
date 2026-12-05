@@ -8,6 +8,7 @@ import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 import { useNowPlayingSource } from './useNowPlayingSource';
+import { usePlayback } from './usePlayback';
 
 function spotifyState(patch: Partial<NonNullable<SpotifyState['player']>> = {}): SpotifyState {
   return {
@@ -275,5 +276,76 @@ describe('useNowPlayingSource', () => {
     await src.toggle();
     expect(src.state.value.kind).toBe('spotify');
     expect(urls().filter((u) => u.endsWith('/pause'))).toEqual([]);
+  });
+
+  it('offers the switch only while both sources have a track', async () => {
+    const player = usePlayerStore();
+    const spotify = useSpotifyStore();
+    const src = useNowPlayingSource();
+    expect(src.canSwitch.value).toBe(false);
+    player.set(session('paused'));
+    await nextTick();
+    expect(src.canSwitch.value).toBe(false);
+    spotify.state = spotifyState({ playing: false });
+    await nextTick();
+    expect(src.canSwitch.value).toBe(true);
+    spotify.state = spotifyState({ track: null });
+    await nextTick();
+    expect(src.canSwitch.value).toBe(false);
+  });
+
+  it('switches to Spotify on request until musicd starts again', async () => {
+    const player = usePlayerStore();
+    const spotify = useSpotifyStore();
+    player.set(session('playing'));
+    spotify.state = spotifyState({ playing: false });
+    const src = useNowPlayingSource();
+    await nextTick();
+    expect(src.state.value.kind).toBe('musicd');
+
+    src.select('spotify');
+    expect(src.state.value.kind).toBe('spotify');
+    expect(src.state.value.title).toBe('Sine');
+
+    player.set(session('paused'));
+    await nextTick();
+    player.set(session('playing'));
+    await nextTick();
+    expect(src.state.value.kind).toBe('musicd');
+  });
+
+  it('takes the bar back when musicd starts while it already plays', async () => {
+    const player = usePlayerStore();
+    const spotify = useSpotifyStore();
+    player.set(session('playing'));
+    spotify.state = spotifyState({ playing: false });
+    const src = useNowPlayingSource();
+    await nextTick();
+    src.select('spotify');
+    expect(src.state.value.kind).toBe('spotify');
+
+    // The session stays playing across the start, so no state change would show it.
+    await usePlayback().playIndex(0);
+    expect(src.state.value.kind).toBe('musicd');
+  });
+
+  it('keeps the bar when a start of musicd fails', async () => {
+    const player = usePlayerStore();
+    const spotify = useSpotifyStore();
+    player.set(session('paused'));
+    spotify.state = spotifyState();
+    const src = useNowPlayingSource();
+    await nextTick();
+    expect(src.state.value.kind).toBe('spotify');
+
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.endsWith('/play')
+          ? Response.json({ error: { code: 'offline', message: 'offline' } }, { status: 409 })
+          : new Response(null, { status: 204 }),
+      ),
+    );
+    await usePlayback().playIndex(0);
+    expect(src.state.value.kind).toBe('spotify');
   });
 });

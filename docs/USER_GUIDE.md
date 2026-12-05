@@ -161,6 +161,8 @@ musicd's player, and so do the keyboard shortcuts; it goes back to musicd once a
 starts playing. Its track links to the Spotify page. Starting musicd from the app pauses Spotify
 (not on a device that takes no commands), and playing Spotify from the bar pauses musicd; starts
 made elsewhere, such as from your phone, pause nothing.
+While both musicd and Spotify have a track, a **musicd / Spotify** switch before the queue button
+picks which one the bar and the shortcuts control; the next start takes the bar again.
 
 The steps above follow Spotify's Soloist and Web API documentation and are to verify with a real
 Soloist and account.

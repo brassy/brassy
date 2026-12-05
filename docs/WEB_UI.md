@@ -46,6 +46,8 @@ that takes no commands (restricted, such as a car), the controls are disabled an
 so; the volume is disabled on one that can't set it. Starting musicd from the app pauses Spotify if
 it plays, except on a device that takes no commands, and playing Spotify from the bar pauses the
 selected musicd player; starts made elsewhere (a phone, a player's buttons) pause nothing.
+While both sources have a track, a musicd / Spotify switch in the bar's right block picks which one
+the bar controls; it holds until the next start, which takes the bar as before.
 
 On mobile (under 768 px), the sidebar becomes a bottom tab bar (Home, Albums, Artists, Search and
 More, which opens a panel with the other sections, Devices and Settings), and the now-playing bar

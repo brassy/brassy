@@ -26,6 +26,10 @@ import { formatDuration } from '@/lib/format';
 const src = useNowPlayingSource();
 const m = computed(() => src.state.value);
 const preview = ref<number | null>(null);
+const sources = [
+  { kind: 'musicd', label: 'musicd' },
+  { kind: 'spotify', label: 'Spotify' },
+] as const;
 const formatVolume = (v: number) => `${Math.round(v)}%`;
 const duration = computed(() => m.value.durationMs);
 const reconnecting = computed(() => m.value.reconnecting);
@@ -232,6 +236,24 @@ function setVolume(v: number) {
           :disabled="m.volume === null || m.disabled"
           @change="setVolume"
         />
+      </div>
+      <div
+        v-if="src.canSwitch.value"
+        role="group"
+        aria-label="Player bar source"
+        class="inline-flex overflow-hidden rounded-full border border-zinc-500/30 text-xs"
+      >
+        <button
+          v-for="k in sources"
+          :key="k.kind"
+          type="button"
+          class="px-2.5 py-1 hover:bg-zinc-500/15"
+          :class="m.kind === k.kind ? 'bg-zinc-500/25 font-medium' : 'text-zinc-500'"
+          :aria-pressed="m.kind === k.kind"
+          @click="src.select(k.kind)"
+        >
+          {{ k.label }}
+        </button>
       </div>
       <RouterLink
         :to="{ name: 'queue' }"
