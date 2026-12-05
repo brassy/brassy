@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed, nextTick, ref, watch } from 'vue';
 import { api } from '@/api/client';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
-import { formatDuration, headingSize } from '@/lib/format';
+import { formatDuration, formatLongDuration, headingSize } from '@/lib/format';
 import { spotifyUrl, useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 
@@ -63,6 +63,12 @@ const tracks = computed(() =>
 );
 const listed = computed(() => !!data.value?.tracks);
 const more = computed(() => Math.max(0, (data.value?.total ?? 0) - maxTracks));
+/** The list's running time, only when every track is listed: past the cap it would fall short. */
+const runtime = computed(() => {
+  if (!listed.value || tracks.value.length < (data.value?.total ?? 0)) return '';
+  const ms = tracks.value.reduce((sum, t) => sum + (t.durationMs || 0), 0);
+  return ms > 0 ? formatLongDuration(ms) : '';
+});
 /** Why Spotify gave no list: a scope is missing (reconnect), or it keeps it (restricted). */
 const unavailable = computed(() => data.value?.unavailable ?? '');
 const failure = computed(() => {
@@ -134,6 +140,7 @@ watch(
             <template v-if="data.owner"> · </template>{{ data.total }}
             {{ data.total === 1 ? 'track' : 'tracks' }}
           </template>
+          <template v-if="runtime"> · {{ runtime }}</template>
         </p>
         <p class="mt-2 text-xs text-zinc-500">
           Playing on Spotify<template v-if="np?.deviceName"> · {{ np.deviceName }}</template>

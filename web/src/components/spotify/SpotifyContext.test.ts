@@ -134,7 +134,7 @@ describe('SpotifyContext', () => {
     const header = wrapper.get('header').text();
     expect(header).toContain('Album');
     expect(header).toContain('Test Album');
-    expect(header).toContain('Test Artist · 3 tracks');
+    expect(header).toContain('Test Artist · 3 tracks · 9 min');
     expect(header).toContain('Playing on Spotify · Living room');
     expect(rows().map((r) => r.text())).toEqual([
       expect.stringContaining('Sine 1'),
@@ -299,7 +299,10 @@ describe('SpotifyContext', () => {
       st,
       album({ type: 'collection', name: 'Liked Songs', owner: 'Listener', total: 520 }),
     );
-    expect(wrapper.get('header').text()).toContain('Listener · 520 tracks');
+    const header = wrapper.get('header').text();
+    expect(header).toContain('Listener · 520 tracks');
+    // Only 3 of the 520 tracks are listed, so their sum would understate the list's length.
+    expect(header).not.toContain('min');
     expect(wrapper.text()).toContain('and 20 more in Spotify');
   });
 });
