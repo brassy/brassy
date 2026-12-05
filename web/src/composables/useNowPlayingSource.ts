@@ -70,8 +70,18 @@ const useSourceStore = defineStore('nowPlayingSource', () => {
   const spotifyPlaying = computed(() => !!spotify.nowPlaying?.track && spotify.nowPlaying.playing);
   const spotifyTrack = computed(() => !!spotify.nowPlaying?.track);
 
-  // musicd's watch comes after Spotify's, so it wins when both play at load.
-  watch(spotifyPlaying, (p) => p && (source.value = 'spotify'), { immediate: true });
+  // musicd wins when both play at load: Spotify's first reading doesn't take the bar from a
+  // musicd session already playing, whichever arrived first. musicd's watch comes after
+  // Spotify's, so it wins when both are there before the store.
+  let spotifyRead = false;
+  watch(
+    [spotifyPlaying, () => spotify.state !== null],
+    ([playing, read]) => {
+      if (playing && (spotifyRead || !musicdPlaying.value)) source.value = 'spotify';
+      spotifyRead = read;
+    },
+    { immediate: true },
+  );
   watch(musicdPlaying, (p) => p && (source.value = 'musicd'), { immediate: true });
   watch(spotifyTrack, (t) => !t && (source.value = 'musicd'), { immediate: true });
 

@@ -124,6 +124,35 @@ describe('useNowPlayingSource', () => {
     expect(useNowPlayingSource().state.value.kind).toBe('musicd');
   });
 
+  it('keeps musicd when Spotify first reads playing after musicd', async () => {
+    const player = usePlayerStore();
+    const spotify = useSpotifyStore();
+    const src = useNowPlayingSource();
+    player.set(session('playing'));
+    await nextTick();
+    spotify.state = spotifyState();
+    await nextTick();
+    expect(src.state.value.kind).toBe('musicd');
+
+    spotify.state = spotifyState({ playing: false });
+    await nextTick();
+    spotify.state = spotifyState();
+    await nextTick();
+    expect(src.state.value.kind).toBe('spotify');
+  });
+
+  it('takes musicd when its first session plays after Spotify', async () => {
+    const player = usePlayerStore();
+    const spotify = useSpotifyStore();
+    const src = useNowPlayingSource();
+    spotify.state = spotifyState();
+    await nextTick();
+    expect(src.state.value.kind).toBe('spotify');
+    player.set(session('playing'));
+    await nextTick();
+    expect(src.state.value.kind).toBe('musicd');
+  });
+
   it("doesn't count a detached musicd session as playing", async () => {
     const player = usePlayerStore();
     const spotify = useSpotifyStore();
