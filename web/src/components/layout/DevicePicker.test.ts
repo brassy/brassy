@@ -165,6 +165,7 @@ describe('DevicePicker', () => {
     await flushPromises();
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/desktop/spotify/transfer');
+    // Spotify plays, so it keeps playing on the device it moves to.
     expect(JSON.parse(String(init.body))).toEqual({ deviceId: 'sp-2', play: true });
     expect(w.find('[role="listbox"]').exists()).toBe(false);
 
@@ -276,7 +277,7 @@ describe('DevicePicker', () => {
 
   it('pauses musicd once a picked Spotify device took the playback', async () => {
     const state = spotifyState({
-      playing: false,
+      playing: true,
       devices: [sd('sp-1', 'Living room', { active: true }), sd('sp-2', 'Kitchen')],
     });
     // The poll after the transfer answers the same state.
@@ -301,6 +302,33 @@ describe('DevicePicker', () => {
       `/api/v1/sessions/${encodeURIComponent(useDevicesStore().activeId)}/pause`,
     );
     expect(source.kind).toBe('spotify');
+    w.unmount();
+  });
+
+  it('starts nothing when a Spotify device is picked while Spotify is paused', async () => {
+    const state = spotifyState({
+      playing: false,
+      devices: [sd('sp-1', 'Living room', { active: true }), sd('sp-2', 'Kitchen')],
+    });
+    const fetch = vi.fn((url: string) =>
+      Promise.resolve(
+        new Response(url.includes('/desktop/spotify/state') ? JSON.stringify(state) : ''),
+      ),
+    );
+    vi.stubGlobal('fetch', fetch);
+    setActivePinia(createPinia());
+    musicdPlaying();
+    useSpotifyStore().state = state;
+
+    const w = await openPicker();
+    await w.get('[data-spotify-device="sp-2"]').trigger('click');
+    await flushPromises();
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('/desktop/spotify/transfer');
+    expect(JSON.parse(String(init.body))).toEqual({ deviceId: 'sp-2', play: false });
+    // Spotify stays paused, so musicd isn't paused either.
+    expect(fetch.mock.calls.map(([u]) => u).filter((u) => u.endsWith('/pause'))).toEqual([]);
+    expect(useSourceStore().kind).toBe('spotify');
     w.unmount();
   });
 

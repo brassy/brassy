@@ -339,10 +339,11 @@ export const useSpotifyStore = defineStore('spotify', () => {
       await api.spotifySoloist({ command: 'set_repeat_context', enabled: mode === 'context' });
     });
   /**
-   * Moves the account's playback to a device, playing there. The page shows it there at once,
-   * until the account's playback reports it or the transfer fails.
+   * Moves the account's playback to a device, playing there with play; without, Spotify keeps
+   * its state, which in practice pauses a moved playback. The page shows it there at once, until
+   * the account's playback reports it or the transfer fails.
    */
-  async function transfer(deviceId: string) {
+  async function transfer(deviceId: string, play = true) {
     const d = state.value?.devices?.find((x) => x.id === deviceId);
     const t: PendingTransfer | null = d
       ? {
@@ -355,7 +356,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
       : null;
     pending.value = t;
     try {
-      await send(() => api.spotifyTransfer(deviceId, true));
+      await send(() => api.spotifyTransfer(deviceId, play));
     } catch (e) {
       if (pending.value === t) pending.value = null;
       throw e;

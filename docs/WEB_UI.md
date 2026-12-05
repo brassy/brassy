@@ -56,11 +56,13 @@ it). The device Spotify plays on always has a row, even while the list is loadin
 the playback. The picker marks a single choice, the bar's source: musicd's selected player, or the
 Spotify device that plays, and its button names that device. Picking a musicd player selects it
 and hands the bar to musicd. Picking the device Spotify plays on only hands the bar to Spotify;
-picking another one transfers playback there, then pauses musicd and hands the bar to Spotify,
-and a failed transfer changes neither. Starts and moves of musicd pause Spotify only once they
-succeeded, and a failed move gives the bar back. The choice holds until the next start, which
-takes the bar as before. While the bar shows Spotify, musicd's selected player carries the note
-"musicd plays here" instead of a mark, since a musicd start plays there.
+picking another one transfers playback there, playing if Spotify played and paused if it was
+paused (picking never starts anything, as for a musicd player), pauses musicd if Spotify plays
+and hands the bar to Spotify, and a failed transfer changes neither. Starts and moves of musicd
+pause Spotify only once they succeeded, and a failed move gives the bar back. The choice holds
+until the next start, which takes the bar as before. While the bar shows Spotify, musicd's
+selected player carries the note "musicd plays here" instead of a mark, since a musicd start
+plays there.
 
 On mobile (under 768 px), the sidebar becomes a bottom tab bar (Home, Albums, Artists, Search and
 More, which opens a panel with the other sections, Devices and Settings), and the now-playing bar

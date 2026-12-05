@@ -37,8 +37,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   Spotify.
 - In the desktop app, the output picker also lists your Spotify Connect devices. It marks one
   choice, which the player bar controls: picking a musicd player shows musicd in the bar, and
-  picking a Spotify device moves Spotify's playback there and shows Spotify. While it shows
-  Spotify, musicd's player says that musicd plays there.
+  picking a Spotify device moves Spotify's playback there, playing or paused as it was, and shows
+  Spotify. While it shows Spotify, musicd's player says that musicd plays there.
 - In the desktop app, starting musicd while the player bar shows Spotify says which player it
   plays on.
 - In the desktop app, the player bar shows the quality of what plays on a Soloist the app runs,
@@ -61,8 +61,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   whose Squeezelite client reconnects while Spotify plays on it is no longer taken back from
   Spotify.
 - In the desktop app, starting musicd pauses Spotify (moving musicd's playback to another player
-  included), and playing Spotify from the player bar or the output picker pauses musicd, so the
-  two no longer play at once.
+  included), and playing Spotify from the player bar, or moving playing Spotify in the output
+  picker, pauses musicd, so the two no longer play at once.
 - A player that was paused when musicd stopped no longer starts playing when it reconnects. A
   WiiM reports playing after a restart even when it had been paused.
 - After a musicd restart, the player bar no longer switches to a WiiM's UPnP side, showing its

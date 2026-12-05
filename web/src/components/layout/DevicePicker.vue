@@ -116,21 +116,24 @@ function spotifyNote(d: SpotifyDevice) {
 }
 // The device Spotify plays on only takes the bar, as picking musicd's selected player does; even
 // a restricted one, whose playback the bar can still show. Another one takes the playback, which
-// starts there, so musicd pauses once the transfer went through.
+// keeps playing or paused as it was: picking an output never starts anything, for musicd or
+// Spotify. Spotify's own "keep the state" pauses a moved playback, so play is sent as it was.
+// When Spotify plays, musicd pauses once the transfer went through.
 async function pickSpotify(d: SpotifyDevice) {
   close();
   if (d.active) return source.select('spotify');
+  const playing = !!spotify.nowPlaying?.playing;
   try {
-    await spotify.transfer(d.id);
+    await spotify.transfer(d.id, playing);
   } catch (e) {
     toasts.push(e instanceof Error ? e.message : String(e), 'error');
     return;
   }
-  if (source.musicdPlaying) void pb.pause();
+  if (playing && source.musicdPlaying) void pb.pause();
   source.select('spotify');
 }
 function spotifyLabel(d: SpotifyDevice) {
-  return d.active ? `Show Spotify on ${d.name} in the player bar` : `Play Spotify on ${d.name}`;
+  return d.active ? `Show Spotify on ${d.name} in the player bar` : `Move Spotify to ${d.name}`;
 }
 </script>
 
