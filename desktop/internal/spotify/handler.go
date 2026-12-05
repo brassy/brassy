@@ -40,6 +40,9 @@ type Options struct {
 	DefaultDeviceName string
 	// Port is the app's proxy port, which the sign-in's redirect URI uses.
 	Port int
+	// SecretsKey seals the API key and the sign-in in spotify.json (secrets.MachineKey). Without
+	// it, sealed secrets load as empty and settings with secrets can't be saved.
+	SecretsKey []byte
 }
 
 // Service runs the Soloist runner for the saved settings, signs in to the Spotify account and
@@ -70,9 +73,17 @@ type Service struct {
 
 // New loads the settings and starts the runner for them; it runs until ctx is cancelled or Stop.
 func New(ctx context.Context, opts Options) (*Service, error) {
-	settings, err := LoadSettings(opts.SettingsPath)
+	settings, migrate, err := LoadSettings(opts.SettingsPath, opts.SecretsKey)
 	if err != nil {
 		return nil, err
+	}
+	if migrate {
+		// A failure leaves the plain-text file as it is, until a later save works.
+		if err := settings.Save(opts.SettingsPath, opts.SecretsKey); err != nil {
+			log.Warn().Err(err).Msg("spotify: seal the saved API key and sign-in")
+		} else {
+			log.Info().Msg("spotify: sealed the saved API key and sign-in")
+		}
 	}
 	s := &Service{
 		opts:     opts,
@@ -169,7 +180,7 @@ func (s *Service) keepVolume(vol int) {
 	}
 	next := s.settings
 	next.Soloist.Volume = &vol
-	if err := next.Save(s.opts.SettingsPath); err != nil {
+	if err := next.Save(s.opts.SettingsPath, s.opts.SecretsKey); err != nil {
 		log.Warn().Err(err).Msg("spotify: save the Soloist volume")
 		return
 	}
@@ -510,16 +521,20 @@ func (s *Service) saveSettings(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		if next.Soloist.APIKey != s.settings.Soloist.APIKey {
+			next.secretsChanged()
+		}
 	}
 	accountChanged := false
 	if req.Account != nil {
 		// A token is only good with the client ID it was issued to.
 		if id := strings.TrimSpace(req.Account.ClientID); id != next.Account.ClientID {
 			next.Account = AccountSettings{ClientID: id}
+			next.secretsChanged()
 			accountChanged = true
 		}
 	}
-	if err := next.Save(s.opts.SettingsPath); err != nil {
+	if err := next.Save(s.opts.SettingsPath, s.opts.SecretsKey); err != nil {
 		log.Error().Err(err).Msg("spotify: save settings")
 		http.Error(w, "couldn't save the settings", http.StatusInternalServerError)
 		return

@@ -54,6 +54,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - Players and Spotify Connect devices show an icon for their kind (computer, phone, speaker,
   streamer and so on) in the Devices page and the output picker. For musicd's own players the
   kind is guessed from the name, model and manufacturer.
+- The desktop app seals the Spotify sign-in and the Soloist API key in `spotify.json` with a key
+  tied to this Mac, so a copy of the file doesn't reveal them. After moving to another Mac,
+  connect Spotify and enter the API key again.
 
 ### Fixed
 

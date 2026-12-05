@@ -72,10 +72,10 @@ func (f *fakeAccounts) requests() []url.Values {
 func newAccountService(t *testing.T, f *fakeAccounts, account AccountSettings) (*Service, string, *time.Time) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), SettingsFile)
-	if err := (Settings{Soloist: SoloistSettings{Mode: soloist.ModeOff}, Account: account}).Save(path); err != nil {
+	if err := (Settings{Soloist: SoloistSettings{Mode: soloist.ModeOff}, Account: account}).Save(path, testSecretsKey); err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(context.Background(), Options{SettingsPath: path, DefaultDeviceName: testDeviceName, Port: testPort})
+	s, err := New(context.Background(), Options{SettingsPath: path, DefaultDeviceName: testDeviceName, Port: testPort, SecretsKey: testSecretsKey})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,7 +430,7 @@ func TestClientIDSettings(t *testing.T) {
 
 func TestTokenWithoutClientIDIsDropped(t *testing.T) {
 	path := filepath.Join(t.TempDir(), SettingsFile)
-	if err := (Settings{Account: AccountSettings{Token: expiredToken()}}).Save(path); err != nil {
+	if err := (Settings{Account: AccountSettings{Token: expiredToken()}}).Save(path, testSecretsKey); err != nil {
 		t.Fatal(err)
 	}
 	if got := load(t, path).Account.Token; got != nil {

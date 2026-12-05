@@ -201,7 +201,8 @@ func (s *Service) connect(clientID string, tok *oauth2.Token) error {
 	}
 	next := s.settings
 	next.Account.Token = tok
-	if err := next.Save(s.opts.SettingsPath); err != nil {
+	next.secretsChanged()
+	if err := next.Save(s.opts.SettingsPath, s.opts.SecretsKey); err != nil {
 		return err
 	}
 	s.settings = next
@@ -217,8 +218,11 @@ func (s *Service) serveDisconnect(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := s.settings
+	if next.Account.Token != nil {
+		next.secretsChanged()
+	}
 	next.Account.Token = nil
-	if err := next.Save(s.opts.SettingsPath); err != nil {
+	if err := next.Save(s.opts.SettingsPath, s.opts.SecretsKey); err != nil {
 		log.Error().Err(err).Msg("spotify: save settings")
 		http.Error(w, "couldn't save the settings", http.StatusInternalServerError)
 		return
@@ -306,7 +310,7 @@ func (s *Service) dropToken(gen uint64) {
 	next := s.settings
 	next.Account.Token = nil
 	// Forget it in memory even when saving fails, so the page offers a new sign-in.
-	if err := next.Save(s.opts.SettingsPath); err != nil {
+	if err := next.Save(s.opts.SettingsPath, s.opts.SecretsKey); err != nil {
 		log.Error().Err(err).Msg("spotify: save settings")
 	}
 	s.settings = next
@@ -322,7 +326,7 @@ func (s *Service) saveToken(gen uint64, tok *oauth2.Token) error {
 	}
 	next := s.settings
 	next.Account.Token = tok
-	if err := next.Save(s.opts.SettingsPath); err != nil {
+	if err := next.Save(s.opts.SettingsPath, s.opts.SecretsKey); err != nil {
 		return err
 	}
 	s.settings = next

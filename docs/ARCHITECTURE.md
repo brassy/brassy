@@ -264,6 +264,19 @@ type StreamItem struct {
   directory, and the device name defaults to the computer's name. `spotify.json` also keeps the
   last volume a launched Soloist reported (`soloist.volume`), which the next launch starts at. An
   unreadable `spotify.json` stops the app from starting, as an unreadable `config.json` does.
+- The secrets in `spotify.json`, the Soloist API key and the account's token, are sealed in its
+  `sealed` field (`desktop/internal/secrets`): `{"v":1,"nonce":…,"data":…}`, AES-256-GCM over the
+  JSON `{"apiKey":…,"token":…}` with the additional data `musicd-desktop spotify.json v1`. The
+  key is derived with HKDF-SHA256 from this Mac's hardware UUID, `IOPlatformUUID`, read with
+  `/usr/sbin/ioreg` once at start, so a copy of the file reveals nothing and is useless on another
+  Mac. It doesn't protect against programs running as the user on this Mac. The other settings
+  stay plain JSON. A file from before sealing, with the secrets in plain text, is read and saved
+  again sealed at start. When the box can't be opened, on another Mac or after a change to it, the
+  app logs a warning and starts with no API key and no account connected. It keeps the box in the
+  file, so a start that couldn't read the hardware UUID loses nothing, until a save changes the
+  API key or the sign-in: a new or removed key, a connect, a disconnect while signed in, or a new
+  client ID. When the hardware UUID can't be read, the app logs it at start, loads sealed secrets as
+  empty and refuses to save settings that hold secrets; it never writes them in plain text.
 - The same package signs in to one Spotify account for the Web API, with OAuth's authorization
   code flow and PKCE (`golang.org/x/oauth2`), using the client ID of the user's own Spotify
   developer app; there is no client secret. `POST /desktop/spotify/authorize` answers the URL of

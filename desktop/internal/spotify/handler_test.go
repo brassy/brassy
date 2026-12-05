@@ -27,7 +27,7 @@ func newService(t *testing.T, saved Settings) (*Service, string) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, SettingsFile)
 	if saved.Soloist.Mode != "" {
-		if err := saved.Save(path); err != nil {
+		if err := saved.Save(path, testSecretsKey); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -35,6 +35,7 @@ func newService(t *testing.T, saved Settings) (*Service, string) {
 		SettingsPath:      path,
 		DataDir:           filepath.Join(dir, "soloist"),
 		DefaultDeviceName: testDeviceName,
+		SecretsKey:        testSecretsKey,
 	})
 	if err != nil {
 		t.Fatal(err)

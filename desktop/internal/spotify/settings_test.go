@@ -1,16 +1,25 @@
 package spotify
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"golang.org/x/oauth2"
 
 	"github.com/tallica/music-server/desktop/internal/soloist"
 )
 
 const testKey = "<soloist-api-key>"
+
+// testSecretsKey stands in for this Mac's key (secrets.MachineKey).
+var testSecretsKey = bytes.Repeat([]byte{7}, 32)
 
 func TestSettingsPathIsBesideConfig(t *testing.T) {
 	got := SettingsPath(filepath.Join("/path/to", "musicd-desktop", "config.json"))
@@ -22,7 +31,7 @@ func TestSettingsPathIsBesideConfig(t *testing.T) {
 func TestSaveIsUserOnly(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "musicd-desktop", SettingsFile)
 	s := Settings{Soloist: SoloistSettings{Mode: soloist.ModeLaunch, APIKey: testKey}}
-	if err := s.Save(path); err != nil {
+	if err := s.Save(path, testSecretsKey); err != nil {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(path)
@@ -32,7 +41,7 @@ func TestSaveIsUserOnly(t *testing.T) {
 	if perm := fi.Mode().Perm(); perm != 0o600 {
 		t.Errorf("mode %o, want 600", perm)
 	}
-	got, err := LoadSettings(path)
+	got, _, err := LoadSettings(path, testSecretsKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +55,7 @@ func TestSaveIsUserOnly(t *testing.T) {
 }
 
 func TestLoadMissingIsOff(t *testing.T) {
-	got, err := LoadSettings(filepath.Join(t.TempDir(), SettingsFile))
+	got, _, err := LoadSettings(filepath.Join(t.TempDir(), SettingsFile), testSecretsKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +74,7 @@ func TestLoadRefusesBadSettings(t *testing.T) {
 		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := LoadSettings(path); err == nil {
+		if _, _, err := LoadSettings(path, testSecretsKey); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}
@@ -163,7 +172,7 @@ func TestBadSettingsAreRefusedAndNotSaved(t *testing.T) {
 
 func load(t *testing.T, path string) Settings {
 	t.Helper()
-	s, err := LoadSettings(path)
+	s, _, err := LoadSettings(path, testSecretsKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,15 +221,224 @@ func TestSoloistVolumeIsKept(t *testing.T) {
 func TestLoadDropsVolumeOutOfRange(t *testing.T) {
 	path := filepath.Join(t.TempDir(), SettingsFile)
 	for _, v := range []int{-1, 101} {
-		if err := (Settings{Soloist: SoloistSettings{Mode: soloist.ModeLaunch, Volume: &v}}).Save(path); err != nil {
+		if err := (Settings{Soloist: SoloistSettings{Mode: soloist.ModeLaunch, Volume: &v}}).Save(path, testSecretsKey); err != nil {
 			t.Fatal(err)
 		}
-		s, err := LoadSettings(path)
+		s, _, err := LoadSettings(path, testSecretsKey)
 		if err != nil {
 			t.Fatalf("volume %d: %v", v, err)
 		}
 		if s.Soloist.Volume != nil {
 			t.Errorf("volume %d loaded as %d, want none", v, *s.Soloist.Volume)
 		}
+	}
+}
+
+// secretSettings has both secrets, an API key and a sign-in.
+func secretSettings() Settings {
+	return Settings{
+		Soloist: SoloistSettings{Mode: soloist.ModeLaunch, APIKey: testKey},
+		Account: AccountSettings{ClientID: "<client-id>", Token: &oauth2.Token{
+			AccessToken:  "<access-token>",
+			RefreshToken: "<refresh-token>",
+			Expiry:       time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		}},
+	}
+}
+
+// checkNoSecrets fails when the file at path holds a secret of secretSettings in plain text.
+func checkNoSecrets(t *testing.T, path string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{testKey, "<access-token>", "<refresh-token>", `"apiKey"`, `"token"`} {
+		if strings.Contains(string(raw), secret) {
+			t.Errorf("the file has %s in plain text:\n%s", secret, raw)
+		}
+	}
+}
+
+func TestSavedFileHasNoSecrets(t *testing.T) {
+	path := filepath.Join(t.TempDir(), SettingsFile)
+	want := secretSettings()
+	if err := want.Save(path, testSecretsKey); err != nil {
+		t.Fatal(err)
+	}
+	checkNoSecrets(t, path)
+	got, migrate, err := LoadSettings(path, testSecretsKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if migrate {
+		t.Error("a sealed file wants migrating")
+	}
+	if got.Soloist != want.Soloist || got.Account.ClientID != want.Account.ClientID ||
+		got.Account.Token == nil || *got.Account.Token != *want.Account.Token {
+		t.Errorf("loaded %+v, want %+v", got, want)
+	}
+}
+
+func TestPlaintextFileIsMigrated(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, SettingsFile)
+	old := `{"soloist":{"mode":"off","apiKey":"` + testKey + `"},"account":{"clientId":"<client-id>",` +
+		`"token":{"access_token":"<access-token>","refresh_token":"<refresh-token>","expiry":"2026-01-01T00:00:00Z"}}}`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, migrate, err := LoadSettings(path, testSecretsKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !migrate {
+		t.Error("a plain-text file doesn't want migrating")
+	}
+	if got.Soloist.APIKey != testKey || got.Account.Token == nil || got.Account.Token.RefreshToken != "<refresh-token>" {
+		t.Fatalf("loaded %+v, want the plain-text secrets", got)
+	}
+
+	s, err := New(context.Background(), Options{SettingsPath: path, DataDir: filepath.Join(dir, "soloist"),
+		DefaultDeviceName: testDeviceName, SecretsKey: testSecretsKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Stop()
+	checkNoSecrets(t, path)
+	after, migrate, err := LoadSettings(path, testSecretsKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if migrate || after.Soloist.APIKey != testKey || after.Account.Token == nil ||
+		after.Account.Token.RefreshToken != "<refresh-token>" {
+		t.Errorf("after New: migrate %v, loaded %+v, want the sealed secrets", migrate, after)
+	}
+}
+
+func TestOtherMachineLoadsDisconnected(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, SettingsFile)
+	if err := secretSettings().Save(path, testSecretsKey); err != nil {
+		t.Fatal(err)
+	}
+	otherKey := bytes.Repeat([]byte{8}, 32)
+	s, err := New(context.Background(), Options{SettingsPath: path, DataDir: filepath.Join(dir, "soloist"),
+		DefaultDeviceName: testDeviceName, SecretsKey: otherKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Stop)
+	s.mu.Lock()
+	got := s.settings
+	s.mu.Unlock()
+	if got.Soloist.APIKey != "" || got.Account.Token != nil {
+		t.Errorf("loaded key %q and token %+v on another Mac, want neither", got.Soloist.APIKey, got.Account.Token)
+	}
+	if got.Account.ClientID != "<client-id>" || got.Soloist.Mode != soloist.ModeLaunch {
+		t.Errorf("loaded %+v, want the plain settings kept", got)
+	}
+}
+
+func TestUnopenedSecretsAreKept(t *testing.T) {
+	otherKey := bytes.Repeat([]byte{8}, 32)
+	for name, key := range map[string][]byte{"no key": nil, "other key": otherKey} {
+		path := filepath.Join(t.TempDir(), SettingsFile)
+		want := secretSettings()
+		if err := want.Save(path, testSecretsKey); err != nil {
+			t.Fatal(err)
+		}
+		got, _, err := LoadSettings(path, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		vol := 40
+		got.Soloist.Volume = &vol
+		if err := got.Save(path, key); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		back := load(t, path)
+		if back.Soloist.APIKey != testKey || back.Account.Token == nil || back.Soloist.Volume == nil {
+			t.Errorf("%s: reloaded with this Mac's key: %+v, want the secrets and the volume", name, back)
+		}
+
+		// New secrets replace the box.
+		got.Soloist.APIKey = "<new-key>"
+		if err := got.Save(path, otherKey); err != nil {
+			t.Fatal(err)
+		}
+		if after, _, err := LoadSettings(path, otherKey); err != nil || after.Soloist.APIKey != "<new-key>" || after.Account.Token != nil {
+			t.Errorf("%s: after new secrets: %+v, %v, want only the new key", name, after, err)
+		}
+	}
+}
+
+func TestChangedSecretsDropTheUnopenedBox(t *testing.T) {
+	otherKey := bytes.Repeat([]byte{8}, 32)
+	type req struct{ method, path, body string }
+	for name, tc := range map[string]struct {
+		key  []byte
+		reqs []req
+		kept bool
+	}{
+		"client ID change": {nil, []req{{http.MethodPut, "/desktop/spotify/settings", `{"account":{"clientId":"<other-id>"}}`}}, false},
+		"key set, then cleared": {otherKey, []req{
+			{http.MethodPut, "/desktop/spotify/settings", `{"soloist":{"mode":"launch","apiKey":"<new-key>"}}`},
+			{http.MethodPut, "/desktop/spotify/settings", `{"soloist":{"mode":"launch","apiKey":""}}`},
+		}, false},
+		// Nothing in memory to clear: the secrets stay as they are.
+		"empty key cleared":           {nil, []req{{http.MethodPut, "/desktop/spotify/settings", `{"soloist":{"mode":"launch","apiKey":""}}`}}, true},
+		"disconnect while not signed": {nil, []req{{http.MethodDelete, "/desktop/spotify/account", "{}"}}, true},
+	} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, SettingsFile)
+		if err := secretSettings().Save(path, testSecretsKey); err != nil {
+			t.Fatal(err)
+		}
+		s, err := New(context.Background(), Options{SettingsPath: path, DataDir: filepath.Join(dir, "soloist"),
+			DefaultDeviceName: testDeviceName, SecretsKey: tc.key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range tc.reqs {
+			if got := call(t, s, r.method, r.path, r.body); got.status >= 300 {
+				t.Fatalf("%s: %s %s: status %d: %s", name, r.method, r.path, got.status, got.body)
+			}
+		}
+		s.Stop()
+		got := load(t, path)
+		if kept := got.Soloist.APIKey == testKey && got.Account.Token != nil; kept != tc.kept {
+			t.Errorf("%s: this Mac's key opens key %q and token %+v, want the old secrets kept: %v",
+				name, got.Soloist.APIKey, got.Account.Token, tc.kept)
+		}
+		if !tc.kept && (got.Soloist.APIKey != "" || got.Account.Token != nil) {
+			t.Errorf("%s: secrets left after the change: key %q, token %+v", name, got.Soloist.APIKey, got.Account.Token)
+		}
+	}
+}
+
+func TestNoKeyRefusesToSaveSecrets(t *testing.T) {
+	path := filepath.Join(t.TempDir(), SettingsFile)
+	for name, s := range map[string]Settings{
+		"API key": {Soloist: SoloistSettings{Mode: soloist.ModeLaunch, APIKey: testKey}},
+		"token":   {Account: AccountSettings{ClientID: "<client-id>", Token: secretSettings().Account.Token}},
+	} {
+		if err := s.Save(path, nil); !errors.Is(err, errNoSecretsKey) {
+			t.Errorf("%s: err = %v, want errNoSecretsKey", name, err)
+		}
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a refused save wrote the file: %v", err)
+	}
+	plain := Settings{Soloist: SoloistSettings{Mode: soloist.ModeLaunch, Path: "/path/to/soloist"}}
+	if err := plain.Save(path, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := LoadSettings(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != plain {
+		t.Errorf("loaded %+v, want %+v", got, plain)
 	}
 }

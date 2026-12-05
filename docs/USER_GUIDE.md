@@ -131,8 +131,10 @@ again starts it, also when it replaced the old one at the same path.
 To run Soloist yourself, start it with `--ws <address>:<port>` so the app can reach it, for
 example `--ws 127.0.0.1:9000` on this Mac. Soloist's WebSocket has no password: on an address other
 than loopback, anyone on your network can control it. The app keeps
-these settings, the API key included, in
-`~/Library/Application Support/musicd-desktop/spotify.json`, readable by your user only.
+these settings in `~/Library/Application Support/musicd-desktop/spotify.json`, readable by your
+user only. The API key in it is sealed with a key tied to this Mac, so a copy of the file, in a
+backup or a bug report, doesn't reveal it. This doesn't protect it from programs running as you
+on this Mac. On another Mac, such as after restoring a backup, enter the API key again.
 
 The app can also connect your Spotify account, to show and control what plays on it. It signs in
 with a Spotify developer app of your own, since Spotify gives no shared one to apps like this:
@@ -147,7 +149,8 @@ with a Spotify developer app of your own, since Spotify gives no shared one to a
 A developer app starts in Development Mode: at most 5 Spotify users, each added to its allowlist
 in the dashboard, can sign in with it, and its owner needs Spotify Premium. Spotify ends a
 sign-in after 6 months; then choose **Connect** again. **Disconnect** forgets the sign-in, and so
-does changing the client ID. The sign-in is kept in `spotify.json` too.
+does changing the client ID. The sign-in is kept in `spotify.json` too, sealed to this Mac as
+the API key is: on another Mac, choose **Connect** again.
 
 The app's **Spotify** page, in the sidebar (under **More** on a narrow window), shows what plays
 on your account, on any device such as the WiiM, with a link to open it in Spotify; the controls

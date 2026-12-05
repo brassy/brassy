@@ -30,6 +30,7 @@ import (
 	"github.com/tallica/music-server/desktop/internal/config"
 	"github.com/tallica/music-server/desktop/internal/connect"
 	"github.com/tallica/music-server/desktop/internal/proxy"
+	"github.com/tallica/music-server/desktop/internal/secrets"
 	"github.com/tallica/music-server/desktop/internal/spotify"
 	"github.com/tallica/music-server/internal/version"
 	"github.com/tallica/music-server/web"
@@ -273,6 +274,11 @@ func newSpotify(ctx context.Context, path string, port int) (*spotify.Service, e
 		DefaultDeviceName: defaultName(),
 		Port:              port,
 	}
+	key, err := secrets.MachineKey(ctx)
+	if err != nil {
+		log.Error().Err(err).Msg("spotify: no key to seal secrets with; the API key and sign-in can't be loaded or saved")
+	}
+	opts.SecretsKey = key
 	if dir, err := os.UserCacheDir(); err == nil {
 		opts.CacheDir = filepath.Join(dir, "musicd-desktop", "soloist")
 	}
