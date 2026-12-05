@@ -151,7 +151,28 @@ func (s *Service) runnerConfig() soloist.Config {
 		DataDir:    s.opts.DataDir,
 		CacheDir:   s.opts.CacheDir,
 		Addr:       so.Addr,
+		// The runner is replaced on each Soloist settings change, so it starts at the volume
+		// saved by then.
+		InitialVolume: so.Volume,
+		OnVolume:      s.keepVolume,
 	}
+}
+
+// keepVolume saves a launched Soloist's volume in the settings, for its next launch. It
+// doesn't replace the runner, as other Soloist settings changes do.
+func (s *Service) keepVolume(vol int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if v := s.settings.Soloist.Volume; s.settings.Soloist.Mode != soloist.ModeLaunch || v != nil && *v == vol {
+		return
+	}
+	next := s.settings
+	next.Soloist.Volume = &vol
+	if err := next.Save(s.opts.SettingsPath); err != nil {
+		log.Warn().Err(err).Msg("spotify: save the Soloist volume")
+		return
+	}
+	s.settings = next
 }
 
 // deviceName is the saved device name, or the default.
@@ -523,6 +544,7 @@ func (s *Service) soloistSettings(req soloistUpdate) (SoloistSettings, error) {
 		Mode:       req.Mode,
 		Path:       req.Path,
 		APIKey:     s.settings.Soloist.APIKey,
+		Volume:     s.settings.Soloist.Volume,
 		DeviceName: req.DeviceName,
 		Addr:       req.Addr,
 	}

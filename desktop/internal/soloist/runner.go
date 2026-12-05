@@ -42,8 +42,8 @@ const (
 // ErrNotConnected is returned by Send while no Soloist is connected.
 var ErrNotConnected = errors.New("soloist: not connected")
 
-// Config is what the runner needs. Launch uses Binary, APIKey, DeviceName, DataDir and CacheDir;
-// connect uses Addr.
+// Config is what the runner needs. Launch uses Binary, APIKey, DeviceName, DataDir, CacheDir,
+// InitialVolume and OnVolume; connect uses Addr.
 type Config struct {
 	Mode       Mode
 	Binary     string
@@ -52,6 +52,12 @@ type Config struct {
 	DataDir    string
 	CacheDir   string
 	Addr       string
+	// InitialVolume, from 0 to 100, is what a launched Soloist starts at; nil leaves it at the
+	// system's volume. Soloist keeps none between runs.
+	InitialVolume *int
+	// OnVolume, when set, gets each new volume a launched Soloist reports, to keep for the next
+	// launch's InitialVolume.
+	OnVolume func(int)
 }
 
 // Runner launches Soloist or connects to a running one, keeps it connected, and reports its
@@ -75,6 +81,8 @@ type Runner struct {
 	// clears (a track change, a sign-out) also hold for the next client.
 	format   *Format
 	formatAt time.Time
+	// volume is the volume last passed to OnVolume or launched with, -1 before any.
+	volume int
 }
 
 // NewRunner returns a runner for cfg. Nothing starts until Run.
@@ -91,6 +99,7 @@ func NewRunner(cfg Config) *Runner {
 		addrWait:    10 * time.Second,
 		killGrace:   3 * time.Second,
 		state:       StateStarting,
+		volume:      -1,
 	}
 	if cfg.Mode == ModeOff {
 		r.state = StateOff
@@ -164,6 +173,20 @@ func (r *Runner) setClient(c *Client) {
 	if c != nil && r.format != nil {
 		c.setFormat(*r.format, r.formatAt)
 		r.format = nil
+	}
+	if c != nil && r.cfg.Mode == ModeLaunch && r.cfg.OnVolume != nil {
+		c.onVolume(r.volumeSeen)
+	}
+}
+
+// volumeSeen passes a launched Soloist's volume to OnVolume, when it changed.
+func (r *Runner) volumeSeen(vol int) {
+	r.mu.Lock()
+	changed := vol != r.volume
+	r.volume = vol
+	r.mu.Unlock()
+	if changed {
+		r.cfg.OnVolume(vol)
 	}
 }
 
@@ -298,6 +321,12 @@ func (r *Runner) launchOnce(ctx context.Context) (expired, stable bool, err erro
 	args := []string{"-n", cfg.DeviceName, "-k", cfg.APIKey, "-D", cfg.DataDir, "-w", "127.0.0.1:0", "-v"}
 	if cfg.CacheDir != "" {
 		args = append(args, "-C", cfg.CacheDir)
+	}
+	if v := cfg.InitialVolume; v != nil && *v >= 0 && *v <= 100 {
+		args = append(args, "-i", strconv.Itoa(*v))
+		r.mu.Lock()
+		r.volume = *v
+		r.mu.Unlock()
 	}
 	cmd := exec.CommandContext(actx, cfg.Binary, args...)
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }

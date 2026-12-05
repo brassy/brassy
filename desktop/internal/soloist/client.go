@@ -32,6 +32,8 @@ type Client struct {
 
 	mu    sync.Mutex
 	state state
+	// volumeSeen, when set, gets each volume Soloist reports.
+	volumeSeen func(int)
 
 	done chan struct{}
 	err  error
@@ -165,9 +167,13 @@ func (c *Client) handle(data []byte) {
 		wasIn := c.state.snap.LoggedIn
 		c.state.apply(e, c.now())
 		loggedIn := !wasIn && c.state.snap.LoggedIn
+		seen := c.volumeSeen
 		c.mu.Unlock()
 		if loggedIn {
 			c.askForState()
+		}
+		if e.Volume != nil && seen != nil && (e.Type == EvVolumeChanged || e.Type == EvPlaybackState) {
+			seen(volume(*e.Volume))
 		}
 	case EvContextChanged, EvCommandResult:
 	case EvError:
@@ -175,6 +181,13 @@ func (c *Client) handle(data []byte) {
 	default:
 		log.Debug().RawJSON("frame", e.Raw).Msg("soloist: ignoring unknown event")
 	}
+}
+
+// onVolume sets f to get each volume Soloist reports from now on.
+func (c *Client) onVolume(f func(int)) {
+	c.mu.Lock()
+	c.volumeSeen = f
+	c.mu.Unlock()
 }
 
 // askForState asks for the playback state and the queue once Soloist reports a sign-in, which

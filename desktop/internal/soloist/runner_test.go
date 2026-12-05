@@ -39,8 +39,8 @@ import (
 //     in after
 //
 // The served WebSocket answers get_auth_state with logged_in false, activate with logged_in true
-// (standing in for pairing in the Spotify app) and play with playback_changed playing, after
-// logging the stream's format to stderr as Soloist does.
+// (standing in for pairing in the Spotify app), play with playback_changed playing, after
+// logging the stream's format to stderr as Soloist does, and set_volume with volume_changed.
 const fakeEnv = "SOLOIST_TEST_FAKE"
 
 func TestMain(m *testing.M) {
@@ -58,6 +58,7 @@ func fakeSoloistMain(mode string, args []string) int {
 	fs.String("C", "", "")
 	ws := fs.String("w", "", "")
 	fs.Bool("v", false, "")
+	fs.Int("i", 0, "")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -135,7 +136,10 @@ func fakeHandler(name, mode string) http.Handler {
 			if err != nil {
 				return
 			}
-			var cmd struct{ Command string }
+			var cmd struct {
+				Command string
+				Volume  int
+			}
 			_ = json.Unmarshal(data, &cmd)
 			var reply string
 			switch cmd.Command {
@@ -147,6 +151,8 @@ func fakeHandler(name, mode string) http.Handler {
 			case CmdPlay:
 				logFormat()
 				reply = `{"type":"playback_changed","status":"playing"}`
+			case CmdSetVolume:
+				reply = fmt.Sprintf(`{"type":"volume_changed","volume":%d}`, cmd.Volume)
 			default:
 				continue
 			}
@@ -302,6 +308,60 @@ func TestRelaunchForgetsFormat(t *testing.T) {
 	}
 	if st.Snapshot.Format != nil {
 		t.Errorf("format after a relaunch = %+v, want nil", *st.Snapshot.Format)
+	}
+}
+
+func TestRelaunchKeepsVolume(t *testing.T) {
+	r, dataDir := testRunner(t, "serve")
+	var mu sync.Mutex
+	var seen []int
+	r.cfg.OnVolume = func(v int) {
+		mu.Lock()
+		seen = append(seen, v)
+		mu.Unlock()
+	}
+	cancel, done := start(t, r)
+	waitState(t, r, StateNotPaired)
+	for _, v := range []int{37, 37} {
+		if err := r.Send(context.Background(), Command{Name: CmdSetVolume, Volume: new(v)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		mu.Lock()
+		n := len(seen)
+		mu.Unlock()
+		if n > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("volume never reported")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	if len(seen) != 1 || seen[0] != 37 {
+		t.Errorf("volumes reported = %v, want [37] once", seen)
+	}
+
+	cfg := r.cfg
+	cfg.InitialVolume = new(37)
+	r2 := NewRunner(cfg)
+	quick(r2)
+	r2.goarch = r.goarch
+	start(t, r2)
+	waitState(t, r2, StateNotPaired)
+	got := starts(t, dataDir)
+	if len(got) != 2 {
+		t.Fatalf("started %d times, want 2", len(got))
+	}
+	if strings.Contains(strings.Join(got[0], " "), " -i ") {
+		t.Errorf("first launch args = %q, want no -i", got[0])
+	}
+	if args := strings.Join(got[1], " "); !strings.HasSuffix(args, " -i 37") {
+		t.Errorf("relaunch args = %q, want -i 37", args)
 	}
 }
 

@@ -167,3 +167,58 @@ func load(t *testing.T, path string) Settings {
 	}
 	return s
 }
+
+func TestSoloistVolumeIsKept(t *testing.T) {
+	s, path := newService(t, Settings{Soloist: SoloistSettings{Mode: soloist.ModeLaunch, APIKey: testKey}})
+	s.mu.Lock()
+	runner := s.runner
+	s.mu.Unlock()
+
+	s.keepVolume(37)
+	if v := load(t, path).Soloist.Volume; v == nil || *v != 37 {
+		t.Fatalf("saved volume = %v, want 37", v)
+	}
+	s.mu.Lock()
+	same := s.runner == runner
+	cfg := s.runnerConfig()
+	s.mu.Unlock()
+	if !same {
+		t.Error("saving the volume replaced the runner")
+	}
+	if v := cfg.InitialVolume; v == nil || *v != 37 {
+		t.Errorf("next launch's volume = %v, want 37", v)
+	}
+
+	// Other Soloist settings changes keep it.
+	if r := call(t, s, http.MethodPut, "/desktop/spotify/settings", `{"soloist":{"mode":"launch","path":"/path/to/soloist"}}`); r.status != http.StatusOK {
+		t.Fatalf("status %d: %s", r.status, r.body)
+	}
+	if v := load(t, path).Soloist.Volume; v == nil || *v != 37 {
+		t.Errorf("volume after a settings change = %v, want 37", v)
+	}
+
+	// A Soloist the app doesn't launch doesn't set it.
+	if r := call(t, s, http.MethodPut, "/desktop/spotify/settings", `{"soloist":{"mode":"connect","addr":"127.0.0.1:1"}}`); r.status != http.StatusOK {
+		t.Fatalf("status %d: %s", r.status, r.body)
+	}
+	s.keepVolume(80)
+	if v := load(t, path).Soloist.Volume; v == nil || *v != 37 {
+		t.Errorf("volume after a connected Soloist's report = %v, want 37", v)
+	}
+}
+
+func TestLoadDropsVolumeOutOfRange(t *testing.T) {
+	path := filepath.Join(t.TempDir(), SettingsFile)
+	for _, v := range []int{-1, 101} {
+		if err := (Settings{Soloist: SoloistSettings{Mode: soloist.ModeLaunch, Volume: &v}}).Save(path); err != nil {
+			t.Fatal(err)
+		}
+		s, err := LoadSettings(path)
+		if err != nil {
+			t.Fatalf("volume %d: %v", v, err)
+		}
+		if s.Soloist.Volume != nil {
+			t.Errorf("volume %d loaded as %d, want none", v, *s.Soloist.Volume)
+		}
+	}
+}

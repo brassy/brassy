@@ -261,8 +261,9 @@ type StreamItem struct {
   [PROTOCOLS.md](PROTOCOLS.md) §5 only). Changes take JSON only. A saved change to the Soloist
   settings replaces the runner; the new one starts once the old Soloist has exited. A
   launched Soloist keeps its data in `musicd-desktop/soloist/` and its cache in the user's cache
-  directory, and the device name defaults to the computer's name. An unreadable `spotify.json`
-  stops the app from starting, as an unreadable `config.json` does.
+  directory, and the device name defaults to the computer's name. `spotify.json` also keeps the
+  last volume a launched Soloist reported (`soloist.volume`), which the next launch starts at. An
+  unreadable `spotify.json` stops the app from starting, as an unreadable `config.json` does.
 - The same package signs in to one Spotify account for the Web API, with OAuth's authorization
   code flow and PKCE (`golang.org/x/oauth2`), using the client ID of the user's own Spotify
   developer app; there is no client secret. `POST /desktop/spotify/authorize` answers the URL of

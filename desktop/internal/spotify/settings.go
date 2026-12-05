@@ -37,14 +37,17 @@ type AccountSettings struct {
 	Token    *oauth2.Token `json:"token,omitempty"`
 }
 
-// SoloistSettings says how the app reaches Soloist. Launch uses Path, APIKey and DeviceName;
-// connect uses Addr. An empty DeviceName means the computer's name.
+// SoloistSettings says how the app reaches Soloist. Launch uses Path, APIKey, DeviceName and
+// Volume; connect uses Addr. An empty DeviceName means the computer's name.
 type SoloistSettings struct {
 	Mode       soloist.Mode `json:"mode"`
 	Path       string       `json:"path,omitempty"`
 	APIKey     string       `json:"apiKey,omitempty"`
 	DeviceName string       `json:"deviceName,omitempty"`
 	Addr       string       `json:"addr,omitempty"`
+	// Volume is the last volume a launched Soloist reported, from 0 to 100, which the next one
+	// starts at; nil before any.
+	Volume *int `json:"volume,omitempty"`
 }
 
 // SettingsPath returns where the settings are saved, beside the app's config at configPath.
@@ -70,6 +73,10 @@ func LoadSettings(path string) (Settings, error) {
 	}
 	if err := s.Soloist.validate(); err != nil {
 		return Settings{}, fmt.Errorf("%s: %w", path, err)
+	}
+	// A volume out of range is dropped rather than refused: it only sets where Soloist starts.
+	if v := s.Soloist.Volume; v != nil && (*v < 0 || *v > 100) {
+		s.Soloist.Volume = nil
 	}
 	// A token is only good with the client ID it was issued to.
 	if s.Account.ClientID == "" {
