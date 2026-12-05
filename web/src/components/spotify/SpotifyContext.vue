@@ -94,7 +94,8 @@ const playedAt = computed(() => {
 const tracks = computed(() =>
   (data.value?.tracks ?? []).map((t) => ({ ...t, artists: t.artists ?? [] })),
 );
-const listed = computed(() => !!data.value?.tracks);
+// An empty list shows the track alone, as no list does.
+const listed = computed(() => !!data.value?.tracks?.length);
 const more = computed(() => Math.max(0, (data.value?.total ?? 0) - maxTracks));
 /** The list's running time, only when every track is listed: past the cap it would fall short. */
 const runtime = computed(() => {

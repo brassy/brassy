@@ -55,8 +55,20 @@ const fromPlaylist: SpotifyRecentEntry = {
 };
 
 const keptUri = 'spotify:playlist:0000000000000000000006';
+const emptiedUri = 'spotify:playlist:0000000000000000000007';
 
 const lists: Record<string, Context> = {
+  [emptiedUri]: {
+    uri: emptiedUri,
+    type: 'playlist',
+    name: 'Emptied',
+    owner: 'Listener',
+    coverUrl: '',
+    url: '',
+    total: 0,
+    tracks: [],
+    unavailable: '',
+  },
   [keptUri]: {
     uri: keptUri,
     type: 'playlist',
@@ -279,6 +291,21 @@ describe('SpotifyLastPlayed', () => {
     const { wrapper, rows } = await setup({ unavailable: '', entries: [kept] });
     expect(wrapper.text()).toContain("Spotify doesn't share this list's tracks with apps.");
     expect(rows()).toHaveLength(1);
+    expect(wrapper.text()).not.toContain('Click a track');
+    expect(wrapper.get('[data-testid="spotify-target-hint"]').text()).toContain(
+      'Start something in the Spotify app',
+    );
+  });
+
+  it('shows the track alone, with nothing to click, when its list is now empty', async () => {
+    const emptied = {
+      ...fromPlaylist,
+      context: { ...fromPlaylist.context!, uri: emptiedUri, name: 'Emptied' },
+    };
+    const { wrapper, rows, marked } = await setup({ unavailable: '', entries: [emptied] });
+    expect(rows()).toHaveLength(1);
+    expect(marked()[0]!.text()).toContain('Sine 12');
+    expect(rows()[0]!.attributes('role')).toBeUndefined();
     expect(wrapper.text()).not.toContain('Click a track');
     expect(wrapper.get('[data-testid="spotify-target-hint"]').text()).toContain(
       'Start something in the Spotify app',
