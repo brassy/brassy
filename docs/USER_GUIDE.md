@@ -160,9 +160,9 @@ While Spotify plays, the player bar at the bottom of every page shows and contro
 musicd's player, and so do the keyboard shortcuts; it goes back to musicd once a musicd player
 starts playing. Its track links to the Spotify page. On a Soloist the app runs, the bar shows the
 stream's quality, such as `FLAC 44.1` with Spotify's Lossless quality or `OGG 160k` without;
-Spotify reports no quality for other devices. Starting musicd from the app pauses Spotify (not on
-a device that takes no commands), and playing Spotify from the bar pauses musicd; starts made
-elsewhere, such as from your phone, pause nothing.
+Spotify reports no quality for other devices. Starting musicd from the app, or moving its
+playback to another player, pauses Spotify (not on a device that takes no commands), and playing
+Spotify from the bar pauses musicd; starts made elsewhere, such as from your phone, pause nothing.
 The output picker at the top lists your Spotify Connect devices under **Spotify**, below musicd's
 players, and marks the one choice the bar and the shortcuts control. Picking a musicd player hands
 the bar to musicd; picking a Spotify device moves Spotify's playback there and hands the bar to

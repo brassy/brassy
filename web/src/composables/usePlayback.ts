@@ -87,21 +87,24 @@ export function usePlayback() {
         const cur = player.session?.repeat ?? 'off';
         return api.setMode(id, { repeat: order[(order.indexOf(cur) + 1) % order.length] });
       }),
-    /** Moves whatever is playing (see transferSource) to target and selects target. */
+    /**
+     * Moves whatever is playing (see transferSource) to target and selects target. The target
+     * starts playing, even from a paused queue, so this is a start of musicd like any other.
+     */
     transferTo: (target: string) =>
       run(async () => {
-        const source = player.transferSource(target);
-        if (!source) {
+        const from = player.transferSource(target);
+        if (!from) {
           toasts.push('Nothing is playing that could be moved here.', 'error');
           return;
         }
         // Switch to the target straight away, showing it loading at the current
         // position, rather than the source stopping while the target starts.
         const previous = devices.activeId;
-        const restore = player.previewTransfer(source, target);
+        const restore = player.previewTransfer(from, target);
         devices.select(target);
         try {
-          return await api.transfer(source, target);
+          return await start(() => api.transfer(from, target));
         } catch (e) {
           restore();
           devices.select(previous);

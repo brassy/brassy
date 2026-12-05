@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { Session, SpotifyState } from '@/api/types';
 import { connected } from '@/lib/connection';
 import { useDevicesStore } from '@/stores/devices';
+import { useSourceStore } from '@/stores/nowPlayingSource';
 import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
@@ -102,6 +103,21 @@ describe('usePlayback pausing Spotify', () => {
     const pause = playingSpotify();
     await usePlayback().playIndex(2);
     expect(pause).toHaveBeenCalledOnce();
+  });
+
+  it('pauses Spotify when a move starts musicd on another player, and shows musicd', async () => {
+    const pause = playingSpotify();
+    const devices = useDevicesStore();
+    devices.setAll([
+      { id: 'slimproto:wiim', name: 'WiiM', driver: 'slimproto', online: true, settings: {} },
+    ] as never);
+    usePlayerStore().set(session('paused'));
+    expect(useSourceStore().kind).toBe('spotify');
+    await usePlayback().transferTo('slimproto:wiim');
+    expect(pause).toHaveBeenCalledOnce();
+    expect(urls().at(-1)).toMatch(/\/transfer$/);
+    expect(devices.activeId).toBe('slimproto:wiim');
+    expect(useSourceStore().kind).toBe('musicd');
   });
 
   it('pauses Spotify when toggle resumes musicd, not when it pauses', async () => {

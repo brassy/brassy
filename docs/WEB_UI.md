@@ -45,9 +45,10 @@ log ([PROTOCOLS.md](PROTOCOLS.md) §5); other Spotify devices show none. A pause
 the bar until the other starts; musicd wins when both play at load, and a musicd player another app
 took over (detached) doesn't count as playing. On a Spotify device that takes no commands
 (restricted, such as a car), the controls are disabled and the subtitle says so; the volume is
-disabled on one that can't set it. Starting musicd from the app pauses Spotify if it plays, except
-on a device that takes no commands, and playing Spotify from the bar pauses the selected musicd
-player; starts made elsewhere (a phone, a player's buttons) pause nothing.
+disabled on one that can't set it. Starting musicd from the app, a move of its playback to another
+player included, pauses Spotify if it plays, except on a device that takes no commands, and
+playing Spotify from the bar pauses the selected musicd player; starts made elsewhere (a phone, a
+player's buttons) pause nothing.
 In the desktop app with a Spotify account connected, the top bar's output picker adds a Spotify
 section with the account's Connect devices (a restricted one disabled). The picker marks a single
 choice, the bar's source: musicd's selected player, or the Spotify device that plays, and its
