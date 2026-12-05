@@ -411,7 +411,9 @@ describe('SettingsView Spotify', () => {
           : undefined,
       );
       await flushPromises();
-      expect(wrapper.text()).toContain('Reconnect to see playlist and Liked Songs tracks');
+      expect(wrapper.text()).toContain(
+        'Reconnect to see playlist and Liked Songs tracks, and what played last.',
+      );
       expect(wrapper.find('[aria-label="Reconnect Spotify account"]').exists()).toBe(true);
 
       vi.advanceTimersByTime(5000);

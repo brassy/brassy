@@ -30,8 +30,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   developer app.
 - In the desktop app, a Spotify page shows what plays on your Spotify account and on Soloist. The
   controls are in the player bar.
-- In the desktop app, connecting Spotify now also asks to read your playlists and Liked Songs, so
-  the Spotify page can list their tracks. Choose **Connect** again in Spotify settings to allow it.
+- In the desktop app, connecting Spotify now also asks to read your playlists, Liked Songs and
+  recently played tracks, so the Spotify page can list their tracks and show what played last.
+  Choose **Connect** again in Spotify settings to allow it.
 - In the desktop app, the Spotify page shows the album, playlist or Liked Songs that plays, with
   its running time and its tracks, the playing one marked; click a track to play it there.
 - In the desktop app, the Devices page lists your Spotify Connect devices, such as the WiiM, below

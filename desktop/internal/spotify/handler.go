@@ -28,8 +28,13 @@ const (
 	// commandTimeout bounds a player command, or a queue request, sent to the Web API.
 	commandTimeout = 10 * time.Second
 	// contextTimeout bounds a context request, which takes up to 11 Web API calls: 10 pages, after
-	// a header for a playlist, or before the account's name for Liked Songs.
+	// a header for a playlist, or before the account's name for Liked Songs. It bounds a request
+	// for what played last too, which takes up to 10: the history, then a header per playlist.
 	contextTimeout = 30 * time.Second
+	// maxRecent caps the entries of what played last: the last one and 8 other contexts.
+	maxRecent = 9
+	// maxPlaylistHeaders caps the playlist headers kept for what played last.
+	maxPlaylistHeaders = 64
 )
 
 // Options are where the service keeps its files, and the device name it falls back to.
@@ -72,6 +77,10 @@ type Service struct {
 	accountGen uint64
 	// tokens is the one token source for the current sign-in (TokenSource).
 	tokens *savingSource
+	// playlists keeps the playlist headers that what played last looked up, by URI, for the
+	// sign-in playlistsGen, so a new sign-in looks them up again.
+	playlists    map[string]PlaylistHeader
+	playlistsGen uint64
 }
 
 // New loads the settings and starts the runner for them; it runs until ctx is cancelled or Stop.
@@ -109,6 +118,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("POST /desktop/spotify/transfer", s.serveTransfer)
 	s.mux.HandleFunc("GET /desktop/spotify/queue", s.serveQueue)
 	s.mux.HandleFunc("GET /desktop/spotify/context", s.serveContext)
+	s.mux.HandleFunc("GET /desktop/spotify/recent", s.serveRecent)
 	s.mu.Lock()
 	s.restartLocked()
 	s.mu.Unlock()
@@ -533,6 +543,205 @@ func (s *Service) serveContext(w http.ResponseWriter, r *http.Request) {
 		pc.Unavailable = UnavailableReconnect
 	}
 	writeJSON(w, http.StatusOK, pc)
+}
+
+// recentView is GET /desktop/spotify/recent. Unavailable is "reconnect", with no entries, while
+// the sign-in lacks a scope.
+type recentView struct {
+	Unavailable string        `json:"unavailable"`
+	Entries     []recentEntry `json:"entries"`
+}
+
+// recentEntry is the track last played from a context. Context is nil only for the first entry,
+// a track played from no context the page can list.
+type recentEntry struct {
+	Track    Track          `json:"track"`
+	PlayedAt string         `json:"playedAt"`
+	Context  *recentContext `json:"context"`
+}
+
+// recentContext names a context of what played last for the page. Name and CoverURL are empty
+// when Spotify didn't give them.
+type recentContext struct {
+	URI      string `json:"uri"`
+	Type     string `json:"type"`
+	Name     string `json:"name"`
+	CoverURL string `json:"coverUrl"`
+	URL      string `json:"url"`
+}
+
+// serveRecent answers what played last on the account: the last track, then the last track of
+// each other album, playlist, artist or Liked Songs played, up to maxRecent entries, fetched from
+// the Web API on each request and never by the poller, with runWebAPI's errors. Each playlist
+// costs a call for its name and cover, unless an earlier request looked it up.
+func (s *Service) serveRecent(w http.ResponseWriter, r *http.Request) {
+	api, gen, err := s.webAPI()
+	if err != nil {
+		s.webAPIError(w, r, err, "Spotify didn't send what played last")
+		return
+	}
+	s.mu.Lock()
+	reconnect := !hasScopes(s.settings.Account.Scopes)
+	s.mu.Unlock()
+	if reconnect {
+		writeJSON(w, http.StatusOK, recentView{Unavailable: UnavailableReconnect, Entries: []recentEntry{}})
+		return
+	}
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
+	defer cancel()
+	played, err := api.RecentlyPlayed(ctx)
+	if err == nil {
+		entries := recentEntries(played)
+		if err = s.namePlaylists(ctx, api, gen, entries); err == nil {
+			writeJSON(w, http.StatusOK, recentView{Entries: entries})
+			return
+		}
+	}
+	s.webAPIError(w, r, err, "Spotify didn't send what played last")
+}
+
+// recentEntries keeps the newest track of each context the page can list, up to maxRecent, and
+// the newest track played when it came from no such context. Playlists are left unnamed.
+func recentEntries(played []Played) []recentEntry {
+	out := []recentEntry{}
+	seen := map[string]bool{}
+	for i, p := range played {
+		var ref contextRef
+		ok := false
+		if p.Context != nil {
+			ref, ok = parseContextURI(p.Context.URI)
+		}
+		switch {
+		case !ok && i == 0:
+			out = append(out, recentEntry{Track: p.Track, PlayedAt: p.PlayedAt})
+		case !ok || seen[p.Context.URI]:
+			continue
+		default:
+			seen[p.Context.URI] = true
+			out = append(out, recentEntry{Track: p.Track, PlayedAt: p.PlayedAt, Context: p.namedContext(ref)})
+		}
+		if len(out) == maxRecent {
+			break
+		}
+	}
+	return out
+}
+
+// namedContext names the context ref of p from what the track says: its album, the artist the
+// context is, or Liked Songs. A playlist gets only its link.
+func (p Played) namedContext(ref contextRef) *recentContext {
+	c := &recentContext{URI: p.Context.URI, Type: ref.kind}
+	switch ref.kind {
+	case "collection":
+		c.Name, c.URL = "Liked Songs", likedSongsURL
+		return c
+	case "album":
+		if al := p.album; al != nil {
+			c.Name, c.CoverURL = al.name, al.coverURL
+			if al.uri == c.URI {
+				c.URL = al.url
+			}
+		}
+	case "artist":
+		for _, ar := range p.artists {
+			if ar.uri == c.URI {
+				c.Name = ar.name
+				break
+			}
+		}
+		if c.Name == "" && len(p.artists) > 0 {
+			c.Name = p.artists[0].name
+		}
+		if p.album != nil {
+			c.CoverURL = p.album.coverURL
+		}
+	}
+	if c.URL == "" {
+		c.URL = "https://open.spotify.com/" + ref.kind + "/" + ref.id
+	}
+	return c
+}
+
+// namePlaylists fills the name and cover of each playlist in entries, from the headers kept for
+// the sign-in gen or with one call each, kept for the next request. A playlist Spotify refuses
+// stays unnamed for the sign-in, one it fails to send for this request; a 429 holds off the Web
+// API and leaves the rest unnamed. It
+// returns ErrDisconnected when the sign-in went away meanwhile.
+func (s *Service) namePlaylists(ctx context.Context, api *webAPI, gen uint64, entries []recentEntry) error {
+	held := false
+	for _, e := range entries {
+		c := e.Context
+		if c == nil || c.Type != "playlist" {
+			continue
+		}
+		h, ok := s.playlistHeader(gen, c.URI)
+		if !ok {
+			if held || ctx.Err() != nil {
+				continue
+			}
+			var err error
+			h, err = api.PlaylistHeader(ctx, strings.TrimPrefix(c.URI, "spotify:playlist:"))
+			var rl *RateLimitError
+			switch {
+			case err == nil:
+				s.keepPlaylistHeader(gen, c.URI, h)
+			case errors.Is(err, ErrDisconnected):
+				return err
+			case errors.As(err, &rl):
+				s.poll.holdOff(rl.RetryAfter)
+				held = true
+				continue
+			case refused(err):
+				// Kept unnamed, so a playlist Spotify won't show this sign-in costs one call.
+				s.keepPlaylistHeader(gen, c.URI, PlaylistHeader{})
+				continue
+			default:
+				log.Warn().Err(err).Msg("spotify: playlist header")
+				continue
+			}
+		}
+		c.Name, c.CoverURL = h.Name, h.CoverURL
+		if h.URL != "" {
+			c.URL = h.URL
+		}
+	}
+	return nil
+}
+
+// playlistHeader is the header kept for the playlist uri under the sign-in gen.
+func (s *Service) playlistHeader(gen uint64, uri string) (PlaylistHeader, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.playlistsGen != gen {
+		return PlaylistHeader{}, false
+	}
+	h, ok := s.playlists[uri]
+	return h, ok
+}
+
+// keepPlaylistHeader keeps a playlist's header for the sign-in gen, dropping those of an earlier
+// sign-in, and an arbitrary one once maxPlaylistHeaders are kept. A header from a request of an
+// earlier sign-in is dropped.
+func (s *Service) keepPlaylistHeader(gen uint64, uri string, h PlaylistHeader) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.playlists != nil && gen < s.playlistsGen {
+		return
+	}
+	if s.playlists == nil || s.playlistsGen != gen {
+		s.playlists, s.playlistsGen = map[string]PlaylistHeader{}, gen
+	}
+	if _, ok := s.playlists[uri]; !ok && len(s.playlists) >= maxPlaylistHeaders {
+		for k := range s.playlists {
+			delete(s.playlists, k)
+			break
+		}
+	}
+	s.playlists[uri] = h
 }
 
 // userName is the account's name the poller fetched, or, before its first fetch of it, the
