@@ -163,8 +163,10 @@ stream's quality, such as `FLAC 44.1` with Spotify's Lossless quality or `OGG 16
 Spotify reports no quality for other devices. Starting musicd from the app pauses Spotify (not on
 a device that takes no commands), and playing Spotify from the bar pauses musicd; starts made
 elsewhere, such as from your phone, pause nothing.
-While both musicd and Spotify have a track, a **musicd / Spotify** switch before the queue button
-picks which one the bar and the shortcuts control; the next start takes the bar again.
+The output picker at the top lists your Spotify Connect devices under **Spotify**, below musicd's
+players, and marks the one choice the bar and the shortcuts control. Picking a musicd player hands
+the bar to musicd; picking a Spotify device moves Spotify's playback there and hands the bar to
+Spotify. The next start takes the bar again.
 While the bar shows Spotify, the queue page (and the bar's queue button) lists what plays next on
 Spotify, read-only; musicd's queue shows again when the bar goes back to musicd.
 

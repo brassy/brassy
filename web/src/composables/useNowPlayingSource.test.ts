@@ -355,22 +355,6 @@ describe('useNowPlayingSource', () => {
     expect(urls().filter((u) => u.endsWith('/pause'))).toEqual([]);
   });
 
-  it('offers the switch only while both sources have a track', async () => {
-    const player = usePlayerStore();
-    const spotify = useSpotifyStore();
-    const src = useNowPlayingSource();
-    expect(src.canSwitch.value).toBe(false);
-    player.set(session('paused'));
-    await nextTick();
-    expect(src.canSwitch.value).toBe(false);
-    spotify.state = spotifyState({ playing: false });
-    await nextTick();
-    expect(src.canSwitch.value).toBe(true);
-    spotify.state = spotifyState({ track: null });
-    await nextTick();
-    expect(src.canSwitch.value).toBe(false);
-  });
-
   it('switches to Spotify on request until musicd starts again', async () => {
     const player = usePlayerStore();
     const spotify = useSpotifyStore();

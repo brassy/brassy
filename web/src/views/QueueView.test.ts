@@ -139,9 +139,7 @@ function switchToMusicd() {
     track: { title: 'Local', artist: 'A', codec: 'flac', lossless: true },
     rev: 1,
   } as never);
-  const source = useSourceStore();
-  expect(source.canSwitch).toBe(true);
-  source.select('musicd');
+  useSourceStore().select('musicd');
 }
 
 describe('QueueView on Spotify', () => {

@@ -146,8 +146,6 @@ export function useNowPlayingSource() {
 
   return {
     state,
-    /** Whether both sources have a track, so the bar can switch between them. */
-    canSwitch: computed(() => choice.canSwitch),
     select: choice.select,
     toggle: () => (onSpotify() ? toggleSpotify() : pb.toggle()),
     next: () => (onSpotify() ? run(spotify.next) : pb.next()),

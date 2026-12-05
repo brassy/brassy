@@ -42,10 +42,9 @@ export const useSourceStore = defineStore('nowPlayingSource', () => {
   const kind = computed<NowPlayingKind>(() =>
     source.value === 'spotify' && spotifyTrack.value ? 'spotify' : 'musicd',
   );
-  // The switch overrides the automatic choice until the next start.
-  const canSwitch = computed(() => !!player.track && spotifyTrack.value);
+  // The output picker overrides the automatic choice until the next start.
   function select(k: NowPlayingKind) {
     source.value = k;
   }
-  return { kind, musicdPlaying, canSwitch, select };
+  return { kind, musicdPlaying, select };
 });

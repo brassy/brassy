@@ -48,8 +48,12 @@ took over (detached) doesn't count as playing. On a Spotify device that takes no
 disabled on one that can't set it. Starting musicd from the app pauses Spotify if it plays, except
 on a device that takes no commands, and playing Spotify from the bar pauses the selected musicd
 player; starts made elsewhere (a phone, a player's buttons) pause nothing.
-While both sources have a track, a musicd / Spotify switch in the bar's right block picks which one
-the bar controls; it holds until the next start, which takes the bar as before.
+In the desktop app with a Spotify account connected, the top bar's output picker adds a Spotify
+section with the account's Connect devices (a restricted one disabled). The picker marks a single
+choice, the bar's source: musicd's selected player, or the Spotify device that plays, and its
+button names that device. Picking a musicd player selects it and hands the bar to musicd; picking
+a Spotify device transfers playback there and hands the bar to Spotify. The choice holds until the
+next start, which takes the bar as before.
 
 On mobile (under 768 px), the sidebar becomes a bottom tab bar (Home, Albums, Artists, Search and
 More, which opens a panel with the other sections, Devices and Settings), and the now-playing bar

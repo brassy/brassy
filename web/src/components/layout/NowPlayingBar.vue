@@ -26,10 +26,6 @@ import { formatDuration } from '@/lib/format';
 const src = useNowPlayingSource();
 const m = computed(() => src.state.value);
 const preview = ref<number | null>(null);
-const sources = [
-  { kind: 'musicd', label: 'musicd' },
-  { kind: 'spotify', label: 'Spotify' },
-] as const;
 const formatVolume = (v: number) => `${Math.round(v)}%`;
 const duration = computed(() => m.value.durationMs);
 const reconnecting = computed(() => m.value.reconnecting);
@@ -224,7 +220,7 @@ function setVolume(v: number) {
         <VolumeX v-if="m.muted" class="h-4 w-4" aria-hidden="true" />
         <Volume2 v-else class="h-4 w-4" aria-hidden="true" />
       </IconButton>
-      <!-- Same box and colour as the mute button, so a source switch doesn't move the volume. -->
+      <!-- Same box and colour as the mute button, so a change of source doesn't move the volume. -->
       <span
         v-else
         class="inline-flex h-8 w-8 shrink-0 items-center justify-center text-zinc-600 dark:text-zinc-300"
@@ -240,29 +236,6 @@ function setVolume(v: number) {
           :disabled="m.volume === null || m.disabled"
           @change="setVolume"
         />
-      </div>
-      <div
-        v-if="src.canSwitch.value"
-        role="group"
-        aria-label="Player bar source"
-        class="flex shrink-0 rounded-full border border-zinc-300 p-0.5 text-xs dark:border-zinc-700"
-      >
-        <!-- Fixed widths and one font weight, so a switch never moves the volume beside it. -->
-        <button
-          v-for="k in sources"
-          :key="k.kind"
-          type="button"
-          class="w-16 rounded-full py-0.5 text-center"
-          :class="
-            m.kind === k.kind
-              ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-              : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100'
-          "
-          :aria-pressed="m.kind === k.kind"
-          @click="src.select(k.kind)"
-        >
-          {{ k.label }}
-        </button>
       </div>
       <RouterLink
         :to="{ name: 'queue' }"

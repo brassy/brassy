@@ -33,10 +33,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   bar; the Soloist's state shows on its device row. The device list is kept up to date in the
   background, so the page opens with it.
 - In the desktop app, the player bar shows and controls Spotify while it plays, on any page.
-- In the desktop app, a switch in the player bar picks whether it controls musicd or Spotify while
-  both have a track.
 - In the desktop app, the queue page shows what plays next on Spotify while the player bar shows
   Spotify.
+- In the desktop app, the output picker also lists your Spotify Connect devices. It marks one
+  choice, which the player bar controls: picking a musicd player shows musicd in the bar, and
+  picking a Spotify device moves Spotify's playback there and shows Spotify.
 - In the desktop app, the player bar shows the quality of what plays on a Soloist the app runs,
   such as `FLAC 44.1` or `OGG 160k`, from Soloist's log.
 - M4A files (AAC and ALAC) play and seek on Squeezebox-protocol players that support them, such
