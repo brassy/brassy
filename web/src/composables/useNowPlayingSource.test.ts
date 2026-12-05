@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { nextTick } from 'vue';
-import type { Session, SpotifyState } from '@/api/types';
+import type { Session, SoloistFormat, SpotifyState } from '@/api/types';
 import { connected } from '@/lib/connection';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
@@ -190,6 +190,49 @@ describe('useNowPlayingSource', () => {
     const m = useNowPlayingSource().state.value;
     expect(m).toMatchObject({ kind: 'spotify', disabled: true, canSeek: false });
     expect(m.subtitle).toBe("Test Artist, Guest · on Living room · can't be controlled from here");
+  });
+
+  it("shows the stream format a Soloist logged, and none for the account's devices", () => {
+    const spotify = useSpotifyStore();
+    const soloist = (format: SoloistFormat | null): SpotifyState => ({
+      ...spotifyState(),
+      account: { ...spotifyState().account, connected: false },
+      player: null,
+      soloist: {
+        mode: 'launch',
+        state: 'playing',
+        deviceName: 'Test Mac',
+        remote: false,
+        snapshot: {
+          loggedIn: true,
+          active: true,
+          deviceName: 'Test Mac',
+          playing: true,
+          track: { ...spotifyState().player!.track!, artists: ['Test Artist'] },
+          positionMs: 0,
+          volume: 50,
+          shuffle: false,
+          repeatContext: false,
+          repeatTrack: false,
+          format,
+        },
+      },
+    });
+    spotify.state = soloist({ codec: 'flac', bitrate: 700_000, sampleRate: 44_100 });
+    const src = useNowPlayingSource();
+    expect(src.state.value).toMatchObject({
+      kind: 'spotify',
+      badge: { label: 'FLAC 44.1', hires: false },
+    });
+    spotify.state = soloist({ codec: 'vorbis', bitrate: 160_000, sampleRate: 44_100 });
+    expect(src.state.value.badge).toEqual({ label: 'OGG 160k', hires: false });
+    spotify.state = soloist(null);
+    expect(src.state.value.badge).toBeNull();
+
+    // The account's playback, even with a Soloist that logged a format.
+    const st = soloist({ codec: 'flac', bitrate: 700_000, sampleRate: 44_100 });
+    spotify.state = { ...st, account: spotifyState().account, player: spotifyState().player };
+    expect(src.state.value).toMatchObject({ kind: 'spotify', badge: null });
   });
 
   it("maps Spotify's repeat modes", async () => {

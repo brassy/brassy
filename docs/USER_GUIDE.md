@@ -158,9 +158,11 @@ in the Spotify app or downloading a new build.
 
 While Spotify plays, the player bar at the bottom of every page shows and controls it instead of
 musicd's player, and so do the keyboard shortcuts; it goes back to musicd once a musicd player
-starts playing. Its track links to the Spotify page. Starting musicd from the app pauses Spotify
-(not on a device that takes no commands), and playing Spotify from the bar pauses musicd; starts
-made elsewhere, such as from your phone, pause nothing.
+starts playing. Its track links to the Spotify page. On a Soloist the app runs, the bar shows the
+stream's quality, such as `FLAC 44.1` with Spotify's Lossless quality or `OGG 160k` without;
+Spotify reports no quality for other devices. Starting musicd from the app pauses Spotify (not on
+a device that takes no commands), and playing Spotify from the bar pauses musicd; starts made
+elsewhere, such as from your phone, pause nothing.
 While both musicd and Spotify have a track, a **musicd / Spotify** switch before the queue button
 picks which one the bar and the shortcuts control; the next start takes the bar again.
 While the bar shows Spotify, the queue page (and the bar's queue button) lists what plays next on

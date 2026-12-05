@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
 import { api } from '@/api/client';
-import type { SoloistSnapshot, SpotifyRepeat, SpotifyState } from '@/api/types';
+import type { SoloistFormat, SoloistSnapshot, SpotifyRepeat, SpotifyState } from '@/api/types';
 import { desktopPlayerId } from '@/lib/desktop';
 
 /** What the page shows as playing: the account's playback, or else the Soloist's. */
@@ -26,6 +26,8 @@ export type SpotifyNowPlaying = {
   repeat: SpotifyRepeat;
   /** Whether the device takes no commands from the app (a car, a receive-only TV). */
   restricted: boolean;
+  /** The Soloist's stream format, when known; the account's playback has none. */
+  format?: SoloistFormat | null;
 };
 
 /** What a watch needs: the page's full detail, or only the player bar's playback. */
@@ -53,6 +55,7 @@ function fromSoloist(s: SoloistSnapshot, deviceName: string): SpotifyNowPlaying 
     shuffle: s.shuffle,
     repeat: s.repeatTrack ? 'track' : s.repeatContext ? 'context' : 'off',
     restricted: false,
+    format: s.format ?? null,
   };
 }
 

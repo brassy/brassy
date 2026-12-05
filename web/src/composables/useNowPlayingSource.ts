@@ -1,6 +1,6 @@
 import { computed } from 'vue';
 import type { SpotifyRepeat } from '@/api/types';
-import { formatQuality, isHiRes } from '@/lib/format';
+import { formatQuality, formatStream, isHiRes } from '@/lib/format';
 import { useSourceStore, type NowPlayingKind } from '@/stores/nowPlayingSource';
 import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
@@ -117,7 +117,8 @@ export function useNowPlayingSource() {
       muted: false,
       canMute: false,
       canSeek: !disabled,
-      badge: null,
+      // Only a Soloist's log tells the stream's format; the Web API doesn't.
+      badge: np.source === 'soloist' && np.format ? formatStream(np.format) : null,
       clock: spotify.now,
       disabled,
       reconnecting: false,

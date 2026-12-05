@@ -95,7 +95,12 @@ export type SoloistSnapshot = {
   repeatTrack: boolean;
   /** The tracks queued after the current one, the next first; absent or null when none. */
   upcoming?: NonNullable<SoloistSnapshot['track']>[] | null;
+  /** The stream Soloist last opened, read from its log; absent or null when unknown. */
+  format?: SoloistFormat | null;
 };
+
+/** A stream's format as Soloist logs it: codec such as "flac" or "vorbis", bitrate in bit/s. */
+export type SoloistFormat = { codec: string; bitrate: number; sampleRate: number };
 
 /** The Soloist part of GET /desktop/spotify/state. */
 export type SoloistStatus = {
