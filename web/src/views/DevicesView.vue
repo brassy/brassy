@@ -4,7 +4,9 @@ import { computed, ref } from 'vue';
 import { api } from '@/api/client';
 import type { Device } from '@/api/types';
 import { usePlayback } from '@/composables/usePlayback';
+import SpotifyDevices from '@/components/spotify/SpotifyDevices.vue';
 import { useDevicesStore } from '@/stores/devices';
+import { useSourceStore } from '@/stores/nowPlayingSource';
 import { usePlayerStore } from '@/stores/player';
 import { useToastsStore } from '@/stores/toasts';
 import { deviceIcon } from '@/lib/deviceIcon';
@@ -14,6 +16,17 @@ const devices = useDevicesStore();
 const player = usePlayerStore();
 const toasts = useToastsStore();
 const pb = usePlayback();
+const source = useSourceStore();
+
+// One output is chosen, as in the output picker: musicd's selected player, or Spotify's device
+// while the bar shows Spotify. musicd's selected player then carries a note instead.
+const onSpotify = computed(() => source.kind === 'spotify');
+const chosen = (id: string) => !onSpotify.value && id === devices.activeId;
+const target = (id: string) => onSpotify.value && id === devices.activeId;
+function use(id: string) {
+  devices.select(id);
+  source.select('musicd');
+}
 const editing = ref<string | null>(null);
 const newName = ref('');
 
@@ -82,6 +95,9 @@ function stateOf(id: string) {
   }
   return s.state === 'playing' ? `Playing: ${s.track?.title ?? ''}` : s.state;
 }
+function stateLine(id: string) {
+  return [stateOf(id), target(id) && 'musicd plays here'].filter(Boolean).join(' · ');
+}
 </script>
 
 <template>
@@ -96,103 +112,109 @@ function stateOf(id: string) {
         <RefreshCw class="h-4 w-4" aria-hidden="true" /> Search
       </button>
     </header>
-    <ul class="space-y-2">
-      <li class="device-card" :class="{ 'ring-2 ring-accent': devices.isLocalActive }">
-        <Laptop class="h-6 w-6 shrink-0" aria-hidden="true" />
-        <div class="min-w-0 flex-1">
-          <p class="font-medium">{{ devices.localLabel }}</p>
-          <p class="text-xs text-zinc-500">{{ localDetail }} · {{ stateOf(devices.localId) }}</p>
-        </div>
-        <button v-if="!devices.isLocalActive" class="btn" @click="devices.select(devices.localId)">
-          Use
-        </button>
-        <button
-          v-if="player.transferSource(devices.localId)"
-          class="btn"
-          :title="`Move playback from ${devices.nameOf(player.transferSource(devices.localId))}`"
-          @click="pb.transferTo(devices.localId)"
-        >
-          <ArrowLeftRight class="h-4 w-4" aria-hidden="true" /> Move playback here
-        </button>
-      </li>
-      <li
-        v-for="d in devices.pickable"
-        :key="d.id"
-        class="device-card"
-        :class="{ 'ring-2 ring-accent': d.id === devices.activeId, 'opacity-60': !d.online }"
-      >
-        <component :is="deviceIcon(d)" class="h-6 w-6 shrink-0" aria-hidden="true" />
-        <div class="min-w-0 flex-1">
-          <form v-if="editing === d.id" @submit.prevent="saveName(d)">
-            <input
-              v-model="newName"
-              class="rounded border border-zinc-300 bg-transparent px-2 py-1 text-sm dark:border-zinc-700"
-              aria-label="Device name"
-              autofocus
-              @blur="saveName(d)"
-            />
-          </form>
-          <p v-else class="flex items-center gap-2 font-medium">
-            {{ d.name }}
-            <button
-              class="text-zinc-400 hover:text-zinc-600"
-              :aria-label="`Rename ${d.name}`"
-              @click="startEdit(d)"
-            >
-              <Pencil class="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </p>
-          <p class="truncate text-xs text-zinc-500">
-            {{ [d.manufacturer, d.model].filter(Boolean).join(' ') || d.driver }} ·
-            {{ driverLabel(d.driver) }}
-            <template v-if="d.address"> · {{ d.address }}</template>
-            · {{ d.online ? 'online' : 'offline' }}
-            <template v-if="d.capabilities.gapless"> · gapless</template>
-          </p>
-          <p v-if="stateOf(d.id)" class="truncate text-xs text-zinc-500">{{ stateOf(d.id) }}</p>
-          <div
-            v-if="d.endpoints && d.endpoints.length > 1"
-            class="mt-2 inline-flex items-center gap-2 text-xs"
-            role="group"
-            :aria-label="`Protocol for ${d.name}`"
-          >
-            <span class="text-zinc-500">Protocol</span>
-            <span
-              class="inline-flex rounded-full border border-zinc-300 p-0.5 dark:border-zinc-700"
-            >
-              <button
-                v-for="e in endpointsOf(d)"
-                :key="e.id"
-                type="button"
-                class="rounded-full px-2.5 py-0.5 disabled:opacity-40"
-                :class="e.id === d.id ? 'bg-zinc-500/20 font-medium' : 'hover:bg-zinc-500/10'"
-                :aria-pressed="e.id === d.id"
-                :disabled="!e.online && e.id !== d.id"
-                :title="e.online ? driverHint[e.driver] : `${driverLabel(e.driver)} is offline`"
-                @click="useDriver(d, e.driver)"
-              >
-                {{ driverLabel(e.driver) }}
-              </button>
-            </span>
+    <section aria-labelledby="players-heading" class="space-y-3">
+      <h2 id="players-heading" class="text-lg font-semibold">Players</h2>
+      <ul class="space-y-2">
+        <li class="device-card" :class="{ 'ring-2 ring-accent': chosen(devices.localId) }">
+          <Laptop class="h-6 w-6 shrink-0" aria-hidden="true" />
+          <div class="min-w-0 flex-1">
+            <p class="font-medium">{{ devices.localLabel }}</p>
+            <p class="text-xs text-zinc-500">
+              {{ [localDetail, stateLine(devices.localId)].filter(Boolean).join(' · ') }}
+            </p>
           </div>
-        </div>
-        <button v-if="d.id !== devices.activeId" class="btn" @click="devices.select(d.id)">
-          Use
-        </button>
-        <button
-          v-if="d.online && player.transferSource(d.id)"
-          class="btn"
-          :title="`Move playback from ${devices.nameOf(player.transferSource(d.id))}`"
-          @click="pb.transferTo(d.id)"
+          <button v-if="!chosen(devices.localId)" class="btn" @click="use(devices.localId)">
+            Use
+          </button>
+          <button
+            v-if="player.transferSource(devices.localId)"
+            class="btn"
+            :title="`Move playback from ${devices.nameOf(player.transferSource(devices.localId))}`"
+            @click="pb.transferTo(devices.localId)"
+          >
+            <ArrowLeftRight class="h-4 w-4" aria-hidden="true" /> Move playback here
+          </button>
+        </li>
+        <li
+          v-for="d in devices.pickable"
+          :key="d.id"
+          class="device-card"
+          :class="{ 'ring-2 ring-accent': chosen(d.id), 'opacity-60': !d.online }"
         >
-          <ArrowLeftRight class="h-4 w-4" aria-hidden="true" /> Move playback here
-        </button>
-      </li>
-    </ul>
-    <p v-if="devices.pickable.length === 0" class="mt-6 text-sm text-zinc-500">
-      No network players found. Players must be on the same network; check that multicast (SSDP, UDP
-      port 1900) is not blocked.
-    </p>
+          <component :is="deviceIcon(d)" class="h-6 w-6 shrink-0" aria-hidden="true" />
+          <div class="min-w-0 flex-1">
+            <form v-if="editing === d.id" @submit.prevent="saveName(d)">
+              <input
+                v-model="newName"
+                class="rounded border border-zinc-300 bg-transparent px-2 py-1 text-sm dark:border-zinc-700"
+                aria-label="Device name"
+                autofocus
+                @blur="saveName(d)"
+              />
+            </form>
+            <p v-else class="flex items-center gap-2 font-medium">
+              {{ d.name }}
+              <button
+                class="text-zinc-400 hover:text-zinc-600"
+                :aria-label="`Rename ${d.name}`"
+                @click="startEdit(d)"
+              >
+                <Pencil class="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </p>
+            <p class="truncate text-xs text-zinc-500">
+              {{ [d.manufacturer, d.model].filter(Boolean).join(' ') || d.driver }} ·
+              {{ driverLabel(d.driver) }}
+              <template v-if="d.address"> · {{ d.address }}</template>
+              · {{ d.online ? 'online' : 'offline' }}
+              <template v-if="d.capabilities.gapless"> · gapless</template>
+            </p>
+            <p v-if="stateLine(d.id)" class="truncate text-xs text-zinc-500">
+              {{ stateLine(d.id) }}
+            </p>
+            <div
+              v-if="d.endpoints && d.endpoints.length > 1"
+              class="mt-2 inline-flex items-center gap-2 text-xs"
+              role="group"
+              :aria-label="`Protocol for ${d.name}`"
+            >
+              <span class="text-zinc-500">Protocol</span>
+              <span
+                class="inline-flex rounded-full border border-zinc-300 p-0.5 dark:border-zinc-700"
+              >
+                <button
+                  v-for="e in endpointsOf(d)"
+                  :key="e.id"
+                  type="button"
+                  class="rounded-full px-2.5 py-0.5 disabled:opacity-40"
+                  :class="e.id === d.id ? 'bg-zinc-500/20 font-medium' : 'hover:bg-zinc-500/10'"
+                  :aria-pressed="e.id === d.id"
+                  :disabled="!e.online && e.id !== d.id"
+                  :title="e.online ? driverHint[e.driver] : `${driverLabel(e.driver)} is offline`"
+                  @click="useDriver(d, e.driver)"
+                >
+                  {{ driverLabel(e.driver) }}
+                </button>
+              </span>
+            </div>
+          </div>
+          <button v-if="!chosen(d.id)" class="btn" @click="use(d.id)">Use</button>
+          <button
+            v-if="d.online && player.transferSource(d.id)"
+            class="btn"
+            :title="`Move playback from ${devices.nameOf(player.transferSource(d.id))}`"
+            @click="pb.transferTo(d.id)"
+          >
+            <ArrowLeftRight class="h-4 w-4" aria-hidden="true" /> Move playback here
+          </button>
+        </li>
+      </ul>
+      <p v-if="devices.pickable.length === 0" class="mt-6 text-sm text-zinc-500">
+        No network players found. Players must be on the same network; check that multicast (SSDP,
+        UDP port 1900) is not blocked.
+      </p>
+    </section>
+    <SpotifyDevices class="mt-10" />
   </div>
 </template>
 

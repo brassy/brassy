@@ -28,10 +28,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   separately.
 - The desktop app can connect your Spotify account, with the client ID of your own Spotify
   developer app.
-- In the desktop app, a Spotify page shows what plays on your Spotify account and on Soloist, and
-  moves playback between Spotify Connect devices such as the WiiM. The controls are in the player
-  bar; the Soloist's state shows on its device row. The device list is kept up to date in the
-  background, so the page opens with it.
+- In the desktop app, a Spotify page shows what plays on your Spotify account and on Soloist. The
+  controls are in the player bar.
+- In the desktop app, the Devices page lists your Spotify Connect devices, such as the WiiM, below
+  musicd's players, and moves Spotify's playback between them. The Soloist's state shows on its
+  device row.
 - In the desktop app, the player bar shows and controls Spotify while it plays, on any page.
 - In the desktop app, the queue page shows what plays next on Spotify while the player bar shows
   Spotify.
@@ -43,8 +44,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   plays on.
 - In the desktop app, the player bar shows the quality of what plays on a Soloist the app runs,
   such as `FLAC 44.1` or `OGG 160k`, from Soloist's log.
-- In the desktop app, the Spotify page and settings say that each device's audio quality, Lossless
-  included, is set in the Spotify app; Spotify's APIs offer no way to set it.
+- In the desktop app, the Devices page and Spotify settings say that each device's audio
+  quality, Lossless included, is set in the Spotify app; Spotify's APIs offer no way to set it.
 - M4A files (AAC and ALAC) play and seek on Squeezebox-protocol players that support them, such
   as a WiiM in Squeezelite mode, also when the file keeps its index after the audio.
 

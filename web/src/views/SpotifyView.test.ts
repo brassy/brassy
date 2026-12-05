@@ -1,10 +1,12 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import type { Component } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import type { SoloistStatus, SpotifyDevice, SpotifyState } from '@/api/types';
 import { useAuthStore } from '@/stores/auth';
+import SpotifyDevices from '@/components/spotify/SpotifyDevices.vue';
 import SpotifyView from './SpotifyView.vue';
 
 const disconnected = {
@@ -51,7 +53,11 @@ function respond(status: number, body?: unknown) {
 
 let wrapper: VueWrapper | undefined;
 
-async function setup(current: SpotifyState, settings: object = {}) {
+async function setup(
+  current: SpotifyState,
+  settings: object = {},
+  component: Component = SpotifyDevices,
+) {
   const meta = document.createElement('meta');
   meta.name = 'musicd-desktop-player';
   meta.content = 'slimproto:00:00:00:00:00:00';
@@ -67,13 +73,13 @@ async function setup(current: SpotifyState, settings: object = {}) {
   setActivePinia(pinia);
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['home', 'settings', 'spotify'].map((name) => ({
+    routes: ['home', 'settings', 'spotify', 'devices'].map((name) => ({
       path: `/${name}`,
       name,
       component: { template: '<p />' },
     })),
   });
-  wrapper = mount(SpotifyView, {
+  wrapper = mount(component, {
     global: { plugins: [pinia, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
   });
   await flushPromises();
@@ -87,7 +93,7 @@ afterEach(() => {
   document.head.querySelectorAll('meta[name="musicd-desktop-player"]').forEach((m) => m.remove());
 });
 
-describe('SpotifyView Soloist', () => {
+describe('Devices page: Soloist', () => {
   it.each([
     [soloist({ state: 'not_paired' }), "Pick 'Test Mac' in the Spotify app"],
     [soloist({ state: 'expired' }), 'Download a new Soloist build'],
@@ -126,7 +132,7 @@ describe('SpotifyView Soloist', () => {
   });
 });
 
-describe('SpotifyView Soloist row', () => {
+describe('Devices page: Soloist row', () => {
   const connected = { ...disconnected, configured: true, connected: true };
   const row = device({ id: 'dev-mac', name: 'Test Mac', soloist: true });
 
@@ -134,11 +140,11 @@ describe('SpotifyView Soloist row', () => {
     const { wrapper } = await setup(
       state({ account: connected, devices: [row], soloist: soloist({ state: 'ready' }) }),
     );
-    expect(wrapper.get('[data-device="dev-mac"]').text()).toContain('ready');
+    expect(wrapper.get('[data-device="dev-mac"]').text()).toContain('Ready');
     expect(wrapper.find('[data-testid="soloist-message"]').exists()).toBe(false);
   });
 
-  it('says playing here on the row while it plays, with no notice', async () => {
+  it('marks the row it plays on, with no notice', async () => {
     const { wrapper } = await setup(
       state({
         account: connected,
@@ -146,7 +152,7 @@ describe('SpotifyView Soloist row', () => {
         soloist: soloist({ state: 'playing' }),
       }),
     );
-    expect(wrapper.get('[data-device="dev-mac"]').text()).toContain('playing here');
+    expect(wrapper.get('[data-device="dev-mac"]').text()).toContain('Soloist');
     expect(wrapper.find('[data-testid="soloist-message"]').exists()).toBe(false);
   });
 
@@ -239,6 +245,8 @@ describe('SpotifyView playback', () => {
           },
         }),
       }),
+      {},
+      SpotifyView,
     );
     const url = 'https://open.spotify.com/track/0000000000000000000002';
     const title = wrapper.findAll('a').find((a) => a.text() === 'Square')!;
@@ -279,6 +287,8 @@ describe('SpotifyView playback', () => {
           },
         }),
       }),
+      {},
+      SpotifyView,
     );
     expect(wrapper.text()).toContain('Paused');
     for (const label of ['Play', 'Pause', 'Next track', 'Previous track', 'Shuffle']) {
@@ -287,7 +297,7 @@ describe('SpotifyView playback', () => {
     expect(wrapper.find('[role="slider"]').exists()).toBe(false);
   });
 
-  it('moves playback with Play here, never to a restricted device', async () => {
+  it('moves playback with Use, never to a restricted device', async () => {
     const { wrapper, fetchMock } = await setup(
       state({
         account: { ...disconnected, configured: true, connected: true },
@@ -303,11 +313,27 @@ describe('SpotifyView playback', () => {
     expect(items[1]!.text()).toContain('Soloist');
     expect(items[2]!.get('button').attributes()).toHaveProperty('disabled');
 
-    await wrapper.get('button[aria-label="Play on Test Mac"]').trigger('click');
+    await wrapper.get('button[aria-label="Move Spotify to Test Mac"]').trigger('click');
     await flushPromises();
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
     expect(post[0]).toBe('/desktop/spotify/transfer');
-    expect(JSON.parse(post[1]!.body as string)).toEqual({ deviceId: 'dev-mac', play: true });
+    expect(JSON.parse(post[1]!.body as string)).toEqual({ deviceId: 'dev-mac', play: false });
+  });
+});
+
+describe('SpotifyView devices link', () => {
+  it('sends device changes to the Devices page, with no device list of its own', async () => {
+    const { wrapper } = await setup(
+      state({
+        account: { ...disconnected, configured: true, connected: true },
+        devices: [device({ id: 'dev-wiim', name: 'WiiM' })],
+      }),
+      {},
+      SpotifyView,
+    );
+    expect(wrapper.find('[data-device]').exists()).toBe(false);
+    expect(wrapper.findAll('a').some((a) => a.text() === 'Devices')).toBe(true);
+    expect(wrapper.text()).toContain('pick a speaker in Devices.');
   });
 });
 
@@ -335,19 +361,19 @@ describe('/spotify route', () => {
   });
 });
 
-describe('SpotifyView devices', () => {
+describe('Devices page: Spotify devices', () => {
   const connected = { ...disconnected, configured: true, connected: true };
   const section = '[aria-labelledby="spotify-devices-heading"]';
 
   it('shows a spinner, not "no devices", until the list is fetched', async () => {
     const { wrapper } = await setup(state({ account: connected, devices: null }));
-    expect(wrapper.find(`${section} [role="status"]`).exists()).toBe(true);
+    expect(wrapper.find(`${section} > [role="status"]`).exists()).toBe(true);
     expect(wrapper.get(section).text()).not.toContain('No Spotify Connect devices');
   });
 
   it('says there are none once an empty list is fetched', async () => {
     const { wrapper } = await setup(state({ account: connected, devices: [] }));
-    expect(wrapper.find(`${section} [role="status"]`).exists()).toBe(false);
+    expect(wrapper.find(`${section} > [role="status"]`).exists()).toBe(false);
     expect(wrapper.get(section).text()).toContain('No Spotify Connect devices');
     expect(wrapper.get(section).text()).not.toContain('audio quality');
   });
@@ -365,7 +391,7 @@ describe('SpotifyView devices', () => {
     const { wrapper } = await setup(
       state({ account: { ...connected, error: "Spotify didn't answer" }, devices: null }),
     );
-    expect(wrapper.find(`${section} [role="status"]`).exists()).toBe(false);
+    expect(wrapper.find(`${section} > [role="status"]`).exists()).toBe(false);
     expect(wrapper.get(section).text()).toContain("Spotify didn't answer");
     expect(wrapper.get(section).text()).not.toContain('No Spotify Connect devices');
     expect(wrapper.text().split("Spotify didn't answer")).toHaveLength(2);

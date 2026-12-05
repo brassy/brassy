@@ -154,11 +154,14 @@ the API key is: on another Mac, choose **Connect** again.
 
 The app's **Spotify** page, in the sidebar (under **More** on a narrow window), shows what plays
 on your account, on any device such as the WiiM, with a link to open it in Spotify; the controls
-are in the player bar. Under **Devices**, **Play here** moves the playback to another Spotify
-Connect device; greyed-out devices don't take commands from other apps. Without a connected
-account, the page shows what plays on Soloist. The Soloist's device row says what it is doing,
-such as "ready"; a **Soloist** notice appears only when something needs doing, such as picking it
-in the Spotify app or downloading a new build.
+are in the player bar. Without a connected account, the page shows what plays on Soloist.
+
+Spotify's devices are outputs, like musicd's players: the **Devices** page lists them under
+**Spotify Connect**, below musicd's **Players**, and so does the output picker. **Use** on a
+Spotify device moves the playback there, playing or paused as it was, and shows Spotify in the
+player bar; greyed-out devices don't take commands from other apps. The Soloist's row says what
+it is doing, such as "Ready"; a **Soloist** notice appears there only when something needs doing,
+such as picking it in the Spotify app or downloading a new build.
 
 While Spotify plays, the player bar at the bottom of every page shows and controls it instead of
 musicd's player, and so do the keyboard shortcuts; it goes back to musicd once a musicd player

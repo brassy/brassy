@@ -64,7 +64,7 @@ const showsNotice = computed(
     :aria-labelledby="showsNotice ? 'soloist-heading' : undefined"
   >
     <template v-if="showsNotice">
-      <h2 id="soloist-heading" class="mb-2 text-lg font-semibold">Soloist</h2>
+      <h3 id="soloist-heading" class="mb-1 text-sm font-semibold">Soloist</h3>
       <p class="text-sm" role="status" data-testid="soloist-message">{{ message }}</p>
     </template>
     <p v-if="showsNotice" class="mt-1 flex flex-wrap gap-3 text-xs text-zinc-500">
