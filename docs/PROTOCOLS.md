@@ -590,18 +590,20 @@ plays to the sound output of the machine it runs on and has a local WebSocket AP
 talks to it through `desktop/internal/soloist`; musicd itself has no Spotify code. Soloist is a
 closed binary that the user installs: the app never bundles or downloads it.
 
-Everything below is **from Spotify's
-[WebSocket reference](https://developer.spotify.com/documentation/soloist/reference/websocket-api),
-to verify against a real binary**.
+Everything below follows Spotify's [WebSocket
+reference](https://developer.spotify.com/documentation/soloist/reference/websocket-api) and was seen
+with Soloist 2.0.0.1 on macOS, launched by the app. What Soloist logs is undocumented, so the parts
+read from its log stay **to verify** on later releases.
 
 - **Launching:** `-n` (device name) and `-k` (API key) are required. The app also passes `-D` (data
   dir), `-C` (cache dir), `-v` and `-w 127.0.0.1:0`, and `-i` (initial volume, 0–100) with the last
   volume the launched Soloist reported (`volume_changed` or `playback_state`), since without it
   Soloist starts at the system's volume and keeps none between runs (`-i` seen working in Soloist
-  2.0.0.1). With port 0, Soloist writes its address and port to `ws.addr` and `ws.port` in the data
-  dir and removes them on shutdown. Exit code 10 means the build has expired (builds expire 90 days
-  after they are built); 1 covers other failures, such as a data dir already in use. The API key
-  goes in argv, where other local users can see it with `ps`.
+  2.0.0.1, with the volume set from the app or the Spotify app). With port 0, Soloist writes its
+  address and port to `ws.addr` and `ws.port` in the data dir and removes them on shutdown. Exit
+  code 10 means the build has expired (builds expire 90 days after they are built); 1 covers other
+  failures, such as a data dir already in use. The API key goes in argv, where other local users can
+  see it with `ps`.
 - **No security:** the WebSocket has no authentication, no Origin check and no TLS. Anyone who can
   reach its address can control the receiver.
 - **Frames:** JSON text frames. A command is `{"type":"command","command":"<name>", …}` with its
@@ -648,8 +650,9 @@ to verify against a real binary**.
   its clearing, carries over to the next connection to the same process, such as a redial, and a
   block logged while none is open goes to the next one; a relaunched Soloist starts without one. A
   connected Soloist's log is out of reach, so it has no format. The log text is undocumented, seen
-  in Soloist 2.0.0.1 with Lossless on and off and across a gapless track change, and is **to
-  verify** on later releases.
+  in Soloist 2.0.0.1 with Lossless on and off (Very High logs `codec: vorbis`, `bitrate: 320000
+  bits/s`) and across a gapless track change in both codecs, and is **to verify** on later
+  releases.
 - **Setting the quality:** no Soloist flag or command and no Web API field sets the streaming
   quality (Spotify's docs as of 2026-12). Soloist follows the quality set for it in the Spotify app,
   as its log shows (seen in Soloist 2.0.0.1).

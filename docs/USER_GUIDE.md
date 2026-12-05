@@ -175,8 +175,8 @@ a start from the library plays there, and a toast names the player when it start
 While the bar shows Spotify, the queue page (and the bar's queue button) lists what plays next on
 Spotify, read-only; musicd's queue shows again when the bar goes back to musicd.
 
-The steps above follow Spotify's Soloist and Web API documentation and are to verify with a real
-Soloist and account.
+The steps above were followed with Soloist 2.0.0.1 on macOS and a real Spotify account. A later
+Soloist release may change what the app reads from its log, such as the quality badge.
 
 ### On a WiiM over UPnP
 
