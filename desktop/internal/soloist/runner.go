@@ -315,10 +315,15 @@ func (r *Runner) launchOnce(ctx context.Context) (expired, stable bool, err erro
 		}
 	}
 
+	// The key goes in on stdin, where other users of the Mac can't see it in the process list.
+	if expired, err := setupAPIKey(ctx, cfg); expired || err != nil {
+		return expired, false, err
+	}
+
 	actx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// The WebSocket has no authentication, so a launched Soloist only listens on loopback.
-	args := []string{"-n", cfg.DeviceName, "-k", cfg.APIKey, "-D", cfg.DataDir, "-w", "127.0.0.1:0", "-v"}
+	args := []string{"-n", cfg.DeviceName, "-D", cfg.DataDir, "-w", "127.0.0.1:0", "-v"}
 	if cfg.CacheDir != "" {
 		args = append(args, "-C", cfg.CacheDir)
 	}
@@ -390,6 +395,53 @@ func (r *Runner) launchOnce(ctx context.Context) (expired, stable bool, err erro
 	default:
 		return false, stable, errors.New("soloist stopped")
 	}
+}
+
+// setupTimeout bounds a run of setup-api-key.
+const setupTimeout = 10 * time.Second
+
+// setupAPIKey stores cfg.APIKey in Soloist's data dir with `soloist setup-api-key`, which reads it
+// from stdin. Soloist 2.0.0.1 lists the command in --help; to verify that later builds keep it.
+// expired says the build refused with the exit code of an expired build, to verify for this
+// command.
+func setupAPIKey(ctx context.Context, cfg Config) (expired bool, err error) {
+	sctx, cancel := context.WithTimeout(ctx, setupTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(sctx, cfg.Binary, "setup-api-key", "--data-dir", cfg.DataDir)
+	cmd.Stdin = strings.NewReader(cfg.APIKey + "\n")
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err = cmd.Run()
+	if err == nil {
+		return false, nil
+	}
+	if ctx.Err() != nil {
+		return false, ctx.Err()
+	}
+	text := stripANSI(out.String())
+	last := ""
+	for line := range strings.Lines(text) {
+		if line = strings.TrimSpace(line); line != "" {
+			last = line
+		}
+	}
+	if strings.Contains(text, "Unknown") || strings.Contains(text, "Usage") {
+		return false, errors.New("this Soloist build has no setup-api-key; download a newer one")
+	}
+	if sctx.Err() != nil {
+		return false, errors.New("soloist setup-api-key timed out")
+	}
+	msg := "soloist setup-api-key failed"
+	if ee, ok := errors.AsType[*exec.ExitError](err); ok {
+		if ee.ExitCode() == exitExpired {
+			return true, nil
+		}
+		msg = fmt.Sprintf("soloist setup-api-key exited with status %d", ee.ExitCode())
+	}
+	if last != "" {
+		msg += ": " + last
+	}
+	return false, errors.New(msg)
 }
 
 // stayConnected keeps the runner connected to a launched Soloist at addr until it exits or ctx

@@ -114,7 +114,8 @@ The app can make this Mac a Spotify Connect speaker by running Spotify Soloist, 
 Connect receiver, or connect to a Soloist you run elsewhere, such as on a Raspberry Pi with a DAC.
 Soloist's sound plays on the machine it runs on, not on musicd's players; a WiiM is a Spotify
 Connect speaker of its own. Soloist is not part of the app: download it yourself from
-[Spotify](https://github.com/spotify/soloist). Running it on this Mac needs Apple Silicon.
+[Spotify](https://github.com/spotify/soloist). Running it on this Mac needs Apple Silicon and
+Soloist 2.0.0.1 or newer: the app gives it the API key with `setup-api-key`, which older builds lack.
 
 1. In the [Spotify developer dashboard](https://developer.spotify.com/dashboard), get a Soloist
    API key.

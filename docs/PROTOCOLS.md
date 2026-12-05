@@ -595,15 +595,20 @@ reference](https://developer.spotify.com/documentation/soloist/reference/websock
 with Soloist 2.0.0.1 on macOS, launched by the app. What Soloist logs is undocumented, so the parts
 read from its log stay **to verify** on later releases.
 
-- **Launching:** `-n` (device name) and `-k` (API key) are required. The app also passes `-D` (data
-  dir), `-C` (cache dir), `-v` and `-w 127.0.0.1:0`, and `-i` (initial volume, 0–100) with the last
-  volume the launched Soloist reported (`volume_changed` or `playback_state`), since without it
-  Soloist starts at the system's volume and keeps none between runs (`-i` seen working in Soloist
-  2.0.0.1, with the volume set from the app or the Spotify app). With port 0, Soloist writes its
-  address and port to `ws.addr` and `ws.port` in the data dir and removes them on shutdown. Exit
-  code 10 means the build has expired (builds expire 90 days after they are built); 1 covers other
-  failures, such as a data dir already in use. The API key goes in argv, where other local users can
-  see it with `ps`.
+- **Launching:** `-n` (device name) is required. Before each launch the app runs `soloist
+  setup-api-key --data-dir <dir>` with the API key and a newline on stdin, so the key is never on
+  a command line, where other local users could see it with `ps`. The command is listed in the
+  2.0.0.1 binary's `--help` ("Read an API key from stdin, save it and exit"; one nonempty line
+  without spaces, at most 4096 characters), not on the website yet, so **to verify** that later
+  builds keep it. `-k` would override the stored key for one run; the app doesn't use it. A build
+  without `setup-api-key` is an error ("download a newer one"), with no fallback to `-k`. The app
+  also passes `-D` (data dir), `-C` (cache dir), `-v` and `-w 127.0.0.1:0`, and `-i` (initial
+  volume, 0–100) with the last volume the launched Soloist reported (`volume_changed` or
+  `playback_state`), since without it Soloist starts at the system's volume and keeps none between
+  runs (`-i` seen working in Soloist 2.0.0.1, with the volume set from the app or the Spotify
+  app). With port 0, Soloist writes its address and port to `ws.addr` and `ws.port` in the data
+  dir and removes them on shutdown. Exit code 10 means the build has expired (builds expire 90
+  days after they are built); 1 covers other failures, such as a data dir already in use.
 - **No security:** the WebSocket has no authentication, no Origin check and no TLS. Anyone who can
   reach its address can control the receiver.
 - **Frames:** JSON text frames. A command is `{"type":"command","command":"<name>", …}` with its

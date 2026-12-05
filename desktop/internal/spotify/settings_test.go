@@ -149,6 +149,8 @@ func TestBadSettingsAreRefusedAndNotSaved(t *testing.T) {
 		`{"soloist":{"mode":"connect","addr":":9000"}}`,
 		`{"soloist":{"mode":"connect","addr":"192.168.1.10:0"}}`,
 		`{"soloist":{"mode":"connect","addr":"192.168.1.10:http"}}`,
+		`{"soloist":{"mode":"launch","apiKey":"two words"}}`,
+		`{"soloist":{"mode":"launch","apiKey":"` + strings.Repeat("k", maxAPIKeyLen+1) + `"}}`,
 	} {
 		if r := call(t, s, http.MethodPut, "/desktop/spotify/settings", body); r.status != http.StatusBadRequest {
 			t.Errorf("%s: status %d, want 400", body, r.status)

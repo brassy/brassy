@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/rs/zerolog/log"
 	"golang.org/x/oauth2"
@@ -537,6 +538,9 @@ func (s *Service) saveSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.viewLocked())
 }
 
+// maxAPIKeyLen is the longest key Soloist's setup-api-key reads.
+const maxAPIKeyLen = 4096
+
 // soloistSettings makes the Soloist settings from an update. The default device name is kept
 // unsaved, so it follows the computer's name.
 func (s *Service) soloistSettings(req soloistUpdate) (SoloistSettings, error) {
@@ -549,7 +553,11 @@ func (s *Service) soloistSettings(req soloistUpdate) (SoloistSettings, error) {
 		Addr:       req.Addr,
 	}
 	if req.APIKey != nil {
-		next.APIKey = *req.APIKey
+		next.APIKey = strings.TrimSpace(*req.APIKey)
+		// Soloist's setup-api-key takes one line without spaces.
+		if len(next.APIKey) > maxAPIKeyLen || strings.ContainsFunc(next.APIKey, unicode.IsSpace) {
+			return next, fmt.Errorf("the Soloist API key must have no spaces and at most %d characters", maxAPIKeyLen)
+		}
 	}
 	next = next.trim()
 	if next.DeviceName == s.opts.DefaultDeviceName {

@@ -88,6 +88,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   for players that don't read the file's header themselves. A WiiM skipped them after a second.
   The stream also stops before tags stored after the audio, which played as a burst of noise at
   the end of an AIFF track after a seek.
+- The desktop app no longer puts the Soloist API key on Soloist's command line, where other users
+  of the Mac could see it; it hands it over with Soloist's `setup-api-key`, so Soloist 2.0.0.1 or
+  newer is needed.
 
 ## [0.12.0] - 2026-12-02
 

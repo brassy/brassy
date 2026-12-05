@@ -1,6 +1,7 @@
 package soloist
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -51,6 +52,9 @@ func TestMain(m *testing.M) {
 }
 
 func fakeSoloistMain(mode string, args []string) int {
+	if len(args) > 0 && args[0] == "setup-api-key" {
+		return fakeSetupAPIKey(mode, args[1:])
+	}
 	fs := flag.NewFlagSet("soloist", flag.ContinueOnError)
 	name := fs.String("n", "", "")
 	fs.String("k", "", "")
@@ -60,6 +64,11 @@ func fakeSoloistMain(mode string, args []string) int {
 	fs.Bool("v", false, "")
 	fs.Int("i", 0, "")
 	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	// A launch without -k needs the key stored by setup-api-key.
+	if _, err := os.Stat(filepath.Join(*dataDir, fakeKeyFile)); err != nil {
+		fmt.Fprintln(os.Stderr, "no API key")
 		return 2
 	}
 	f, err := os.OpenFile(filepath.Join(*dataDir, "starts"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
@@ -114,6 +123,47 @@ func fakeSoloistMain(mode string, args []string) int {
 	<-term
 	_ = os.Remove(filepath.Join(*dataDir, addrFile))
 	_ = os.Remove(filepath.Join(*dataDir, portFile))
+	return 0
+}
+
+// fakeKeyFile is where the fake setup-api-key keeps the key it read.
+const fakeKeyFile = "fake_api_key"
+
+// fakeSetupAPIKey is the fake's setup-api-key: it reads one line from stdin into fakeKeyFile in
+// the data dir, and fails on an empty one.
+func fakeSetupAPIKey(mode string, args []string) int {
+	fs := flag.NewFlagSet("setup-api-key", flag.ContinueOnError)
+	dataDir := fs.String("data-dir", "", "")
+	if err := fs.Parse(args); err != nil || *dataDir == "" {
+		return 2
+	}
+	f, err := os.OpenFile(filepath.Join(*dataDir, "setups"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return 2
+	}
+	_, _ = fmt.Fprintln(f, time.Now().UnixMilli())
+	_ = f.Close()
+	switch mode {
+	case "setup-fails":
+		fmt.Fprintln(os.Stderr, "cannot write the key store")
+		return 1
+	case "setup-unknown":
+		fmt.Fprintln(os.Stderr, "Unknown command: setup-api-key")
+		fmt.Fprintln(os.Stderr, "Usage: soloist [options]")
+		return 2
+	case "setup-expired":
+		fmt.Fprintln(os.Stderr, "build expired")
+		return exitExpired
+	}
+	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	key := strings.TrimSpace(line)
+	if key == "" {
+		fmt.Fprintln(os.Stderr, "empty key")
+		return 1
+	}
+	if os.WriteFile(filepath.Join(*dataDir, fakeKeyFile), []byte(key), 0o600) != nil {
+		return 2
+	}
 	return 0
 }
 
@@ -217,7 +267,8 @@ func start(t *testing.T, r *Runner) (context.CancelFunc, <-chan struct{}) {
 // waitState polls r until it is in state, and returns its status then.
 func waitState(t *testing.T, r *Runner, state State) Status {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	// Each launch also runs setup-api-key, one more start of the test binary.
+	deadline := time.Now().Add(20 * time.Second)
 	for {
 		st := r.Status()
 		if st.State == state {
@@ -275,10 +326,58 @@ func TestLaunchStates(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("started %d times, want 1", len(got))
 	}
-	want := "-n Test speaker -k <soloist-api-key> -D " + dataDir + " -w 127.0.0.1:0 -v -C "
+	want := "-n Test speaker -D " + dataDir + " -w 127.0.0.1:0 -v -C "
 	if args := strings.Join(got[0][2:], " "); !strings.HasPrefix(args, want) {
 		t.Errorf("args = %q, want prefix %q", args, want)
 	}
+}
+
+func TestLaunchPassesKeyOnStdin(t *testing.T) {
+	r, dataDir := testRunner(t, "serve")
+	start(t, r)
+	waitState(t, r, StateNotPaired)
+
+	got := starts(t, dataDir)
+	if len(got) != 1 {
+		t.Fatalf("started %d times, want 1", len(got))
+	}
+	if args := strings.Join(got[0][2:], " "); strings.Contains(args, "<soloist-api-key>") || strings.Contains(args, "-k") {
+		t.Errorf("the key is on the command line: %q", args)
+	}
+	key, err := os.ReadFile(filepath.Join(dataDir, fakeKeyFile))
+	if err != nil || string(key) != "<soloist-api-key>" {
+		t.Errorf("stored key %q, %v", key, err)
+	}
+}
+
+func TestLaunchSetupFailureIsAnError(t *testing.T) {
+	r, dataDir := testRunner(t, "setup-fails")
+	start(t, r)
+	st := waitState(t, r, StateError)
+	if !strings.Contains(st.Message, "setup-api-key exited with status 1: cannot write the key store") {
+		t.Errorf("message = %q", st.Message)
+	}
+	if n := len(starts(t, dataDir)); n != 0 {
+		t.Errorf("Soloist started %d times after a failed setup", n)
+	}
+}
+
+func TestLaunchOldBuildWithoutSetupIsAnError(t *testing.T) {
+	r, dataDir := testRunner(t, "setup-unknown")
+	start(t, r)
+	st := waitState(t, r, StateError)
+	if !strings.Contains(st.Message, "has no setup-api-key; download a newer one") {
+		t.Errorf("message = %q", st.Message)
+	}
+	if n := len(starts(t, dataDir)); n != 0 {
+		t.Errorf("Soloist started %d times without the key", n)
+	}
+}
+
+func TestLaunchExpiredAtSetupIsExpired(t *testing.T) {
+	r, _ := testRunner(t, "setup-expired")
+	start(t, r)
+	waitState(t, r, StateExpired)
 }
 
 func TestLaunchReportsStreamFormat(t *testing.T) {
@@ -423,8 +522,18 @@ func TestLaunchRestartIsNotDelayedByInstallWait(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("started %d times, want 2", len(got))
 	}
+	// The second launch's setup-api-key runs right when the runner restarts; the second start
+	// comes later, after a start of the test binary.
+	setups, err := os.ReadFile(filepath.Join(dataDir, "setups"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Fields(string(setups))
+	if len(lines) != 2 {
+		t.Fatalf("setup ran %d times, want 2", len(lines))
+	}
 	first, _ := strconv.ParseInt(got[0][1], 10, 64)
-	second, _ := strconv.ParseInt(got[1][1], 10, 64)
+	second, _ := strconv.ParseInt(lines[1], 10, 64)
 	if gap := time.Duration(second-first) * time.Millisecond; gap > 500*time.Millisecond {
 		t.Errorf("restart came %s after the crash, want the first backoff step", gap)
 	}
