@@ -8,9 +8,9 @@ defineProps<{ devices: SpotifyDevice[] }>();
 const spotify = useSpotifyStore();
 const toasts = useToastsStore();
 
-// What the Soloist's own row says about it; "playing" is already "playing here".
+// What the Soloist's own row says about it; "playing" is already "playing here". A starting
+// Soloist has no row yet: only a connected one reports the name that marks it.
 const soloistNote: Partial<Record<SoloistStatus['state'], string>> = {
-  starting: 'starting',
   ready: 'ready',
 };
 function note(d: SpotifyDevice) {
