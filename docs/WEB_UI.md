@@ -74,6 +74,11 @@ expands into a full-screen player.
   default active device.
 - `usePlayerStore`: the active session's state, kept up to date from WebSocket `player.state`.
   Progress is interpolated client-side between ticks.
+- `useSpotifyStore`: in the desktop app only, the app's Spotify state from `/desktop/spotify/state`,
+  polled every second while the window is visible (every 0.25 s for 4 s after a control).
+  It polls on every page: `App.vue` holds a `background` watch, and the Spotify page adds a `page`
+  watch. The mode is sent as `?mode=`: the app's service polls Spotify fully while a `page` watch
+  exists and slowly (the player's state only) otherwise. Outside the app it never polls.
 - `useScanStore`: scan progress from WebSocket `scan.progress`.
 - `useToastsStore`: short messages at the bottom of the screen.
 - The queue and other server data are not stores: they are `@tanstack/vue-query` queries, which

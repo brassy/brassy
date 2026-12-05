@@ -26,6 +26,9 @@ export type SpotifyNowPlaying = {
   repeat: SpotifyRepeat;
 };
 
+/** What a watch needs: the page's full detail, or only the player bar's playback. */
+export type SpotifyWatchMode = 'page' | 'background';
+
 const openTypes = new Set(['track', 'episode', 'album', 'artist', 'playlist', 'show']);
 
 /** The open.spotify.com page of a "spotify:<type>:<id>" URI, or '' for any other URI. */
@@ -67,8 +70,8 @@ type PendingTransfer = {
 };
 
 /**
- * The desktop app's Spotify state, polled from its proxy while the Spotify page is open and
- * the window visible. Outside the app it never polls.
+ * The desktop app's Spotify state, polled from its proxy while the app's player bar or the Spotify
+ * page is watching and the window is visible. Outside the app it never polls.
  */
 export const useSpotifyStore = defineStore('spotify', () => {
   const state = ref<SpotifyState | null>(null);
@@ -173,6 +176,8 @@ export const useSpotifyStore = defineStore('spotify', () => {
   }
 
   let inFlight = false;
+  /** A page began watching while a poll was out, which asked for the background's detail only. */
+  let pollAgain = false;
   /** When the last poll started, and until when the page polls every tick. */
   let polledAt = 0;
   let burstUntil = 0;
@@ -181,16 +186,21 @@ export const useSpotifyStore = defineStore('spotify', () => {
     inFlight = true;
     polledAt = Date.now();
     try {
-      setState(await api.spotifyState());
+      setState(await api.spotifyState(watchers.includes('page') ? 'page' : 'background'));
       error.value = '';
     } catch (e) {
       error.value = e instanceof Error ? e.message : String(e);
     } finally {
       inFlight = false;
+      if (pollAgain) {
+        pollAgain = false;
+        void refresh();
+      }
     }
   }
 
-  let watching = false;
+  /** Who wants the state: a page that shows it, or the app's player bar. One entry per watch. */
+  const watchers: SpotifyWatchMode[] = [];
   let tick: ReturnType<typeof setInterval> | undefined;
 
   /** Moves the clock on, and polls when due: each second, or each tick after a command. */
@@ -201,7 +211,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
   }
 
   function schedule() {
-    const run = watching && document.visibilityState === 'visible';
+    const run = watchers.length > 0 && document.visibilityState === 'visible';
     if (run && !tick) {
       void refresh();
       tick = setInterval(onTick, tickMs);
@@ -211,19 +221,30 @@ export const useSpotifyStore = defineStore('spotify', () => {
     }
   }
 
-  /** Polls while the window is visible, until stop. Does nothing outside the desktop app. */
-  function start() {
-    if (watching || !desktopPlayerId()) return;
-    watching = true;
-    document.addEventListener('visibilitychange', schedule);
+  /**
+   * Polls while the window is visible, until the returned function is called. Polling lasts
+   * while any watch does; the app's service polls Spotify fully while any of them is a 'page'
+   * and slowly otherwise. Does nothing outside the desktop app.
+   */
+  function watch(mode: SpotifyWatchMode): () => void {
+    if (!desktopPlayerId()) return () => {};
+    if (!watchers.length) document.addEventListener('visibilitychange', schedule);
+    const polling = !!tick;
+    watchers.push(mode);
     schedule();
-  }
-
-  function stop() {
-    if (!watching) return;
-    watching = false;
-    document.removeEventListener('visibilitychange', schedule);
-    schedule();
+    // The poll already running may be the background's; the page wants its own at once.
+    if (mode === 'page' && polling) {
+      if (inFlight) pollAgain = true;
+      else void refresh();
+    }
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      watchers.splice(watchers.indexOf(mode), 1);
+      if (!watchers.length) document.removeEventListener('visibilitychange', schedule);
+      schedule();
+    };
   }
 
   /** Runs a command, then polls at once and often for a moment, so the page shows its effect. */
@@ -329,8 +350,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
     nowPlaying,
     positionMs,
     refresh,
-    start,
-    stop,
+    watch,
     play,
     pause,
     next,

@@ -7,8 +7,9 @@ import SpotifyNowPlaying from '@/components/spotify/SpotifyNowPlaying.vue';
 import { useSpotifyStore } from '@/stores/spotify';
 
 const spotify = useSpotifyStore();
-onMounted(spotify.start);
-onBeforeUnmount(spotify.stop);
+let unwatch: (() => void) | undefined;
+onMounted(() => (unwatch = spotify.watch('page')));
+onBeforeUnmount(() => unwatch?.());
 </script>
 
 <template>

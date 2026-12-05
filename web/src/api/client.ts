@@ -242,7 +242,11 @@ export const api = {
     desktopRequest<{ account: SpotifyAccountState }>('GET', '/state').then((s) => s.account),
   spotifyAuthorize: () => desktopRequest<{ url: string }>('POST', '/authorize', {}),
   spotifyDisconnect: () => desktopRequest<void>('DELETE', '/account', {}),
-  spotifyState: () => desktopRequest<SpotifyState>('GET', '/state'),
+  spotifyState: (mode: 'page' | 'background' = 'page') =>
+    desktopRequest<SpotifyState>(
+      'GET',
+      mode === 'background' ? '/state?mode=background' : '/state',
+    ),
   spotifyPlayer: ({ action, ...args }: SpotifyPlayerAction) =>
     desktopRequest<void>('POST', `/player/${action}`, args),
   spotifyTransfer: (deviceId: string, play: boolean) =>

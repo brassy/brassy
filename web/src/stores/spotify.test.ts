@@ -84,13 +84,22 @@ function inApp() {
   document.head.append(meta);
 }
 
+const unwatchers: (() => void)[] = [];
+function watch(s: ReturnType<typeof useSpotifyStore>, mode: 'page' | 'background' = 'page') {
+  const u = s.watch(mode);
+  unwatchers.push(u);
+  return u;
+}
+
 function setVisibility(v: DocumentVisibilityState) {
   visibility = v;
   document.dispatchEvent(new Event('visibilitychange'));
 }
 
 const stateCalls = () =>
-  fetchMock.mock.calls.filter(([url]) => url === '/desktop/spotify/state').length;
+  fetchMock.mock.calls.filter(([url]) => url.startsWith('/desktop/spotify/state')).length;
+const stateUrls = () =>
+  fetchMock.mock.calls.map(([url]) => url).filter((u) => u.startsWith('/desktop/spotify/state'));
 const posts = () =>
   fetchMock.mock.calls
     .filter(([, init]) => init?.method === 'POST')
@@ -113,7 +122,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  useSpotifyStore().stop();
+  unwatchers.splice(0).forEach((u) => u());
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -123,7 +132,7 @@ afterEach(() => {
 describe('spotify store polling', () => {
   it('never polls outside the desktop app', async () => {
     const s = useSpotifyStore();
-    s.start();
+    watch(s);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(s.state).toBeNull();
@@ -132,7 +141,7 @@ describe('spotify store polling', () => {
   it('polls every second only while the window is visible, until stopped', async () => {
     inApp();
     const s = useSpotifyStore();
-    s.start();
+    watch(s);
     await vi.advanceTimersByTimeAsync(3_000);
     expect(stateCalls()).toBe(4); // at once, then each second
     expect(s.state?.account.user).toBe('Listener');
@@ -145,15 +154,69 @@ describe('spotify store polling', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(stateCalls()).toBe(6);
 
-    s.stop();
+    unwatchers.splice(0).forEach((u) => u());
     await vi.advanceTimersByTimeAsync(5_000);
     expect(stateCalls()).toBe(6);
+  });
+
+  it('asks for the background mode when only the player bar watches', async () => {
+    inApp();
+    const s = useSpotifyStore();
+    watch(s, 'background');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(new Set(stateUrls())).toEqual(new Set(['/desktop/spotify/state?mode=background']));
+  });
+
+  it('asks for the page mode while a page watches, then goes back', async () => {
+    inApp();
+    const s = useSpotifyStore();
+    watch(s, 'background');
+    await vi.advanceTimersByTimeAsync(0);
+    const page = watch(s, 'page');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stateUrls().at(-1)).toBe('/desktop/spotify/state'); // at once, not a second later
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(stateUrls().at(-1)).toBe('/desktop/spotify/state');
+
+    page();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(stateUrls().at(-1)).toBe('/desktop/spotify/state?mode=background');
+  });
+
+  it('polls for the page at once when it arrives during a background poll', async () => {
+    inApp();
+    const s = useSpotifyStore();
+    watch(s, 'background'); // its first poll is out
+    watch(s, 'page');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stateUrls()).toEqual([
+      '/desktop/spotify/state?mode=background',
+      '/desktop/spotify/state',
+    ]);
+  });
+
+  it('polls until every watcher has gone, and an unwatch counts once', async () => {
+    inApp();
+    const s = useSpotifyStore();
+    const a = watch(s, 'background');
+    const b = watch(s, 'page');
+    await vi.advanceTimersByTimeAsync(1_000);
+    a();
+    a();
+    const before = stateCalls();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(stateCalls()).toBeGreaterThan(before);
+
+    b();
+    const after = stateCalls();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(stateCalls()).toBe(after);
   });
 
   it('keeps the last state and reports a failed poll', async () => {
     inApp();
     const s = useSpotifyStore();
-    s.start();
+    watch(s);
     await vi.advanceTimersByTimeAsync(0);
     fetchMock.mockImplementation(() =>
       Promise.resolve(new Response('Spotify service is down', { status: 502 })),
@@ -168,7 +231,7 @@ describe('spotify store commands', () => {
   it('polls every tick for a moment after a command', async () => {
     inApp();
     const s = useSpotifyStore();
-    s.start();
+    watch(s);
     await vi.advanceTimersByTimeAsync(0);
     await s.next();
     const after = stateCalls();
@@ -208,7 +271,7 @@ describe('spotify store commands', () => {
     inApp();
     current = twoDevices();
     const s = useSpotifyStore();
-    s.start();
+    watch(s);
     await vi.advanceTimersByTimeAsync(0);
     const done = s.transfer('dev-2');
     // Before the app answers.
@@ -236,7 +299,7 @@ describe('spotify store commands', () => {
     moved.player!.device = { id: 'dev-2', name: 'Kitchen', type: 'Speaker', volume: 30 };
     current = moved;
     const s = useSpotifyStore();
-    s.start();
+    watch(s);
     await vi.advanceTimersByTimeAsync(0);
     expect(s.devices.map((d) => d.active)).toEqual([false, true]);
   });
@@ -245,7 +308,7 @@ describe('spotify store commands', () => {
     inApp();
     current = twoDevices();
     const s = useSpotifyStore();
-    s.start();
+    watch(s);
     await vi.advanceTimersByTimeAsync(0);
     const ok = fetchMock.getMockImplementation() as (
       url: string,
@@ -297,7 +360,7 @@ describe('spotify store commands', () => {
       ],
     };
     const s = useSpotifyStore();
-    s.start();
+    watch(s);
     await vi.advanceTimersByTimeAsync(0);
     expect(s.nowPlaying).toMatchObject({ source: 'soloist' });
     await s.transfer('dev-2');
@@ -309,7 +372,7 @@ describe('spotify store progress', () => {
   it('counts on between polls while playing, from the first of repeated readings', async () => {
     inApp();
     const s = useSpotifyStore();
-    s.start();
+    watch(s);
     await vi.advanceTimersByTimeAsync(0);
     expect(s.positionMs).toBe(10_000);
     // The app answers the same reading until its next Web API poll: no jump back.
@@ -325,7 +388,7 @@ describe('spotify store progress', () => {
     inApp();
     current = state({ player: { ...state().player!, playing: false } });
     const s = useSpotifyStore();
-    s.start();
+    watch(s);
     await vi.advanceTimersByTimeAsync(3_000);
     expect(s.positionMs).toBe(10_000);
 
@@ -340,7 +403,7 @@ describe('spotify store sources', () => {
     inApp();
     current = soloistState();
     const s = useSpotifyStore();
-    s.start();
+    watch(s);
     await vi.advanceTimersByTimeAsync(0);
     expect(s.nowPlaying).toMatchObject({
       source: 'soloist',
@@ -375,7 +438,7 @@ describe('spotify store sources', () => {
     inApp();
     current = { ...soloistState(), account, player: state().player };
     const s = useSpotifyStore();
-    s.start();
+    watch(s);
     await vi.advanceTimersByTimeAsync(0);
     expect(s.nowPlaying).toMatchObject({ source: 'account', deviceName: 'Living room' });
     await s.next();
@@ -397,7 +460,7 @@ describe('spotify store sources', () => {
       player: { ...p, device: { ...p.device!, name: 'Test Mac' } },
     };
     const s = useSpotifyStore();
-    s.start();
+    watch(s);
     await vi.advanceTimersByTimeAsync(0);
     expect(s.nowPlaying).toMatchObject({ source: 'soloist', track: { name: 'Square' } });
     await s.next();
@@ -418,7 +481,7 @@ describe('spotify store sources', () => {
       soloist: { ...solo.soloist, snapshot: { ...solo.soloist.snapshot!, active: false } },
     };
     const s = useSpotifyStore();
-    s.start();
+    watch(s);
     await vi.advanceTimersByTimeAsync(0);
     expect(s.nowPlaying).toBeNull();
   });
