@@ -149,11 +149,12 @@ sign-in after 6 months; then choose **Connect** again. **Disconnect** forgets th
 does changing the client ID. The sign-in is kept in `spotify.json` too.
 
 The app's **Spotify** page, in the sidebar (under **More** on a narrow window), shows what plays
-on your account, on any device such as the WiiM, with its controls and a link to open it in
-Spotify. Under **Devices**, **Play here** moves the playback to another Spotify Connect device;
-greyed-out devices don't take commands from other apps. Without a connected account, the page
-shows and controls what plays on Soloist. Its **Soloist** part says what Soloist is doing and what
-to do next, such as picking it in the Spotify app or downloading a new build.
+on your account, on any device such as the WiiM, with a link to open it in Spotify; the controls
+are in the player bar. Under **Devices**, **Play here** moves the playback to another Spotify
+Connect device; greyed-out devices don't take commands from other apps. Without a connected
+account, the page shows what plays on Soloist. The Soloist's device row says what it is doing,
+such as "ready"; a **Soloist** notice appears only when something needs doing, such as picking it
+in the Spotify app or downloading a new build.
 
 While Spotify plays, the player bar at the bottom of every page shows and controls it instead of
 musicd's player, and so do the keyboard shortcuts; it goes back to musicd once a musicd player

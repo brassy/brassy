@@ -126,6 +126,92 @@ describe('SpotifyView Soloist', () => {
   });
 });
 
+describe('SpotifyView Soloist row', () => {
+  const connected = { ...disconnected, configured: true, connected: true };
+  const row = device({ id: 'dev-mac', name: 'Test Mac', soloist: true });
+
+  it('shows the Soloist state on its row, with no separate notice', async () => {
+    const { wrapper } = await setup(
+      state({ account: connected, devices: [row], soloist: soloist({ state: 'ready' }) }),
+    );
+    expect(wrapper.get('[data-device="dev-mac"]').text()).toContain('ready');
+    expect(wrapper.find('[data-testid="soloist-message"]').exists()).toBe(false);
+  });
+
+  it('says playing here on the row while it plays, with no notice', async () => {
+    const { wrapper } = await setup(
+      state({
+        account: connected,
+        devices: [{ ...row, active: true }],
+        soloist: soloist({ state: 'playing' }),
+      }),
+    );
+    expect(wrapper.get('[data-device="dev-mac"]').text()).toContain('playing here');
+    expect(wrapper.find('[data-testid="soloist-message"]').exists()).toBe(false);
+  });
+
+  it.each([
+    [soloist({ state: 'expired' }), 'Download a new Soloist build'],
+    [soloist({ state: 'unreachable', mode: 'connect' }), "Soloist isn't answering"],
+    [soloist({ state: 'off' }), 'Soloist is off'],
+  ])('still shows the notice when it needs doing, row or not (%#)', async (st, text) => {
+    const { wrapper } = await setup(state({ account: connected, devices: [row], soloist: st }), {
+      soloist: { addr: '192.168.1.10:9000' },
+      account: { clientId: '' },
+    });
+    expect(wrapper.get('[data-testid="soloist-message"]').text()).toContain(text);
+    expect(wrapper.text()).toContain('Spotify settings');
+  });
+
+  it('offers Get Soloist for an expired build', async () => {
+    const { wrapper } = await setup(
+      state({ account: connected, devices: [row], soloist: soloist({ state: 'expired' }) }),
+    );
+    expect(wrapper.text()).toContain('Get Soloist');
+  });
+
+  it('keeps the pick-it notice for an unpaired Soloist even when a row shows', async () => {
+    const { wrapper } = await setup(
+      state({ account: connected, devices: [row], soloist: soloist({ state: 'not_paired' }) }),
+    );
+    expect(wrapper.get('[data-testid="soloist-message"]').text()).toContain(
+      "Pick 'Test Mac' in the Spotify app",
+    );
+  });
+
+  it('tells where to pick it when the account lists no Soloist row', async () => {
+    const { wrapper } = await setup(
+      state({
+        account: connected,
+        devices: [device({ id: 'dev-tv', name: 'TV' })],
+        soloist: soloist({ state: 'not_paired' }),
+      }),
+    );
+    expect(wrapper.get('[data-testid="soloist-message"]').text()).toContain(
+      "Pick 'Test Mac' in the Spotify app",
+    );
+  });
+
+  it('tells where to pick it without an account', async () => {
+    const { wrapper } = await setup(state({ soloist: soloist({ state: 'not_paired' }) }));
+    expect(wrapper.get('[data-testid="soloist-message"]').text()).toContain(
+      "Pick 'Test Mac' in the Spotify app",
+    );
+  });
+
+  it('keeps the remote warning when the row carries the state', async () => {
+    const { wrapper } = await setup(
+      state({
+        account: connected,
+        devices: [row],
+        soloist: soloist({ state: 'ready', mode: 'connect', remote: true }),
+      }),
+    );
+    expect(wrapper.find('[data-testid="soloist-message"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('anyone on its network can control it');
+  });
+});
+
 describe('SpotifyView playback', () => {
   it("shows the Soloist's track without an account, linked to open.spotify.com", async () => {
     const { wrapper, fetchMock } = await setup(
@@ -161,11 +247,44 @@ describe('SpotifyView playback', () => {
     expect(wrapper.text()).toContain('Test Artist · Test Album');
     expect(wrapper.text()).toContain('Connect your Spotify account');
 
-    await wrapper.get('button[aria-label="Pause"]').trigger('click');
-    await flushPromises();
-    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
-    expect(post[0]).toBe('/desktop/spotify/soloist');
-    expect(JSON.parse(post[1]!.body as string)).toEqual({ command: 'pause' });
+    expect(wrapper.find('button[aria-label="Pause"]').exists()).toBe(false);
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  });
+
+  it('has no transport, seek or volume of its own', async () => {
+    const { wrapper } = await setup(
+      state({
+        account: { ...disconnected, configured: true, connected: true },
+        devices: [device({ id: 'dev-mac', name: 'Test Mac', soloist: true, active: true })],
+        soloist: soloist({
+          state: 'playing',
+          snapshot: {
+            loggedIn: true,
+            active: true,
+            deviceName: 'Test Mac',
+            playing: false,
+            track: {
+              uri: 'spotify:track:0000000000000000000002',
+              name: 'Square',
+              artists: ['Test Artist'],
+              album: 'Test Album',
+              coverUrl: '',
+              durationMs: 100_000,
+            },
+            positionMs: 5_000,
+            volume: 70,
+            shuffle: false,
+            repeatContext: false,
+            repeatTrack: false,
+          },
+        }),
+      }),
+    );
+    expect(wrapper.text()).toContain('Paused');
+    for (const label of ['Play', 'Pause', 'Next track', 'Previous track', 'Shuffle']) {
+      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false);
+    }
+    expect(wrapper.find('[role="slider"]').exists()).toBe(false);
   });
 
   it('moves playback with Play here, never to a restricted device', async () => {

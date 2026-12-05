@@ -1,12 +1,22 @@
 <script setup lang="ts">
 import { MonitorSpeaker } from '@lucide/vue';
-import type { SpotifyDevice } from '@/api/types';
+import type { SoloistStatus, SpotifyDevice } from '@/api/types';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 
 defineProps<{ devices: SpotifyDevice[] }>();
 const spotify = useSpotifyStore();
 const toasts = useToastsStore();
+
+// What the Soloist's own row says about it; "playing" is already "playing here".
+const soloistNote: Partial<Record<SoloistStatus['state'], string>> = {
+  starting: 'starting',
+  ready: 'ready',
+};
+function note(d: SpotifyDevice) {
+  const state = spotify.state?.soloist.state;
+  return d.soloist && state ? soloistNote[state] : undefined;
+}
 
 async function playHere(d: SpotifyDevice) {
   try {
@@ -40,6 +50,7 @@ async function playHere(d: SpotifyDevice) {
           </p>
           <p class="truncate text-xs text-zinc-500">
             {{ d.type }}<template v-if="d.active"> · playing here</template
+            ><template v-if="note(d)"> · {{ note(d) }}</template
             ><template v-if="d.restricted"> · can't be controlled from here</template>
           </p>
         </div>

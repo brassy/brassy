@@ -35,7 +35,10 @@ onBeforeUnmount(() => unwatch?.());
           >
         </p>
       </section>
-      <SoloistStatus :status="spotify.state.soloist" />
+      <SoloistStatus
+        :status="spotify.state.soloist"
+        :listed="!!spotify.account?.connected && spotify.devices.some((d) => d.soloist)"
+      />
     </template>
   </div>
 </template>

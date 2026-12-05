@@ -4,7 +4,7 @@ import { computed } from 'vue';
 import { api } from '@/api/client';
 import type { SoloistStatus } from '@/api/types';
 
-const props = defineProps<{ status: SoloistStatus }>();
+const props = defineProps<{ status: SoloistStatus; listed: boolean }>();
 
 // The address a connect-mode Soloist doesn't answer at is in the settings, not the state.
 const unreachable = computed(() => props.status.state === 'unreachable');
@@ -49,13 +49,25 @@ const showsSettings = computed(() =>
     props.status.state,
   ),
 );
+// A Soloist on a device row says its state there; the notice is for what needs doing,
+// or for a Soloist the account doesn't list.
+// A Soloist without a logged-in account can't be on the account's list; if a row shows anyway,
+// the notice is what says to pick it.
+const showsNotice = computed(
+  () => showsSettings.value || props.status.state === 'not_paired' || !props.listed,
+);
 </script>
 
 <template>
-  <section aria-labelledby="soloist-heading">
-    <h2 id="soloist-heading" class="mb-2 text-lg font-semibold">Soloist</h2>
-    <p class="text-sm" role="status" data-testid="soloist-message">{{ message }}</p>
-    <p class="mt-1 flex flex-wrap gap-3 text-xs text-zinc-500">
+  <section
+    v-if="showsNotice || status.remote"
+    :aria-labelledby="showsNotice ? 'soloist-heading' : undefined"
+  >
+    <template v-if="showsNotice">
+      <h2 id="soloist-heading" class="mb-2 text-lg font-semibold">Soloist</h2>
+      <p class="text-sm" role="status" data-testid="soloist-message">{{ message }}</p>
+    </template>
+    <p v-if="showsNotice" class="mt-1 flex flex-wrap gap-3 text-xs text-zinc-500">
       <RouterLink
         v-if="showsSettings"
         :to="{ name: 'settings', hash: '#spotify' }"
