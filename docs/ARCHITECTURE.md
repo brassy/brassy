@@ -284,7 +284,11 @@ type StreamItem struct {
   the browser back to `GET /desktop/spotify/callback` on `http://127.0.0.1:<port>`, the proxy's
   port, since Spotify allows plain http only on a loopback IP. The app exchanges the code and
   redirects to `http://localhost:<port>/settings#spotify`, the origin that holds the musicd
-  session, adding `spotify_error` when the sign-in failed. `DELETE /desktop/spotify/account`
+  session, adding `spotify_error` when the sign-in failed. The scopes asked for are the playback
+  ones (`user-read-playback-state`, `user-modify-playback-state`, `user-read-currently-playing`) and
+  `playlist-read-private`, `playlist-read-collaborative` and `user-library-read`. A saved token
+  loses its `scope`, so the grant is saved beside it in `spotify.json` (`account.scopes`, no
+  secret), and the state's `account.reconnect` is true when a connected sign-in lacks one. `DELETE /desktop/spotify/account`
   forgets the token, and a new client ID drops it too. All Web API calls share one token source,
   which saves a refreshed token before it is used, since Spotify may rotate the refresh token and
   the old one then stops working.

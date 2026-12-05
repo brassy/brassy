@@ -221,6 +221,8 @@ type accountState struct {
 	Error string `json:"error"`
 	// RedirectURI is what the user registers in their Spotify developer app.
 	RedirectURI string `json:"redirectUri"`
+	// Reconnect says the sign-in lacks a scope the app now asks for, so it needs a new one.
+	Reconnect bool `json:"reconnect"`
 }
 
 // serveState answers the state, and keeps the poller polling the Web API: for the page, or with
@@ -240,6 +242,7 @@ func (s *Service) serveState(w http.ResponseWriter, r *http.Request) {
 			Configured:  a.ClientID != "",
 			Connected:   a.Token != nil,
 			RedirectURI: s.redirectURI(),
+			Reconnect:   a.Token != nil && !hasScopes(a.Scopes),
 		},
 		Devices: []Device{},
 	}

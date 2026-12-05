@@ -242,7 +242,7 @@ func secretSettings() Settings {
 			AccessToken:  "<access-token>",
 			RefreshToken: "<refresh-token>",
 			Expiry:       time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-		}},
+		}, Scopes: "user-read-playback-state user-library-read"},
 	}
 }
 
@@ -274,7 +274,7 @@ func TestSavedFileHasNoSecrets(t *testing.T) {
 	if migrate {
 		t.Error("a sealed file wants migrating")
 	}
-	if got.Soloist != want.Soloist || got.Account.ClientID != want.Account.ClientID ||
+	if got.Soloist != want.Soloist || got.Account.ClientID != want.Account.ClientID || got.Account.Scopes != want.Account.Scopes ||
 		got.Account.Token == nil || *got.Account.Token != *want.Account.Token {
 		t.Errorf("loaded %+v, want %+v", got, want)
 	}

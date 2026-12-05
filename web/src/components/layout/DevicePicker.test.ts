@@ -29,7 +29,14 @@ function spotifyState(
 ): SpotifyState {
   return {
     soloist: { mode: 'off', state: 'off', deviceName: '', remote: false, snapshot: null },
-    account: { configured: true, connected: true, user: 'Listener', error: '', redirectUri: '' },
+    account: {
+      configured: true,
+      connected: true,
+      user: 'Listener',
+      error: '',
+      redirectUri: '',
+      reconnect: false,
+    },
     player: {
       device: {
         id: 'sp-1',

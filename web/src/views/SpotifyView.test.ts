@@ -15,6 +15,7 @@ const disconnected = {
   user: '',
   error: '',
   redirectUri: 'http://127.0.0.1:8321/desktop/spotify/callback',
+  reconnect: false,
 };
 
 function soloist(patch: Partial<SoloistStatus> = {}): SoloistStatus {

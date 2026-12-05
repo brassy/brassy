@@ -305,6 +305,14 @@ const signInError = (() => {
               >
             </span>
             <button class="btn" @click="disconnect()">Disconnect</button>
+            <template v-if="account.data.value.reconnect">
+              <span class="text-neutral-600 dark:text-neutral-400">
+                Reconnect to see playlist and Liked Songs tracks.
+              </span>
+              <button class="btn" aria-label="Reconnect Spotify account" @click="connect()">
+                Connect
+              </button>
+            </template>
           </template>
           <button
             v-else

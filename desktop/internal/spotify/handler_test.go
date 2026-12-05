@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"golang.org/x/oauth2"
 
 	"github.com/tallica/music-server/desktop/internal/soloist"
 )
@@ -140,6 +141,29 @@ func TestQueueRoute(t *testing.T) {
 	api.setHandle(answer(http.StatusNoContent, ""))
 	if r := call(t, s, http.MethodGet, "/desktop/spotify/queue", ""); r.body != "{\"tracks\":[]}\n" {
 		t.Errorf("queue with nothing playing: %q, want an empty list", r.body)
+	}
+}
+
+func TestStateAsksToReconnectWithoutAllScopes(t *testing.T) {
+	token := &oauth2.Token{AccessToken: "<access-token>", RefreshToken: "<refresh-token>"}
+	for _, tc := range []struct {
+		name    string
+		account AccountSettings
+		want    bool
+	}{
+		{"saved before scopes were kept", AccountSettings{ClientID: "<client-id>", Token: token}, true},
+		{"an older grant", AccountSettings{ClientID: "<client-id>", Token: token, Scopes: "user-read-playback-state user-modify-playback-state user-read-currently-playing"}, true},
+		{"every scope", AccountSettings{ClientID: "<client-id>", Token: token, Scopes: strings.Join(scopes, " ")}, false},
+		{"not connected", AccountSettings{ClientID: "<client-id>"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := newService(t, Settings{Soloist: SoloistSettings{Mode: soloist.ModeOff}, Account: tc.account})
+			var st stateView
+			decode(t, call(t, s, http.MethodGet, "/desktop/spotify/state", ""), &st)
+			if st.Account.Reconnect != tc.want {
+				t.Errorf("reconnect = %v, want %v", st.Account.Reconnect, tc.want)
+			}
+		})
 	}
 }
 

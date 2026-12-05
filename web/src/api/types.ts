@@ -72,6 +72,8 @@ export type SpotifyAccountState = {
   user: string;
   error: string;
   redirectUri: string;
+  /** The sign-in lacks a scope the app now asks for; Connect again to allow it. */
+  reconnect: boolean;
 };
 
 /** What a Soloist reported (the desktop app's soloist.Snapshot). Volume is 0 to 100. */
