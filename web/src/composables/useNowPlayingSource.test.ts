@@ -235,6 +235,40 @@ describe('useNowPlayingSource', () => {
     expect(src.state.value).toMatchObject({ kind: 'spotify', badge: null });
   });
 
+  it('shows the format when the account plays on the launched Soloist', () => {
+    const spotify = useSpotifyStore();
+    const account = spotifyState({
+      device: { id: 'dev-2', name: 'Test Mac', type: 'Computer', volume: 50, restricted: false },
+    });
+    spotify.state = {
+      ...account,
+      soloist: {
+        mode: 'launch',
+        state: 'playing',
+        deviceName: 'Test Mac',
+        remote: false,
+        snapshot: {
+          loggedIn: true,
+          active: true,
+          deviceName: 'Test Mac',
+          playing: true,
+          track: { ...account.player!.track!, artists: ['Test Artist'] },
+          positionMs: 0,
+          volume: 50,
+          shuffle: false,
+          repeatContext: false,
+          repeatTrack: false,
+          format: { codec: 'flac', bitrate: 700_000, sampleRate: 44_100 },
+        },
+      },
+    };
+    expect(spotify.followSoloist).toBe(true);
+    expect(useNowPlayingSource().state.value).toMatchObject({
+      kind: 'spotify',
+      badge: { label: 'FLAC 44.1', hires: false },
+    });
+  });
+
   it("maps Spotify's repeat modes", async () => {
     const spotify = useSpotifyStore();
     const src = useNowPlayingSource();
