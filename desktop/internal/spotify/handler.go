@@ -211,6 +211,7 @@ func (s *Service) serveState(w http.ResponseWriter, r *http.Request) {
 		Devices: []Device{},
 	}
 	if a.Token != nil {
+		s.poll.expectDevice(reportedName(st))
 		d := s.poll.snapshot(gen)
 		v.Player, v.Account.Error = d.player, d.err()
 		if d.user != nil {

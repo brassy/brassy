@@ -3,6 +3,7 @@ package spotify
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -25,6 +26,11 @@ const (
 	// only the background lease: the player bar doesn't show it, but the page then opens with it.
 	devicesEvery   = 15 * time.Second
 	bgDevicesEvery = 60 * time.Second
+	// A Soloist that just signed in takes a moment to show in the account's devices: for
+	// expectFor after it reported its name, the devices are polled every expectEvery while
+	// they lack it. A Soloist on another account never shows, hence the limit.
+	expectFor   = time.Minute
+	expectEvery = 5 * time.Second
 	// After a command the playback is polled every settleEvery until it shows the change, for
 	// at most settleFor: the Web API often reports the old track or device for a moment.
 	settleFor   = 4 * time.Second
@@ -100,6 +106,9 @@ type poller struct {
 	retryAt     time.Time
 	// settle is what the poller watches for after the last command.
 	settle settle
+	// expect is the name a connected Soloist reported, and expectSince when it did.
+	expect      string
+	expectSince time.Time
 }
 
 // settle is what the poller watches for after a command.
@@ -163,6 +172,32 @@ func (p *poller) touch(background bool) {
 	}
 	p.mu.Unlock()
 	p.poke()
+}
+
+// expectDevice tells the poller the name the Soloist reported, or "" for none. A new name makes
+// the devices due at once, and due again soon while they lack it, so a Soloist that just signed
+// in shows without waiting for the slow background rate.
+func (p *poller) expectDevice(name string) {
+	p.mu.Lock()
+	if name == p.expect {
+		p.mu.Unlock()
+		return
+	}
+	p.expect, p.expectSince = name, p.now()
+	if name != "" {
+		p.nextDevices = time.Time{}
+	}
+	p.mu.Unlock()
+	p.poke()
+}
+
+// nextDevicesPollLocked is when to poll the devices next after fetching devs at now.
+func (p *poller) nextDevicesPollLocked(now time.Time, devs []Device, background bool) time.Time {
+	if p.expect != "" && now.Sub(p.expectSince) < expectFor &&
+		!slices.ContainsFunc(devs, func(d Device) bool { return d.Name == p.expect }) {
+		return now.Add(expectEvery)
+	}
+	return now.Add(devicesRate(background))
 }
 
 // leasedAt says whether a lease renewed at t still holds at now.
@@ -318,7 +353,7 @@ func (p *poller) step(ctx context.Context) (wait time.Duration, ok bool) {
 		devs, err := fetch(ctx, api.Devices)
 		p.store(gen, now, fetchDevices, err, background, func(d *accountData) {
 			d.devices, d.devicesFetched = devs, true
-			p.nextDevices = now.Add(devicesRate(background))
+			p.nextDevices = p.nextDevicesPollLocked(now, devs, background)
 		})
 		doMe = doMe && !errors.As(err, &rl)
 	}

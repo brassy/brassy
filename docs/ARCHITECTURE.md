@@ -293,8 +293,12 @@ type StreamItem struct {
   answers them as `null` rather than an empty list. A page request after the page's lease ran out
   fetches the playback and the devices at once, and a background request after both leases ran out
   fetches the playback at once. In both, the playback is also fetched 0.5 s after the playing track
-  should end. After a command the playback is fetched at once, then every 0.5 s until it shows the
-  change (for a transfer, the target device; otherwise any change of device, track, play state,
+  should end. When the Soloist reports a new device name (it has signed in), the devices are
+  fetched at once, then every 5 s while they lack that name, for at most a minute: Spotify lists a
+  Soloist a moment after it signs in, and never one on another account. The web UI's output
+  picker asks with the page's mode while it is open. After a command the playback is fetched at
+  once, then every 0.5 s until it shows the change (for a transfer, the target device; otherwise
+  any change of device, track, play state,
   shuffle, repeat or volume), for at most 4 s; after a transfer the devices are fetched once it
   shows. For 8 s after a command, an empty reading is dropped as stale, and so is one of the state
   from before it once the change has shown: Spotify can answer with nothing or the old device for a

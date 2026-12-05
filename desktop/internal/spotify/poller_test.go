@@ -25,6 +25,8 @@ type fakeRemote struct {
 	playerErr error
 	// player, when set, is the playback answered, nil included.
 	player func() *Player
+	// devices, when set, is the device list answered.
+	devices []Device
 }
 
 func (f *fakeRemote) Player(context.Context) (*Player, error) {
@@ -49,6 +51,9 @@ func (f *fakeRemote) Devices(context.Context) ([]Device, error) {
 	f.devs++
 	if f.err != nil {
 		return nil, f.err
+	}
+	if f.devices != nil {
+		return f.devices, nil
 	}
 	return []Device{{ID: "dev-1", Name: "Kitchen"}}, nil
 }
@@ -637,4 +642,52 @@ func TestOnlyAReportedNameMarksTheSoloist(t *testing.T) {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
+}
+
+func TestSoloistSigningInRefreshesTheDevices(t *testing.T) {
+	tp := newTestPoller()
+	tp.touch(true)
+	tp.at(0)
+	tp.want(t, "start", 1, 1)
+
+	// The Soloist reports its name: the devices are due at once, though the background's
+	// next poll of them is a minute away.
+	tp.touch(true)
+	tp.expectDevice("Test Mac")
+	tp.at(3 * time.Second)
+	tp.want(t, "signed in", 1, 2)
+	// Spotify doesn't list it yet: again soon.
+	tp.touch(true)
+	tp.at(8 * time.Second)
+	tp.want(t, "not listed yet", 1, 3)
+
+	tp.remote.mu.Lock()
+	tp.remote.devices = []Device{{ID: "dev-1", Name: "Kitchen"}, {ID: "dev-2", Name: "Test Mac"}}
+	tp.remote.mu.Unlock()
+	tp.touch(true)
+	tp.at(13 * time.Second)
+	tp.want(t, "listed", 1, 4)
+	// Listed: back to the background's rate.
+	for s := 14; s <= 60; s++ {
+		tp.touch(true)
+		tp.at(time.Duration(s) * time.Second)
+	}
+	tp.want(t, "after it showed", 3, 4)
+
+	// The same name again changes nothing.
+	tp.expectDevice("Test Mac")
+	tp.touch(true)
+	tp.at(61 * time.Second)
+	tp.want(t, "same name", 3, 4)
+}
+
+func TestSoloistMissingFromTheDevicesStopsTheHurry(t *testing.T) {
+	tp := newTestPoller()
+	tp.expectDevice("Elsewhere")
+	for s := 0; s <= 120; s++ {
+		tp.touch(true)
+		tp.at(time.Duration(s) * time.Second)
+	}
+	// Every 5 s for the first minute (0, 5, …, 60 s), then at the background's rate (120 s).
+	tp.want(t, "never listed", 5, 14)
 }
