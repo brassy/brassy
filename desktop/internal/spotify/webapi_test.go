@@ -491,10 +491,61 @@ func TestPlayInContext(t *testing.T) {
 	}
 }
 
+func TestPlayInContextOnADevice(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusNoContent, ""))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	const track = "spotify:track:0000000000000000000002"
+	const album = "spotify:album:0000000000000000000001"
+	ctxBody := `{"contextUri":"` + album + `","offsetUri":"` + track + `"`
+	if r := call(t, s, http.MethodPost, "/desktop/spotify/player/play", ctxBody+`,"deviceId":" dev 1 "}`); r.status != http.StatusNoContent {
+		t.Fatalf("play on a device: status %d: %s", r.status, r.body)
+	}
+	s.poll.mu.Lock()
+	target := s.poll.settle.target
+	s.poll.mu.Unlock()
+	if target != "dev 1" {
+		t.Errorf("poller target %q, want dev 1", target)
+	}
+	// Another action given a deviceId ignores it and sets no target.
+	if r := call(t, s, http.MethodPost, "/desktop/spotify/player/pause", `{"deviceId":"dev-9"}`); r.status != http.StatusNoContent {
+		t.Fatalf("pause: status %d: %s", r.status, r.body)
+	}
+	s.poll.mu.Lock()
+	target = s.poll.settle.target
+	s.poll.mu.Unlock()
+	if target != "" {
+		t.Errorf("poller target %q after pause, want none", target)
+	}
+	if r := call(t, s, http.MethodPost, "/desktop/spotify/player/play", ctxBody+`}`); r.status != http.StatusNoContent {
+		t.Fatalf("play without a device: status %d: %s", r.status, r.body)
+	}
+	got := api.seen()
+	if len(got) != 3 {
+		t.Fatalf("%d requests, want 3: %+v", len(got), got)
+	}
+	if got[0].query != "device_id=dev+1" {
+		t.Errorf("query %q, want device_id=dev+1", got[0].query)
+	}
+	if got[2].query != "" {
+		t.Errorf("query %q without a device, want none", got[2].query)
+	}
+	// A plain play can't take a device.
+	before := len(api.seen())
+	if r := call(t, s, http.MethodPost, "/desktop/spotify/player/play", `{"deviceId":"dev-1"}`); r.status != http.StatusBadRequest {
+		t.Errorf("plain play with a device: status %d, want 400", r.status)
+	}
+	if n := len(api.seen()) - before; n != 0 {
+		t.Errorf("%d requests for the refused play, want none", n)
+	}
+}
+
 func TestActionsWithoutAccount(t *testing.T) {
 	s, _ := newService(t, Settings{})
-	for _, path := range []string{"/desktop/spotify/player/play", "/desktop/spotify/transfer"} {
-		if r := call(t, s, http.MethodPost, path, `{"deviceId":"dev-1"}`); r.status != http.StatusConflict {
+	for path, body := range map[string]string{
+		"/desktop/spotify/player/play": `{}`,
+		"/desktop/spotify/transfer":    `{"deviceId":"dev-1"}`,
+	} {
+		if r := call(t, s, http.MethodPost, path, body); r.status != http.StatusConflict {
 			t.Errorf("%s: status %d, want 409", path, r.status)
 		}
 	}

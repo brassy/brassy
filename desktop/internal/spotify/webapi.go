@@ -618,8 +618,9 @@ func (a *webAPI) Transfer(ctx context.Context, id string, play bool) error {
 func (a *webAPI) Play(ctx context.Context) error { return a.command(ctx, http.MethodPut, "play", nil) }
 
 // PlayContext starts the track or episode offsetURI inside contextURI: an album, a playlist or
-// Liked Songs (the last to verify against the real service).
-func (a *webAPI) PlayContext(ctx context.Context, contextURI, offsetURI string) error {
+// Liked Songs (the last to verify against the real service). A deviceID makes it start on that
+// device, which works with no playback session; "" plays on the active device.
+func (a *webAPI) PlayContext(ctx context.Context, contextURI, offsetURI, deviceID string) error {
 	body := struct {
 		ContextURI string `json:"context_uri"`
 		Offset     struct {
@@ -627,7 +628,11 @@ func (a *webAPI) PlayContext(ctx context.Context, contextURI, offsetURI string) 
 		} `json:"offset"`
 	}{ContextURI: contextURI}
 	body.Offset.URI = offsetURI
-	_, err := a.do(ctx, http.MethodPut, "/me/player/play", nil, body, nil)
+	var q url.Values
+	if deviceID != "" {
+		q = url.Values{"device_id": {deviceID}}
+	}
+	_, err := a.do(ctx, http.MethodPut, "/me/player/play", q, body, nil)
 	return err
 }
 

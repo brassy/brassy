@@ -322,6 +322,9 @@ type playerRequest struct {
 	// ContextURI and OffsetURI make play start OffsetURI inside the context ContextURI.
 	ContextURI string `json:"contextUri"`
 	OffsetURI  string `json:"offsetUri"`
+	// DeviceID makes a play in a context start on that Spotify Connect device, even when the
+	// account has no playback session. A plain play can't take it.
+	DeviceID string `json:"deviceId"`
 }
 
 // action returns the Web API call for an action and its argument, refusing unknown actions and
@@ -330,6 +333,9 @@ func (req playerRequest) action(name string) (func(context.Context, *webAPI) err
 	switch name {
 	case "play":
 		if req.ContextURI == "" && req.OffsetURI == "" {
+			if strings.TrimSpace(req.DeviceID) != "" {
+				return nil, errors.New("play on a device needs contextUri and offsetUri")
+			}
 			return func(ctx context.Context, a *webAPI) error { return a.Play(ctx) }, nil
 		}
 		if !strings.HasPrefix(req.ContextURI, "spotify:") || len(req.ContextURI) == len("spotify:") {
@@ -338,8 +344,10 @@ func (req playerRequest) action(name string) (func(context.Context, *webAPI) err
 		if !strings.HasPrefix(req.OffsetURI, "spotify:track:") && !strings.HasPrefix(req.OffsetURI, "spotify:episode:") {
 			return nil, errors.New("play in a context needs offsetUri, a spotify:track: or spotify:episode: URI")
 		}
-		contextURI, offsetURI := req.ContextURI, req.OffsetURI
-		return func(ctx context.Context, a *webAPI) error { return a.PlayContext(ctx, contextURI, offsetURI) }, nil
+		contextURI, offsetURI, deviceID := req.ContextURI, req.OffsetURI, strings.TrimSpace(req.DeviceID)
+		return func(ctx context.Context, a *webAPI) error {
+			return a.PlayContext(ctx, contextURI, offsetURI, deviceID)
+		}, nil
 	case "pause":
 		return func(ctx context.Context, a *webAPI) error { return a.Pause(ctx) }, nil
 	case "next":
@@ -386,7 +394,13 @@ func (s *Service) servePlayer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	s.runWebAPI(w, r, "", f)
+	// A play on a device waits for the playback to show there, as a transfer does. Only play
+	// takes a deviceId; the other actions ignore it, so they set no target.
+	target := ""
+	if r.PathValue("action") == "play" {
+		target = strings.TrimSpace(req.DeviceID)
+	}
+	s.runWebAPI(w, r, target, f)
 }
 
 // transferRequest is the body of POST /desktop/spotify/transfer.
