@@ -49,6 +49,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 ### Changed
 
 - Album cards highlight on mouse hover, like artist, folder and track rows.
+- Players and Spotify Connect devices show an icon for their kind (computer, phone, speaker,
+  streamer and so on) in the Devices page and the output picker. For musicd's own players the
+  kind is guessed from the name, model and manufacturer.
 
 ### Fixed
 

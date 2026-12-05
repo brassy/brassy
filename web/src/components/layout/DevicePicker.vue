@@ -3,6 +3,7 @@ import { ArrowLeftRight, Check, Laptop, MonitorSpeaker, RefreshCw } from '@lucid
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { api } from '@/api/client';
 import type { Device, SpotifyDevice } from '@/api/types';
+import { deviceIcon, spotifyDeviceIcon } from '@/lib/deviceIcon';
 import { usePlayback } from '@/composables/usePlayback';
 import { driverLabel } from '@/lib/format';
 import { useDevicesStore } from '@/stores/devices';
@@ -29,6 +30,12 @@ const musicdName = computed(() =>
   devices.isLocalActive ? devices.localLabel : (devices.active?.name ?? 'Unknown player'),
 );
 const activeName = computed(() => (onSpotify.value ? spotifyName.value : musicdName.value));
+// The bar button shows the icon of the device that plays: Spotify's, this computer or a player.
+const buttonIcon = computed(() => {
+  if (onSpotify.value) return spotifyDeviceIcon(spotifyRows.value.find((d) => d.active)?.type);
+  if (devices.isLocalActive) return Laptop;
+  return devices.active ? deviceIcon(devices.active) : MonitorSpeaker;
+});
 const musicdChosen = (id: string) => !onSpotify.value && id === devices.activeId;
 const musicdTarget = (id: string) => onSpotify.value && id === devices.activeId;
 const NOTE = 'musicd plays here';
@@ -137,12 +144,7 @@ function spotifyLabel(d: SpotifyDevice) {
       :aria-label="`Output device: ${activeName}`"
       @click.stop="toggle"
     >
-      <Laptop
-        v-if="!onSpotify && devices.isLocalActive"
-        class="h-4 w-4 shrink-0"
-        aria-hidden="true"
-      />
-      <MonitorSpeaker v-else class="h-4 w-4 shrink-0" aria-hidden="true" />
+      <component :is="buttonIcon" class="h-4 w-4 shrink-0" aria-hidden="true" />
       <span class="truncate">{{ activeName }}</span>
       <span v-if="onSpotify" class="shrink-0 text-xs text-zinc-500">Spotify</span>
       <span
@@ -198,7 +200,7 @@ function spotifyLabel(d: SpotifyDevice) {
           :class="{ 'opacity-50': !d.online }"
           @click="pick(d.id)"
         >
-          <MonitorSpeaker class="h-5 w-5" aria-hidden="true" />
+          <component :is="deviceIcon(d)" class="h-5 w-5" aria-hidden="true" />
           <span class="min-w-0 flex-1 text-left">
             <span class="block truncate">{{ d.name }}</span>
             <span class="block truncate text-xs text-zinc-500">
@@ -238,7 +240,7 @@ function spotifyLabel(d: SpotifyDevice) {
           :data-spotify-device="d.id"
           @click="pickSpotify(d)"
         >
-          <MonitorSpeaker class="h-5 w-5 shrink-0" aria-hidden="true" />
+          <component :is="spotifyDeviceIcon(d.type)" class="h-5 w-5 shrink-0" aria-hidden="true" />
           <span class="min-w-0 flex-1 text-left">
             <span class="block truncate">{{ d.name }}</span>
             <span class="block truncate text-xs text-zinc-500">{{ spotifyNote(d) }}</span>

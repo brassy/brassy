@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { MonitorSpeaker } from '@lucide/vue';
 import type { SoloistStatus, SpotifyDevice } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
+import { spotifyDeviceIcon } from '@/lib/deviceIcon';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 
@@ -41,7 +41,7 @@ async function playHere(d: SpotifyDevice) {
         :class="{ 'ring-2 ring-accent': d.active, 'opacity-50': d.restricted }"
         :data-device="d.id"
       >
-        <MonitorSpeaker class="h-5 w-5 shrink-0" aria-hidden="true" />
+        <component :is="spotifyDeviceIcon(d.type)" class="h-5 w-5 shrink-0" aria-hidden="true" />
         <div class="min-w-0 flex-1">
           <p class="flex items-center gap-2 truncate text-sm font-medium">
             {{ d.name }}

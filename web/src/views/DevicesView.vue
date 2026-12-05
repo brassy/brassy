@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeftRight, Laptop, MonitorSpeaker, Pencil, RefreshCw } from '@lucide/vue';
+import { ArrowLeftRight, Laptop, Pencil, RefreshCw } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { api } from '@/api/client';
 import type { Device } from '@/api/types';
@@ -7,6 +7,7 @@ import { usePlayback } from '@/composables/usePlayback';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 import { useToastsStore } from '@/stores/toasts';
+import { deviceIcon } from '@/lib/deviceIcon';
 import { driverLabel } from '@/lib/format';
 
 const devices = useDevicesStore();
@@ -120,7 +121,7 @@ function stateOf(id: string) {
         class="device-card"
         :class="{ 'ring-2 ring-accent': d.id === devices.activeId, 'opacity-60': !d.online }"
       >
-        <MonitorSpeaker class="h-6 w-6 shrink-0" aria-hidden="true" />
+        <component :is="deviceIcon(d)" class="h-6 w-6 shrink-0" aria-hidden="true" />
         <div class="min-w-0 flex-1">
           <form v-if="editing === d.id" @submit.prevent="saveName(d)">
             <input
