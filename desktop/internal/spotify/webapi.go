@@ -219,6 +219,239 @@ func (a *webAPI) Queue(ctx context.Context) ([]Track, error) {
 	return out, nil
 }
 
+const (
+	// maxContextTracks caps the tracks a context answer lists, to bound the calls one costs.
+	maxContextTracks = 500
+	// pageSize is the most a page of album tracks, playlist items or saved tracks holds.
+	pageSize = 50
+	// likedSongsURL opens Liked Songs on open.spotify.com.
+	likedSongsURL = "https://open.spotify.com/collection/tracks"
+)
+
+// Why PlayingContext.Tracks is nil.
+const (
+	// UnavailableReconnect means the sign-in lacks a scope the list needs.
+	UnavailableReconnect = "reconnect"
+	// UnavailableRestricted means Spotify refused the list, as for a playlist the user doesn't
+	// own, or has none to give, as for an artist.
+	UnavailableRestricted = "restricted"
+)
+
+// PlayingContext is an album, playlist, artist or Liked Songs, with its tracks in order. Tracks is
+// nil when Spotify gives none, and Unavailable says why. Total is the count Spotify reports, which
+// may exceed the maxContextTracks listed.
+type PlayingContext struct {
+	URI         string  `json:"uri"`
+	Type        string  `json:"type"`
+	Name        string  `json:"name"`
+	Owner       string  `json:"owner"`
+	CoverURL    string  `json:"coverUrl"`
+	URL         string  `json:"url"`
+	Total       int     `json:"total"`
+	Tracks      []Track `json:"tracks"`
+	Unavailable string  `json:"unavailable"`
+}
+
+// apiPage is a page of a Web API list.
+type apiPage[T any] struct {
+	Items []T     `json:"items"`
+	Next  *string `json:"next"`
+	Total int     `json:"total"`
+}
+
+// Album returns the album id with its tracks, each carrying the album's name and cover.
+func (a *webAPI) Album(ctx context.Context, id string) (*PlayingContext, error) {
+	var al struct {
+		Name         string            `json:"name"`
+		TotalTracks  int               `json:"total_tracks"`
+		ExternalURLs map[string]string `json:"external_urls"`
+		Images       []apiImage        `json:"images"`
+		Artists      []struct {
+			Name string `json:"name"`
+		} `json:"artists"`
+		Tracks apiPage[*apiItem] `json:"tracks"`
+	}
+	path := "/albums/" + url.PathEscape(id)
+	if _, err := a.do(ctx, http.MethodGet, path, nil, nil, &al); err != nil {
+		return nil, err
+	}
+	out := &PlayingContext{
+		URI: "spotify:album:" + id, Type: "album", Name: al.Name, CoverURL: widest(al.Images),
+		URL: openURL(al.ExternalURLs["spotify"]), Total: al.TotalTracks,
+	}
+	var artists []string
+	for _, ar := range al.Artists {
+		artists = append(artists, ar.Name)
+	}
+	out.Owner = strings.Join(artists, ", ")
+	// The album's own track objects carry no album, so each gets the album's name and cover.
+	track := func(it *apiItem) *Track {
+		if it == nil {
+			return nil
+		}
+		t := it.track()
+		t.Album, t.CoverURL = out.Name, out.CoverURL
+		return t
+	}
+	out.Tracks = appendTracks(make([]Track, 0, len(al.Tracks.Items)), al.Tracks.Items, track)
+	if al.Tracks.Next != nil && len(al.Tracks.Items) > 0 {
+		var err error
+		out.Tracks, err = pageTracks(ctx, a, path+"/tracks", nil, len(al.Tracks.Items), out.Tracks, nil, track)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// Playlist returns the playlist id with its tracks and episodes. Spotify lists the items only for
+// playlists the user owns or collaborates on; for others the tracks are unavailable, and so is the
+// header when Spotify refuses it too.
+func (a *webAPI) Playlist(ctx context.Context, id string) (*PlayingContext, error) {
+	var pl struct {
+		Name         string            `json:"name"`
+		ExternalURLs map[string]string `json:"external_urls"`
+		Images       []apiImage        `json:"images"`
+		Owner        *struct {
+			ID          string  `json:"id"`
+			DisplayName *string `json:"display_name"`
+		} `json:"owner"`
+		// Items is absent for a playlist whose items Spotify doesn't list.
+		Items *struct {
+			Total int `json:"total"`
+		} `json:"items"`
+	}
+	path := "/playlists/" + url.PathEscape(id)
+	q := url.Values{"fields": {"name,external_urls,images,owner(id,display_name),items(total)"}}
+	out := &PlayingContext{URI: "spotify:playlist:" + id, Type: "playlist"}
+	// A sign-in without the playlist scopes can't read even the header of a private playlist.
+	if _, err := a.do(ctx, http.MethodGet, path, q, nil, &pl); err != nil {
+		return out, out.setTracks(nil, err)
+	}
+	out.Name, out.CoverURL, out.URL = pl.Name, widest(pl.Images), openURL(pl.ExternalURLs["spotify"])
+	if o := pl.Owner; o != nil {
+		if out.Owner = deref(o.DisplayName); out.Owner == "" {
+			out.Owner = o.ID
+		}
+	}
+	tracks, err := pageTracks(ctx, a, path+"/items", url.Values{"additional_types": {"track,episode"}}, 0, []Track{}, &out.Total,
+		func(e struct {
+			Item *apiItem `json:"item"`
+		}) *Track {
+			if e.Item == nil {
+				return nil
+			}
+			return e.Item.track()
+		})
+	if pl.Items != nil {
+		out.Total = pl.Items.Total
+	}
+	return out, out.setTracks(tracks, err)
+}
+
+// SavedTracks returns Liked Songs, the newest first. Owner is left for the caller, which knows
+// the account's name.
+func (a *webAPI) SavedTracks(ctx context.Context) (*PlayingContext, error) {
+	out := &PlayingContext{Type: "collection", Name: "Liked Songs", URL: likedSongsURL}
+	tracks, err := pageTracks(ctx, a, "/me/tracks", nil, 0, []Track{}, &out.Total,
+		func(e struct {
+			Track *apiItem `json:"track"`
+		}) *Track {
+			if e.Track == nil {
+				return nil
+			}
+			return e.Track.track()
+		})
+	return out, out.setTracks(tracks, err)
+}
+
+// Artist returns the artist id's name and image. Spotify no longer lists an artist's top tracks
+// for a developer app, so the tracks are unavailable.
+func (a *webAPI) Artist(ctx context.Context, id string) (*PlayingContext, error) {
+	var ar struct {
+		Name         string            `json:"name"`
+		ExternalURLs map[string]string `json:"external_urls"`
+		Images       []apiImage        `json:"images"`
+	}
+	if _, err := a.do(ctx, http.MethodGet, "/artists/"+url.PathEscape(id), nil, nil, &ar); err != nil {
+		return nil, err
+	}
+	return &PlayingContext{
+		URI: "spotify:artist:" + id, Type: "artist", Name: ar.Name, CoverURL: widest(ar.Images),
+		URL: openURL(ar.ExternalURLs["spotify"]), Unavailable: UnavailableRestricted,
+	}, nil
+}
+
+// setTracks keeps a list's tracks, or marks them unavailable when Spotify refused the list with a
+// 403 or 404. The playback already proves the account, so such a refusal is about the list. It
+// returns any other error.
+func (c *PlayingContext) setTracks(tracks []Track, err error) error {
+	switch {
+	case err == nil:
+		c.Tracks = tracks
+	case refused(err):
+		c.Unavailable = UnavailableRestricted
+	default:
+		return err
+	}
+	return nil
+}
+
+// refused says whether err is a 403 or 404 answer.
+func refused(err error) bool {
+	var pe *PlayerError
+	var se *statusError
+	return errors.Is(err, ErrForbidden) || errors.As(err, &pe) ||
+		errors.As(err, &se) && (se.status == http.StatusForbidden || se.status == http.StatusNotFound)
+}
+
+// pageTracks fetches path's pages of up to pageSize items from offset, adding the tracks each
+// item gives to tracks, until Spotify has no next page or maxContextTracks items were read. It
+// sets total, when not nil, to the count Spotify reports. track returns nil for an item that isn't
+// one, such as a removed track.
+func pageTracks[T any](ctx context.Context, a *webAPI, path string, q url.Values, offset int, tracks []Track, total *int, track func(T) *Track) ([]Track, error) {
+	pq := url.Values{}
+	for k, v := range q {
+		pq[k] = v
+	}
+	pq.Set("limit", strconv.Itoa(pageSize))
+	for offset < maxContextTracks {
+		pq.Set("offset", strconv.Itoa(offset))
+		var page apiPage[T]
+		if _, err := a.do(ctx, http.MethodGet, path, pq, nil, &page); err != nil {
+			return nil, err
+		}
+		if total != nil {
+			*total = page.Total
+		}
+		n := min(len(page.Items), maxContextTracks-offset)
+		tracks = appendTracks(tracks, page.Items[:n], track)
+		offset += n
+		if page.Next == nil || n == 0 {
+			break
+		}
+	}
+	return tracks, nil
+}
+
+// appendTracks adds the tracks the items give to tracks, skipping those that give none.
+func appendTracks[T any](tracks []Track, items []T, track func(T) *Track) []Track {
+	for _, it := range items {
+		if t := track(it); t != nil {
+			tracks = append(tracks, *t)
+		}
+	}
+	return tracks
+}
+
+// widest is the first image's URL: Spotify lists the widest first.
+func widest(images []apiImage) string {
+	if len(images) > 0 {
+		return images[0].URL
+	}
+	return ""
+}
+
 func (it *apiItem) track() *Track {
 	t := &Track{URI: it.URI, Name: it.Name, DurationMS: it.DurationMS, URL: openURL(it.ExternalURLs["spotify"])}
 	for _, a := range it.Artists {
@@ -416,7 +649,17 @@ func apiError(method, path string, resp *http.Response) error {
 	case (resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound) && reason != "":
 		return &PlayerError{Reason: reason, Message: body.Error.Message}
 	}
-	return fmt.Errorf("spotify: %s %s: status %d", method, path, resp.StatusCode)
+	return &statusError{method: method, path: path, status: resp.StatusCode}
+}
+
+// statusError is a failed answer that names no playback reason.
+type statusError struct {
+	method, path string
+	status       int
+}
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("spotify: %s %s: status %d", e.method, e.path, e.status)
 }
 
 // retryAfter reads Retry-After in seconds.

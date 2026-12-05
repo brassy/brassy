@@ -143,6 +143,24 @@ export type SpotifyTrack = {
 /** GET /desktop/spotify/queue: the account's upcoming tracks, the next first. */
 export type SpotifyQueue = { tracks: SpotifyTrack[] };
 
+/**
+ * GET /desktop/spotify/context: an album, playlist, artist or Liked Songs (type collection), with up
+ * to 500 of its tracks in order. tracks is null when Spotify gives none: unavailable is reconnect
+ * when the sign-in lacks a scope, restricted when Spotify refused the list or has none (an artist).
+ * total is the count Spotify reports.
+ */
+export type SpotifyContext = {
+  uri: string;
+  type: 'album' | 'playlist' | 'artist' | 'collection';
+  name: string;
+  owner: string;
+  coverUrl: string;
+  url: string;
+  total: number;
+  tracks: SpotifyTrack[] | null;
+  unavailable: '' | 'reconnect' | 'restricted';
+};
+
 export type SpotifyPlayer = {
   /** restricted: the device takes no commands from the app. */
   device: {

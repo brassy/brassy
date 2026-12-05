@@ -27,6 +27,9 @@ const (
 	sendTimeout = 5 * time.Second
 	// commandTimeout bounds a player command, or a queue request, sent to the Web API.
 	commandTimeout = 10 * time.Second
+	// contextTimeout bounds a context request, which takes up to 11 Web API calls: 10 pages, after
+	// a header for a playlist, or before the account's name for Liked Songs.
+	contextTimeout = 30 * time.Second
 )
 
 // Options are where the service keeps its files, and the device name it falls back to.
@@ -105,6 +108,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("POST /desktop/spotify/player/{action}", s.servePlayer)
 	s.mux.HandleFunc("POST /desktop/spotify/transfer", s.serveTransfer)
 	s.mux.HandleFunc("GET /desktop/spotify/queue", s.serveQueue)
+	s.mux.HandleFunc("GET /desktop/spotify/context", s.serveContext)
 	s.mu.Lock()
 	s.restartLocked()
 	s.mu.Unlock()
@@ -429,6 +433,98 @@ func (s *Service) serveQueue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, queueView{Tracks: tracks})
+}
+
+// contextRef is a context URI the Web API can list: its type and its id, which is the user's for
+// the collection.
+type contextRef struct {
+	kind, id string
+}
+
+// parseContextURI reads spotify:album:<id>, spotify:playlist:<id>, spotify:artist:<id> and Liked
+// Songs as spotify:user:<id>:collection; ids are base62.
+func parseContextURI(uri string) (contextRef, bool) {
+	parts := strings.Split(uri, ":")
+	if len(parts) < 2 || parts[0] != "spotify" {
+		return contextRef{}, false
+	}
+	switch {
+	case len(parts) == 3 && (parts[1] == "album" || parts[1] == "playlist" || parts[1] == "artist") && base62(parts[2]):
+		return contextRef{parts[1], parts[2]}, true
+	case len(parts) == 4 && parts[1] == "user" && parts[2] != "" && parts[3] == "collection":
+		return contextRef{kind: "collection"}, true
+	}
+	return contextRef{}, false
+}
+
+func base62(id string) bool {
+	return id != "" && !strings.ContainsFunc(id, func(r rune) bool {
+		return (r < '0' || r > '9') && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z')
+	})
+}
+
+// serveContext answers the album, playlist, artist or Liked Songs ?uri= names, with up to
+// maxContextTracks of its tracks, fetched from the Web API on each request and never by the
+// poller, with runWebAPI's errors and 400 for a URI it can't list. Tracks Spotify refuses are
+// unavailable as "reconnect" while the sign-in lacks a scope, else as "restricted".
+func (s *Service) serveContext(w http.ResponseWriter, r *http.Request) {
+	uri := r.URL.Query().Get("uri")
+	ref, ok := parseContextURI(uri)
+	if !ok {
+		http.Error(w, "uri must name an album, a playlist, an artist or Liked Songs", http.StatusBadRequest)
+		return
+	}
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return
+	}
+	s.mu.Lock()
+	reconnect := !hasScopes(s.settings.Account.Scopes)
+	s.mu.Unlock()
+	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
+	defer cancel()
+	api, gen, err := s.webAPI()
+	var pc *PlayingContext
+	if err == nil {
+		switch ref.kind {
+		case "album":
+			pc, err = api.Album(ctx, ref.id)
+		case "playlist":
+			pc, err = api.Playlist(ctx, ref.id)
+		case "artist":
+			pc, err = api.Artist(ctx, ref.id)
+		case "collection":
+			pc, err = api.SavedTracks(ctx)
+		}
+	}
+	if err != nil {
+		s.webAPIError(w, r, err, "Spotify didn't send the album or playlist")
+		return
+	}
+	if ref.kind == "collection" {
+		pc.URI = uri
+		if pc.Owner, err = s.userName(ctx, api, gen); err != nil {
+			s.webAPIError(w, r, err, "Spotify didn't send the account's name")
+			return
+		}
+	}
+	if pc.Unavailable == UnavailableRestricted && reconnect && ref.kind != "artist" {
+		pc.Unavailable = UnavailableReconnect
+	}
+	writeJSON(w, http.StatusOK, pc)
+}
+
+// userName is the account's name the poller fetched, or, before its first fetch of it, the
+// name fetched now.
+func (s *Service) userName(ctx context.Context, api *webAPI, gen uint64) (string, error) {
+	if u := s.poll.snapshot(gen).user; u != nil {
+		return u.Name, nil
+	}
+	u, err := api.Me(ctx)
+	if err != nil {
+		return "", err
+	}
+	return u.Name, nil
 }
 
 // webAPIError answers a failed Web API call as runWebAPI says; failed is the 502's message.

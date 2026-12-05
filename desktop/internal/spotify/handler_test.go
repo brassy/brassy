@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -339,5 +340,140 @@ func TestSettingsChangeReplacesTheRunner(t *testing.T) {
 	decode(t, call(t, s, http.MethodGet, "/desktop/spotify/state", ""), &st)
 	if st.Soloist.Mode != soloist.ModeConnect {
 		t.Errorf("mode %q after the change, want connect", st.Soloist.Mode)
+	}
+}
+
+func TestContextRefusesBadURI(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	for _, uri := range []string{
+		"", "spotify:track:0000000000000000000001", "spotify:album:", "spotify:album:../me",
+		"spotify:album:0000000000000000000001:x", "spotify:show:0000000000000000000001",
+		"spotify:user::collection", "spotify:collection", "album:0000000000000000000001",
+	} {
+		if r := call(t, s, http.MethodGet, "/desktop/spotify/context?uri="+url.QueryEscape(uri), ""); r.status != http.StatusBadRequest {
+			t.Errorf("%q: status %d, want 400", uri, r.status)
+		}
+	}
+	if n := len(api.seen()); n != 0 {
+		t.Errorf("%d Web API requests for bad URIs, want none", n)
+	}
+}
+
+func TestContextRestrictedOrReconnect(t *testing.T) {
+	refuse := func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/playlists/0000000000000000000002":
+			answer(http.StatusOK, `{"name": "Mix", "owner": {"id": "user-1"}}`)(w, r)
+		case "/v1/artists/0000000000000000000005":
+			answer(http.StatusOK, `{"name": "Band"}`)(w, r)
+		case "/v1/me":
+			answer(http.StatusOK, `{"id": "user-1", "display_name": "Listener"}`)(w, r)
+		default:
+			answer(http.StatusForbidden, `{"error":{"status":403,"message":"Forbidden"}}`)(w, r)
+		}
+	}
+	for _, tc := range []struct {
+		granted, uri, want string
+	}{
+		{strings.Join(scopes, " "), "spotify:playlist:0000000000000000000002", UnavailableRestricted},
+		{"user-read-playback-state", "spotify:playlist:0000000000000000000002", UnavailableReconnect},
+		{"user-read-playback-state", "spotify:user:user-1:collection", UnavailableReconnect},
+		{strings.Join(scopes, " "), "spotify:user:user-1:collection", UnavailableRestricted},
+		{"user-read-playback-state", "spotify:artist:0000000000000000000005", UnavailableRestricted},
+		// Spotify refuses even the header of a private playlist without the scopes.
+		{"user-read-playback-state", "spotify:playlist:0000000000000000000006", UnavailableReconnect},
+		{strings.Join(scopes, " "), "spotify:playlist:0000000000000000000006", UnavailableRestricted},
+	} {
+		api := newFakeSpotify(t, refuse)
+		f := newFakeAccounts(t)
+		s, _, _ := newAccountService(t, f, AccountSettings{ClientID: testClientID, Token: validToken(), Scopes: tc.granted})
+		s.mu.Lock()
+		s.apiBase = api.srv.URL + "/v1"
+		s.mu.Unlock()
+		r := call(t, s, http.MethodGet, "/desktop/spotify/context?uri="+url.QueryEscape(tc.uri), "")
+		if r.status != http.StatusOK {
+			t.Errorf("%s with %q: status %d: %s", tc.uri, tc.granted, r.status, r.body)
+			continue
+		}
+		var got map[string]any
+		decode(t, r, &got)
+		if got["uri"] != tc.uri || got["tracks"] != nil || got["unavailable"] != tc.want {
+			t.Errorf("%s with %q: %v, want null tracks %s", tc.uri, tc.granted, got, tc.want)
+		}
+		// Before the poller fetched the account's name, Liked Songs fetch it.
+		if strings.HasSuffix(tc.uri, ":collection") && got["owner"] != "Listener" {
+			t.Errorf("%s: owner %v, want the account's name", tc.uri, got["owner"])
+		}
+	}
+}
+
+func TestLikedSongsTakeThePolledName(t *testing.T) {
+	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/me/player":
+			answer(http.StatusNoContent, "")(w, r)
+		case "/v1/me/player/devices":
+			answer(http.StatusOK, `{"devices":[]}`)(w, r)
+		case "/v1/me":
+			answer(http.StatusOK, `{"id":"user-1","display_name":"Listener"}`)(w, r)
+		default:
+			answer(http.StatusOK, `{"items":[],"next":null,"total":0}`)(w, r)
+		}
+	})
+	s, _, _ := newConnectedService(t, validToken(), api)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var st stateView
+		decode(t, call(t, s, http.MethodGet, "/desktop/spotify/state", ""), &st)
+		if st.Account.User != "" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the account's name was never polled: %+v", st.Account)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	before := len(api.seen())
+	r := call(t, s, http.MethodGet, "/desktop/spotify/context?uri=spotify:user:user-1:collection", "")
+	var got PlayingContext
+	decode(t, r, &got)
+	if got.Owner != "Listener" || got.Tracks == nil || len(got.Tracks) != 0 {
+		t.Errorf("Liked Songs %+v, want the polled name and no tracks", got)
+	}
+	for _, req := range api.seen()[before:] {
+		if req.path == "/v1/me" {
+			t.Errorf("fetched /v1/me again, though the poller had the name")
+		}
+	}
+}
+
+func TestContextRateLimitHoldsOff(t *testing.T) {
+	api := newFakeSpotify(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "3")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	s, _, _ := newConnectedService(t, validToken(), api)
+	const path = "/desktop/spotify/context?uri=spotify:album:0000000000000000000001"
+	r := call(t, s, http.MethodGet, path, "")
+	if r.status != http.StatusTooManyRequests || r.header.Get("Retry-After") != "3" {
+		t.Errorf("GET context: status %d, Retry-After %q; want 429 and 3", r.status, r.header.Get("Retry-After"))
+	}
+	before := len(api.seen())
+	if r = call(t, s, http.MethodGet, path, ""); r.status != http.StatusTooManyRequests {
+		t.Errorf("GET context while waiting: status %d, want 429", r.status)
+	}
+	if n := len(api.seen()) - before; n != 0 {
+		t.Errorf("%d requests while waiting, want none", n)
+	}
+	if r = call(t, s, http.MethodGet, "/desktop/spotify/queue", ""); r.status != http.StatusTooManyRequests {
+		t.Errorf("GET queue while waiting: status %d, want 429", r.status)
+	}
+}
+
+func TestContextWithoutAccount(t *testing.T) {
+	s, _ := newService(t, Settings{})
+	if r := call(t, s, http.MethodGet, "/desktop/spotify/context?uri=spotify:album:0000000000000000000001", ""); r.status != http.StatusConflict {
+		t.Errorf("status %d, want 409", r.status)
 	}
 }
