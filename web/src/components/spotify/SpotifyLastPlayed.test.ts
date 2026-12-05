@@ -11,8 +11,14 @@ import type {
   SpotifyState,
   SpotifyTrack,
 } from '@/api/types';
+import { desktopNavigate } from '@/lib/desktop';
 import { useSpotifyStore } from '@/stores/spotify';
 import SpotifyLastPlayed from './SpotifyLastPlayed.vue';
+
+vi.mock('@/lib/desktop', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/desktop')>()),
+  desktopNavigate: vi.fn(),
+}));
 
 const albumUri = 'spotify:album:0000000000000000000001';
 const playlistUri = 'spotify:playlist:0000000000000000000005';
@@ -167,6 +173,9 @@ async function setup(
       return playStatus === 204
         ? respond(204)
         : Promise.resolve(new Response('Spotify said no', { status: playStatus }));
+    }
+    if (url === '/desktop/spotify/authorize') {
+      return respond(200, { url: 'https://accounts.spotify.com/authorize?state=abc' });
     }
     if (init?.method === 'POST') return respond(204);
     if (url.startsWith('/desktop/spotify/state')) return respond(200, current);
@@ -356,14 +365,22 @@ describe('SpotifyLastPlayed', () => {
     expect(wrapper.text()).toContain('Nothing playing');
     expect(wrapper.text()).toContain('Start something in the Spotify app');
     expect(wrapper.find('[data-testid="spotify-context"]').exists()).toBe(false);
-    expect(wrapper.text()).not.toContain('Reconnect');
+    expect(wrapper.find('[data-testid="spotify-allow-access"]').exists()).toBe(false);
   });
 
-  it('sends a sign-in without the scope to Settings to reconnect', async () => {
+  it('asks a sign-in without the scope for access, in place of "Nothing playing"', async () => {
     const { wrapper } = await setup({ unavailable: 'reconnect', entries: [] });
-    expect(wrapper.text()).toContain('Nothing playing');
-    expect(wrapper.text()).toContain('Reconnect Spotify in Settings to see what played last.');
-    const link = wrapper.findAll('a').find((a) => a.text() === 'Reconnect Spotify in Settings')!;
-    expect(link.attributes('href')).toBe('/settings#spotify');
+    const allow = wrapper.get('[data-testid="spotify-allow-access"]');
+    expect(allow.text()).toContain('Spotify needs your permission');
+    expect(wrapper.text()).not.toContain('Nothing playing');
+    expect(wrapper.text()).not.toContain('Start something in the Spotify app');
+    expect(wrapper.find('[data-testid="spotify-target-hint"]').exists()).toBe(false);
+
+    vi.mocked(desktopNavigate).mockClear();
+    await allow.get('button').trigger('click');
+    await flushPromises();
+    expect(desktopNavigate).toHaveBeenCalledWith(
+      'https://accounts.spotify.com/authorize?state=abc',
+    );
   });
 });

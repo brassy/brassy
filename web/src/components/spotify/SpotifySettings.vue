@@ -3,6 +3,7 @@ import { Copy } from '@lucide/vue';
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, nextTick, ref, watch } from 'vue';
 import { api } from '@/api/client';
+import SpotifyAllowAccess from '@/components/spotify/SpotifyAllowAccess.vue';
 import type { SpotifySettings } from '@/api/types';
 import { desktopNavigate } from '@/lib/desktop';
 import { useToastsStore } from '@/stores/toasts';
@@ -305,14 +306,6 @@ const signInError = (() => {
               >
             </span>
             <button class="btn" @click="disconnect()">Disconnect</button>
-            <template v-if="account.data.value.reconnect">
-              <span class="text-neutral-600 dark:text-neutral-400">
-                Reconnect to see playlist and Liked Songs tracks, and what played last.
-              </span>
-              <button class="btn" aria-label="Reconnect Spotify account" @click="connect()">
-                Connect
-              </button>
-            </template>
           </template>
           <button
             v-else
@@ -324,6 +317,7 @@ const signInError = (() => {
             Connect
           </button>
         </div>
+        <SpotifyAllowAccess v-if="account.data.value.connected && account.data.value.reconnect" />
         <p v-if="account.data.value.error" class="text-sm text-red-600 dark:text-red-400">
           {{ account.data.value.error }}
         </p>

@@ -5,6 +5,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { api } from '@/api/client';
 import type { SpotifyTrack } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
+import SpotifyAllowAccess from '@/components/spotify/SpotifyAllowAccess.vue';
 import { formatDuration, formatLongDuration, formatPlayedAt, headingSize } from '@/lib/format';
 import { type SpotifyPlayingContext, spotifyUrl, useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
@@ -216,12 +217,7 @@ watch(
       <LoadingSpinner v-if="pending" />
       <template v-else>
         <p v-if="failure" class="mb-3 text-sm text-red-500" role="alert">{{ failure }}</p>
-        <p v-else-if="unavailable === 'reconnect'" class="mb-3 text-sm text-zinc-500">
-          <RouterLink :to="{ name: 'settings', hash: '#spotify' }" class="underline"
-            >Reconnect Spotify in Settings</RouterLink
-          >
-          to see {{ type === 'collection' ? 'your Liked Songs' : "this playlist's tracks" }}.
-        </p>
+        <SpotifyAllowAccess v-else-if="unavailable === 'reconnect'" class="mb-3" />
         <!-- An artist has no track list to keep: its page is the header and the playing track. -->
         <p
           v-else-if="unavailable === 'restricted' && type !== 'artist'"

@@ -5,6 +5,7 @@ import { computed, ref } from 'vue';
 import { api } from '@/api/client';
 import type { SpotifyRecentEntry } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
+import SpotifyAllowAccess from '@/components/spotify/SpotifyAllowAccess.vue';
 import SpotifyContext from '@/components/spotify/SpotifyContext.vue';
 import SpotifyNowPlaying from '@/components/spotify/SpotifyNowPlaying.vue';
 import { useSpotifyTarget } from '@/composables/useSpotifyTarget';
@@ -53,6 +54,7 @@ const shown = ref<InstanceType<typeof SpotifyContext> | null>(null);
 // The line under the view: where a click on a listed track plays, or why it doesn't; nothing
 // while the list or the devices load; else where to start, as with nothing playing.
 const line = computed<'target' | 'hint' | 'start' | ''>(() => {
+  if (reconnect.value) return '';
   if (entry.value?.context) {
     if (!shown.value || shown.value.pending) return '';
     if (shown.value.listed) {
@@ -82,15 +84,8 @@ async function play(contextUri: string, trackUri: string) {
       :playable="!!target.target.value"
       @play="play"
     />
-    <template v-else>
-      <SpotifyNowPlaying />
-      <p v-if="reconnect" class="text-sm text-zinc-500">
-        <RouterLink :to="{ name: 'settings', hash: '#spotify' }" class="underline"
-          >Reconnect Spotify in Settings</RouterLink
-        >
-        to see what played last.
-      </p>
-    </template>
+    <SpotifyAllowAccess v-else-if="reconnect" />
+    <SpotifyNowPlaying v-else />
     <p
       v-if="line"
       class="flex items-center gap-2 text-sm text-zinc-500"

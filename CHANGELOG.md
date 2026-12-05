@@ -32,7 +32,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   controls are in the player bar.
 - In the desktop app, connecting Spotify now also asks to read your playlists, Liked Songs and
   recently played tracks, so the Spotify page can list their tracks and show what played last.
-  Choose **Connect** again in Spotify settings to allow it.
+  Until you allow it, the Spotify page and Spotify settings ask for it with an **Allow access**
+  button.
 - In the desktop app, the Spotify page shows the album, playlist or Liked Songs that plays, with
   its running time and its tracks, the playing one marked; click a track to play it there.
 - In the desktop app, when nothing plays on Spotify, the Spotify page shows the album or playlist

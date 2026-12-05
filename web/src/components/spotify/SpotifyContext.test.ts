@@ -212,7 +212,7 @@ describe('SpotifyContext', () => {
     expect(posts()).toEqual([]);
   });
 
-  it('sends a sign-in without the scopes to Settings to reconnect', async () => {
+  it('asks a sign-in without the scopes for access to the list', async () => {
     const playlist = 'spotify:playlist:0000000000000000000005';
     const st = state();
     st.player!.context = { uri: playlist, type: 'playlist' };
@@ -220,9 +220,9 @@ describe('SpotifyContext', () => {
       st,
       album({ uri: playlist, type: 'playlist', tracks: null, unavailable: 'reconnect' }),
     );
-    expect(wrapper.text()).toContain("Reconnect Spotify in Settings to see this playlist's tracks");
-    const link = wrapper.findAll('a').find((a) => a.text() === 'Reconnect Spotify in Settings')!;
-    expect(link.attributes('href')).toBe('/settings#spotify');
+    const allow = wrapper.get('[data-testid="spotify-allow-access"]');
+    expect(allow.text()).toContain('Spotify needs your permission');
+    expect(allow.get('button').text()).toBe('Allow access');
     expect(rows()).toHaveLength(1);
   });
 

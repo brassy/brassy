@@ -149,9 +149,9 @@ with a Spotify developer app of your own, since Spotify gives no shared one to a
 
 Signing in asks Spotify to let the app see and control your playback, and to read your playlists,
 Liked Songs and recently played tracks, so the Spotify page can list their tracks and show what
-played last. A sign-in made before the app asked for the last three stays connected, and Spotify
-settings add "Reconnect to see playlist and Liked Songs tracks, and what played last" with a
-**Connect** button: choose it to allow them.
+played last. A sign-in made before the app asked for the last three stays connected. Until you
+allow them, Spotify settings and the Spotify page say "Spotify needs your permission" with an
+**Allow access** button, which opens Spotify's consent page and comes back to Settings.
 
 A developer app starts in Development Mode: at most 5 Spotify users, each added to its allowlist
 in the dashboard, can sign in with it, and its owner needs Spotify Premium. Spotify ends a
@@ -182,7 +182,8 @@ track, with that track marked, and below it the covers of up to 9 albums and lis
 recently, newest first; click a cover to show it. Click a track to play it from its start on the
 device Spotify starts on, which the page names: Soloist, unless you picked another one (see below).
 When none can be used, the page says so and only shows the list. A last track that played from none
-of these shows on its own. Without a connected account, the page shows "Nothing playing" instead.
+of these shows on its own. Without a connected account, the page shows "Nothing playing" instead. A
+sign-in that doesn't let the app read recently played tracks shows the **Allow access** notice.
 
 Spotify's devices are outputs, like musicd's players: the **Devices** page lists them under
 **Spotify Connect**, below musicd's **Players**, and so does the output picker. **Use** on a
