@@ -27,7 +27,7 @@ export function useSpotifyOutputs() {
   const rows = computed<SpotifyDevice[]>(() => {
     const list = spotify.devices;
     const np = spotify.nowPlaying;
-    if (!np?.track || list.some((d) => d.active)) return list;
+    if (!np?.track || idle.value || list.some((d) => d.active)) return list;
     const here: SpotifyDevice = {
       id: '',
       name: np.deviceName || 'Spotify',
@@ -40,17 +40,36 @@ export function useSpotifyOutputs() {
     return [here, ...list];
   });
 
-  /** Whether the bar shows Spotify on this device: the one output marked as chosen. */
-  const chosen = (d: SpotifyDevice) => onSpotify.value && d.active;
+  // With no account playback there is nothing to move: a pick chooses where the next play
+  // starts. The Soloist's paused track, shown then, can only be resumed on the Soloist.
+  const idle = computed(() => spotify.accountIdle);
+  const isStart = (d: SpotifyDevice) => idle.value && d.id === spotify.startDevice?.id;
+  // The Soloist whose paused track the page shows while the account has no playback.
+  const holds = (d: SpotifyDevice) =>
+    idle.value && d.soloist && spotify.followSoloist && !!spotify.nowPlaying?.track;
+
+  /**
+   * The Spotify output marked as chosen: the device the bar shows Spotify on, or with no playback
+   * the one a play starts on.
+   */
+  const chosen = (d: SpotifyDevice) => (onSpotify.value && (d.active || holds(d))) || isStart(d);
 
   // The active device is the one Spotify plays on, or paused on: it stays active, and keeps a
   // WiiM on its Spotify input, until another device takes the playback. A Soloist that waits to
-  // be picked says it's ready.
+  // be picked says it's ready. With no playback, the start device says a play starts there.
   function note(d: SpotifyDevice) {
     const kind = [d.type, d.soloist && 'Soloist'].filter(Boolean).join(' · ');
-    let state: string | false = d.active && (spotify.nowPlaying?.playing ? 'Playing' : 'Paused');
-    if (!d.active && d.soloist && spotify.state?.soloist.state === 'ready') state = 'Ready';
-    const notes = [state, d.restricted ? "Can't be controlled from here" : kind];
+    let state: string | false =
+      ((!idle.value && d.active) || holds(d)) &&
+      (spotify.nowPlaying?.playing ? 'Playing' : 'Paused');
+    if (!state && !d.active && d.soloist && spotify.state?.soloist.state === 'ready') {
+      state = 'Ready';
+    }
+    const notes = [
+      isStart(d) && 'Starts here',
+      state,
+      d.restricted ? "Can't be controlled from here" : kind,
+    ];
     return notes.filter(Boolean).join(' · ');
   }
 
@@ -58,8 +77,14 @@ export function useSpotifyOutputs() {
   // a restricted one, whose playback the bar can still show. Another one takes the playback, which
   // keeps playing or paused as it was: picking an output never starts anything, for musicd or
   // Spotify. Spotify's own "keep the state" pauses a moved playback, so play is sent as it was.
-  // When Spotify plays, musicd pauses once the transfer went through.
+  // When Spotify plays, musicd pauses once the transfer went through. With no playback, a pick
+  // only makes the device the start device, and the Soloist holding a paused track takes the bar.
   async function pick(d: SpotifyDevice) {
+    if (idle.value) {
+      spotify.setStart(d.id);
+      if (holds(d)) source.select('spotify');
+      return;
+    }
     if (d.active) return source.select('spotify');
     const playing = !!spotify.nowPlaying?.playing;
     try {
@@ -73,15 +98,20 @@ export function useSpotifyOutputs() {
   }
 
   /**
-   * Whether picking a row would do anything: not for the chosen one, nor for the active device
-   * while nothing plays, which has no playback to show.
+   * Whether picking a row would do anything: not for the chosen one, unless it is the Soloist
+   * whose paused track the bar doesn't show yet.
    */
-  const offered = (d: SpotifyDevice) => !chosen(d) && (!d.active || !!spotify.nowPlaying?.track);
+  const offered = (d: SpotifyDevice) => !chosen(d) || (holds(d) && !onSpotify.value);
 
-  /** Whether a row can be picked: a restricted device only when it already plays. */
-  const pickable = (d: SpotifyDevice) => !d.restricted || d.active;
+  /**
+   * Whether a row can be picked: a restricted device only when it already plays, and never as
+   * the start device, since a play can't be started on it.
+   */
+  const pickable = (d: SpotifyDevice) => !d.restricted || (!idle.value && d.active);
 
   function label(d: SpotifyDevice) {
+    if (holds(d) && !onSpotify.value) return `Show Spotify on ${d.name} in the player bar`;
+    if (idle.value) return `Start Spotify on ${d.name}`;
     return d.active ? `Show Spotify on ${d.name} in the player bar` : `Move Spotify to ${d.name}`;
   }
 

@@ -201,7 +201,7 @@ export type SpotifyState = {
 /** An action of POST /desktop/spotify/player/{action} and its argument. */
 export type SpotifyPlayerAction =
   | { action: 'pause' | 'next' | 'previous' }
-  | { action: 'play'; contextUri?: string; offsetUri?: string }
+  | { action: 'play'; contextUri?: string; offsetUri?: string; deviceId?: string }
   | { action: 'seek'; positionMs: number }
   | { action: 'volume'; volume: number }
   | { action: 'shuffle'; enabled: boolean }

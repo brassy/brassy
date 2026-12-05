@@ -62,6 +62,7 @@ async function setup(
   component: Component = SpotifyDevices,
   at = '/devices',
 ) {
+  localStorage.clear();
   const meta = document.createElement('meta');
   meta.name = 'musicd-desktop-player';
   meta.content = 'slimproto:00:00:00:00:00:00';
@@ -310,6 +311,22 @@ describe('SpotifyView playback', () => {
     const { wrapper, fetchMock } = await setup(
       state({
         account: { ...disconnected, configured: true, connected: true },
+        player: {
+          device: { id: 'dev-wiim', name: 'WiiM', type: 'Speaker', volume: 40, restricted: false },
+          playing: false,
+          track: {
+            uri: 'spotify:track:0000000000000000000001',
+            name: 'Track',
+            artists: ['Artist'],
+            album: 'Album',
+            coverUrl: '',
+            durationMs: 1000,
+            url: '',
+          },
+          positionMs: 0,
+          shuffle: false,
+          repeat: 'off',
+        },
         devices: [
           device({ id: 'dev-wiim', name: 'WiiM', active: true }),
           device({ id: 'dev-mac', name: 'Test Mac', soloist: true }),
@@ -318,7 +335,10 @@ describe('SpotifyView playback', () => {
       }),
     );
     const items = wrapper.findAll('li');
-    expect(items[0]!.find('button').exists()).toBe(false);
+    // The paused playback's device only takes the bar.
+    expect(items[0]!.get('button').attributes('aria-label')).toBe(
+      'Show Spotify on WiiM in the player bar',
+    );
     expect(items[1]!.text()).toContain('Soloist');
     expect(items[2]!.get('button').attributes()).toHaveProperty('disabled');
 
@@ -327,6 +347,30 @@ describe('SpotifyView playback', () => {
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
     expect(post[0]).toBe('/desktop/spotify/transfer');
     expect(JSON.parse(post[1]!.body as string)).toEqual({ deviceId: 'dev-mac', play: false });
+  });
+
+  it('with no playback, marks where a play starts and changes it with Use', async () => {
+    const { wrapper, fetchMock } = await setup(
+      state({
+        account: { ...disconnected, configured: true, connected: true },
+        devices: [
+          device({ id: 'dev-wiim', name: 'WiiM' }),
+          device({ id: 'dev-mac', name: 'Test Mac', soloist: true }),
+          device({ id: 'dev-tv', name: 'TV', restricted: true }),
+        ],
+      }),
+    );
+    const row = (id: string) => wrapper.get(`[data-device="${id}"]`);
+    // The Soloist is where a play starts until another device is picked.
+    expect(row('dev-mac').text()).toContain('Starts here');
+    expect(row('dev-mac').find('button').exists()).toBe(false);
+    expect(row('dev-tv').get('button').attributes()).toHaveProperty('disabled');
+
+    await wrapper.get('button[aria-label="Start Spotify on WiiM"]').trigger('click');
+    await flushPromises();
+    expect(row('dev-wiim').text()).toContain('Starts here');
+    expect(row('dev-mac').text()).not.toContain('Starts here');
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
   });
 });
 

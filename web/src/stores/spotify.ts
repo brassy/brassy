@@ -1,7 +1,13 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
 import { api } from '@/api/client';
-import type { SoloistFormat, SoloistSnapshot, SpotifyRepeat, SpotifyState } from '@/api/types';
+import type {
+  SoloistFormat,
+  SoloistSnapshot,
+  SpotifyDevice,
+  SpotifyRepeat,
+  SpotifyState,
+} from '@/api/types';
 import { desktopPlayerId } from '@/lib/desktop';
 
 /** What the page shows as playing: the account's playback, or else the Soloist's. */
@@ -127,22 +133,46 @@ export const useSpotifyStore = defineStore('spotify', () => {
     return on ? list.map((d) => ({ ...d, active: d.id === on })) : list;
   });
 
+  /**
+   * The device picked for a play to start on while the account has no playback, which can't be
+   * moved; '' for the Soloist. Held until the app reloads.
+   */
+  const startId = ref('');
+  function setStart(id: string) {
+    startId.value = id;
+  }
+  /**
+   * Where a play starts with no account playback: the picked device while it is listed and takes
+   * commands, else the Soloist, this computer; null when neither can.
+   */
+  const startDevice = computed(() => {
+    const list = state.value?.devices ?? [];
+    const usable = (d: SpotifyDevice | undefined) => (d && !d.restricted ? d : null);
+    return usable(list.find((d) => d.id === startId.value)) ?? usable(list.find((d) => d.soloist));
+  });
+
   /** Whether the connected account's device list hasn't been fetched yet. */
   const devicesLoading = computed(
     () => !!state.value?.account.connected && state.value.devices === null,
   );
 
+  /** Whether the account has no playback to show, control or move. */
+  const accountIdle = computed(() => !state.value?.player?.track);
+
   /**
    * Whether the page follows the Soloist rather than the account's playback: without an
-   * account, or while the account plays on the Soloist. Soloist pushes its changes as they
-   * happen, while the account's playback is only as fresh as the app's last Web API poll.
+   * account, while the account plays on the Soloist, or while the account has no playback and
+   * the Soloist still holds a track. Soloist pushes its changes as they happen, while the
+   * account's playback is only as fresh as the app's last Web API poll.
    */
   const followSoloist = computed(() => {
     const s = state.value;
     if (!s) return false;
     if (!s.account.connected) return true;
     const snap = s.soloist.snapshot;
-    if (!snap?.active || !snap.track) return false;
+    if (!snap?.track) return false;
+    // This computer is where Spotify starts: its paused track stands for the idle account.
+    if (!snap.active) return accountIdle.value && !pending.value;
     // Moving away from the Soloist: it stays active until Spotify takes the playback away.
     if (pending.value && !pending.value.soloist) return false;
     // Right after a transfer to the Soloist the Web API may not say so yet.
@@ -380,10 +410,19 @@ export const useSpotifyStore = defineStore('spotify', () => {
     });
   /**
    * Plays a track of an album or playlist there, through the account on whatever device plays,
-   * the Soloist included, since it is one of the account's Connect devices.
+   * the Soloist included, since it is one of the account's Connect devices. With deviceId it
+   * plays there; with no account playback, on the start device.
    */
-  const playInContext = (contextUri: string, trackUri: string) =>
-    send(() => api.spotifyPlayer({ action: 'play', contextUri, offsetUri: trackUri }));
+  const playInContext = (contextUri: string, trackUri: string, deviceId?: string) =>
+    send(() => {
+      const on = deviceId || (accountIdle.value ? startDevice.value?.id : '');
+      return api.spotifyPlayer({
+        action: 'play',
+        contextUri,
+        offsetUri: trackUri,
+        ...(on ? { deviceId: on } : {}),
+      });
+    });
   /**
    * Moves the account's playback to a device, playing there with play; without, Spotify keeps
    * its state, which in practice pauses a moved playback. The page shows it there at once, until
@@ -418,6 +457,9 @@ export const useSpotifyStore = defineStore('spotify', () => {
     player,
     devices,
     devicesLoading,
+    startDevice,
+    setStart,
+    accountIdle,
     nowPlaying,
     followSoloist,
     upcoming,

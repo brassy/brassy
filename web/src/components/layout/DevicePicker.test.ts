@@ -239,6 +239,81 @@ describe('DevicePicker', () => {
     });
   });
 
+  it('with no Spotify playback, marks and changes where a play starts, moving nothing', async () => {
+    localStorage.clear();
+    const fetch = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response('')));
+    vi.stubGlobal('fetch', fetch);
+    setActivePinia(createPinia());
+    const spotify = useSpotifyStore();
+    spotify.state = {
+      ...spotifyState({
+        devices: [sd('sp-2', 'Kitchen'), sd('sp-4', 'Test Mac', { soloist: true })],
+      }),
+      player: null,
+    };
+    const w = await openPicker();
+    const row = (id: string) => w.get(`[data-spotify-device="${id}"]`);
+    // The Soloist until another device is picked.
+    expect(row('sp-4').text()).toBe('Test MacStarts here · Speaker · Soloist');
+    expect(row('sp-4').attributes('aria-selected')).toBe('true');
+    expect(row('sp-2').attributes('aria-label')).toBe('Start Spotify on Kitchen');
+
+    await row('sp-2').trigger('click');
+    await flushPromises();
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    expect(spotify.startDevice?.id).toBe('sp-2');
+    expect(w.find('[role="listbox"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it('lists the Soloist once while it holds a paused track and the account plays nothing', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(''))),
+    );
+    setActivePinia(createPinia());
+    const base = spotifyState({
+      devices: [sd('sp-2', 'Kitchen'), sd('sp-4', 'Test Mac', { soloist: true })],
+    });
+    useSpotifyStore().state = {
+      ...base,
+      player: null,
+      soloist: {
+        ...base.soloist,
+        deviceName: 'Test Mac',
+        snapshot: {
+          loggedIn: true,
+          active: false,
+          deviceName: 'Test Mac',
+          playing: false,
+          track: {
+            uri: 'spotify:track:0000000000000000000002',
+            name: 'Square',
+            artists: null,
+            album: '',
+            coverUrl: '',
+            durationMs: 100_000,
+          },
+          positionMs: 0,
+          volume: 50,
+          shuffle: false,
+          repeatContext: false,
+          repeatTrack: false,
+        },
+      },
+    };
+    const w = await openPicker();
+    const rows = w.findAll('[data-spotify-device]');
+    expect(rows.map((r) => r.attributes('data-spotify-device'))).toEqual(['sp-2', 'sp-4']);
+    expect(rows[1]!.text()).toBe('Test MacStarts here · Paused · Speaker · Soloist');
+    expect(rows[1]!.attributes('aria-label')).toBe('Show Spotify on Test Mac in the player bar');
+    // Picking it shows the paused track in the bar, whose Play resumes it on the Soloist.
+    await rows[1]!.trigger('click');
+    expect(useSourceStore().kind).toBe('spotify');
+    expect(w.get('button[aria-haspopup]').text()).toBe('Test MacSpotify');
+    w.unmount();
+  });
+
   it('shows no Spotify section without a connected account', async () => {
     const pinia = createPinia();
     setActivePinia(pinia);

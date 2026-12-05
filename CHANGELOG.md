@@ -37,7 +37,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   its running time and its tracks, the playing one marked; click a track to play it there.
 - In the desktop app, the Devices page lists your Spotify Connect devices, such as the WiiM, below
   musicd's players, and moves Spotify's playback between them. The Soloist's state shows on its
-  device row.
+  device row. With nothing playing on Spotify, it and the output picker mark the device Spotify
+  starts on, Soloist unless you pick another one; a paused Soloist track shows on the Spotify page,
+  and picking Soloist puts it in the player bar.
 - In the desktop app, the player bar shows and controls Spotify while it plays, on any page.
 - In the desktop app, the queue page shows what plays next on Spotify while the player bar shows
   Spotify.
