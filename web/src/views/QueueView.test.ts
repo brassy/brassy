@@ -3,7 +3,9 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { SpotifyState, SpotifyTrack } from '@/api/types';
+import { useDevicesStore } from '@/stores/devices';
 import { useSourceStore } from '@/stores/nowPlayingSource';
+import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
 import QueueView from './QueueView.vue';
 
@@ -119,6 +121,29 @@ afterEach(() => {
 
 const urls = (m: ReturnType<typeof vi.fn>) => m.mock.calls.map((c) => String(c[0]));
 
+/** Switches the bar to musicd as its switch does, which it offers only with a musicd track. */
+function switchToMusicd() {
+  usePlayerStore().set({
+    deviceId: useDevicesStore().activeId,
+    state: 'paused',
+    index: 0,
+    queueLength: 1,
+    positionMs: 0,
+    positionAt: 0,
+    durationMs: 5000,
+    online: true,
+    volume: 30,
+    muted: false,
+    shuffle: false,
+    repeat: 'off',
+    track: { title: 'Local', artist: 'A', codec: 'flac', lossless: true },
+    rev: 1,
+  } as never);
+  const source = useSourceStore();
+  expect(source.canSwitch).toBe(true);
+  source.select('musicd');
+}
+
 describe('QueueView on Spotify', () => {
   it("lists the account's upcoming tracks, with no queue editing", async () => {
     const { wrapper, fetchMock } = setup(accountState(), [track(2), track(3)]);
@@ -171,7 +196,7 @@ describe('QueueView switching sources', () => {
     const { wrapper, fetchMock } = setup(accountState(), [track(2)]);
     await flushPromises();
     expect(urls(fetchMock).filter((u) => u.includes('/queue'))).toEqual(['/desktop/spotify/queue']);
-    useSourceStore().select('musicd');
+    switchToMusicd();
     await flushPromises();
     expect(wrapper.find('[data-testid="spotify-queue"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('The queue is empty');
@@ -190,7 +215,7 @@ describe('QueueView switching sources', () => {
     useSpotifyStore().state = accountState();
     await flushPromises();
     expect(wrapper.find('[data-testid="spotify-queue"]').exists()).toBe(true);
-    useSourceStore().select('musicd');
+    switchToMusicd();
     await flushPromises();
     expect(wrapper.find('[data-testid="spotify-queue"]').exists()).toBe(false);
     expect(wrapper.findComponent({ name: 'PlaylistNameDialog' }).exists()).toBe(false);
