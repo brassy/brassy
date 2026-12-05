@@ -155,6 +155,10 @@ greyed-out devices don't take commands from other apps. Without a connected acco
 shows and controls what plays on Soloist. Its **Soloist** part says what Soloist is doing and what
 to do next, such as picking it in the Spotify app or downloading a new build.
 
+While Spotify plays, the player bar at the bottom of every page shows and controls it instead of
+musicd's player, and so do the keyboard shortcuts; it goes back to musicd once a musicd player
+starts playing. Its track links to the Spotify page.
+
 The steps above follow Spotify's Soloist and Web API documentation and are to verify with a real
 Soloist and account.
 

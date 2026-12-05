@@ -1,0 +1,199 @@
+import { createPinia, setActivePinia } from 'pinia';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { nextTick } from 'vue';
+import type { Session, SpotifyState } from '@/api/types';
+import { connected } from '@/lib/connection';
+import { useDevicesStore } from '@/stores/devices';
+import { usePlayerStore } from '@/stores/player';
+import { useSpotifyStore } from '@/stores/spotify';
+import { useToastsStore } from '@/stores/toasts';
+import { useNowPlayingSource } from './useNowPlayingSource';
+
+function spotifyState(patch: Partial<NonNullable<SpotifyState['player']>> = {}): SpotifyState {
+  return {
+    soloist: { mode: 'off', state: 'off', deviceName: 'Test Mac', remote: false, snapshot: null },
+    account: {
+      configured: true,
+      connected: true,
+      user: 'Listener',
+      error: '',
+      redirectUri: 'http://127.0.0.1:8321/desktop/spotify/callback',
+    },
+    player: {
+      device: { id: 'dev-1', name: 'Living room', type: 'Speaker', volume: 40 },
+      playing: true,
+      track: {
+        uri: 'spotify:track:0000000000000000000001',
+        name: 'Sine',
+        artists: ['Test Artist', 'Guest'],
+        album: 'Test Album',
+        coverUrl: 'https://example.com/cover.jpg',
+        durationMs: 200_000,
+        url: 'https://open.spotify.com/track/0000000000000000000001',
+      },
+      positionMs: 10_000,
+      shuffle: true,
+      repeat: 'context',
+      ...patch,
+    },
+    devices: [],
+  };
+}
+
+let rev = 0;
+function session(state: string, patch: Partial<Session> = {}): Session {
+  return {
+    deviceId: useDevicesStore().activeId,
+    state,
+    index: 0,
+    queueLength: 1,
+    positionMs: 0,
+    positionAt: 0,
+    durationMs: 5000,
+    online: true,
+    volume: 30,
+    muted: false,
+    shuffle: false,
+    repeat: 'off',
+    track: { title: 'Local', artist: 'Someone', codec: 'flac', lossless: true },
+    rev: ++rev,
+    ...patch,
+  } as never;
+}
+
+let fetchMock: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  setActivePinia(createPinia());
+  connected.value = true;
+  fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
+  vi.stubGlobal('fetch', fetchMock);
+});
+
+afterEach(() => {
+  connected.value = false;
+  vi.unstubAllGlobals();
+});
+
+const urls = () => fetchMock.mock.calls.map(([url]) => url as string);
+
+describe('useNowPlayingSource', () => {
+  it('shows musicd by default', () => {
+    usePlayerStore().set(session('paused'));
+    const src = useNowPlayingSource();
+    expect(src.state.value.kind).toBe('musicd');
+    expect(src.state.value.title).toBe('Local');
+    expect(src.state.value.to).toEqual({ name: 'now-playing' });
+    expect(src.state.value.canMute).toBe(true);
+    expect(src.state.value.badge?.label).toBeTruthy();
+  });
+
+  it('follows Spotify when it starts playing, and keeps it while paused', async () => {
+    const player = usePlayerStore();
+    const spotify = useSpotifyStore();
+    player.set(session('paused'));
+    spotify.state = spotifyState({ playing: false });
+    const src = useNowPlayingSource();
+    expect(src.state.value.kind).toBe('musicd');
+
+    spotify.state = spotifyState();
+    await nextTick();
+    expect(src.state.value).toMatchObject({
+      kind: 'spotify',
+      title: 'Sine',
+      subtitle: 'Test Artist, Guest · on Living room',
+      coverUrl: 'https://example.com/cover.jpg',
+      to: { name: 'spotify' },
+      volume: 40,
+      canMute: false,
+      badge: null,
+    });
+
+    spotify.state = spotifyState({ playing: false });
+    await nextTick();
+    expect(src.state.value.kind).toBe('spotify');
+
+    player.set(session('playing'));
+    await nextTick();
+    expect(src.state.value.kind).toBe('musicd');
+  });
+
+  it('prefers musicd when both play at load', () => {
+    usePlayerStore().set(session('playing'));
+    useSpotifyStore().state = spotifyState();
+    expect(useNowPlayingSource().state.value.kind).toBe('musicd');
+  });
+
+  it("doesn't count a detached musicd session as playing", async () => {
+    const player = usePlayerStore();
+    const spotify = useSpotifyStore();
+    spotify.state = spotifyState();
+    const src = useNowPlayingSource();
+    expect(src.state.value.kind).toBe('spotify');
+
+    player.set(session('playing', { detached: true }));
+    await nextTick();
+    expect(src.state.value.kind).toBe('spotify');
+  });
+
+  it('falls back to musicd when Spotify has no track', async () => {
+    const spotify = useSpotifyStore();
+    spotify.state = spotifyState();
+    const src = useNowPlayingSource();
+    expect(src.state.value.kind).toBe('spotify');
+
+    spotify.state = spotifyState({ track: null, playing: false });
+    await nextTick();
+    expect(src.state.value.kind).toBe('musicd');
+
+    // A track that comes back paused doesn't take the bar again.
+    spotify.state = spotifyState({ playing: false });
+    await nextTick();
+    expect(src.state.value.kind).toBe('musicd');
+  });
+
+  it("maps Spotify's repeat modes", async () => {
+    const spotify = useSpotifyStore();
+    const src = useNowPlayingSource();
+    for (const [mode, shown] of [
+      ['off', 'off'],
+      ['context', 'all'],
+      ['track', 'one'],
+    ] as const) {
+      spotify.state = spotifyState({ repeat: mode });
+      await nextTick();
+      expect(src.state.value.repeat).toBe(shown);
+    }
+  });
+
+  it('sends the controls to the source shown', async () => {
+    const player = usePlayerStore();
+    const spotify = useSpotifyStore();
+    player.set(session('paused'));
+    const src = useNowPlayingSource();
+
+    await src.toggle();
+    expect(urls().at(-1)).toMatch(/^\/api\/v1\/sessions\/.+\/play$/);
+
+    spotify.state = spotifyState();
+    await nextTick();
+    const pause = vi.spyOn(spotify, 'pause').mockResolvedValue();
+    const setRepeat = vi.spyOn(spotify, 'setRepeat').mockResolvedValue();
+    const calls = fetchMock.mock.calls.length;
+    await src.toggle();
+    await src.cycleRepeat();
+    await src.toggleMute();
+    expect(pause).toHaveBeenCalledOnce();
+    expect(setRepeat).toHaveBeenCalledWith('track');
+    expect(fetchMock.mock.calls.length).toBe(calls);
+  });
+
+  it("shows a Spotify command's failure as a toast", async () => {
+    const spotify = useSpotifyStore();
+    spotify.state = spotifyState();
+    const src = useNowPlayingSource();
+    vi.spyOn(spotify, 'next').mockRejectedValue(new Error('No active device'));
+    await src.next();
+    expect(useToastsStore().toasts.map((t) => t.message)).toContain('No active device');
+  });
+});

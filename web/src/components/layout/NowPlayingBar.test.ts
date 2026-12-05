@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { connected } from '@/lib/connection';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
+import { useSpotifyStore } from '@/stores/spotify';
+import FormatBadge from '@/components/common/FormatBadge.vue';
 import NowPlayingBar from './NowPlayingBar.vue';
 
 describe('NowPlayingBar', () => {
@@ -50,6 +52,66 @@ describe('NowPlayingBar', () => {
     player.set(session('loading', 4));
     await vi.advanceTimersByTimeAsync(750);
     expect(button().attributes('aria-busy')).toBe('true');
+    w.unmount();
+  });
+
+  it('shows and controls Spotify while it plays', async () => {
+    connected.value = true;
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    // A paused musicd track, whose format badge the bar would show.
+    usePlayerStore().set({
+      deviceId: useDevicesStore().activeId,
+      state: 'paused',
+      index: 0,
+      queueLength: 1,
+      positionMs: 0,
+      positionAt: 0,
+      durationMs: 5000,
+      online: true,
+      volume: 30,
+      track: { title: 'Local', artist: 'Someone', codec: 'flac', lossless: true },
+      rev: 1,
+    } as never);
+    const spotify = useSpotifyStore();
+    spotify.state = {
+      soloist: { mode: 'off', state: 'off', deviceName: 'Test Mac', remote: false, snapshot: null },
+      account: { configured: true, connected: true, user: 'Listener', error: '', redirectUri: '' },
+      player: {
+        device: { id: 'dev-1', name: 'Living room', type: 'Speaker', volume: 40 },
+        playing: true,
+        track: {
+          uri: 'spotify:track:0000000000000000000001',
+          name: 'Sine',
+          artists: ['Test Artist'],
+          album: 'Test Album',
+          coverUrl: 'https://example.com/cover.jpg',
+          durationMs: 200_000,
+          url: '',
+        },
+        positionMs: 10_000,
+        shuffle: false,
+        repeat: 'off',
+      },
+      devices: [],
+    };
+    const pause = vi.spyOn(spotify, 'pause').mockResolvedValue();
+    const w = mount(NowPlayingBar, {
+      global: {
+        plugins: [pinia],
+        stubs: { RouterLink: { props: ['to'], template: '<a :data-to="to.name"><slot /></a>' } },
+      },
+    });
+
+    expect(w.text()).toContain('Sine');
+    expect(w.text()).toContain('Test Artist · on Living room');
+    expect(w.get('a[data-to]').attributes('data-to')).toBe('spotify');
+    expect(w.get('img').attributes('src')).toBe('https://example.com/cover.jpg');
+    expect(w.find('button[aria-label="Mute"]').exists()).toBe(false);
+    expect(w.findComponent(FormatBadge).exists()).toBe(false);
+
+    await w.get('button[aria-label="Pause"]').trigger('click');
+    expect(pause).toHaveBeenCalledOnce();
     w.unmount();
   });
 });

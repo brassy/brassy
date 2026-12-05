@@ -37,6 +37,12 @@ or the URL in `MUSICD_URL`.
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
+The now-playing bar controls the player picked in the top bar. In the desktop app it follows
+Spotify instead while Spotify is what most recently started playing, on any page: the track links
+to the Spotify page, the subtitle names the Spotify device, and there is no mute button or format
+badge. A paused source stays in the bar until the other starts; musicd wins when both play at load,
+and a musicd player another app took over (detached) doesn't count as playing.
+
 On mobile (under 768 px), the sidebar becomes a bottom tab bar (Home, Albums, Artists, Search and
 More, which opens a panel with the other sections, Devices and Settings), and the now-playing bar
 expands into a full-screen player.
@@ -107,7 +113,8 @@ expands into a full-screen player.
 - The visual direction is dark and artwork-forward. Accent color comes from the album art: a
   dominant color is extracted on the server and returned with the album as `artwork.color`.
 - Keyboard shortcuts: `space` play/pause, `←`/`→` seek, `shift+←`/`shift+→` previous and next
-  track, `/` focus search, `q` open the queue.
+  track, `/` focus search, `q` open the queue. The playback keys act on what the now-playing bar
+  shows.
 - Accessibility: every control has a label, focus rings are visible, and `prefers-reduced-motion` is respected.
 - Performance budget: under 200 KB JS gzipped for the initial load, and smooth scrolling for 10k albums (virtualized).
 
