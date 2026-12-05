@@ -40,6 +40,7 @@ func newFakeAccounts(t *testing.T) *fakeAccounts {
 	t.Helper()
 	f := &fakeAccounts{reply: map[string]any{
 		"access_token": "access-1", "token_type": "Bearer", "expires_in": 3600, "refresh_token": "refresh-1",
+		"scope": strings.Join(scopes, " ") + " user-read-email",
 	}}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/token" || r.ParseForm() != nil {
@@ -138,7 +139,7 @@ func TestSignInSendsChallengeAndVerifier(t *testing.T) {
 		"response_type":         "code",
 		"redirect_uri":          redirect,
 		"code_challenge_method": "S256",
-		"scope":                 "user-read-playback-state user-modify-playback-state user-read-currently-playing",
+		"scope":                 "user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-read-collaborative user-library-read",
 	} {
 		if got := q.Get(k); got != want {
 			t.Errorf("authorize %s = %q, want %q", k, got, want)
@@ -173,7 +174,11 @@ func TestSignInSendsChallengeAndVerifier(t *testing.T) {
 	if got := base64.RawURLEncoding.EncodeToString(sum[:]); got != q.Get("code_challenge") {
 		t.Errorf("verifier %q doesn't match the challenge %q", form.Get("code_verifier"), q.Get("code_challenge"))
 	}
-	tok := load(t, path).Account.Token
+	saved := load(t, path).Account
+	if want := strings.Join(scopes, " ") + " user-read-email"; saved.Scopes != want {
+		t.Errorf("saved scopes %q, want %q", saved.Scopes, want)
+	}
+	tok := saved.Token
 	if tok == nil || tok.AccessToken != "access-1" || tok.RefreshToken != "refresh-1" {
 		t.Errorf("saved token %+v, want access-1 and refresh-1", tok)
 	}
@@ -182,6 +187,38 @@ func TestSignInSendsChallengeAndVerifier(t *testing.T) {
 	want := accountState{Configured: true, Connected: true, RedirectURI: redirect}
 	if st.Account != want {
 		t.Errorf("state account %+v, want %+v", st.Account, want)
+	}
+}
+
+func TestSignInWithoutAGrantInTheReplyKeepsTheRequestedScopes(t *testing.T) {
+	f := newFakeAccounts(t)
+	f.reply = map[string]any{"access_token": "access-1", "token_type": "Bearer", "expires_in": 3600, "refresh_token": "refresh-1"}
+	s, path, _ := newAccountService(t, f, AccountSettings{ClientID: testClientID})
+	q := authorize(t, s)
+	callback(t, s, url.Values{"code": {"the-code"}, "state": {q.Get("state")}})
+	if got, want := load(t, path).Account.Scopes, strings.Join(scopes, " "); got != want {
+		t.Errorf("saved scopes %q, want %q", got, want)
+	}
+	var st stateView
+	decode(t, call(t, s, http.MethodGet, "/desktop/spotify/state", ""), &st)
+	if st.Account.Reconnect {
+		t.Error("a fully granted sign-in asks to reconnect")
+	}
+}
+
+func TestSignInWithAnEmptyGrantAsksToReconnect(t *testing.T) {
+	f := newFakeAccounts(t)
+	f.reply["scope"] = ""
+	s, path, _ := newAccountService(t, f, AccountSettings{ClientID: testClientID})
+	q := authorize(t, s)
+	callback(t, s, url.Values{"code": {"the-code"}, "state": {q.Get("state")}})
+	if got := load(t, path).Account.Scopes; got != "" {
+		t.Errorf("saved scopes %q, want none", got)
+	}
+	var st stateView
+	decode(t, call(t, s, http.MethodGet, "/desktop/spotify/state", ""), &st)
+	if !st.Account.Reconnect {
+		t.Error("an empty grant doesn't ask to reconnect")
 	}
 }
 
@@ -366,7 +403,7 @@ func TestCallersShareOneRefresh(t *testing.T) {
 
 func TestDisconnectForgetsTheToken(t *testing.T) {
 	f := newFakeAccounts(t)
-	s, path, _ := newAccountService(t, f, AccountSettings{ClientID: testClientID, Token: expiredToken()})
+	s, path, _ := newAccountService(t, f, AccountSettings{ClientID: testClientID, Token: expiredToken(), Scopes: "user-library-read"})
 	ts, err := s.TokenSource()
 	if err != nil {
 		t.Fatal(err)
@@ -375,7 +412,7 @@ func TestDisconnectForgetsTheToken(t *testing.T) {
 		t.Fatalf("disconnect: status %d", r.status)
 	}
 	got := load(t, path).Account
-	if got.Token != nil || got.ClientID != testClientID {
+	if got.Token != nil || got.Scopes != "" || got.ClientID != testClientID {
 		t.Errorf("saved account %+v, want the client ID and no token", got)
 	}
 	if _, err := ts.Token(); !errors.Is(err, ErrDisconnected) {

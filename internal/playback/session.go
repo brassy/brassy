@@ -1167,6 +1167,7 @@ func (s *Session) Stop(ctx context.Context) error {
 		}
 		s.state = StateStopped
 		s.pos = 0
+		s.resumeOnReturn = false
 		s.curURL, s.nextURL, s.nextPos = "", "", -1
 		s.dirtyState = true
 		s.publish()

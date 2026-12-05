@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { MonitorSpeaker } from '@lucide/vue';
-import { onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted } from 'vue';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
+import SpotifyContext from '@/components/spotify/SpotifyContext.vue';
 import SpotifyNowPlaying from '@/components/spotify/SpotifyNowPlaying.vue';
 import { useSpotifyStore } from '@/stores/spotify';
 
@@ -11,6 +12,10 @@ const spotify = useSpotifyStore();
 let unwatch: (() => void) | undefined;
 onMounted(() => (unwatch = spotify.watch('page')));
 onBeforeUnmount(() => unwatch?.());
+
+// The page is the context the track plays from, when Spotify reports one the app can show.
+const contextTypes = new Set(['album', 'playlist', 'collection', 'artist']);
+const inContext = computed(() => contextTypes.has(spotify.nowPlaying?.context?.type ?? ''));
 </script>
 
 <template>
@@ -21,7 +26,8 @@ onBeforeUnmount(() => unwatch?.());
     </p>
     <LoadingSpinner v-if="!spotify.state && !spotify.error" />
     <template v-if="spotify.state">
-      <SpotifyNowPlaying />
+      <SpotifyContext v-if="inContext" />
+      <SpotifyNowPlaying v-else />
       <p v-if="spotify.account?.error" class="text-sm text-red-600 dark:text-red-400">
         {{ spotify.account.error }}
       </p>

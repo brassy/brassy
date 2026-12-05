@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { SpotifyState } from '@/api/types';
-import { spotifyUrl, useSpotifyStore } from './spotify';
+import { contextType, spotifyUrl, useSpotifyStore } from './spotify';
 
 const account = {
   configured: true,
@@ -9,6 +9,7 @@ const account = {
   user: 'Listener',
   error: '',
   redirectUri: 'http://127.0.0.1:8321/desktop/spotify/callback',
+  reconnect: false,
 };
 
 function state(patch: Partial<SpotifyState> = {}): SpotifyState {
@@ -540,6 +541,60 @@ describe('spotify store sources', () => {
     expect(s.positionMs).toBe(0);
   });
 
+  it('takes the context from the playback it follows, and plays a track in it via the account', async () => {
+    inApp();
+    const album = 'spotify:album:0000000000000000000001';
+    const liked = 'spotify:user:listener:collection';
+    const solo = soloistState();
+    const p = state().player!;
+    current = {
+      ...solo,
+      account,
+      player: { ...p, context: { uri: album, type: 'album' } },
+      soloist: {
+        ...solo.soloist,
+        snapshot: {
+          ...solo.soloist.snapshot!,
+          context: { uri: liked, name: 'Liked Songs', coverUrl: 'https://i.scdn.co/image/x' },
+        },
+      },
+    };
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.nowPlaying?.context).toEqual({ uri: album, type: 'album', name: '', coverUrl: '' });
+
+    // While the account plays on the Soloist, the page follows the Soloist's context.
+    current = {
+      ...current,
+      player: { ...current.player!, device: { ...p.device!, name: 'Test Mac' } },
+    };
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(s.followSoloist).toBe(true);
+    expect(s.nowPlaying?.context).toEqual({
+      uri: liked,
+      type: 'collection',
+      name: 'Liked Songs',
+      coverUrl: 'https://i.scdn.co/image/x',
+    });
+
+    await s.playInContext(album, 'spotify:track:0000000000000000000003');
+    expect(posts()).toEqual([
+      [
+        '/desktop/spotify/player/play',
+        { contextUri: album, offsetUri: 'spotify:track:0000000000000000000003' },
+      ],
+    ]);
+  });
+
+  it('has no context when the playback reports none', async () => {
+    inApp();
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.nowPlaying?.context).toBeNull();
+  });
+
   it('shows nothing playing when the account plays nothing', async () => {
     inApp();
     const solo = soloistState();
@@ -553,6 +608,17 @@ describe('spotify store sources', () => {
     watch(s);
     await vi.advanceTimersByTimeAsync(0);
     expect(s.nowPlaying).toBeNull();
+  });
+});
+
+describe('contextType', () => {
+  it('reads the type of a context URI, and collection for Liked Songs', () => {
+    expect(contextType('spotify:album:0000000000000000000001')).toBe('album');
+    expect(contextType('spotify:playlist:0000000000000000000001')).toBe('playlist');
+    expect(contextType('spotify:user:listener:collection')).toBe('collection');
+    expect(contextType('spotify:album:')).toBe('');
+    expect(contextType('https://open.spotify.com/album/0000000000000000000001')).toBe('');
+    expect(contextType('')).toBe('');
   });
 });
 

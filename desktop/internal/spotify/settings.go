@@ -48,6 +48,9 @@ type Settings struct {
 type AccountSettings struct {
 	ClientID string        `json:"clientId,omitempty"`
 	Token    *oauth2.Token `json:"token,omitempty"`
+	// Scopes is the space-separated grant of the sign-in that made Token, since a saved token
+	// doesn't keep it. It is no secret. Empty for a sign-in made before it was saved.
+	Scopes string `json:"scopes,omitempty"`
 }
 
 // SoloistSettings says how the app reaches Soloist. Launch uses Path, APIKey, DeviceName and
@@ -122,7 +125,7 @@ func LoadSettings(path string, key []byte) (s Settings, migrate bool, err error)
 	}
 	// A token is only good with the client ID it was issued to.
 	if s.Account.ClientID == "" {
-		s.Account.Token = nil
+		s.Account.Token, s.Account.Scopes = nil, ""
 	}
 	return s, migrate, nil
 }

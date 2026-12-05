@@ -28,7 +28,14 @@ export type SpotifyNowPlaying = {
   restricted: boolean;
   /** The Soloist's stream format, when known; the account's playback has none. */
   format?: SoloistFormat | null;
+  /**
+   * What the track plays from: type is album, playlist, artist, collection (Liked Songs), show or
+   * another Spotify value. The account's playback carries no name or cover; the Soloist's may.
+   */
+  context: SpotifyPlayingContext | null;
 };
+
+export type SpotifyPlayingContext = { uri: string; type: string; name: string; coverUrl: string };
 
 /** What a watch needs: the page's full detail, or only the player bar's playback. */
 export type SpotifyWatchMode = 'page' | 'background';
@@ -41,6 +48,17 @@ export function spotifyUrl(uri: string): string {
   if (scheme !== 'spotify' || !openTypes.has(type!) || !id || rest.length) return '';
   if (!/^[A-Za-z0-9]+$/.test(id)) return '';
   return `https://open.spotify.com/${type}/${id}`;
+}
+
+/**
+ * The context type a URI names: the type of "spotify:<type>:<id>", or collection for Liked Songs
+ * ("spotify:user:<id>:collection"), or '' for any other URI.
+ */
+export function contextType(uri: string): string {
+  const parts = uri.split(':');
+  if (parts[0] !== 'spotify') return '';
+  if (parts.length === 4 && parts[1] === 'user' && parts[3] === 'collection') return 'collection';
+  return parts.length === 3 && parts[2] ? parts[1]! : '';
 }
 
 function fromSoloist(s: SoloistSnapshot, deviceName: string): SpotifyNowPlaying {
@@ -56,6 +74,7 @@ function fromSoloist(s: SoloistSnapshot, deviceName: string): SpotifyNowPlaying 
     repeat: s.repeatTrack ? 'track' : s.repeatContext ? 'context' : 'off',
     restricted: false,
     format: s.format ?? null,
+    context: s.context?.uri ? { ...s.context, type: contextType(s.context.uri) } : null,
   };
 }
 
@@ -155,6 +174,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
         repeat: p.repeat,
         // A transfer only goes to a device that takes commands.
         restricted: !t && !!p.device?.restricted,
+        context: p.context?.uri ? { ...p.context, name: '', coverUrl: '' } : null,
       };
     }
     const snap = s.soloist.snapshot;
@@ -359,6 +379,12 @@ export const useSpotifyStore = defineStore('spotify', () => {
       await api.spotifySoloist({ command: 'set_repeat_context', enabled: mode === 'context' });
     });
   /**
+   * Plays a track of an album or playlist there, through the account on whatever device plays,
+   * the Soloist included, since it is one of the account's Connect devices.
+   */
+  const playInContext = (contextUri: string, trackUri: string) =>
+    send(() => api.spotifyPlayer({ action: 'play', contextUri, offsetUri: trackUri }));
+  /**
    * Moves the account's playback to a device, playing there with play; without, Spotify keeps
    * its state, which in practice pauses a moved playback. The page shows it there at once, until
    * the account's playback reports it or the transfer fails.
@@ -406,6 +432,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
     setVolume,
     setShuffle,
     setRepeat,
+    playInContext,
     transfer,
   };
 });

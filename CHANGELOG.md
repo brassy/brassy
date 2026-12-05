@@ -30,6 +30,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   developer app.
 - In the desktop app, a Spotify page shows what plays on your Spotify account and on Soloist. The
   controls are in the player bar.
+- In the desktop app, connecting Spotify now also asks to read your playlists and Liked Songs, so
+  the Spotify page can list their tracks. Choose **Connect** again in Spotify settings to allow it.
+- In the desktop app, the Spotify page shows the album, playlist or Liked Songs that plays, with
+  its running time and its tracks, the playing one marked; click a track to play it there.
 - In the desktop app, the Devices page lists your Spotify Connect devices, such as the WiiM, below
   musicd's players, and moves Spotify's playback between them. The Soloist's state shows on its
   device row.
@@ -71,6 +75,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   picker, pauses musicd, so the two no longer play at once.
 - A player that was paused when musicd stopped no longer starts playing when it reconnects. A
   WiiM reports playing after a restart even when it had been paused.
+- Stopping playback just after a player reconnects holds. The player's report of what it still
+  played before used to start the track again.
 - After a musicd restart, the player bar no longer switches to a WiiM's UPnP side, showing its
   old track, before the WiiM's Squeezelite player reconnects. musicd now waits 45 s after
   starting, not 8 s, before the UPnP side stands in.

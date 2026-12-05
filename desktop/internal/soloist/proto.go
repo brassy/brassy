@@ -86,15 +86,17 @@ func (c Command) MarshalJSON() ([]byte, error) {
 // Event is one frame from Soloist. Which fields are set depends on Type; Raw keeps the whole
 // frame for what the structs don't decode.
 type Event struct {
-	Type       string    `json:"type"`
-	LoggedIn   *bool     `json:"logged_in"`
-	IsActive   *bool     `json:"is_active"`
-	DeviceName *string   `json:"device_name"`
-	Status     string    `json:"status"`
-	Item       *Entity   `json:"item"`
-	Position   *Position `json:"position"`
-	Volume     *float64  `json:"volume"`
-	Options    *Options  `json:"options"`
+	Type       string  `json:"type"`
+	LoggedIn   *bool   `json:"logged_in"`
+	IsActive   *bool   `json:"is_active"`
+	DeviceName *string `json:"device_name"`
+	Status     string  `json:"status"`
+	Item       *Entity `json:"item"`
+	// Context is what the playback plays from, in a context_changed and a playback_state.
+	Context  *Entity   `json:"context"`
+	Position *Position `json:"position"`
+	Volume   *float64  `json:"volume"`
+	Options  *Options  `json:"options"`
 	// Previous and Upcoming are a queue_changed's entries: the most recently played first, and
 	// the next to play first.
 	Previous []QueueEntry `json:"previous"`
@@ -185,19 +187,29 @@ type Track struct {
 	DurationMS int64    `json:"durationMs"`
 }
 
+// Context is what the playback plays from. Name and CoverURL are empty when Soloist's frame has
+// no decorations.
+type Context struct {
+	URI      string `json:"uri"`
+	Name     string `json:"name"`
+	CoverURL string `json:"coverUrl"`
+}
+
 // Snapshot is what Soloist last reported.
 type Snapshot struct {
 	LoggedIn   bool   `json:"loggedIn"`
 	Active     bool   `json:"active"`
 	DeviceName string `json:"deviceName"`
 	// Playing is true while playing or buffering, so a loading track doesn't read as stopped.
-	Playing       bool   `json:"playing"`
-	Track         *Track `json:"track"`
-	PositionMS    int64  `json:"positionMs"`
-	Volume        int    `json:"volume"`
-	Shuffle       bool   `json:"shuffle"`
-	RepeatContext bool   `json:"repeatContext"`
-	RepeatTrack   bool   `json:"repeatTrack"`
+	Playing bool   `json:"playing"`
+	Track   *Track `json:"track"`
+	// Context is the album, playlist or other source of the playback; nil when none is known.
+	Context       *Context `json:"context"`
+	PositionMS    int64    `json:"positionMs"`
+	Volume        int      `json:"volume"`
+	Shuffle       bool     `json:"shuffle"`
+	RepeatContext bool     `json:"repeatContext"`
+	RepeatTrack   bool     `json:"repeatTrack"`
 	// Upcoming is the queue after the track, the next first, as far as Soloist reported it.
 	Upcoming []Track `json:"upcoming"`
 	// Format is the stream Soloist last opened, from its log; nil when unknown.
@@ -234,6 +246,9 @@ func (s *state) apply(e Event, now time.Time) {
 		}
 	case EvPlaybackState:
 		s.setTrack(trackOf(e.Item), now)
+		if c := contextOf(e.Context); c != nil || s.snap.Track == nil {
+			s.snap.Context = c
+		}
 		s.setStatus(e.Status, now)
 		if e.Position != nil {
 			s.setPosition(*e.Position, now)
@@ -251,6 +266,8 @@ func (s *state) apply(e Event, now time.Time) {
 		if t := trackOf(e.Item); t != nil {
 			s.setTrack(t, now)
 		}
+	case EvContextChanged:
+		s.snap.Context = contextOf(e.Context)
 	case EvPlaybackChanged:
 		s.setStatus(e.Status, now)
 	case EvVolumeChanged:
@@ -347,6 +364,10 @@ func (s *state) snapshot(now time.Time) Snapshot {
 		t.Artists = append([]string(nil), t.Artists...)
 		snap.Track = &t
 	}
+	if snap.Context != nil {
+		c := *snap.Context
+		snap.Context = &c
+	}
 	snap.Upcoming = slices.Clone(snap.Upcoming)
 	if snap.Format != nil {
 		f := *snap.Format
@@ -395,6 +416,18 @@ func trackOf(e *Entity) *Track {
 		}
 	}
 	return t
+}
+
+// contextOf turns a context entity into a Context; nil when there is none.
+func contextOf(e *Entity) *Context {
+	if e == nil || e.URI == "" {
+		return nil
+	}
+	return &Context{
+		URI:      e.URI,
+		Name:     e.Decorations.Identity.Name,
+		CoverURL: coverURL(e.Decorations.VisualIdentity.Cover),
+	}
 }
 
 // coverURL picks the cover to show: large first, then the next size that exists.

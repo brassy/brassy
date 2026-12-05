@@ -15,6 +15,7 @@ const disconnected = {
   user: '',
   error: '',
   redirectUri: 'http://127.0.0.1:8321/desktop/spotify/callback',
+  reconnect: false,
 };
 
 function soloist(patch: Partial<SoloistStatus> = {}): SoloistStatus {
@@ -52,6 +53,8 @@ function respond(status: number, body?: unknown) {
 }
 
 let wrapper: VueWrapper | undefined;
+/** What GET /desktop/spotify/context answers, or undefined for a 404. */
+let contextBody: unknown;
 
 async function setup(
   current: SpotifyState,
@@ -67,6 +70,9 @@ async function setup(
     if (init?.method === 'POST') return respond(204);
     if (url === '/desktop/spotify/state') return respond(200, current);
     if (url === '/desktop/spotify/settings') return respond(200, settings);
+    if (url.startsWith('/desktop/spotify/context?') && contextBody) {
+      return respond(200, contextBody);
+    }
     return respond(404, {});
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -91,6 +97,7 @@ async function setup(
 afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
+  contextBody = undefined;
   vi.unstubAllGlobals();
   document.head.querySelectorAll('meta[name="musicd-desktop-player"]').forEach((m) => m.remove());
 });
@@ -320,6 +327,92 @@ describe('SpotifyView playback', () => {
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
     expect(post[0]).toBe('/desktop/spotify/transfer');
     expect(JSON.parse(post[1]!.body as string)).toEqual({ deviceId: 'dev-mac', play: false });
+  });
+});
+
+describe('SpotifyView context', () => {
+  const connected = { ...disconnected, configured: true, connected: true };
+  const track = (n: number) => ({
+    uri: `spotify:track:000000000000000000000${n}`,
+    name: `Sine ${n}`,
+    artists: ['Test Artist'],
+    album: 'Test Album',
+    coverUrl: '',
+    durationMs: 180_000,
+    url: '',
+  });
+  const playing = (context: { uri: string; type: string } | null) =>
+    state({
+      account: connected,
+      player: {
+        device: { id: 'dev-1', name: 'WiiM', type: 'Speaker', volume: 40, restricted: false },
+        playing: true,
+        track: track(2),
+        context,
+        positionMs: 0,
+        shuffle: false,
+        repeat: 'off',
+      },
+    });
+
+  it('shows the album that plays, with its tracks, and plays a clicked one in it', async () => {
+    const uri = 'spotify:album:0000000000000000000001';
+    contextBody = {
+      uri,
+      type: 'album',
+      name: 'Test Album',
+      owner: 'Test Artist',
+      coverUrl: '',
+      url: 'https://open.spotify.com/album/0000000000000000000001',
+      total: 2,
+      tracks: [track(1), track(2)],
+      unavailable: '',
+    };
+    const { wrapper, fetchMock } = await setup(playing({ uri, type: 'album' }), {}, SpotifyView);
+    expect(wrapper.find('[data-testid="spotify-context"]').exists()).toBe(true);
+    const rows = wrapper.findAll('[data-testid="spotify-context-row"]');
+    expect(rows).toHaveLength(2);
+    expect(rows[1]!.attributes('aria-current')).toBe('true');
+    expect(wrapper.text()).toContain('Move it to another speaker in');
+
+    await rows[0]!.trigger('click');
+    await flushPromises();
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    expect(post[0]).toBe('/desktop/spotify/player/play');
+    expect(JSON.parse(post[1]!.body as string)).toEqual({
+      contextUri: uri,
+      offsetUri: track(1).uri,
+    });
+  });
+
+  it.each([
+    ['a playlist', 'spotify:playlist:0000000000000000000005', 'playlist'],
+    ['Liked Songs', 'spotify:user:listener:collection', 'collection'],
+    ['an artist', 'spotify:artist:0000000000000000000007', 'artist'],
+  ])('shows the page of %s', async (_, uri, type) => {
+    contextBody = {
+      uri,
+      type,
+      name: 'Test Context',
+      owner: '',
+      coverUrl: '',
+      url: '',
+      total: 0,
+      tracks: null,
+      unavailable: 'restricted',
+    };
+    const { wrapper } = await setup(playing({ uri, type }), {}, SpotifyView);
+    expect(wrapper.find('[data-testid="spotify-context"]').exists()).toBe(true);
+    expect(wrapper.get('h2').text()).toBe('Test Context');
+  });
+
+  it.each([
+    ['no context', null],
+    ['a show', { uri: 'spotify:show:0000000000000000000001', type: 'show' }],
+  ])('shows the playing track alone with %s', async (_, context) => {
+    const { wrapper } = await setup(playing(context), {}, SpotifyView);
+    expect(wrapper.find('[data-testid="spotify-context"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Test Artist · Test Album');
   });
 });
 

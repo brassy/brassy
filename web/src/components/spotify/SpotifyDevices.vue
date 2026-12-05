@@ -43,8 +43,16 @@ const { show, rows, chosen, offered, note, pick, pickable, label } = useSpotifyO
     </div>
     <template v-if="show">
       <!-- While loading, the list hasn't been fetched yet: a fetch that failed shows its error
-           where the spinner would be, never "no devices" for a list that isn't there. -->
-      <ul v-if="rows.length" class="space-y-2">
+           where the spinner would be, never "no devices" for a list that isn't there. Both come
+           before the rows, as a row for the device that plays exists before the list does. -->
+      <p
+        v-if="spotify.devicesLoading && spotify.account?.error"
+        class="text-sm text-red-600 dark:text-red-400"
+      >
+        {{ spotify.account.error }}
+      </p>
+      <LoadingSpinner v-else-if="spotify.devicesLoading" />
+      <ul v-else-if="rows.length" class="space-y-2">
         <li
           v-for="d in rows"
           :key="d.id"
@@ -69,13 +77,6 @@ const { show, rows, chosen, offered, note, pick, pickable, label } = useSpotifyO
           </button>
         </li>
       </ul>
-      <p
-        v-else-if="spotify.devicesLoading && spotify.account?.error"
-        class="text-sm text-red-600 dark:text-red-400"
-      >
-        {{ spotify.account.error }}
-      </p>
-      <LoadingSpinner v-else-if="spotify.devicesLoading" />
       <p v-else class="text-sm text-zinc-500">
         No Spotify Connect devices. Open Spotify on a device, or wake the speaker, to see it here.
       </p>

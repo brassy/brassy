@@ -19,6 +19,7 @@ function spotifyState(patch: Partial<NonNullable<SpotifyState['player']>> = {}):
       user: 'Listener',
       error: '',
       redirectUri: 'http://127.0.0.1:8321/desktop/spotify/callback',
+      reconnect: false,
     },
     player: {
       device: { id: 'dev-1', name: 'Living room', type: 'Speaker', volume: 40, restricted: false },

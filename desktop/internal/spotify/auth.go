@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,11 +26,15 @@ const (
 	callbackPath = "/desktop/spotify/callback"
 )
 
-// scopes are what the remote needs: read and control playback on the account's devices.
+// scopes are what the remote needs: read and control playback on the account's devices, and read
+// the playlists and Liked Songs that the Spotify page lists tracks from.
 var scopes = []string{
 	"user-read-playback-state",
 	"user-modify-playback-state",
 	"user-read-currently-playing",
+	"playlist-read-private",
+	"playlist-read-collaborative",
+	"user-library-read",
 }
 
 // spotifyEndpoint is Spotify's accounts service. A PKCE client has no secret, so the client ID goes
@@ -201,6 +206,13 @@ func (s *Service) connect(clientID string, tok *oauth2.Token) error {
 	}
 	next := s.settings
 	next.Account.Token = tok
+	// The saved token loses its scope, so the grant is kept beside it to tell a sign-in made
+	// before a scope was added. A response without one grants what was asked (RFC 6749 section 5.1).
+	if granted, ok := tok.Extra("scope").(string); ok {
+		next.Account.Scopes = granted
+	} else {
+		next.Account.Scopes = strings.Join(scopes, " ")
+	}
 	next.secretsChanged()
 	if err := next.Save(s.opts.SettingsPath, s.opts.SecretsKey); err != nil {
 		return err
@@ -220,6 +232,8 @@ func (s *Service) serveDisconnect(w http.ResponseWriter, r *http.Request) {
 	next := s.settings
 	if next.Account.Token != nil {
 		next.secretsChanged()
+		// The grant goes with its token: a sealed one this Mac can't open keeps its own.
+		next.Account.Scopes = ""
 	}
 	next.Account.Token = nil
 	if err := next.Save(s.opts.SettingsPath, s.opts.SecretsKey); err != nil {
@@ -308,7 +322,7 @@ func (s *Service) dropToken(gen uint64) {
 		return
 	}
 	next := s.settings
-	next.Account.Token = nil
+	next.Account.Token, next.Account.Scopes = nil, ""
 	// Forget it in memory even when saving fails, so the page offers a new sign-in.
 	if err := next.Save(s.opts.SettingsPath, s.opts.SecretsKey); err != nil {
 		log.Error().Err(err).Msg("spotify: save settings")
@@ -331,4 +345,15 @@ func (s *Service) saveToken(gen uint64, tok *oauth2.Token) error {
 	}
 	s.settings = next
 	return nil
+}
+
+// hasScopes reports whether the granted scopes, space-separated, include every one in scopes.
+func hasScopes(granted string) bool {
+	have := strings.Fields(granted)
+	for _, want := range scopes {
+		if !slices.Contains(have, want) {
+			return false
+		}
+	}
+	return true
 }

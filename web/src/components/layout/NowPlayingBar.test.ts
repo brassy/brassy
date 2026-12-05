@@ -76,7 +76,14 @@ describe('NowPlayingBar', () => {
     const spotify = useSpotifyStore();
     spotify.state = {
       soloist: { mode: 'off', state: 'off', deviceName: 'Test Mac', remote: false, snapshot: null },
-      account: { configured: true, connected: true, user: 'Listener', error: '', redirectUri: '' },
+      account: {
+        configured: true,
+        connected: true,
+        user: 'Listener',
+        error: '',
+        redirectUri: '',
+        reconnect: false,
+      },
       player: {
         device: {
           id: 'dev-1',

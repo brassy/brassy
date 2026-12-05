@@ -72,6 +72,8 @@ export type SpotifyAccountState = {
   user: string;
   error: string;
   redirectUri: string;
+  /** The sign-in lacks a scope the app now asks for; Connect again to allow it. */
+  reconnect: boolean;
 };
 
 /** What a Soloist reported (the desktop app's soloist.Snapshot). Volume is 0 to 100. */
@@ -88,6 +90,8 @@ export type SoloistSnapshot = {
     coverUrl: string;
     durationMs: number;
   } | null;
+  /** The album or playlist the playback plays from; name and coverUrl are empty without decorations. */
+  context?: { uri: string; name: string; coverUrl: string } | null;
   positionMs: number;
   volume: number;
   shuffle: boolean;
@@ -139,6 +143,24 @@ export type SpotifyTrack = {
 /** GET /desktop/spotify/queue: the account's upcoming tracks, the next first. */
 export type SpotifyQueue = { tracks: SpotifyTrack[] };
 
+/**
+ * GET /desktop/spotify/context: an album, playlist, artist or Liked Songs (type collection), with up
+ * to 500 of its tracks in order. tracks is null when Spotify gives none: unavailable is reconnect
+ * when the sign-in lacks a scope, restricted when Spotify refused the list or has none (an artist).
+ * total is the count Spotify reports.
+ */
+export type SpotifyContext = {
+  uri: string;
+  type: 'album' | 'playlist' | 'artist' | 'collection';
+  name: string;
+  owner: string;
+  coverUrl: string;
+  url: string;
+  total: number;
+  tracks: SpotifyTrack[] | null;
+  unavailable: '' | 'reconnect' | 'restricted';
+};
+
 export type SpotifyPlayer = {
   /** restricted: the device takes no commands from the app. */
   device: {
@@ -150,6 +172,8 @@ export type SpotifyPlayer = {
   } | null;
   playing: boolean;
   track: SpotifyTrack | null;
+  /** What the track plays from; type is album, playlist, artist, collection, show or another value. */
+  context?: { uri: string; type: string } | null;
   positionMs: number;
   shuffle: boolean;
   repeat: SpotifyRepeat;
@@ -176,7 +200,8 @@ export type SpotifyState = {
 
 /** An action of POST /desktop/spotify/player/{action} and its argument. */
 export type SpotifyPlayerAction =
-  | { action: 'play' | 'pause' | 'next' | 'previous' }
+  | { action: 'pause' | 'next' | 'previous' }
+  | { action: 'play'; contextUri?: string; offsetUri?: string }
   | { action: 'seek'; positionMs: number }
   | { action: 'volume'; volume: number }
   | { action: 'shuffle'; enabled: boolean }

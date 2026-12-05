@@ -15,6 +15,7 @@ const account = {
   user: 'Listener',
   error: '',
   redirectUri: 'http://127.0.0.1:8321/desktop/spotify/callback',
+  reconnect: false,
 };
 
 function track(n: number): SpotifyTrack {
