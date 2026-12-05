@@ -148,8 +148,14 @@ function play(trackUri: string) {
     emit('play', ctx.value.uri, trackUri);
     return;
   }
+  // The playing view plays on the device it shows: the Soloist holding a paused track, else where
+  // Spotify plays.
+  const held =
+    spotify.accountIdle && spotify.followSoloist
+      ? spotify.devices.find((d) => d.soloist)?.id
+      : undefined;
   spotify
-    .playInContext(ctx.value.uri, trackUri)
+    .playInContext(ctx.value.uri, trackUri, held)
     .catch((e) => toasts.push(e instanceof Error ? e.message : String(e), 'error'));
 }
 

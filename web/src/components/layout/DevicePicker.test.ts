@@ -255,7 +255,9 @@ describe('DevicePicker', () => {
     const row = (id: string) => w.get(`[data-spotify-device="${id}"]`);
     // The Soloist until another device is picked.
     expect(row('sp-4').text()).toBe('Test MacStarts here · Speaker · Soloist');
-    expect(row('sp-4').attributes('aria-selected')).toBe('true');
+    // The bar shows musicd, whose player is the one selected option; the start device only says so.
+    expect(row('sp-4').attributes('aria-selected')).toBe('false');
+    expect(w.findAll('[aria-selected="true"]')).toHaveLength(1);
     expect(row('sp-2').attributes('aria-label')).toBe('Start Spotify on Kitchen');
 
     await row('sp-2').trigger('click');
@@ -311,6 +313,17 @@ describe('DevicePicker', () => {
     await rows[1]!.trigger('click');
     expect(useSourceStore().kind).toBe('spotify');
     expect(w.get('button[aria-haspopup]').text()).toBe('Test MacSpotify');
+    // Another start device doesn't take the mark from the Soloist the bar shows.
+    const open = async () => {
+      if (!w.find('[role="listbox"]').exists())
+        await w.get('button[aria-haspopup]').trigger('click');
+    };
+    await open();
+    await w.get('[data-spotify-device="sp-2"]').trigger('click');
+    await open();
+    expect(w.findAll('[aria-selected="true"]')).toHaveLength(1);
+    expect(w.get('[data-spotify-device="sp-4"]').attributes('aria-selected')).toBe('true');
+    expect(w.get('[data-spotify-device="sp-2"]').text()).toContain('Starts here');
     w.unmount();
   });
 

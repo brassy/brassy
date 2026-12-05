@@ -191,7 +191,7 @@ function pickSpotify(d: SpotifyDevice) {
           v-for="d in spotifyRows"
           :key="d.id"
           role="option"
-          :aria-selected="outputs.chosen(d)"
+          :aria-selected="outputs.selected(d)"
           :aria-label="outputs.label(d)"
           class="device-row disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
           :disabled="!outputs.pickable(d)"
@@ -203,7 +203,7 @@ function pickSpotify(d: SpotifyDevice) {
             <span class="block truncate">{{ d.name }}</span>
             <span class="block truncate text-xs text-zinc-500">{{ outputs.note(d) }}</span>
           </span>
-          <Check v-if="outputs.chosen(d)" class="h-4 w-4 text-accent" aria-hidden="true" />
+          <Check v-if="outputs.selected(d)" class="h-4 w-4 text-accent" aria-hidden="true" />
         </button>
         <div
           v-if="spotify.devicesLoading"

@@ -54,6 +54,14 @@ export function useSpotifyOutputs() {
    */
   const chosen = (d: SpotifyDevice) => (onSpotify.value && (d.active || holds(d))) || isStart(d);
 
+  /**
+   * The one option of the picker's listbox that is selected: the device the bar shows Spotify on,
+   * else, with no Soloist track to show, the start device. Musicd's own player is selected while
+   * the bar shows musicd; the start device then only says "Starts here".
+   */
+  const selected = (d: SpotifyDevice) =>
+    onSpotify.value && (d.active || holds(d) || (isStart(d) && !rows.value.some(holds)));
+
   // The active device is the one Spotify plays on, or paused on: it stays active, and keeps a
   // WiiM on its Spotify input, until another device takes the playback. A Soloist that waits to
   // be picked says it's ready. With no playback, the start device says a play starts there.
@@ -115,5 +123,5 @@ export function useSpotifyOutputs() {
     return d.active ? `Show Spotify on ${d.name} in the player bar` : `Move Spotify to ${d.name}`;
   }
 
-  return { onSpotify, show, rows, chosen, offered, note, pick, pickable, label };
+  return { onSpotify, show, rows, chosen, selected, offered, note, pick, pickable, label };
 }

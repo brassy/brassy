@@ -263,7 +263,9 @@ type PlayingContext struct {
 }
 
 // fromToken asks Spotify to relink a list's tracks for the account's market, as playback does,
-// so that the player's track URI is one the list holds.
+// so that the player's track URI is one the list holds. Albums are relinked for the account's
+// market without it: the token's country takes priority there, and the endpoint documents only
+// country codes.
 const fromToken = "from_token"
 
 func marketQuery() url.Values { return url.Values{"market": {fromToken}} }
@@ -288,7 +290,7 @@ func (a *webAPI) Album(ctx context.Context, id string) (*PlayingContext, error) 
 		Tracks apiPage[*apiItem] `json:"tracks"`
 	}
 	path := "/albums/" + url.PathEscape(id)
-	if _, err := a.do(ctx, http.MethodGet, path, marketQuery(), nil, &al); err != nil {
+	if _, err := a.do(ctx, http.MethodGet, path, nil, nil, &al); err != nil {
 		return nil, err
 	}
 	out := &PlayingContext{
@@ -312,7 +314,7 @@ func (a *webAPI) Album(ctx context.Context, id string) (*PlayingContext, error) 
 	out.Tracks = appendTracks(make([]Track, 0, len(al.Tracks.Items)), al.Tracks.Items, track)
 	if al.Tracks.Next != nil && len(al.Tracks.Items) > 0 {
 		var err error
-		out.Tracks, err = pageTracks(ctx, a, path+"/tracks", marketQuery(), len(al.Tracks.Items), out.Tracks, nil, track)
+		out.Tracks, err = pageTracks(ctx, a, path+"/tracks", nil, len(al.Tracks.Items), out.Tracks, nil, track)
 		if err != nil {
 			return nil, err
 		}

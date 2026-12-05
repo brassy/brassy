@@ -603,9 +603,9 @@ func TestAlbumTakesTwoPagesWithItsCover(t *testing.T) {
 		}
 	}
 	reqs := api.seen()
-	if len(reqs) != 2 || reqs[1].path != "/v1/albums/0000000000000000000001/tracks" || reqs[0].query != "market=from_token" ||
-		reqs[1].query != "limit=50&market=from_token&offset=50" {
-		t.Errorf("requests %+v, want the album, then its tracks from 50, for the account's market", reqs)
+	if len(reqs) != 2 || reqs[1].path != "/v1/albums/0000000000000000000001/tracks" || reqs[0].query != "" ||
+		reqs[1].query != "limit=50&offset=50" {
+		t.Errorf("requests %+v, want the album, then its tracks from 50, with no market", reqs)
 	}
 }
 
