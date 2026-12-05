@@ -294,6 +294,51 @@ func TestLogoutClearsPlayback(t *testing.T) {
 	}
 }
 
+func TestContextChangedSetsContext(t *testing.T) {
+	f := newFake(t)
+	c, conn, _ := connect(t, f, time.Now())
+	write(t, conn, `{"type":"context_changed","context":{"uri":"spotify:album:0000000000000000000001",
+		"decorations":{"identity":{"name":"Test Album"},
+		"visual_identity":{"cover":[{"url":"https://i.scdn.co/image/small","size":"small"},{"url":"https://i.scdn.co/image/large","size":"large"}]}}}}`)
+	got := waitFor(t, c, func(s Snapshot) bool { return s.Context != nil })
+	want := &Context{URI: "spotify:album:0000000000000000000001", Name: "Test Album", CoverURL: "https://i.scdn.co/image/large"}
+	if !reflect.DeepEqual(got.Context, want) {
+		t.Fatalf("context = %+v, want %+v", got.Context, want)
+	}
+
+	// A context without decorations keeps its URI only.
+	write(t, conn, `{"type":"context_changed","context":{"uri":"spotify:playlist:0000000000000000000002"}}`)
+	got = waitFor(t, c, func(s Snapshot) bool { return s.Context != nil && s.Context.URI != want.URI })
+	if want := (&Context{URI: "spotify:playlist:0000000000000000000002"}); !reflect.DeepEqual(got.Context, want) {
+		t.Fatalf("context = %+v, want %+v", got.Context, want)
+	}
+
+	// A sign-out clears it.
+	write(t, conn, `{"type":"auth_state","logged_in":true,"is_active":true}`)
+	waitFor(t, c, func(s Snapshot) bool { return s.LoggedIn })
+	write(t, conn, `{"type":"auth_state","logged_in":false}`)
+	got = waitFor(t, c, func(s Snapshot) bool { return !s.LoggedIn })
+	if got.Context != nil {
+		t.Fatalf("context after logout = %+v, want nil", got.Context)
+	}
+}
+
+func TestPlaybackStateCarriesContext(t *testing.T) {
+	f := newFake(t)
+	c, conn, _ := connect(t, f, time.Now())
+	write(t, conn, `{"type":"playback_state","status":"playing","item":{"uri":"spotify:track:t1"},"context":{"uri":"spotify:album:0000000000000000000001"}}`)
+	got := waitFor(t, c, func(s Snapshot) bool { return s.Context != nil })
+	if got.Context.URI != "spotify:album:0000000000000000000001" {
+		t.Fatalf("context = %+v", got.Context)
+	}
+	// Nothing loaded: the context goes with the track.
+	write(t, conn, `{"type":"playback_state","status":"paused"}`)
+	got = waitFor(t, c, func(s Snapshot) bool { return s.Track == nil })
+	if got.Context != nil {
+		t.Fatalf("context with nothing loaded = %+v, want nil", got.Context)
+	}
+}
+
 func TestUnknownFramesAreIgnored(t *testing.T) {
 	f := newFake(t)
 	c, conn, _ := connect(t, f, time.Now())
@@ -301,7 +346,6 @@ func TestUnknownFramesAreIgnored(t *testing.T) {
 		`not json`,
 		`{"no":"type"}`,
 		`{"type":"something_new","volume":99}`,
-		`{"type":"context_changed","context":{"uri":"spotify:playlist:p1"}}`,
 		`{"type":"command_result","command":"pause"}`,
 		`{"type":"error","message":"command requires authentication"}`,
 		`{"type":"volume_changed","volume":7}`,

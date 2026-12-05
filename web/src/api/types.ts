@@ -88,6 +88,8 @@ export type SoloistSnapshot = {
     coverUrl: string;
     durationMs: number;
   } | null;
+  /** The album or playlist the playback plays from; name and coverUrl are empty without decorations. */
+  context?: { uri: string; name: string; coverUrl: string } | null;
   positionMs: number;
   volume: number;
   shuffle: boolean;
@@ -150,6 +152,8 @@ export type SpotifyPlayer = {
   } | null;
   playing: boolean;
   track: SpotifyTrack | null;
+  /** What the track plays from; type is album, playlist, artist, collection, show or another value. */
+  context?: { uri: string; type: string } | null;
   positionMs: number;
   shuffle: boolean;
   repeat: SpotifyRepeat;

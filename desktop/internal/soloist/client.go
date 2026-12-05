@@ -157,12 +157,12 @@ func (c *Client) handle(data []byte) {
 		return
 	}
 	switch e.Type {
-	case EvPlaybackState, EvTrackChanged, EvQueueChanged:
+	case EvPlaybackState, EvTrackChanged, EvQueueChanged, EvContextChanged:
 		log.Debug().RawJSON("frame", e.Raw).Str("type", e.Type).Msg("soloist: frame")
 	}
 	switch e.Type {
 	case EvAuthState, EvDeviceChanged, EvPlaybackState, EvTrackChanged, EvPlaybackChanged,
-		EvVolumeChanged, EvOptionsChanged, EvPositionSync, EvQueueChanged:
+		EvVolumeChanged, EvOptionsChanged, EvPositionSync, EvQueueChanged, EvContextChanged:
 		c.mu.Lock()
 		wasIn := c.state.snap.LoggedIn
 		c.state.apply(e, c.now())
@@ -175,7 +175,7 @@ func (c *Client) handle(data []byte) {
 		if e.Volume != nil && seen != nil && (e.Type == EvVolumeChanged || e.Type == EvPlaybackState) {
 			seen(volume(*e.Volume))
 		}
-	case EvContextChanged, EvCommandResult:
+	case EvCommandResult:
 	case EvError:
 		log.Warn().Str("reason", e.Message).Msg("soloist: command refused")
 	default:

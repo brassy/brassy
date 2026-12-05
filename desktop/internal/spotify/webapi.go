@@ -71,6 +71,16 @@ type Player struct {
 	Shuffle    bool          `json:"shuffle"`
 	// Repeat is off, context or track.
 	Repeat string `json:"repeat"`
+	// Context is the album, playlist or other source the playback plays from; nil when Spotify
+	// names none.
+	Context *PlayerContext `json:"context"`
+}
+
+// PlayerContext names what a playback plays from. Type is album, playlist, artist, collection,
+// show or another Spotify value.
+type PlayerContext struct {
+	URI  string `json:"uri"`
+	Type string `json:"type"`
 }
 
 // PlayerDevice is the device the playback is on. Volume is nil when the device doesn't say or
@@ -160,6 +170,10 @@ type apiPlayer struct {
 	Shuffle    bool       `json:"shuffle_state"`
 	Repeat     string     `json:"repeat_state"`
 	Item       *apiItem   `json:"item"`
+	Context    *struct {
+		URI  string `json:"uri"`
+		Type string `json:"type"`
+	} `json:"context"`
 }
 
 // Player returns the account's playback, or nil when nothing plays on any device.
@@ -180,6 +194,9 @@ func (a *webAPI) Player(ctx context.Context) (*Player, error) {
 	}
 	if p.Item != nil {
 		out.Track = p.Item.track()
+	}
+	if c := p.Context; c != nil && c.URI != "" {
+		out.Context = &PlayerContext{URI: c.URI, Type: c.Type}
 	}
 	return out, nil
 }

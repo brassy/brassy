@@ -131,6 +131,24 @@ func TestPlayerIsNormalised(t *testing.T) {
 	}
 }
 
+func TestPlayerDecodesContext(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"is_playing": true, "repeat_state": "off",
+		"context": {"type": "album", "uri": "spotify:album:0000000000000000000001", "href": "https://api.spotify.com/v1/albums/0000000000000000000001"}}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	a := mustAPI(t, s)
+	p, err := a.Player(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (&PlayerContext{URI: "spotify:album:0000000000000000000001", Type: "album"}); !reflect.DeepEqual(p.Context, want) {
+		t.Errorf("context %+v, want %+v", p.Context, want)
+	}
+	api.setHandle(answer(http.StatusOK, `{"is_playing": true, "repeat_state": "off", "context": null}`))
+	if p, err = a.Player(context.Background()); err != nil || p.Context != nil {
+		t.Errorf("without a context: %+v, %v; want nil", p, err)
+	}
+}
+
 func TestEpisodeAndForeignLink(t *testing.T) {
 	api := newFakeSpotify(t, answer(http.StatusOK, `{"is_playing": false, "repeat_state": "off",
 		"item": {"uri": "spotify:episode:e1", "name": "Episode", "duration_ms": 60000,

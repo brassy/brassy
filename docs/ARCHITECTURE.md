@@ -289,7 +289,7 @@ type StreamItem struct {
   which saves a refreshed token before it is used, since Spotify may rotate the refresh token and
   the old one then stops working.
 - With an account connected, the app shows and controls its playback on any Spotify Connect
-  device through a small Web API client of its own (`webapi.go`): `POST
+  device through a small Web API client of its own (`webapi.go`; the playback includes its context, the album or playlist it plays from): `POST
   /desktop/spotify/player/{action}` (play, pause, next, previous, seek, volume, shuffle, repeat)
   and `POST /desktop/spotify/transfer` (one device id; Spotify takes exactly one), and `GET
   /desktop/spotify/queue` answers what is queued after the playing track, fetched from Spotify on
