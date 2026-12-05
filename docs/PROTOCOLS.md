@@ -645,6 +645,9 @@ to verify against a real binary**.
   Lossless on and off, and is **to verify** on later releases, as is the gapless case: Soloist may
   open the next track's stream before the track changes, which would show the next track's format
   early, or none on the new track.
+- **Setting the quality:** no Soloist flag or command and no Web API field sets the streaming
+  quality (Spotify's docs as of 2026-12). Soloist follows the quality set for it in the Spotify app,
+  as its log shows (seen in Soloist 2.0.0.1).
 
 ---
 

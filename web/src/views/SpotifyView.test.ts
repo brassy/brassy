@@ -349,6 +349,16 @@ describe('SpotifyView devices', () => {
     const { wrapper } = await setup(state({ account: connected, devices: [] }));
     expect(wrapper.find(`${section} [role="status"]`).exists()).toBe(false);
     expect(wrapper.get(section).text()).toContain('No Spotify Connect devices');
+    expect(wrapper.get(section).text()).not.toContain('audio quality');
+  });
+
+  it('says where audio quality is set when devices are listed', async () => {
+    const { wrapper } = await setup(
+      state({ account: connected, devices: [device({ name: 'Kitchen' })] }),
+    );
+    expect(wrapper.get(section).text()).toContain(
+      "Set each device's audio quality, Lossless included, in the Spotify app.",
+    );
   });
 
   it("shows the error in the spinner's place when fetching fails", async () => {

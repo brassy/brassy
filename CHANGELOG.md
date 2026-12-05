@@ -43,6 +43,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   plays on.
 - In the desktop app, the player bar shows the quality of what plays on a Soloist the app runs,
   such as `FLAC 44.1` or `OGG 160k`, from Soloist's log.
+- In the desktop app, the Spotify page and settings say that each device's audio quality, Lossless
+  included, is set in the Spotify app; Spotify's APIs offer no way to set it.
 - M4A files (AAC and ALAC) play and seek on Squeezebox-protocol players that support them, such
   as a WiiM in Squeezelite mode, also when the file keeps its index after the audio.
 

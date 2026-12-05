@@ -267,6 +267,14 @@ describe('SettingsView Spotify', () => {
     expect(wrapper.find('[aria-label="Soloist API key"]').exists()).toBe(false);
   });
 
+  it('says Soloist plays at the quality picked in the Spotify app', async () => {
+    const { wrapper } = desktopSetup(spotify);
+    await flushPromises();
+    expect(wrapper.text()).toContain(
+      'Soloist plays at the quality picked for it in the Spotify app',
+    );
+  });
+
   it('sends the key only when one is typed', async () => {
     const saved = {
       ...spotify,

@@ -176,6 +176,10 @@ const signInError = (() => {
 
     <template v-if="settings.data.value">
       <h3 class="mb-2 text-sm font-medium">Soloist</h3>
+      <p class="mb-2 text-xs text-zinc-500">
+        Soloist plays at the quality picked for it in the Spotify app, Lossless included; the player
+        bar shows the format it gets.
+      </p>
       <form class="space-y-3 text-sm" @submit.prevent="saveSoloist()">
         <div class="flex flex-wrap gap-4" role="radiogroup" aria-label="Soloist mode">
           <label v-for="m in modes" :key="m.value" class="flex items-center gap-2">
