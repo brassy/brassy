@@ -32,6 +32,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   controls are in the player bar.
 - In the desktop app, connecting Spotify now also asks to read your playlists and Liked Songs, so
   the Spotify page can list their tracks. Choose **Connect** again in Spotify settings to allow it.
+- In the desktop app, the Spotify page shows the album, playlist or Liked Songs that plays, with
+  its tracks and the playing one marked; click a track to play it there.
 - In the desktop app, the Devices page lists your Spotify Connect devices, such as the WiiM, below
   musicd's players, and moves Spotify's playback between them. The Soloist's state shows on its
   device row.

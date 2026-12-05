@@ -1,0 +1,305 @@
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import type { SpotifyContext as Context, SpotifyState, SpotifyTrack } from '@/api/types';
+import { useSpotifyStore } from '@/stores/spotify';
+import SpotifyContext from './SpotifyContext.vue';
+
+const albumUri = 'spotify:album:0000000000000000000001';
+
+function track(n: number): SpotifyTrack {
+  return {
+    uri: `spotify:track:00000000000000000000${String(n).padStart(2, '0')}`,
+    name: `Sine ${n}`,
+    artists: ['Test Artist'],
+    album: 'Test Album',
+    coverUrl: '',
+    durationMs: 180_000,
+    url: '',
+  };
+}
+
+const account = {
+  configured: true,
+  connected: true,
+  user: 'Listener',
+  error: '',
+  redirectUri: 'http://127.0.0.1:8321/desktop/spotify/callback',
+  reconnect: false,
+};
+
+function state(patch: Partial<SpotifyState> = {}): SpotifyState {
+  return {
+    soloist: { mode: 'off', state: 'off', deviceName: 'Test Mac', remote: false, snapshot: null },
+    account,
+    player: {
+      device: { id: 'dev-1', name: 'Living room', type: 'Speaker', volume: 40, restricted: false },
+      playing: true,
+      track: track(2),
+      context: { uri: albumUri, type: 'album' },
+      positionMs: 10_000,
+      shuffle: false,
+      repeat: 'off',
+    },
+    devices: [],
+    ...patch,
+  };
+}
+
+function album(patch: Partial<Context> = {}): Context {
+  return {
+    uri: albumUri,
+    type: 'album',
+    name: 'Test Album',
+    owner: 'Test Artist',
+    coverUrl: '',
+    url: 'https://open.spotify.com/album/0000000000000000000001',
+    total: 3,
+    tracks: [track(1), track(2), track(3)],
+    unavailable: '',
+    ...patch,
+  };
+}
+
+let wrapper: VueWrapper | undefined;
+type Scroll = (o?: unknown) => void;
+let scroll: ReturnType<typeof vi.fn<Scroll>>;
+const proto = HTMLElement.prototype as { scrollIntoView: Scroll };
+const original = proto.scrollIntoView;
+
+beforeEach(() => {
+  scroll = vi.fn<Scroll>();
+  proto.scrollIntoView = scroll;
+});
+
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = undefined;
+  proto.scrollIntoView = original;
+  vi.unstubAllGlobals();
+});
+
+/** context is what GET /context answers: a context, or a failure's status and text. */
+async function setup(
+  current: SpotifyState,
+  context: Context | { status: number; text: string } = album(),
+) {
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    const respond = (status: number, body?: unknown) =>
+      Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status }));
+    if (init?.method === 'POST') return respond(204);
+    if (url.startsWith('/desktop/spotify/state')) return respond(200, current);
+    if (url.startsWith('/desktop/spotify/context')) {
+      if ('status' in context) {
+        return Promise.resolve(new Response(context.text, { status: context.status }));
+      }
+      return respond(200, context);
+    }
+    return respond(404);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  useSpotifyStore().state = current;
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: ['spotify', 'settings'].map((name) => ({
+      path: `/${name}`,
+      name,
+      component: { template: '<p />' },
+    })),
+  });
+  await router.push('/spotify');
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  wrapper = mount(SpotifyContext, {
+    global: { plugins: [pinia, router, [VueQueryPlugin, { queryClient }]] },
+  });
+  await flushPromises();
+  const rows = () => wrapper!.findAll('[data-testid="spotify-context-row"]');
+  const posts = () =>
+    fetchMock.mock.calls
+      .filter(([, init]) => init?.method === 'POST')
+      .map(([url, init]) => [url, JSON.parse(init!.body as string)]);
+  return { wrapper, fetchMock, rows, posts, queryClient };
+}
+
+describe('SpotifyContext', () => {
+  it('shows the album with its tracks, the playing one marked and scrolled to', async () => {
+    const { wrapper, fetchMock, rows } = await setup(state());
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
+      `/desktop/spotify/context?uri=${encodeURIComponent(albumUri)}`,
+    );
+    const header = wrapper.get('header').text();
+    expect(header).toContain('Album');
+    expect(header).toContain('Test Album');
+    expect(header).toContain('Test Artist · 3 tracks');
+    expect(header).toContain('Playing on Spotify · Living room');
+    expect(rows().map((r) => r.text())).toEqual([
+      expect.stringContaining('Sine 1'),
+      expect.stringContaining('Sine 2'),
+      expect.stringContaining('Sine 3'),
+    ]);
+    const marked = rows().filter((r) => r.attributes('aria-current') === 'true');
+    expect(marked).toHaveLength(1);
+    expect(marked[0]!.text()).toContain('Sine 2');
+    expect(marked[0]!.classes()).toContain('text-accent');
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  it('plays a clicked track, or one picked with Enter, in the album', async () => {
+    const { rows, posts } = await setup(state());
+    await rows()[2]!.trigger('click');
+    await rows()[0]!.trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+    const body = (n: number) => ({ contextUri: albumUri, offsetUri: track(n).uri });
+    expect(posts()).toEqual([
+      ['/desktop/spotify/player/play', body(3)],
+      ['/desktop/spotify/player/play', body(1)],
+    ]);
+  });
+
+  it('plays nothing on a restricted device', async () => {
+    const st = state();
+    st.player!.device!.restricted = true;
+    const { rows, posts } = await setup(st);
+    expect(rows()).toHaveLength(3);
+    expect(rows()[0]!.attributes('role')).toBeUndefined();
+    await rows()[0]!.trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([]);
+  });
+
+  it("shows the Soloist's context without an account, with only the playing track", async () => {
+    const { wrapper, fetchMock, rows, posts } = await setup(
+      state({
+        account: { ...account, connected: false },
+        player: null,
+        soloist: {
+          mode: 'launch',
+          state: 'playing',
+          deviceName: 'Test Mac',
+          remote: false,
+          snapshot: {
+            loggedIn: true,
+            active: true,
+            deviceName: 'Test Mac',
+            playing: true,
+            track: { ...track(2), artists: ['Test Artist'] },
+            context: { uri: 'spotify:playlist:0000000000000000000005', name: 'Mix', coverUrl: '' },
+            positionMs: 0,
+            volume: 70,
+            shuffle: false,
+            repeatContext: false,
+            repeatTrack: false,
+          },
+        },
+      }),
+    );
+    expect(fetchMock.mock.calls.some(([url]) => url.startsWith('/desktop/spotify/context'))).toBe(
+      false,
+    );
+    expect(wrapper.get('header').text()).toContain('Playlist');
+    expect(wrapper.get('header').text()).toContain('Mix');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]!.text()).toContain('Sine 2');
+    await rows()[0]!.trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([]);
+  });
+
+  it('sends a sign-in without the scopes to Settings to reconnect', async () => {
+    const playlist = 'spotify:playlist:0000000000000000000005';
+    const st = state();
+    st.player!.context = { uri: playlist, type: 'playlist' };
+    const { wrapper, rows } = await setup(
+      st,
+      album({ uri: playlist, type: 'playlist', tracks: null, unavailable: 'reconnect' }),
+    );
+    expect(wrapper.text()).toContain("Reconnect Spotify in Settings to see this playlist's tracks");
+    const link = wrapper.findAll('a').find((a) => a.text() === 'Reconnect Spotify in Settings')!;
+    expect(link.attributes('href')).toBe('/settings#spotify');
+    expect(rows()).toHaveLength(1);
+  });
+
+  it('says when Spotify keeps the list, showing only the playing track', async () => {
+    const st = state();
+    st.player!.context = { uri: 'spotify:playlist:0000000000000000000006', type: 'playlist' };
+    const { wrapper, rows, posts } = await setup(
+      st,
+      album({ type: 'playlist', owner: 'Spotify', tracks: null, unavailable: 'restricted' }),
+    );
+    expect(wrapper.text()).toContain("Spotify doesn't share this list's tracks with apps.");
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]!.attributes('aria-current')).toBe('true');
+    await rows()[0]!.trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([]);
+  });
+
+  it('scrolls to the new playing track, and not when only the list changes', async () => {
+    const { rows, queryClient } = await setup(state());
+    const spotify = useSpotifyStore();
+    scroll.mockClear();
+    spotify.state = { ...spotify.state!, player: { ...spotify.state!.player!, track: track(3) } };
+    await flushPromises();
+    expect(scroll).toHaveBeenCalledOnce();
+    expect(scroll.mock.contexts[0]).toBe(rows()[2]!.element);
+    expect(rows()[2]!.attributes('aria-current')).toBe('true');
+
+    // A refetch that adds a track leaves the view where the user scrolled it.
+    scroll.mockClear();
+    queryClient.setQueryData(
+      ['spotify-context', albumUri],
+      album({ total: 4, tracks: [track(1), track(2), track(3), track(4)] }),
+    );
+    await flushPromises();
+    expect(rows()).toHaveLength(4);
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it('shows an artist as a header and the playing track, with no note', async () => {
+    const st = state();
+    st.player!.context = { uri: 'spotify:artist:0000000000000000000007', type: 'artist' };
+    const { wrapper, rows } = await setup(
+      st,
+      album({
+        type: 'artist',
+        name: 'Test Artist',
+        owner: '',
+        total: 0,
+        tracks: null,
+        unavailable: 'restricted',
+      }),
+    );
+    expect(wrapper.get('header').text()).toContain('Artist');
+    expect(wrapper.text()).not.toContain("doesn't share");
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]!.text()).toContain('Sine 2');
+  });
+
+  it.each([
+    [
+      { status: 429, text: 'Spotify is busy; try again in 30 s' },
+      'Spotify is busy; try again in 30 s',
+    ],
+    [{ status: 502, text: '' }, "The app didn't send this list's tracks."],
+  ])('keeps the playing track beside a failed fetch (%#)', async (failure, message) => {
+    const { wrapper, rows } = await setup(state(), failure);
+    expect(wrapper.get('[role="alert"]').text()).toBe(message);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]!.text()).toContain('Sine 2');
+  });
+
+  it('counts the tracks beyond the 500 it lists', async () => {
+    const st = state();
+    st.player!.context = { uri: 'spotify:user:listener:collection', type: 'collection' };
+    const { wrapper } = await setup(
+      st,
+      album({ type: 'collection', name: 'Liked Songs', owner: 'Listener', total: 520 }),
+    );
+    expect(wrapper.get('header').text()).toContain('Listener · 520 tracks');
+    expect(wrapper.text()).toContain('and 20 more in Spotify');
+  });
+});

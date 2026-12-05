@@ -161,6 +161,16 @@ The app's **Spotify** page, in the sidebar (under **More** on a narrow window), 
 on your account, on any device such as the WiiM, with a link to open it in Spotify; the controls
 are in the player bar. Without a connected account, the page shows what plays on Soloist.
 
+While a track plays from an album, a playlist, Liked Songs or an artist, the page shows that
+album or list: its cover, name and track count, then its tracks, with the playing one marked.
+Click a track, or press Enter on it, to play it there, on whatever device plays; on a device that
+takes no commands from other apps, the list is only shown. Without a connected account, the page
+for Soloist shows the playing track under the album or playlist's name, when Soloist sends it.
+The page lists up to 500 tracks and says how many more are in Spotify. Spotify gives apps the
+tracks of albums, of your own and collaborative playlists and of Liked Songs. For other people's
+playlists, Spotify's own (such as Discover Weekly) and artists, the page shows only the playing
+track. Anything else, such as a podcast, shows the playing track on its own.
+
 Spotify's devices are outputs, like musicd's players: the **Devices** page lists them under
 **Spotify Connect**, below musicd's **Players**, and so does the output picker. **Use** on a
 Spotify device moves the playback there, playing or paused as it was, and shows Spotify in the
