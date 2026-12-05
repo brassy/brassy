@@ -64,6 +64,8 @@ function session(state: string, patch: Partial<Session> = {}): Session {
 let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  // The devices store keeps the selected player there.
+  localStorage.clear();
   setActivePinia(createPinia());
   connected.value = true;
   fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
@@ -118,6 +120,26 @@ describe('usePlayback pausing Spotify', () => {
     expect(urls().at(-1)).toMatch(/\/transfer$/);
     expect(devices.activeId).toBe('slimproto:wiim');
     expect(useSourceStore().kind).toBe('musicd');
+  });
+
+  it('leaves Spotify playing and the bar on it when a move fails', async () => {
+    const pause = playingSpotify();
+    useDevicesStore().setAll([
+      { id: 'slimproto:wiim', name: 'WiiM', driver: 'slimproto', online: true, settings: {} },
+    ] as never);
+    usePlayerStore().set(session('paused'));
+    expect(useSourceStore().kind).toBe('spotify');
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ error: { code: 'offline', message: 'offline' } }), {
+          status: 409,
+        }),
+      ),
+    );
+    await usePlayback().transferTo('slimproto:wiim');
+    expect(pause).not.toHaveBeenCalled();
+    expect(useSourceStore().kind).toBe('spotify');
+    expect(useToastsStore().toasts).toHaveLength(1);
   });
 
   it('pauses Spotify when toggle resumes musicd, not when it pauses', async () => {

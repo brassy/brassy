@@ -1,14 +1,83 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { createPinia, setActivePinia } from 'pinia';
+import { createPinia, getActivePinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import type { SpotifyDevice, SpotifyState } from '@/api/types';
 import { useDevicesStore } from '@/stores/devices';
 import { useSourceStore } from '@/stores/nowPlayingSource';
 import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
+import { useToastsStore } from '@/stores/toasts';
 import DevicePicker from './DevicePicker.vue';
 
 const device = (id: string, name: string) =>
   ({ id, name, driver: 'slimproto', online: true, settings: {} }) as never;
+
+const sd = (id: string, name: string, patch: Partial<SpotifyDevice> = {}): SpotifyDevice => ({
+  id,
+  name,
+  type: 'Speaker',
+  active: false,
+  volume: 50,
+  restricted: false,
+  soloist: false,
+  ...patch,
+});
+
+/** The account playing on Living room (sp-1), with the given devices and playback. */
+function spotifyState(
+  patch: { devices?: SpotifyDevice[] | null; playing?: boolean; restricted?: boolean } = {},
+): SpotifyState {
+  return {
+    soloist: { mode: 'off', state: 'off', deviceName: '', remote: false, snapshot: null },
+    account: { configured: true, connected: true, user: 'Listener', error: '', redirectUri: '' },
+    player: {
+      device: {
+        id: 'sp-1',
+        name: 'Living room',
+        type: 'Speaker',
+        volume: 50,
+        restricted: patch.restricted ?? false,
+      },
+      playing: patch.playing ?? true,
+      track: {
+        uri: 'spotify:track:0000000000000000000001',
+        name: 'Sine',
+        artists: ['Test Artist'],
+        album: 'Test Album',
+        coverUrl: '',
+        durationMs: 200_000,
+        url: '',
+      },
+      positionMs: 0,
+      shuffle: false,
+      repeat: 'off',
+    },
+    devices: patch.devices === undefined ? [] : patch.devices,
+  } as never;
+}
+
+/** musicd playing on the selected player, this browser. */
+function musicdPlaying() {
+  usePlayerStore().set({
+    deviceId: useDevicesStore().activeId,
+    state: 'playing',
+    index: 0,
+    queueLength: 1,
+    positionMs: 0,
+    positionAt: 0,
+    durationMs: 5000,
+    online: true,
+    track: { title: 'Local', artist: 'Someone', codec: 'flac', lossless: true },
+    rev: 1,
+  } as never);
+}
+
+const openPicker = async () => {
+  const pinia = getActivePinia()!;
+  const w = mount(DevicePicker, { global: { plugins: [pinia] }, attachTo: document.body });
+  await w.get('button[aria-haspopup]').trigger('click');
+  return w;
+};
 
 describe('DevicePicker', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -67,42 +136,13 @@ describe('DevicePicker', () => {
     vi.stubGlobal('fetch', fetch);
     const pinia = createPinia();
     setActivePinia(pinia);
-    const spotify = useSpotifyStore();
-    const sd = (id: string, name: string, patch = {}) => ({
-      id,
-      name,
-      type: 'Speaker',
-      active: false,
-      volume: 50,
-      restricted: false,
-      soloist: false,
-      ...patch,
-    });
-    spotify.state = {
-      soloist: { mode: 'off', state: 'off', deviceName: '', remote: false, snapshot: null },
-      account: { configured: true, connected: true, user: 'Listener', error: '', redirectUri: '' },
-      player: {
-        device: { id: 'sp-1', name: 'Living room', type: 'Speaker', volume: 50, restricted: false },
-        playing: true,
-        track: {
-          uri: 'spotify:track:0000000000000000000001',
-          name: 'Sine',
-          artists: ['Test Artist'],
-          album: 'Test Album',
-          coverUrl: '',
-          durationMs: 200_000,
-          url: '',
-        },
-        positionMs: 0,
-        shuffle: false,
-        repeat: 'off',
-      },
+    useSpotifyStore().state = spotifyState({
       devices: [
         sd('sp-1', 'Living room', { active: true }),
         sd('sp-2', 'Kitchen'),
         sd('sp-3', 'Car', { restricted: true }),
       ],
-    } as never;
+    });
 
     const source = useSourceStore();
     const w = mount(DevicePicker, { global: { plugins: [pinia] }, attachTo: document.body });
@@ -161,6 +201,137 @@ describe('DevicePicker', () => {
     } finally {
       w.unmount();
       meta.remove();
+    }
+  });
+
+  it('says Paused on the active device while Spotify is paused', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(''))),
+    );
+    setActivePinia(createPinia());
+    useSpotifyStore().state = spotifyState({
+      playing: false,
+      devices: [sd('sp-1', 'Living room', { active: true })],
+    });
+    const w = await openPicker();
+    expect(w.get('[data-spotify-device="sp-1"]').text()).toBe('Living roomPaused · Speaker');
+    w.unmount();
+  });
+
+  it('pauses musicd once a picked Spotify device took the playback', async () => {
+    const state = spotifyState({
+      playing: false,
+      devices: [sd('sp-1', 'Living room', { active: true }), sd('sp-2', 'Kitchen')],
+    });
+    // The poll after the transfer answers the same state.
+    const fetch = vi.fn((url: string) =>
+      Promise.resolve(
+        new Response(url.includes('/desktop/spotify/state') ? JSON.stringify(state) : ''),
+      ),
+    );
+    vi.stubGlobal('fetch', fetch);
+    setActivePinia(createPinia());
+    musicdPlaying();
+    useSpotifyStore().state = state;
+    const source = useSourceStore();
+    expect(source.kind).toBe('musicd');
+
+    const w = await openPicker();
+    await w.get('[data-spotify-device="sp-2"]').trigger('click');
+    await flushPromises();
+    const urls = fetch.mock.calls.map(([u]) => u);
+    expect(urls[0]).toBe('/desktop/spotify/transfer');
+    expect(urls).toContain(
+      `/api/v1/sessions/${encodeURIComponent(useDevicesStore().activeId)}/pause`,
+    );
+    expect(source.kind).toBe('spotify');
+    w.unmount();
+  });
+
+  it('leaves musicd and the bar alone when a Spotify transfer fails', async () => {
+    const state = spotifyState({
+      playing: false,
+      devices: [sd('sp-1', 'Living room', { active: true }), sd('sp-2', 'Kitchen')],
+    });
+    const fetch = vi.fn((url: string) =>
+      Promise.resolve(
+        url.endsWith('/transfer')
+          ? new Response('Device not found', { status: 404 })
+          : new Response(url.includes('/desktop/spotify/state') ? JSON.stringify(state) : ''),
+      ),
+    );
+    vi.stubGlobal('fetch', fetch);
+    setActivePinia(createPinia());
+    musicdPlaying();
+    useSpotifyStore().state = state;
+
+    const w = await openPicker();
+    await w.get('[data-spotify-device="sp-2"]').trigger('click');
+    await flushPromises();
+    expect(fetch.mock.calls.map(([u]) => u).filter((u) => u.endsWith('/pause'))).toEqual([]);
+    expect(useSourceStore().kind).toBe('musicd');
+    expect(useToastsStore().toasts.map((t) => t.message)).toContain('Device not found');
+    w.unmount();
+  });
+
+  it('hands the bar to Spotify on a restricted device it plays on, without a command', async () => {
+    const fetch = vi.fn((_url: string) => Promise.resolve(new Response('')));
+    vi.stubGlobal('fetch', fetch);
+    setActivePinia(createPinia());
+    useSpotifyStore().state = spotifyState({
+      restricted: true,
+      devices: [sd('sp-1', 'Car', { active: true, restricted: true })],
+    });
+    const source = useSourceStore();
+    source.select('musicd');
+
+    const w = await openPicker();
+    const row = w.get('[data-spotify-device="sp-1"]');
+    expect(row.attributes('disabled')).toBeUndefined();
+    expect(row.attributes('aria-label')).toBe('Show Spotify on Car in the player bar');
+    await row.trigger('click');
+    await flushPromises();
+    expect(source.kind).toBe('spotify');
+    expect(fetch).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it('offers the device Spotify plays on while the device list lacks it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(''))),
+    );
+    for (const devices of [null, [sd('sp-2', 'Kitchen')]]) {
+      setActivePinia(createPinia());
+      useSpotifyStore().state = spotifyState({ devices });
+      const source = useSourceStore();
+      source.select('musicd');
+
+      const w = await openPicker();
+      const row = w.get('[data-spotify-device=""]');
+      expect(row.text()).toBe('Living roomPlaying');
+      await row.trigger('click');
+      expect(source.kind).toBe('spotify');
+      w.unmount();
+    }
+  });
+
+  it('adds no outside-click listener when it closes before the listener would be added', () => {
+    vi.useFakeTimers();
+    try {
+      setActivePinia(createPinia());
+      const add = vi.spyOn(document, 'addEventListener');
+      const w = mount(DevicePicker, {
+        global: { plugins: [getActivePinia()!] },
+        attachTo: document.body,
+      });
+      void w.get('button[aria-haspopup]').trigger('click');
+      w.unmount();
+      vi.runOnlyPendingTimers();
+      expect(add.mock.calls.filter(([type]) => type === 'click')).toEqual([]);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

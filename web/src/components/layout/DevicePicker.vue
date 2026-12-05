@@ -36,16 +36,19 @@ function onDoc(e: MouseEvent) {
 // While the menu is open, Spotify is watched as by its page, so the devices are fetched at once
 // rather than on the player bar's slow schedule.
 let unwatch: (() => void) | undefined;
+// The outside-click listener is added after the click that opened the menu has passed.
+let listen: ReturnType<typeof setTimeout> | undefined;
 function toggle() {
   if (open.value) return close();
   open.value = true;
   unwatch = spotify.watch('page');
-  setTimeout(() => document.addEventListener('click', onDoc));
+  listen = setTimeout(() => document.addEventListener('click', onDoc));
 }
 function close() {
   open.value = false;
   unwatch?.();
   unwatch = undefined;
+  clearTimeout(listen);
   document.removeEventListener('click', onDoc);
 }
 onBeforeUnmount(close);
@@ -65,20 +68,51 @@ function playingOn(id: string) {
 
 // The Spotify account's Connect devices, in the desktop app with an account connected.
 const showSpotify = computed(() => !!spotify.account?.connected);
+/**
+ * The device rows. With the bar's switch gone, a row is the only way to hand the bar back to
+ * Spotify, so the device Spotify plays on always has one: the list is fetched less often than
+ * the playback, and may still be loading or not show it yet.
+ */
+const spotifyRows = computed<SpotifyDevice[]>(() => {
+  const list = spotify.devices;
+  const np = spotify.nowPlaying;
+  if (!np?.track || list.some((d) => d.active)) return list;
+  const here: SpotifyDevice = {
+    id: '',
+    name: np.deviceName || 'Spotify',
+    type: '',
+    active: true,
+    volume: np.volume,
+    restricted: np.restricted,
+    soloist: np.source === 'soloist',
+  };
+  return [here, ...list];
+});
+// The active device is the one Spotify plays on, or paused on: it stays active, and keeps a
+// WiiM on its Spotify input, until another device takes the playback.
 function spotifyNote(d: SpotifyDevice) {
-  if (d.restricted) return "Can't be controlled from here";
-  const kind = d.soloist ? `${d.type} · Soloist` : d.type;
-  return d.active ? `Playing · ${kind}` : kind;
+  const kind = [d.type, d.soloist && 'Soloist'].filter(Boolean).join(' · ');
+  const state = d.active && (spotify.nowPlaying?.playing ? 'Playing' : 'Paused');
+  const notes = [state, d.restricted ? "Can't be controlled from here" : kind];
+  return notes.filter(Boolean).join(' · ');
 }
-async function playOnSpotify(d: SpotifyDevice) {
+// The device Spotify plays on only takes the bar, as picking musicd's selected player does; even
+// a restricted one, whose playback the bar can still show. Another one takes the playback, which
+// starts there, so musicd pauses once the transfer went through.
+async function pickSpotify(d: SpotifyDevice) {
   close();
-  source.select('spotify');
-  if (d.active) return;
+  if (d.active) return source.select('spotify');
   try {
     await spotify.transfer(d.id);
   } catch (e) {
     toasts.push(e instanceof Error ? e.message : String(e), 'error');
+    return;
   }
+  if (source.musicdPlaying) void pb.pause();
+  source.select('spotify');
+}
+function spotifyLabel(d: SpotifyDevice) {
+  return d.active ? `Show Spotify on ${d.name} in the player bar` : `Play Spotify on ${d.name}`;
 }
 </script>
 
@@ -177,15 +211,15 @@ async function playOnSpotify(d: SpotifyDevice) {
       >
         <p id="device-picker-spotify" class="section-label">Spotify</p>
         <button
-          v-for="d in spotify.devices"
+          v-for="d in spotifyRows"
           :key="d.id"
           role="option"
           :aria-selected="onSpotify && d.active"
-          :aria-label="`Play Spotify on ${d.name}`"
+          :aria-label="spotifyLabel(d)"
           class="device-row disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
-          :disabled="d.restricted"
+          :disabled="d.restricted && !d.active"
           :data-spotify-device="d.id"
-          @click="playOnSpotify(d)"
+          @click="pickSpotify(d)"
         >
           <MonitorSpeaker class="h-5 w-5 shrink-0" aria-hidden="true" />
           <span class="min-w-0 flex-1 text-left">
@@ -204,7 +238,7 @@ async function playOnSpotify(d: SpotifyDevice) {
             class="h-4 w-4 animate-spin rounded-full border-2 border-zinc-400 border-t-transparent"
           />
         </div>
-        <p v-else-if="spotify.devices.length === 0" class="px-4 pb-3 text-xs text-zinc-500">
+        <p v-else-if="spotifyRows.length === 0" class="px-4 pb-3 text-xs text-zinc-500">
           No Spotify Connect devices. Open Spotify on a device, or wake the speaker.
         </p>
       </div>

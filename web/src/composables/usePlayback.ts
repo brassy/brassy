@@ -20,8 +20,8 @@ export function usePlayback() {
   const source = useSourceStore();
 
   /**
-   * Pauses Spotify when it plays, for a start of musicd from this app. Not awaited: the start
-   * doesn't wait for it, and a failure is a toast. Outside the desktop app there is no Spotify.
+   * Pauses Spotify when it plays, for a start of musicd from this app. Not awaited, and a
+   * failure is a toast. Outside the desktop app there is no Spotify.
    */
   function pauseSpotify() {
     const np = spotify.nowPlaying;
@@ -29,10 +29,13 @@ export function usePlayback() {
     spotify.pause().catch((e) => toasts.push(e instanceof Error ? e.message : String(e), 'error'));
   }
 
-  /** Runs a start of musicd; once it succeeded, the bar shows musicd, even if it played already. */
+  /**
+   * Runs a start of musicd. Once it succeeded, Spotify pauses and the bar shows musicd, even if
+   * it played already; a failed start leaves both as they were.
+   */
   async function start<T>(f: () => Promise<T>): Promise<T> {
-    pauseSpotify();
     const res = await f();
+    pauseSpotify();
     source.select('musicd');
     return res;
   }
@@ -101,6 +104,8 @@ export function usePlayback() {
         // Switch to the target straight away, showing it loading at the current
         // position, rather than the source stopping while the target starts.
         const previous = devices.activeId;
+        // The preview shows musicd loading, which takes the bar; a failed move gives it back.
+        const shown = source.kind;
         const restore = player.previewTransfer(from, target);
         devices.select(target);
         try {
@@ -108,6 +113,7 @@ export function usePlayback() {
         } catch (e) {
           restore();
           devices.select(previous);
+          source.select(shown);
           throw e;
         }
       }),
