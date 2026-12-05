@@ -49,6 +49,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- On a WiiM's Squeezelite side, musicd notices when Spotify Connect or another input takes the
+  WiiM, and lets go of it as it does on the UPnP side. It used to show its track still playing,
+  silently, until the end of the track, and starting it again on the WiiM did nothing. A WiiM
+  whose Squeezelite client reconnects while Spotify plays on it is no longer taken back from
+  Spotify.
 - In the desktop app, starting musicd pauses Spotify (moving musicd's playback to another player
   included), and playing Spotify from the player bar or the output picker pauses musicd, so the
   two no longer play at once.
