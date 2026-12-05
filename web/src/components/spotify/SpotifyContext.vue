@@ -3,18 +3,41 @@ import { AudioLines, Disc3, ExternalLink } from '@lucide/vue';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, nextTick, ref, watch } from 'vue';
 import { api } from '@/api/client';
+import type { SpotifyTrack } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
-import { formatDuration, formatLongDuration, headingSize } from '@/lib/format';
-import { spotifyUrl, useSpotifyStore } from '@/stores/spotify';
+import { formatDuration, formatLongDuration, formatPlayedAt, headingSize } from '@/lib/format';
+import { type SpotifyPlayingContext, spotifyUrl, useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 
 // The album, playlist, Liked Songs or artist the track plays from, with its tracks. The controls
-// live in the player bar.
+// live in the player bar. In 'last' mode it is what played last, given by the props, and a click
+// on a track is the parent's to play.
+type ShownContext = SpotifyPlayingContext & { url?: string };
+const props = withDefaults(
+  defineProps<{
+    mode?: 'playing' | 'last';
+    context?: ShownContext | null;
+    /** The marked track. */
+    track?: SpotifyTrack | null;
+    /** When the track played, RFC 3339, for the 'last' header line. */
+    playedAt?: string;
+    playable?: boolean;
+  }>(),
+  { mode: 'playing', context: undefined, track: undefined, playedAt: '', playable: undefined },
+);
+const emit = defineEmits<{ play: [contextUri: string, trackUri: string] }>();
+
 const spotify = useSpotifyStore();
 const toasts = useToastsStore();
-const np = computed(() => spotify.nowPlaying);
-const ctx = computed(() => np.value?.context ?? null);
-const current = computed(() => np.value?.track ?? null);
+const last = computed(() => props.mode === 'last');
+const np = computed(() => (last.value ? null : spotify.nowPlaying));
+const ctx = computed<ShownContext | null>(() =>
+  props.context !== undefined ? props.context : (np.value?.context ?? null),
+);
+const current = computed(() => {
+  const t = props.track !== undefined ? props.track : (np.value?.track ?? null);
+  return t ? { ...t, artists: t.artists ?? [] } : null;
+});
 const connected = computed(() => !!spotify.account?.connected);
 
 /** The most tracks the app lists of a context; the header gives the full count. */
@@ -36,9 +59,12 @@ const labels: Record<string, string> = {
   artist: 'Artist',
 };
 const type = computed(() => data.value?.type ?? ctx.value?.type ?? '');
-const label = computed(() => labels[type.value] ?? 'Playing from');
+// A last-played track from no context heads the page itself.
+const bare = computed(() => last.value && !ctx.value);
+const label = computed(() => (bare.value ? 'Track' : (labels[type.value] ?? 'Playing from')));
 const name = computed(
   () =>
+    (bare.value ? current.value?.name : '') ||
     data.value?.name ||
     ctx.value?.name ||
     (type.value === 'collection' ? 'Liked Songs' : '') ||
@@ -49,14 +75,21 @@ const cover = computed(
   () =>
     data.value?.coverUrl ||
     ctx.value?.coverUrl ||
-    (type.value === 'album' ? current.value?.coverUrl : '') ||
+    (type.value === 'album' || bare.value ? current.value?.coverUrl : '') ||
     '',
 );
-const url = computed(
-  () =>
+const url = computed(() => {
+  if (bare.value) return current.value?.url ?? '';
+  return (
     data.value?.url ||
-    (type.value === 'collection' ? likedSongsUrl : spotifyUrl(ctx.value?.uri ?? '')),
-);
+    ctx.value?.url ||
+    (type.value === 'collection' ? likedSongsUrl : spotifyUrl(ctx.value?.uri ?? ''))
+  );
+});
+const playedAt = computed(() => {
+  const at = Date.parse(props.playedAt);
+  return Number.isNaN(at) ? '' : formatPlayedAt(at / 1000);
+});
 
 const tracks = computed(() =>
   (data.value?.tracks ?? []).map((t) => ({ ...t, artists: t.artists ?? [] })),
@@ -75,18 +108,31 @@ const failure = computed(() => {
   const e = connected.value ? q.error.value : null;
   return e ? e.message || "The app didn't send this list's tracks." : '';
 });
-const pending = computed(() => connected.value && q.isPending.value);
+// A query with no context is disabled and stays pending.
+const pending = computed(() => connected.value && !!ctx.value?.uri && q.isPending.value);
 
 // Spotify plays a track in an album or playlist through the account, on a device that takes
 // commands.
-const playable = computed(() => connected.value && !np.value?.restricted && listed.value);
+const playable = computed(
+  () =>
+    connected.value &&
+    listed.value &&
+    (props.playable !== undefined ? props.playable : !np.value?.restricted),
+);
 
 function play(trackUri: string) {
   if (!playable.value || !ctx.value) return;
+  if (last.value) {
+    emit('play', ctx.value.uri, trackUri);
+    return;
+  }
   spotify
     .playInContext(ctx.value.uri, trackUri)
     .catch((e) => toasts.push(e instanceof Error ? e.message : String(e), 'error'));
 }
+
+// The last-played view says where a click plays only once the tracks are listed.
+defineExpose({ listed, pending });
 
 const list = ref<HTMLElement | null>(null);
 watch(
@@ -101,7 +147,10 @@ watch(
 </script>
 
 <template>
-  <section aria-label="Playing on Spotify" data-testid="spotify-context">
+  <section
+    :aria-label="last ? 'Last played on Spotify' : 'Playing on Spotify'"
+    data-testid="spotify-context"
+  >
     <header class="flex flex-col gap-6 sm:flex-row sm:items-start">
       <component
         :is="url ? 'a' : 'div'"
@@ -142,7 +191,10 @@ watch(
           </template>
           <template v-if="runtime"> · {{ runtime }}</template>
         </p>
-        <p class="mt-2 text-xs text-zinc-500">
+        <p v-if="last" class="mt-2 text-xs text-zinc-500">
+          Last played<template v-if="playedAt"> · {{ playedAt }}</template>
+        </p>
+        <p v-else class="mt-2 text-xs text-zinc-500">
           Playing on Spotify<template v-if="np?.deviceName"> · {{ np.deviceName }}</template>
           <template v-if="np?.source === 'soloist'"> · Soloist</template
           ><template v-if="np && !np.playing"> · Paused</template>

@@ -176,6 +176,14 @@ tracks of albums, of your own and collaborative playlists and of Liked Songs. Fo
 playlists, Spotify's own (such as Discover Weekly) and artists, the page shows only the playing
 track. Anything else, such as a podcast, shows the playing track on its own.
 
+When nothing plays on your account, such as after Spotify ends an idle session, and Soloist holds no
+track, the page shows what played last: the album, playlist, Liked Songs or artist of the last
+track, with that track marked, and below it the covers of up to 9 albums and lists you played
+recently, newest first; click a cover to show it. Click a track to play it from its start on the
+device Spotify starts on, which the page names: Soloist, unless you picked another one (see below).
+When none can be used, the page says so and only shows the list. A last track that played from none
+of these shows on its own. Without a connected account, the page shows "Nothing playing" instead.
+
 Spotify's devices are outputs, like musicd's players: the **Devices** page lists them under
 **Spotify Connect**, below musicd's **Players**, and so does the output picker. **Use** on a
 Spotify device moves the playback there, playing or paused as it was, and shows Spotify in the

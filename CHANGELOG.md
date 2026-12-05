@@ -35,6 +35,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   Choose **Connect** again in Spotify settings to allow it.
 - In the desktop app, the Spotify page shows the album, playlist or Liked Songs that plays, with
   its running time and its tracks, the playing one marked; click a track to play it there.
+- In the desktop app, when nothing plays on Spotify, the Spotify page shows the album or playlist
+  that played last, with the other recent ones below; click a track to play it where Spotify
+  starts, Soloist unless you picked another device.
 - In the desktop app, the Devices page lists your Spotify Connect devices, such as the WiiM, below
   musicd's players, and moves Spotify's playback between them. The Soloist's state shows on its
   device row. With nothing playing on Spotify, it and the output picker mark the device Spotify
