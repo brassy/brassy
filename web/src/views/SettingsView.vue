@@ -3,7 +3,8 @@ import { Plus, RefreshCw, Trash2 } from '@lucide/vue';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { api } from '@/api/client';
-import { desktopVersion } from '@/lib/desktop';
+import SpotifySettings from '@/components/spotify/SpotifySettings.vue';
+import { desktopPlayerId, desktopVersion } from '@/lib/desktop';
 import type { ReplayGain } from '@/api/types';
 import { formatBytes, formatLongDuration } from '@/lib/format';
 import { applyTheme, currentTheme, type Theme } from '@/lib/theme';
@@ -17,6 +18,7 @@ const scan = useScanStore();
 const auth = useAuthStore();
 const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings });
 const appVersion = desktopVersion();
+const inApp = desktopPlayerId() !== null;
 const system = useQuery({
   queryKey: ['system'],
   queryFn: api.system,
@@ -330,6 +332,8 @@ function setTheme(t: Theme) {
       </p>
       <p v-else-if="!auth.isAdmin && !lb.enabled" class="text-sm text-zinc-500">Off.</p>
     </section>
+
+    <SpotifySettings v-if="inApp" />
 
     <section>
       <h2 class="mb-3 text-lg font-semibold">Appearance</h2>

@@ -1,4 +1,4 @@
-import type { Track } from '@/api/types';
+import type { SoloistFormat, Track } from '@/api/types';
 
 export function formatDuration(ms: number | undefined | null): string {
   if (!ms || ms < 0) return '0:00';
@@ -34,6 +34,16 @@ export function formatQuality(
 
 export function isHiRes(t: Pick<Track, 'lossless' | 'bitDepth' | 'sampleRate'>): boolean {
   return t.lossless && ((t.bitDepth ?? 0) > 16 || (t.sampleRate ?? 0) > 48000);
+}
+
+const losslessStreams = new Set(['flac', 'alac']);
+
+/** Badge for a stream Soloist logged: "FLAC 44.1" when lossless, else "OGG 160k". */
+export function formatStream(f: SoloistFormat): { label: string; hires: boolean } {
+  const codec = f.codec === 'vorbis' ? 'OGG' : f.codec.toUpperCase();
+  if (losslessStreams.has(f.codec))
+    return { label: `${codec} ${khz(f.sampleRate)}`, hires: f.sampleRate > 48000 };
+  return { label: `${codec} ${Math.round(f.bitrate / 1000)}k`, hires: false };
 }
 
 export function artUrl(id: number | undefined, size = 300): string | undefined {

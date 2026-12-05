@@ -882,3 +882,248 @@ func TestSentRequest(t *testing.T) {
 		}
 	}
 }
+
+// A WiiM's Squeezelite client reports our stream as playing after another input took
+// the WiiM. Once its input mode says so, past the grace after a start, the player
+// reports itself stopped and detached; a start of ours makes it ours again.
+func TestOtherInputDetaches(t *testing.T) {
+	conn, peer := net.Pipe()
+	defer conn.Close()
+	defer peer.Close()
+	go func() { _, _ = io.Copy(io.Discard, peer) }()
+	var reads int
+	input := "Spotify Connect"
+	p := &Player{conn: conn, log: zerolog.Nop(), volume: 100, status: make(chan playback.PlayerStatus, 8),
+		hello: &Hello{Codecs: []string{"flc"}},
+		otherInput: func(context.Context) (string, error) {
+			reads++
+			return input, nil
+		}}
+	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1?s=tok", MIME: "audio/flac", Codec: "flac",
+		Duration: time.Minute}
+	if err := p.start(item, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	p.pending, p.started = nil, true
+	p.mu.Unlock()
+	drain := func() {
+		for len(p.status) > 0 {
+			<-p.status
+		}
+	}
+	drain()
+
+	p.checkInput()
+	if reads != 0 {
+		t.Fatal("input read within the grace after a start")
+	}
+
+	p.mu.Lock()
+	p.sentAt = time.Now().Add(-inputGrace)
+	p.mu.Unlock()
+	p.checkInput()
+	st := <-p.status
+	if !st.Detached || st.State != playback.StateStopped || st.URI != "" {
+		t.Fatalf("other input: %+v", st)
+	}
+	p.checkInput()
+	if len(p.status) != 0 {
+		t.Error("the same reading reported again")
+	}
+
+	input = ""
+	p.checkInput()
+	if st := <-p.status; st.Detached || st.State != playback.StatePlaying || st.URI != item.URL {
+		t.Fatalf("back to ours: %+v", st)
+	}
+
+	// A start of ours clears the reading at once, before the WiiM's mode catches up.
+	input = "Spotify Connect"
+	p.mu.Lock()
+	p.otherSource = input
+	p.mu.Unlock()
+	if err := p.start(item, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	if st := <-p.status; st.Detached || st.State != playback.StateLoading {
+		t.Fatalf("after a start: %+v", st)
+	}
+}
+
+// A next track set while another input owns the player waits: sending it would take
+// the player back, even before the session has seen the player detach.
+func TestSetNextWaitsWhileAnotherInputOwns(t *testing.T) {
+	conn, peer := net.Pipe()
+	defer conn.Close()
+	defer peer.Close()
+	sent := make(chan struct{}, 4)
+	go func() {
+		buf := make([]byte, 256)
+		for {
+			if _, err := peer.Read(buf); err != nil {
+				return
+			}
+			sent <- struct{}{}
+		}
+	}()
+	p := &Player{conn: conn, log: zerolog.Nop(), volume: 100, status: make(chan playback.PlayerStatus, 8),
+		hello: &Hello{Codecs: []string{"flc"}}, cur: &track{}, started: true, decoded: true,
+		otherSource: "Spotify Connect"}
+	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/2?s=tok", MIME: "audio/flac", Codec: "flac",
+		Duration: time.Minute}
+	if err := p.SetNext(context.Background(), &item); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-sent:
+		t.Fatal("next track sent while another input owns the player")
+	case <-time.After(100 * time.Millisecond):
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.nextSent != nil || p.next == nil {
+		t.Errorf("next track not kept waiting: sent %v, next %v", p.nextSent, p.next)
+	}
+}
+
+// A reading taken while a new stream was sent describes the old one, and is dropped.
+func TestOtherInputReadAcrossAStart(t *testing.T) {
+	p := &Player{log: zerolog.Nop(), status: make(chan playback.PlayerStatus, 8),
+		cur: &track{}, started: true, sentAt: time.Now().Add(-inputGrace)}
+	p.otherInput = func(context.Context) (string, error) {
+		p.mu.Lock()
+		p.sentAt = time.Now()
+		p.mu.Unlock()
+		return "Spotify Connect", nil
+	}
+	p.checkInput()
+	if p.otherSource != "" || len(p.status) != 0 {
+		t.Errorf("stale reading kept: %q", p.otherSource)
+	}
+}
+
+// A WiiM that connects reporting playback left over from before is reported playing
+// only once its input is known not to be another one: its Squeezelite client does the
+// same when it reconnects while Spotify Connect plays on the WiiM.
+func TestLeftoverPlaybackWaitsForTheInput(t *testing.T) {
+	for _, input := range []string{"", "Spotify Connect"} {
+		t.Run("input="+input, func(t *testing.T) {
+			read := make(chan struct{}, 4)
+			p := &Player{log: zerolog.Nop(), volume: 100, status: make(chan playback.PlayerStatus, 16),
+				otherInput: func(context.Context) (string, error) {
+					read <- struct{}{}
+					return input, nil
+				}}
+			// The WiiM's leftover reports: no buffer levels, an elapsed time that moves.
+			leftover := func(el uint32) {
+				p.handleStat(&Stat{Event: "STMt", OutputFullness: 1, BufferFullness: 0xFFFFFFFF, ElapsedMS: el})
+			}
+			leftover(1000)
+			leftover(2000)
+			select {
+			case <-read:
+			case <-time.After(time.Second):
+				t.Fatal("the input was not read")
+			}
+			for _, st := range drainStatus(p) {
+				if st.State == playback.StatePlaying {
+					t.Fatalf("reported playing before the input was known: %+v", st)
+				}
+			}
+			waitFor := func(what string, ok func(playback.PlayerStatus) bool) {
+				t.Helper()
+				deadline := time.Now().Add(time.Second)
+				for time.Now().Before(deadline) {
+					leftover(3000)
+					for _, st := range drainStatus(p) {
+						if ok(st) {
+							return
+						}
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+				t.Fatalf("no status: %s", what)
+			}
+			if input == "" {
+				waitFor("playing", func(st playback.PlayerStatus) bool { return st.State == playback.StatePlaying })
+			} else {
+				waitFor("detached", func(st playback.PlayerStatus) bool { return st.Detached })
+			}
+		})
+	}
+}
+
+// A failed reading of a leftover player's input, started by a report or by the
+// watchInput ticker, is retried every inputEvery, not on each of the reports that come
+// about once a second.
+func TestLeftoverInputReadBacksOff(t *testing.T) {
+	read := make(chan struct{}, 16)
+	p := &Player{log: zerolog.Nop(), volume: 100, status: make(chan playback.PlayerStatus, 16),
+		otherInput: func(context.Context) (string, error) {
+			read <- struct{}{}
+			return "", errors.New("unreachable")
+		}}
+	leftover := func(el uint32) {
+		p.handleStat(&Stat{Event: "STMt", OutputFullness: 1, BufferFullness: 0xFFFFFFFF, ElapsedMS: el})
+	}
+	waitRead := func() {
+		t.Helper()
+		select {
+		case <-read:
+		case <-time.After(time.Second):
+			t.Fatal("the input was not read")
+		}
+	}
+	leftover(1000)
+	leftover(2000)
+	waitRead()
+	// idle lets a failed reading finish, so inputBusy does not hold back a new one.
+	idle := func() {
+		deadline := time.Now().Add(time.Second)
+		for {
+			p.mu.Lock()
+			busy := p.inputBusy
+			p.mu.Unlock()
+			if !busy || time.Now().After(deadline) {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	reports := func(from uint32) {
+		t.Helper()
+		for el := from; el < from+5000; el += 1000 {
+			idle()
+			leftover(el)
+		}
+		select {
+		case <-read:
+			t.Fatal("a failed reading retried on the next report")
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	reports(3000)
+	p.mu.Lock()
+	p.inputTried = time.Now().Add(-inputEvery)
+	p.mu.Unlock()
+	leftover(8000)
+	waitRead()
+
+	// A reading of the ticker's counts too.
+	idle()
+	p.mu.Lock()
+	p.inputTried = time.Now().Add(-inputEvery)
+	p.mu.Unlock()
+	p.checkInput()
+	waitRead()
+	reports(9000)
+}
+
+func drainStatus(p *Player) []playback.PlayerStatus {
+	var out []playback.PlayerStatus
+	for len(p.status) > 0 {
+		out = append(out, <-p.status)
+	}
+	return out
+}

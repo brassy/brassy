@@ -38,7 +38,8 @@
 
 ## Non-goals (for now)
 
-- Streaming services (Spotify, TIDAL, Qobuz). The WiiM already handles these natively.
+- Streaming Spotify, TIDAL or Qobuz audio to musicd's players. The WiiM plays them natively; the
+  desktop app controls Spotify and can run Spotify's own Soloist receiver.
 - Internet radio, podcasts and a plugin ecosystem.
 - DSP and room correction. Leave that to the device.
 - Windows support. It will probably work, but it isn't tested.

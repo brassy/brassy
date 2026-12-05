@@ -135,7 +135,7 @@ func TestForeignOriginIsRefused(t *testing.T) {
 	pu := newProxy(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached.Store(true) }), testUI)
 	for _, origin := range []string{"http://evil.example", "http://localhost:8080", "https://localhost:47800", "null"} {
 		for _, method := range []string{http.MethodGet, http.MethodPost} {
-			for _, path := range []string{"/", "/api/v1/queue"} {
+			for _, path := range []string{"/", "/api/v1/queue", "/desktop/spotify/state"} {
 				resp := do(t, pu, method, path, map[string]string{"Origin": origin})
 				if resp.status != http.StatusForbidden {
 					t.Errorf("%s %s from %s: status %d, want 403", method, path, origin, resp.status)

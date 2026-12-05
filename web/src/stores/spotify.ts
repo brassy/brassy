@@ -1,0 +1,411 @@
+import { defineStore } from 'pinia';
+import { computed, ref, shallowRef } from 'vue';
+import { api } from '@/api/client';
+import type { SoloistFormat, SoloistSnapshot, SpotifyRepeat, SpotifyState } from '@/api/types';
+import { desktopPlayerId } from '@/lib/desktop';
+
+/** What the page shows as playing: the account's playback, or else the Soloist's. */
+export type SpotifyNowPlaying = {
+  source: 'account' | 'soloist';
+  deviceName: string;
+  playing: boolean;
+  track: {
+    uri: string;
+    name: string;
+    artists: string[];
+    album: string;
+    coverUrl: string;
+    durationMs: number;
+    /** The item on open.spotify.com, or '' when the URI names none. */
+    url: string;
+  } | null;
+  positionMs: number;
+  /** 0 to 100, or null when the device doesn't say or can't set it. */
+  volume: number | null;
+  shuffle: boolean;
+  repeat: SpotifyRepeat;
+  /** Whether the device takes no commands from the app (a car, a receive-only TV). */
+  restricted: boolean;
+  /** The Soloist's stream format, when known; the account's playback has none. */
+  format?: SoloistFormat | null;
+};
+
+/** What a watch needs: the page's full detail, or only the player bar's playback. */
+export type SpotifyWatchMode = 'page' | 'background';
+
+const openTypes = new Set(['track', 'episode', 'album', 'artist', 'playlist', 'show']);
+
+/** The open.spotify.com page of a "spotify:<type>:<id>" URI, or '' for any other URI. */
+export function spotifyUrl(uri: string): string {
+  const [scheme, type, id, ...rest] = uri.split(':');
+  if (scheme !== 'spotify' || !openTypes.has(type!) || !id || rest.length) return '';
+  if (!/^[A-Za-z0-9]+$/.test(id)) return '';
+  return `https://open.spotify.com/${type}/${id}`;
+}
+
+function fromSoloist(s: SoloistSnapshot, deviceName: string): SpotifyNowPlaying {
+  const t = s.track;
+  return {
+    source: 'soloist',
+    deviceName: s.deviceName || deviceName,
+    playing: s.playing,
+    track: t ? { ...t, artists: t.artists ?? [], url: spotifyUrl(t.uri) } : null,
+    positionMs: s.positionMs,
+    volume: s.volume,
+    shuffle: s.shuffle,
+    repeat: s.repeatTrack ? 'track' : s.repeatContext ? 'context' : 'off',
+    restricted: false,
+    format: s.format ?? null,
+  };
+}
+
+const pollMs = 1000;
+const tickMs = 250;
+/** For burstMs after a command the page polls every tick, so its effect shows sooner. */
+const burstMs = 4000;
+/** How long a transfer shows as done without the app confirming it. */
+const transferMs = 10_000;
+
+/** A transfer the page shows as done until the account's playback reports it. */
+type PendingTransfer = {
+  id: string;
+  name: string;
+  volume: number | null;
+  soloist: boolean;
+  until: number;
+};
+
+/**
+ * The desktop app's Spotify state, polled from its proxy while the app's player bar or the Spotify
+ * page is watching and the window is visible. Outside the app it never polls.
+ */
+export const useSpotifyStore = defineStore('spotify', () => {
+  const state = ref<SpotifyState | null>(null);
+  /** Why the last poll failed, or ''. */
+  const error = ref('');
+  const now = ref(Date.now());
+  /** The position the page counts on from, and when it was taken. */
+  const anchor = ref({ positionMs: 0, at: 0 });
+
+  const soloist = computed(() => state.value?.soloist ?? null);
+  const account = computed(() => state.value?.account ?? null);
+  const player = computed(() => state.value?.player ?? null);
+  const pending = shallowRef<PendingTransfer | null>(null);
+  /**
+   * The account's last position above 0, for a paused Soloist that reports 0. Right after a
+   * transfer the Web API may report no playback, or 0, before it catches up. Dropped once the
+   * Soloist plays or reports a position of its own.
+   */
+  const accountPosition = shallowRef<{ uri: string; positionMs: number } | null>(null);
+  /**
+   * The account's devices, with the one the playback is on marked active: a pending transfer's
+   * target, or the playback's device. The device list is fetched less often than the playback,
+   * so its own flags lag behind it.
+   */
+  const devices = computed(() => {
+    const list = state.value?.devices ?? [];
+    const on = pending.value?.id ?? state.value?.player?.device?.id;
+    return on ? list.map((d) => ({ ...d, active: d.id === on })) : list;
+  });
+
+  /** Whether the connected account's device list hasn't been fetched yet. */
+  const devicesLoading = computed(
+    () => !!state.value?.account.connected && state.value.devices === null,
+  );
+
+  /**
+   * Whether the page follows the Soloist rather than the account's playback: without an
+   * account, or while the account plays on the Soloist. Soloist pushes its changes as they
+   * happen, while the account's playback is only as fresh as the app's last Web API poll.
+   */
+  const followSoloist = computed(() => {
+    const s = state.value;
+    if (!s) return false;
+    if (!s.account.connected) return true;
+    const snap = s.soloist.snapshot;
+    if (!snap?.active || !snap.track) return false;
+    // Moving away from the Soloist: it stays active until Spotify takes the playback away.
+    if (pending.value && !pending.value.soloist) return false;
+    // Right after a transfer to the Soloist the Web API may not say so yet.
+    const on = s.player?.device?.name;
+    return !on || on === snap.deviceName;
+  });
+
+  const nowPlaying = computed<SpotifyNowPlaying | null>(() => {
+    const s = state.value;
+    if (!s) return null;
+    if (!followSoloist.value) {
+      const p = s.player;
+      if (!p) return null;
+      const t = pending.value;
+      return {
+        source: 'account',
+        deviceName: t ? t.name : (p.device?.name ?? ''),
+        playing: p.playing,
+        track: p.track
+          ? {
+              ...p.track,
+              artists: p.track.artists ?? [],
+              url: p.track.url || spotifyUrl(p.track.uri),
+            }
+          : null,
+        positionMs: p.positionMs,
+        volume: t ? t.volume : (p.device?.volume ?? null),
+        shuffle: p.shuffle,
+        repeat: p.repeat,
+        // A transfer only goes to a device that takes commands.
+        restricted: !t && !!p.device?.restricted,
+      };
+    }
+    const snap = s.soloist.snapshot;
+    if (!snap?.track) return null;
+    const np = fromSoloist(snap, s.soloist.deviceName);
+    // A restarted Soloist restores the paused track at 0 and learns its position only once it
+    // plays; until then the account's last position for the same track stands in.
+    const known = accountPosition.value;
+    if (!np.playing && np.positionMs === 0 && known?.uri === np.track!.uri) {
+      np.positionMs = known.positionMs;
+    }
+    return np;
+  });
+
+  /** The Soloist's queued tracks, when the page follows it; the account's come from the app's API. */
+  const upcoming = computed<NonNullable<SpotifyNowPlaying['track']>[]>(() => {
+    if (!followSoloist.value) return [];
+    return (state.value?.soloist.snapshot?.upcoming ?? []).map((t) => ({
+      ...t,
+      artists: t.artists ?? [],
+      url: spotifyUrl(t.uri),
+    }));
+  });
+
+  /** The position counted on from the last one reported while playing, up to the duration. */
+  const positionMs = computed(() => {
+    const np = nowPlaying.value;
+    if (!np) return 0;
+    const elapsed = np.playing ? Math.max(0, now.value - anchor.value.at) : 0;
+    const pos = anchor.value.positionMs + elapsed;
+    const d = np.track?.durationMs ?? 0;
+    return d > 0 ? Math.min(pos, d) : pos;
+  });
+
+  function setState(next: SpotifyState) {
+    const prev = nowPlaying.value;
+    const snap = next.soloist.snapshot;
+    const p = next.player;
+    if (snap?.playing || snap?.positionMs) accountPosition.value = null;
+    else if (p?.track && p.positionMs > 0) {
+      accountPosition.value = { uri: p.track.uri, positionMs: p.positionMs };
+    }
+    state.value = next;
+    const t = pending.value;
+    if (
+      t &&
+      (next.player?.device?.id === t.id || !next.account.connected || Date.now() > t.until)
+    ) {
+      pending.value = null;
+    }
+    const np = nowPlaying.value;
+    // The account's position is as old as the app's last Web API poll, so a repeat of it is
+    // not a fresh reading: keep counting from the first.
+    const same =
+      prev &&
+      np &&
+      prev.source === np.source &&
+      prev.track?.uri === np.track?.uri &&
+      prev.playing === np.playing &&
+      prev.positionMs === np.positionMs;
+    if (!same) anchor.value = { positionMs: np?.positionMs ?? 0, at: Date.now() };
+  }
+
+  let inFlight = false;
+  /** A page began watching while a poll was out, which asked for the background's detail only. */
+  let pollAgain = false;
+  /** When the last poll started, and until when the page polls every tick. */
+  let polledAt = 0;
+  let burstUntil = 0;
+  async function refresh() {
+    if (inFlight) return;
+    inFlight = true;
+    polledAt = Date.now();
+    try {
+      setState(await api.spotifyState(watchers.includes('page') ? 'page' : 'background'));
+      error.value = '';
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : String(e);
+    } finally {
+      inFlight = false;
+      if (pollAgain) {
+        pollAgain = false;
+        void refresh();
+      }
+    }
+  }
+
+  /** Who wants the state: a page that shows it, or the app's player bar. One entry per watch. */
+  const watchers: SpotifyWatchMode[] = [];
+  let tick: ReturnType<typeof setInterval> | undefined;
+
+  /** Moves the clock on, and polls when due: each second, or each tick after a command. */
+  function onTick() {
+    const t = Date.now();
+    now.value = t;
+    if (t - polledAt >= (t < burstUntil ? tickMs : pollMs)) void refresh();
+  }
+
+  function schedule() {
+    const run = watchers.length > 0 && document.visibilityState === 'visible';
+    if (run && !tick) {
+      void refresh();
+      tick = setInterval(onTick, tickMs);
+    } else if (!run && tick) {
+      clearInterval(tick);
+      tick = undefined;
+    }
+  }
+
+  /**
+   * Polls while the window is visible, until the returned function is called. Polling lasts
+   * while any watch does; the app's service polls Spotify fully while any of them is a 'page'
+   * and slowly otherwise. Does nothing outside the desktop app.
+   */
+  function watch(mode: SpotifyWatchMode): () => void {
+    if (!desktopPlayerId()) return () => {};
+    if (!watchers.length) document.addEventListener('visibilitychange', schedule);
+    const polling = !!tick;
+    watchers.push(mode);
+    schedule();
+    // The poll already running may be the background's; the page wants its own at once.
+    if (mode === 'page' && polling) {
+      if (inFlight) pollAgain = true;
+      else void refresh();
+    }
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      watchers.splice(watchers.indexOf(mode), 1);
+      if (!watchers.length) document.removeEventListener('visibilitychange', schedule);
+      schedule();
+    };
+  }
+
+  /** Runs a command, then polls at once and often for a moment, so the page shows its effect. */
+  async function send(run: () => Promise<void>) {
+    try {
+      await run();
+    } finally {
+      burstUntil = Date.now() + burstMs;
+      void refresh();
+    }
+  }
+
+  // Each control goes to the playback the page shows: the Soloist's, or else the account's.
+  const viaAccount = () => !followSoloist.value;
+
+  const play = () =>
+    send(() =>
+      viaAccount()
+        ? api.spotifyPlayer({ action: 'play' })
+        : api.spotifySoloist({ command: 'play' }),
+    );
+  const pause = () =>
+    send(() =>
+      viaAccount()
+        ? api.spotifyPlayer({ action: 'pause' })
+        : api.spotifySoloist({ command: 'pause' }),
+    );
+  const next = () =>
+    send(() =>
+      viaAccount()
+        ? api.spotifyPlayer({ action: 'next' })
+        : api.spotifySoloist({ command: 'skip_next' }),
+    );
+  const previous = () =>
+    send(() =>
+      viaAccount()
+        ? api.spotifyPlayer({ action: 'previous' })
+        : api.spotifySoloist({ command: 'skip_prev' }),
+    );
+  const seek = (ms: number) =>
+    send(() => {
+      const positionMs = Math.max(0, Math.round(ms));
+      return viaAccount()
+        ? api.spotifyPlayer({ action: 'seek', positionMs })
+        : api.spotifySoloist({ command: 'seek', positionMs });
+    });
+  const setVolume = (v: number) =>
+    send(() => {
+      const volume = Math.min(100, Math.max(0, Math.round(v)));
+      return viaAccount()
+        ? api.spotifyPlayer({ action: 'volume', volume })
+        : api.spotifySoloist({ command: 'set_volume', volume });
+    });
+  const setShuffle = (enabled: boolean) =>
+    send(() =>
+      viaAccount()
+        ? api.spotifyPlayer({ action: 'shuffle', enabled })
+        : api.spotifySoloist({ command: 'set_shuffle', enabled }),
+    );
+  const setRepeat = (mode: SpotifyRepeat) =>
+    send(async () => {
+      if (viaAccount()) return api.spotifyPlayer({ action: 'repeat', mode });
+      // Soloist has a switch for each; how the two combine is undocumented, so repeating the
+      // track leaves the context switch as it is.
+      if (mode === 'track') {
+        return api.spotifySoloist({ command: 'set_repeat_track', enabled: true });
+      }
+      await api.spotifySoloist({ command: 'set_repeat_track', enabled: false });
+      await api.spotifySoloist({ command: 'set_repeat_context', enabled: mode === 'context' });
+    });
+  /**
+   * Moves the account's playback to a device, playing there with play; without, Spotify keeps
+   * its state, which in practice pauses a moved playback. The page shows it there at once, until
+   * the account's playback reports it or the transfer fails.
+   */
+  async function transfer(deviceId: string, play = true) {
+    const d = state.value?.devices?.find((x) => x.id === deviceId);
+    const t: PendingTransfer | null = d
+      ? {
+          id: d.id,
+          name: d.name,
+          volume: d.volume,
+          soloist: d.soloist,
+          until: Date.now() + transferMs,
+        }
+      : null;
+    pending.value = t;
+    try {
+      await send(() => api.spotifyTransfer(deviceId, play));
+    } catch (e) {
+      if (pending.value === t) pending.value = null;
+      throw e;
+    }
+  }
+
+  return {
+    state,
+    error,
+    now,
+    soloist,
+    account,
+    player,
+    devices,
+    devicesLoading,
+    nowPlaying,
+    followSoloist,
+    upcoming,
+    positionMs,
+    refresh,
+    watch,
+    play,
+    pause,
+    next,
+    previous,
+    seek,
+    setVolume,
+    setShuffle,
+    setRepeat,
+    transfer,
+  };
+});

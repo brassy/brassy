@@ -2,8 +2,14 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { desktopNavigate } from '@/lib/desktop';
 import { useAuthStore } from '@/stores/auth';
 import SettingsView from './SettingsView.vue';
+
+vi.mock('@/lib/desktop', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/desktop')>()),
+  desktopNavigate: vi.fn(),
+}));
 
 const roots = [
   { id: 1, path: '/path/to/music', name: 'music', enabled: true, available: true },
@@ -26,8 +32,14 @@ function respond(status: number, body: unknown) {
   return Promise.resolve(new Response(JSON.stringify(body), { status }));
 }
 
-function setup(admin: boolean, patch?: () => Promise<Response>, current: object = settings) {
+function setup(
+  admin: boolean,
+  patch?: () => Promise<Response>,
+  current: object = settings,
+  desktop?: (url: string, init?: RequestInit) => Promise<Response>,
+) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url.startsWith('/desktop/')) return desktop ? desktop(url, init) : respond(404, {});
     if (init?.method === 'PATCH') return patch ? patch() : respond(200, roots[0]);
     if (url.startsWith('/api/v1/settings')) return respond(200, current);
     if (url.startsWith('/api/v1/library/stats'))
@@ -177,5 +189,235 @@ describe('SettingsView About', () => {
     const about = wrapper.findAll('section').find((s) => s.text().startsWith('About'))!;
     expect(about.text()).toContain('Server versionv1.2.0 (abc1234)');
     expect(about.text()).toContain('Desktop app versionv1.3.0 (def5678)');
+  });
+});
+
+describe('SettingsView Spotify', () => {
+  const spotify = {
+    soloist: {
+      mode: 'off',
+      path: '',
+      hasApiKey: false,
+      deviceName: 'Test Mac',
+      addr: '',
+      launchSupported: true,
+    },
+    account: { clientId: '' },
+  };
+  const account = {
+    configured: true,
+    connected: false,
+    user: '',
+    error: '',
+    redirectUri: 'http://127.0.0.1:8321/desktop/spotify/callback',
+  };
+
+  function desktopSetup(
+    saved: object = spotify,
+    acc: object = account,
+    extra?: (url: string, init?: RequestInit) => Promise<Response> | undefined,
+  ) {
+    const meta = document.createElement('meta');
+    meta.name = 'musicd-desktop-player';
+    meta.content = 'slimproto:00:00:00:00:00:00';
+    document.head.append(meta);
+    return setup(true, undefined, settings, (url, init) => {
+      const r = extra?.(url, init);
+      if (r) return r;
+      if (url === '/desktop/spotify/settings') return respond(200, saved);
+      if (url === '/desktop/spotify/state') return respond(200, { account: acc });
+      return respond(404, {});
+    });
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.head.querySelectorAll('meta[name="musicd-desktop-player"]').forEach((m) => m.remove());
+    window.history.replaceState(null, '', '/');
+    vi.mocked(desktopNavigate).mockClear();
+  });
+
+  it('is hidden outside the desktop app', async () => {
+    const { wrapper, fetchMock } = setup(true);
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Spotify');
+    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/desktop/'))).toBe(false);
+  });
+
+  it('shows the fields of the chosen mode and never the key', async () => {
+    const { wrapper } = desktopSetup({
+      ...spotify,
+      soloist: { ...spotify.soloist, mode: 'launch', path: '/path/to/soloist', hasApiKey: true },
+    });
+    await flushPromises();
+    expect(wrapper.get('[aria-label="Soloist binary path"]').element).toHaveProperty(
+      'value',
+      '/path/to/soloist',
+    );
+    const key = wrapper.get<HTMLInputElement>('[aria-label="Soloist API key"]');
+    expect(key.element.value).toBe('');
+    expect(key.attributes('placeholder')).toContain('Saved');
+    expect(wrapper.find('[aria-label="Soloist address"]').exists()).toBe(false);
+
+    await wrapper.get('input[value="connect"]').setValue();
+    expect(wrapper.find('[aria-label="Soloist address"]').exists()).toBe(true);
+    expect(wrapper.find('[aria-label="Soloist binary path"]').exists()).toBe(false);
+    await wrapper.get('input[value="off"]').setValue();
+    expect(wrapper.find('[aria-label="Soloist address"]').exists()).toBe(false);
+    expect(wrapper.find('[aria-label="Soloist API key"]').exists()).toBe(false);
+  });
+
+  it('says Soloist plays at the quality picked in the Spotify app', async () => {
+    const { wrapper } = desktopSetup(spotify);
+    await flushPromises();
+    expect(wrapper.text()).toContain(
+      'Soloist plays at the quality picked for it in the Spotify app',
+    );
+  });
+
+  it('sends the key only when one is typed', async () => {
+    const saved = {
+      ...spotify,
+      soloist: { ...spotify.soloist, mode: 'launch', path: '/path/to/soloist', hasApiKey: true },
+    };
+    const { wrapper, fetchMock } = desktopSetup(saved, account, (_url, init) =>
+      init?.method === 'PUT' ? respond(200, saved) : undefined,
+    );
+    await flushPromises();
+    const form = wrapper.findAll('form').find((f) => f.text().includes('Save Soloist'))!;
+    await form.trigger('submit');
+    await flushPromises();
+    const puts = () =>
+      fetchMock.mock.calls
+        .filter(([, init]) => init?.method === 'PUT')
+        .map(([, init]) => JSON.parse(init?.body as string));
+    expect(puts()[0].soloist).not.toHaveProperty('apiKey');
+
+    await wrapper.get('[aria-label="Soloist API key"]').setValue('<soloist-api-key>');
+    await form.trigger('submit');
+    await flushPromises();
+    expect(puts()[1].soloist.apiKey).toBe('<soloist-api-key>');
+  });
+
+  it('warns when the address is not on this Mac', async () => {
+    const { wrapper } = desktopSetup({
+      ...spotify,
+      soloist: { ...spotify.soloist, mode: 'connect', addr: '127.0.0.1:9000' },
+    });
+    await flushPromises();
+    const addr = wrapper.get('[aria-label="Soloist address"]');
+    expect(wrapper.text()).not.toContain('no password');
+    for (const local of ['localhost:9000', '[::1]:9000', '127.0.0.1']) {
+      await addr.setValue(local);
+      expect(wrapper.text()).not.toContain('no password');
+    }
+    await addr.setValue('192.168.1.10:9000');
+    expect(wrapper.text()).toContain('no password');
+  });
+
+  it('shows the redirect URI to register', async () => {
+    const { wrapper } = desktopSetup();
+    await flushPromises();
+    expect(wrapper.text()).toContain('http://127.0.0.1:8321/desktop/spotify/callback');
+  });
+
+  it('connects by going to the URL the app returns', async () => {
+    const { wrapper } = desktopSetup(spotify, account, (url, init) =>
+      url === '/desktop/spotify/authorize' && init?.method === 'POST'
+        ? respond(200, { url: 'https://accounts.spotify.com/authorize?state=abc' })
+        : undefined,
+    );
+    await flushPromises();
+    await wrapper.get('[aria-label="Connect Spotify account"]').trigger('click');
+    await flushPromises();
+    expect(desktopNavigate).toHaveBeenCalledWith(
+      'https://accounts.spotify.com/authorize?state=abc',
+    );
+  });
+
+  it('shows a failed sign-in from the redirect', async () => {
+    window.history.replaceState(null, '', '/settings?spotify_error=access_denied#spotify');
+    const { wrapper } = desktopSetup();
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain('did not get your permission');
+  });
+
+  it('scrolls to the Spotify section only when the URL names it', async () => {
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+    try {
+      const plain = desktopSetup();
+      await flushPromises();
+      expect(scroll).not.toHaveBeenCalled();
+      plain.wrapper.unmount();
+
+      window.history.replaceState(null, '', '/settings#spotify');
+      desktopSetup();
+      await flushPromises();
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll.mock.contexts[0]).toHaveProperty('id', 'spotify');
+    } finally {
+      scroll.mockRestore();
+    }
+  });
+
+  it('follows a connected account: its name, then a dropped token', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const reads = [
+        { ...account, connected: true, user: '' },
+        { ...account, connected: true, user: 'tester' },
+        account,
+      ];
+      let read = 0;
+      const { wrapper, fetchMock } = desktopSetup(spotify, account, (url) =>
+        url === '/desktop/spotify/state'
+          ? respond(200, { account: reads[Math.min(read++, reads.length - 1)] })
+          : undefined,
+      );
+      await flushPromises();
+      expect(wrapper.text()).toContain('Connected');
+      expect(wrapper.text()).not.toContain('Connected as');
+
+      vi.advanceTimersByTime(5000);
+      await flushPromises();
+      expect(wrapper.text()).toContain('Connected as tester');
+
+      vi.advanceTimersByTime(5000);
+      await flushPromises();
+      expect(wrapper.find('[aria-label="Connect Spotify account"]').exists()).toBe(true);
+
+      // A disconnected account is not read again.
+      const before = fetchMock.mock.calls.length;
+      vi.advanceTimersByTime(15000);
+      await flushPromises();
+      expect(fetchMock.mock.calls.length).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('disconnects with a JSON request, as the app requires', async () => {
+    const { wrapper, fetchMock } = desktopSetup(
+      spotify,
+      { ...account, connected: true, user: 'tester' },
+      (url, init) =>
+        url === '/desktop/spotify/account' && init?.method === 'DELETE'
+          ? Promise.resolve(
+              new Response(null, {
+                status:
+                  new Headers(init.headers).get('Content-Type') === 'application/json' ? 204 : 415,
+              }),
+            )
+          : undefined,
+    );
+    await flushPromises();
+    expect(wrapper.text()).toContain('Connected as tester');
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Disconnect')!
+      .trigger('click');
+    await flushPromises();
+    const call = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE')!;
+    expect(new Headers(call[1]?.headers).get('Content-Type')).toBe('application/json');
   });
 });

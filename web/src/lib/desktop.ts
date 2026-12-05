@@ -19,3 +19,11 @@ export function desktopVersion(): string | null {
     ?.content.trim();
   return v || null;
 }
+
+/**
+ * Loads a page in the app's window, such as Spotify's consent page. The sign-in comes back to the
+ * app's proxy, which sends the window on to Settings.
+ */
+export function desktopNavigate(url: string) {
+  window.location.assign(url);
+}

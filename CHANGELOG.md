@@ -23,15 +23,52 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   find musicd, or the saved server doesn't answer, its window says so, keeps trying and takes a
   server address. Settings → About shows the app's version beside the server's. It plays FLAC,
   WAV, AIFF, MP3, Ogg Vorbis, AAC and ALAC.
+- The desktop app can run Spotify Soloist, Spotify's Connect receiver, so this Mac shows up in the
+  Spotify app as a speaker, or connect to a Soloist running elsewhere. Soloist is installed
+  separately.
+- The desktop app can connect your Spotify account, with the client ID of your own Spotify
+  developer app.
+- In the desktop app, a Spotify page shows what plays on your Spotify account and on Soloist. The
+  controls are in the player bar.
+- In the desktop app, the Devices page lists your Spotify Connect devices, such as the WiiM, below
+  musicd's players, and moves Spotify's playback between them. The Soloist's state shows on its
+  device row.
+- In the desktop app, the player bar shows and controls Spotify while it plays, on any page.
+- In the desktop app, the queue page shows what plays next on Spotify while the player bar shows
+  Spotify.
+- In the desktop app, the output picker also lists your Spotify Connect devices. It marks one
+  choice, which the player bar controls: picking a musicd player shows musicd in the bar, and
+  picking a Spotify device moves Spotify's playback there, playing or paused as it was, and shows
+  Spotify. While it shows Spotify, musicd's player says that musicd plays there.
+- In the desktop app, starting musicd while the player bar shows Spotify says which player it
+  plays on.
+- In the desktop app, the player bar shows the quality of what plays on a Soloist the app runs,
+  such as `FLAC 44.1` or `OGG 160k`, from Soloist's log.
+- In the desktop app, the Devices page and Spotify settings say that each device's audio
+  quality, Lossless included, is set in the Spotify app; Spotify's APIs offer no way to set it.
 - M4A files (AAC and ALAC) play and seek on Squeezebox-protocol players that support them, such
   as a WiiM in Squeezelite mode, also when the file keeps its index after the audio.
 
 ### Changed
 
 - Album cards highlight on mouse hover, like artist, folder and track rows.
+- Players and Spotify Connect devices show an icon for their kind (computer, phone, speaker,
+  streamer and so on) in the Devices page and the output picker. For musicd's own players the
+  kind is guessed from the name, model and manufacturer.
+- The desktop app seals the Spotify sign-in and the Soloist API key in `spotify.json` with a key
+  tied to this Mac, so a copy of the file doesn't reveal them. After moving to another Mac,
+  connect Spotify and enter the API key again.
 
 ### Fixed
 
+- On a WiiM's Squeezelite side, musicd notices when Spotify Connect or another input takes the
+  WiiM, and lets go of it as it does on the UPnP side. It used to show its track still playing,
+  silently, until the end of the track, and starting it again on the WiiM did nothing. A WiiM
+  whose Squeezelite client reconnects while Spotify plays on it is no longer taken back from
+  Spotify.
+- In the desktop app, starting musicd pauses Spotify (moving musicd's playback to another player
+  included), and playing Spotify from the player bar, or moving playing Spotify in the output
+  picker, pauses musicd, so the two no longer play at once.
 - A player that was paused when musicd stopped no longer starts playing when it reconnects. A
   WiiM reports playing after a restart even when it had been paused.
 - After a musicd restart, the player bar no longer switches to a WiiM's UPnP side, showing its
@@ -55,6 +92,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   for players that don't read the file's header themselves. A WiiM skipped them after a second.
   The stream also stops before tags stored after the audio, which played as a burst of noise at
   the end of an AIFF track after a seek.
+- The desktop app no longer puts the Soloist API key on Soloist's command line, where other users
+  of the Mac could see it; it hands it over with Soloist's `setup-api-key`, so Soloist 2.0.0.1 or
+  newer is needed.
 
 ## [0.12.0] - 2026-12-02
 

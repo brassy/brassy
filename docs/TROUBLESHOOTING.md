@@ -105,6 +105,20 @@ finds nothing and players can't be reached, even though the web UI works on `loc
 - Use `http://`, not `https://`, unless musicd is behind a reverse proxy with TLS. Some apps need
   "allow insecure connections" or similar switched on for plain HTTP.
 
+## Spotify Soloist in the desktop app
+
+- **The build has expired:** Soloist builds stop working 90 days after they are built, and the app
+  then stops running it. Download a new build and save the app's Spotify settings again, which
+  starts it.
+- **Soloist isn't answering:** for a Soloist you run yourself, check that it was started with
+  `--ws <address>:<port>`, that the app has the same address, and that a firewall lets the port
+  through. A Soloist on another host has to listen on an address this Mac can reach, not
+  `127.0.0.1`.
+- **Not installed:** the binary path is empty, wrong or not executable. The app looks for it again
+  every so often, so a binary installed later is found without other changes.
+- **Not paired:** Soloist runs, but no Spotify account uses it yet. Pick it from the list of
+  devices in the Spotify app.
+
 ## Logins
 
 A lost admin password, a lost setup code and turning logins off again are covered in

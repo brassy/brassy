@@ -15,6 +15,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/tallica/music-server/internal/playback"
+	"github.com/tallica/music-server/internal/player/linkplay"
 )
 
 // IDPrefix prefixes the device id of Slimproto players, followed by the MAC address.
@@ -30,6 +31,12 @@ var (
 	// until the player acknowledges it, startRetry after it was last sent.
 	startRetry    = 2 * time.Second
 	startAttempts = 15
+	// A WiiM's input mode is read every inputEvery while it has a stream of ours, from
+	// inputGrace after the stream was sent: switching from another input to ours takes the
+	// WiiM a few seconds, during which it still reports the other one.
+	inputEvery   = 5 * time.Second
+	inputGrace   = 10 * time.Second
+	inputTimeout = 3 * time.Second
 )
 
 // track is a stream the player has been told to play.
@@ -91,6 +98,17 @@ type Player struct {
 	sentAt   time.Time // when pending was last sent
 	lastErr  error
 
+	// otherInput reads the name of the other input that owns the player, such as
+	// Spotify Connect, or "" for none; nil for a player that can't tell. otherSource is
+	// the last reading, and sentAt's stream is the one it applies to.
+	otherInput  func(ctx context.Context) (string, error)
+	otherSource string
+	// inputChecked is set once a reading succeeded on this connection, and inputBusy
+	// while one is out. inputTried is when the last reading started, so leftover
+	// playback retries a failing one every inputEvery, not on every report.
+	inputChecked, inputBusy bool
+	inputTried              time.Time
+
 	status chan playback.PlayerStatus
 	done   chan struct{}
 	closed bool
@@ -102,11 +120,25 @@ func newPlayer(conn net.Conn, h *Hello, name string, log zerolog.Logger) *Player
 		addr = ap.Addr().Unmap()
 	}
 	id := IDPrefix + strings.ToLower(h.MAC.String())
-	return &Player{
+	p := &Player{
 		id: id, name: name, addr: addr, hello: h, conn: conn, volume: 100, stopped: true,
 		log:    log.With().Str("device", id).Logger(),
 		status: make(chan playback.PlayerStatus, 32), done: make(chan struct{}),
 	}
+	// The Squeezelite client built into a WiiM keeps reporting our stream as playing
+	// after Spotify Connect or another input takes the WiiM, though nothing of it is
+	// heard. Only the WiiM's own API tells.
+	if linkplay.Matches(h.Capabilities["Model"], h.Model()) && addr.IsValid() {
+		lp := linkplay.New(addr.String())
+		p.otherInput = func(ctx context.Context) (string, error) {
+			st, err := lp.PlayerStatus(ctx)
+			if err != nil {
+				return "", err
+			}
+			return st.OtherSource(), nil
+		}
+	}
+	return p
 }
 
 func (p *Player) ID() string { return p.id }
@@ -277,6 +309,7 @@ func (p *Player) start(item playback.StreamItem, offset time.Duration, autoplay 
 	p.elapsed = 0
 	p.pending, p.attempts, p.sentAt = f, 1, time.Now()
 	p.lastErr = nil
+	p.otherSource = ""
 	p.mu.Unlock()
 	if err := p.send("strm", strm(cmdStop, '0', 'f', 0, netip.AddrPort{}, "")); err != nil {
 		return err
@@ -408,9 +441,14 @@ func (p *Player) SetNext(_ context.Context, item *playback.StreamItem) error {
 // clears one that is still waiting for the decoder.
 
 // sendNext sends the next track once the current one is fully decoded, so the
-// player starts it right after the current one (gapless).
+// player starts it right after the current one (gapless). While another input owns
+// the player it sends nothing, as a next stream would take the player back.
 func (p *Player) sendNext() error {
 	p.mu.Lock()
+	if p.otherSource != "" {
+		p.mu.Unlock()
+		return nil
+	}
 	if p.cont != nil && p.nextSent == nil {
 		cont, f := p.cont, p.contFrame
 		p.cont, p.contFrame = nil, nil
@@ -524,7 +562,7 @@ func (p *Player) position() time.Duration {
 
 // handleStat updates the state from a STAT report and passes it on.
 func (p *Player) handleStat(s *Stat) {
-	var sendNext bool
+	var sendNext, checkInput bool
 	p.mu.Lock()
 	switch s.Event {
 	case "STMc", "STMe", "STMh", "STMl":
@@ -569,6 +607,11 @@ func (p *Player) handleStat(s *Stat) {
 		switch {
 		case !active:
 			p.orphan, p.orphanSeen = false, false
+		case p.orphanSeen && p.otherInput != nil && (!p.inputChecked || p.otherSource != ""):
+			// A WiiM's Squeezelite client that reconnects while Spotify Connect plays
+			// on it reports playing too: not ours until its input says so, as a start
+			// of ours would take the WiiM back.
+			checkInput = !p.inputChecked && time.Since(p.inputTried) >= inputEvery
 		case p.orphanSeen:
 			// Elapsed time that moves means playing; it stands still while paused.
 			p.orphan, p.orphanPaused = true, el == p.orphanElapsed
@@ -588,6 +631,9 @@ func (p *Player) handleStat(s *Stat) {
 		}
 	}
 	p.mu.Unlock()
+	if checkInput {
+		go p.checkInput()
+	}
 	if sendNext {
 		if err := p.sendNext(); err != nil {
 			p.log.Warn().Err(err).Msg("send next track")
@@ -621,6 +667,48 @@ func (p *Player) retryStart() {
 	_ = p.send("strm", f)
 }
 
+// checkInput reads which input owns the player, while it has a stream of ours that was
+// sent at least inputGrace ago or reports playback left over from before it connected,
+// and reports a change.
+func (p *Player) checkInput() {
+	p.mu.Lock()
+	ours := p.cur != nil && !p.stopped && time.Since(p.sentAt) >= inputGrace
+	leftover := p.cur == nil && p.orphanSeen
+	due := p.otherInput != nil && !p.inputBusy && (ours || leftover)
+	sent := p.sentAt
+	if due {
+		p.inputBusy, p.inputTried = true, time.Now()
+	}
+	p.mu.Unlock()
+	if !due {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), inputTimeout)
+	defer cancel()
+	src, err := p.otherInput(ctx)
+	p.mu.Lock()
+	p.inputBusy = false
+	if err != nil {
+		p.mu.Unlock()
+		p.log.Debug().Err(err).Msg("read the input mode")
+		return
+	}
+	// A stream sent while reading is the player's again.
+	fresh := p.sentAt.Equal(sent)
+	p.inputChecked = p.inputChecked || fresh
+	changed := fresh && src != p.otherSource
+	if changed {
+		p.otherSource = src
+	}
+	p.mu.Unlock()
+	if changed {
+		if src != "" {
+			p.log.Info().Str("input", src).Msg("another input took the player")
+		}
+		p.report()
+	}
+}
+
 // report sends the current status to the session.
 func (p *Player) report() {
 	p.mu.Lock()
@@ -651,6 +739,11 @@ func (p *Player) nowPlaying() (playback.PlayerStatus, *playback.StreamItem) {
 // statusLocked builds the player's status; p.mu must be held.
 func (p *Player) statusLocked() playback.PlayerStatus {
 	st := playback.PlayerStatus{Volume: p.volume, Muted: p.muted, Err: p.lastErr, Ended: p.ended}
+	if p.otherSource != "" {
+		// Our stream is not what the player plays, whatever its reports say.
+		st.State, st.Detached = playback.StateStopped, true
+		return st
+	}
 	switch {
 	case p.cur == nil && p.orphan:
 		// Playing from before this connection; the session decides what it was.

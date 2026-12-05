@@ -78,6 +78,7 @@ dependencies:
 | `github.com/hajimehoshi/go-mp3` (through music-client) | MP3 decoding | Apache-2.0 |
 | `github.com/jfreymuth/oggvorbis` (through music-client) | Ogg Vorbis decoding | MIT |
 | `github.com/mewkiz/flac`, `github.com/mewkiz/pkg/errutil`, `github.com/mewpkg/term` (through music-client) | FLAC decoding | Unlicense |
+| `golang.org/x/oauth2` | Spotify sign-in (PKCE) and token refresh | BSD-3-Clause |
 
 Tags, UPnP (SOAP, SSDP, GENA) and the Slimproto codec are our own code, written from the
 specifications under the rules in section 1.
@@ -95,8 +96,14 @@ ffmpeg is LGPL or GPL depending on the build. We **never link or bundle it**. We
 image may include the distribution's ffmpeg package as a separate program. The Containerfiles note that ffmpeg
 keeps its own license; it is installed from the Alpine package, which carries its license terms.
 
-## 6. Trademarks
+## 6. Spotify Soloist
 
-"WiiM", "LinkPlay", "Squeezebox", "Subsonic", "DLNA" and "UPnP" are trademarks of
+Spotify Soloist is Spotify's closed-source Spotify Connect receiver, under Spotify's own terms. We
+**never bundle, download or redistribute it**. The desktop app runs a binary the user installs, as
+a separate process, or connects to one the user runs, and talks to it over its WebSocket API.
+
+## 7. Trademarks
+
+"WiiM", "LinkPlay", "Squeezebox", "Subsonic", "Spotify", "DLNA" and "UPnP" are trademarks of
 their respective owners. We use them only descriptively, to say what we are compatible with. We don't
 use them in the project name or logo.

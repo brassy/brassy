@@ -8,6 +8,7 @@ require (
 	github.com/tallica/music-client v0.0.0-20261203215043-63a3d2fdb4b5
 	github.com/tallica/music-server v0.0.0
 	github.com/wailsapp/wails/v3 v3.1.0
+	golang.org/x/oauth2 v0.38.0
 )
 
 require (

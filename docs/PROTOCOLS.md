@@ -49,7 +49,7 @@ the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
 | Browse and play from musicd's MediaServer in the WiiM Home app | Lists UPnP media servers and plays from them | Open the app's media server list, browse, play | WiiM Pro Plus with the iOS app: yes; the server is listed once it has content, browsing and art work, and the WiiM streams from musicd |
 | Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 | WiiM Pro Plus: yes, a squeezelite 1.9.9 build; connects, plays gaplessly, pauses and resumes, and applies `audg` gain; it ignores a `strm s` sent right after connecting (see [Slimproto](#observed-on-a-wiim-pro-plus-firmware-48827634)) |
 | LinkPlay HTTP API | `https://<ip>/httpapi.asp?command=getStatusEx` | `curl -k` | to verify |
-| LinkPlay `getPlayerStatus` `mode` values | 31 = Spotify Connect, 40 = line in, 43 = optical (community docs) | Switch inputs and compare | to verify |
+| LinkPlay `getPlayerStatus` `mode` values | 31 = Spotify Connect, 40 = line in, 43 = optical (community docs) | Switch inputs and compare | WiiM Pro Plus: 31 while Spotify Connect plays and while it is paused, 34 while its Squeezelite client plays musicd; the others to verify |
 
 ### Observed WiiM Pro Plus behaviour
 
@@ -439,12 +439,25 @@ answers discovery and accepts players on UDP and TCP 3483.
   (`cover_WxH.jpg` resizes); the WiiM Home app fetches them itself. If port 9090 is taken (by a
   Lyrion Music Server, for example), musicd logs a warning and players play without track info.
 - **Shutdown** closes player connections at once.
+- **Other inputs (WiiM):** the Squeezelite client of a WiiM keeps reporting our stream as playing
+  after Spotify Connect or another input takes the WiiM, and its elapsed time counts on, though
+  nothing of it is heard. For a player whose `HELO` model matches WiiM or LinkPlay, the driver
+  reads the input mode from the LinkPlay API (`getPlayerStatus`) every 5 s while it has a stream
+  of ours, from 10 s after the stream was sent, since the WiiM still reports the other input for
+  a few seconds after ours starts. A mode of another source (see `OtherSource`) makes the driver
+  report the player stopped and detached, so the session detaches, and it sends no next stream,
+  which would take the WiiM back. A start of ours ends it: the WiiM switches to Squeezelite by
+  itself when it gets one. The client also drops off and reconnects while Spotify plays, then
+  reports playing as after a restart; so a WiiM's leftover playback is reported only once its
+  input mode has been read and is not another source, and otherwise as detached. A read that
+  fails is tried again 5 s later, not on each of the client's reports.
 - **Restarts:** a player plays on from its buffer while musicd is down, but the stream it was
   fetching was cut. When it reconnects still playing (buffered output and an elapsed time that
   moves across two reports), the driver reports it playing with no URI, and the restored session
   loads its current entry again at that position (or at the persisted one, if the elapsed time
-  is more than 5 s behind it). It does so only if the session was playing when musicd stopped
-  (`session.playing`): a WiiM reports playing after it reconnects even when it had been paused.
+  is more than 5 s behind it). It does so only if the session was playing when the player went
+  away, offline or because musicd stopped (`session.playing`), and only on that return: a WiiM
+  reports playing after it reconnects even when it had been paused, or when Spotify plays on it.
   An elapsed time past the end of the entry is ignored: a WiiM left
   idle at the end of its queue can report one. The driver does not restart the player. The stream handler
   records how far each stream got (track, end offset, finished or not) for the player at that
@@ -480,6 +493,8 @@ Squeezelite, then pick the server from the list.
 | Seeking | **Works.** `strm s` with `Range: bytes=N-` from a FLAC frame boundary starts there; playback resumed 0.2 s after the command. Restarting at an offset estimated from the size landed 7 s early on a variable-bitrate FLAC, hence the exact frame search. |
 | Command line and JSON-RPC | **Needed for track info.** With the reply to discovery carrying `JSON`, the WiiM opens TCP 9090 and sends `serverstatus` before its `HELO`; unanswered, it still connects but its app does not list the server. Once answered, it calls `/jsonrpc.js` on the `JSON` port with `GET` requests that carry a body: `mixer volume <its volume>`, `power 1`, `stop` and `mixer volume ?` on connecting, then `status 0 1 tags:acdeIlKsT`, `time ?`, `playlist repeat ?` and `playlist shuffle ?` every 5 s. The WiiM Home app showed the title and artist from `playlist_loop`, and the app (not the WiiM) fetched `artwork_url` from the server. Polls run on a fixed 5 s timer and are not repeated after the WiiM's own commands or when a stream starts: after Next, the WiiM's own `getMetaInfo` changed 3.3 s and 5.1 s later, so the app shows a new track up to about 5 s late. With a queue, the WiiM also asks for `status <playlist_cur_index> 1`. Its app sends `button fwd`, `button rew`, `pause 0|1`, `time N`, `mixer volume N`, `playlist repeat 0|1|2` and `playlist shuffle 0|1`, the last two always as a pair. |
 | `audg` | **Applied.** Raising the new-style gain from 0.15 to 0.5 and back was clearly audible, independently of the WiiM's own volume. |
+| Another input takes over | **Not reported.** With Spotify Connect playing on the WiiM (LinkPlay `mode` 31), its Squeezelite client went on sending `STMt` with an elapsed time that counted on, and no `STMp`, `STMu` or anything else, though only Spotify was heard. Paused from Spotify, the WiiM stayed in mode 31, silent. |
+| Taking it back | A new `strm s` for the current entry was enough: the WiiM switched to mode 34 (Squeezelite) within 2 s and played it, also with Spotify Connect paused in mode 31. `setPlayerCmd:switchmode:wifi` beforehand, with Spotify paused, answered `OK` and changed nothing. |
 | `strm s` replay gain | Works on a WiiM Pro Plus: identical tracks tagged 12 dB apart play at different levels across gapless switches. musicd's ReplayGain uses this field rather than `audg`, since `audg` takes effect at once rather than when the next track starts. |
 
 ## 3. OpenSubsonic API, milestone M7
@@ -552,7 +567,8 @@ This API is unofficial and undocumented by the vendor, though partially document
 | `setPlayerCmd:switchmode:<source>` | Not used yet; a candidate for releasing Spotify Connect (see below) |
 
 It is used only to enrich UPnP devices that we detect as WiiM or LinkPlay (by manufacturer string or
-model name). Every call must fail gracefully.
+model name), and to read the input mode of a Slimproto player whose model matches (see
+[the driver](#the-driver-internalplayerslimproto)). Every call must fail gracefully.
 
 ### Known limitation: Spotify Connect stays connected after musicd takes the WiiM back
 
@@ -566,6 +582,85 @@ An idea to try later, **not verified**: when musicd takes the player back from a
 makes the WiiM end the Spotify Connect session. The command comes from community documentation of the
 LinkPlay API. Before adopting it, check on hardware that it releases Spotify, that it does not
 interrupt or delay our stream, and that it is harmless when the WiiM is already in network mode.
+
+## 5. Spotify Soloist (desktop app)
+
+[Soloist](https://github.com/spotify/soloist) is Spotify's own headless Spotify Connect receiver. It
+plays to the sound output of the machine it runs on and has a local WebSocket API. The desktop app
+talks to it through `desktop/internal/soloist`; musicd itself has no Spotify code. Soloist is a
+closed binary that the user installs: the app never bundles or downloads it.
+
+Everything below follows Spotify's [WebSocket
+reference](https://developer.spotify.com/documentation/soloist/reference/websocket-api) and was seen
+with Soloist 2.0.0.1 on macOS, launched by the app. What Soloist logs is undocumented, so the parts
+read from its log stay **to verify** on later releases.
+
+- **Launching:** `-n` (device name) is required. Before each launch the app runs `soloist
+  setup-api-key --data-dir <dir>` with the API key and a newline on stdin, so the key is never on
+  a command line, where other local users could see it with `ps`. The command is listed in the
+  2.0.0.1 binary's `--help` ("Read an API key from stdin, save it and exit"; one nonempty line
+  without spaces, at most 4096 characters), not on the website yet, so **to verify** that later
+  builds keep it. `-k` would override the stored key for one run; the app doesn't use it. A build
+  without `setup-api-key` is an error ("download a newer one"), with no fallback to `-k`. The app
+  also passes `-D` (data dir), `-C` (cache dir), `-v` and `-w 127.0.0.1:0`, and `-i` (initial
+  volume, 0–100) with the last volume the launched Soloist reported (`volume_changed` or
+  `playback_state`), since without it Soloist starts at the system's volume and keeps none between
+  runs (`-i` seen working in Soloist 2.0.0.1, with the volume set from the app or the Spotify
+  app). With port 0, Soloist writes its address and port to `ws.addr` and `ws.port` in the data
+  dir and removes them on shutdown. Exit code 10 means the build has expired (builds expire 90
+  days after they are built); 1 covers other failures, such as a data dir already in use.
+- **No security:** the WebSocket has no authentication, no Origin check and no TLS. Anyone who can
+  reach its address can control the receiver.
+- **Frames:** JSON text frames. A command is `{"type":"command","command":"<name>", …}` with its
+  parameters at the top level. An event is `{"type":"<event>", …}`, also with its fields at the top
+  level.
+- **Commands used:** `get_auth_state` on connect; `get_state` and `get_queue` (`limit` 10) once
+  `auth_state` reports a sign-in, since both are refused before one ("command requires
+  authentication"), `get_queue` answered with a `queue_changed` and no `command_result`; `play`
+  (optional `uri`), `pause`, `skip_next`, `skip_prev`, `seek` (`position_ms`), `set_volume`
+  (`volume`, 0–100), `set_shuffle`, `set_repeat_context` and `set_repeat_track` (`enabled`),
+  `add_to_queue` (`uri`), `activate` and `deactivate`. An accepted command gets a
+  `command_result`; the state change follows as events.
+- **Events applied to the app's snapshot:** `auth_state` (`logged_in`, `is_active`, `device_name`),
+  `device_changed`, `playback_state` (the full snapshot), `track_changed`, `playback_changed`
+  (`status`: `idle`, `playing`, `paused` or `buffering`), `volume_changed`, `options_changed`
+  (`shuffle`, `repeat`: `off`, `context` or `track`), `position_sync` and `queue_changed`
+  (`previous[]` and `upcoming[]` of `{uid, source, item}`, where `source` is `context`, `queue` or
+  `autoplay`; the app keeps the items of `upcoming`, the next first, and skips entries without
+  one). A broadcast `queue_changed` holds at most 10 entries.
+- **Position:** an anchor, `position_ms` at `timestamp_ms` (Unix ms on Soloist's clock) moving at
+  `speed`. The app extrapolates from it, so a Soloist on another host needs a synced clock.
+  A restarted Soloist restores the paused track at `position_ms` 0, and still reports 0 once it is
+  made active. It reports the real position only when playback starts (seen in Soloist 2.0.0.1).
+  Until then, the page shows the account's position for that track.
+- **Ignored:** `context_changed` and `command_result`. An `error` (`message`) is logged; the
+  connection stays open after one. Frames of unknown types are logged at debug level, and so are
+  whole `playback_state`, `track_changed` and `queue_changed` frames.
+- **Metadata:** tracks carry `uri` and `decorations`: `identity.name`, `visual_identity.cover[]`
+  (`url`, `size`), `parent.entity` (the album), `creators[]` (the artists) and
+  `playback.duration_ms`.
+- **Stream format, from the log:** no frame and no Web API field says what quality plays. With
+  `-v`, Soloist logs each stream it opens as indented lines after its own timestamp and thread
+  header: `codec: flac` (or `vorbis`), `bitrate: 700000 bits/s`, `sample rate: 44100 Hz` and
+  `sample format: 32-bit-float-pcm`, each line ending in a terminal colour reset (`ESC[0m`), which
+  the app strips. Just before the block, a line names the track the stream is for:
+  `timeline_conductor: spotify:track:<id> no playable video`. The app reads a launched Soloist's
+  output for these lines, and only a block with the codec, bitrate and sample rate sets the
+  snapshot's `format`; other lines change nothing. For gapless playback, Soloist opens the next
+  track's stream about 3 s before the current track ends, so a block naming another track than the
+  playing one waits, and becomes the format when that track starts. A track change keeps a format
+  that names the new track. A format that names no track is kept only if it came within 3 s
+  before, since a skip's stream is logged in the same second as its `track_changed`, in either
+  order. Any other format is cleared. Nothing loaded and a sign-out clear it too. The format, or
+  its clearing, carries over to the next connection to the same process, such as a redial, and a
+  block logged while none is open goes to the next one; a relaunched Soloist starts without one. A
+  connected Soloist's log is out of reach, so it has no format. The log text is undocumented, seen
+  in Soloist 2.0.0.1 with Lossless on and off (Very High logs `codec: vorbis`, `bitrate: 320000
+  bits/s`) and across a gapless track change in both codecs, and is **to verify** on later
+  releases.
+- **Setting the quality:** no Soloist flag or command and no Web API field sets the streaming
+  quality (Spotify's docs as of 2026-12). Soloist follows the quality set for it in the Spotify app,
+  as its log shows (seen in Soloist 2.0.0.1).
 
 ---
 

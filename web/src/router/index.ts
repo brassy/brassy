@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
+import { desktopPlayerId } from '@/lib/desktop';
 import { authRedirect, useAuthStore } from '@/stores/auth';
 import HomeView from '@/views/HomeView.vue';
 
@@ -62,6 +63,13 @@ export const router = createRouter({
     },
     { path: '/queue', name: 'queue', component: () => import('@/views/QueueView.vue') },
     { path: '/devices', name: 'devices', component: () => import('@/views/DevicesView.vue') },
+    {
+      path: '/spotify',
+      name: 'spotify',
+      component: () => import('@/views/SpotifyView.vue'),
+      // The page talks to the desktop app's own routes, which a browser doesn't have.
+      beforeEnter: () => (desktopPlayerId() ? true : { name: 'home' }),
+    },
     { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
     { path: '/account', name: 'account', component: () => import('@/views/AccountView.vue') },
     {
@@ -88,8 +96,10 @@ export const router = createRouter({
       component: () => import('@/views/NotFoundView.vue'),
     },
   ],
-  scrollBehavior: () => {
-    document.getElementById('main-scroll')?.scrollTo({ top: 0 });
+  // The page scrolls #main-scroll, not the window. A page given a #fragment scrolls to it once
+  // its content has loaded, as Settings does for #spotify.
+  scrollBehavior: (to) => {
+    if (!to.hash) document.getElementById('main-scroll')?.scrollTo({ top: 0 });
     return false;
   },
 });

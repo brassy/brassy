@@ -2,37 +2,77 @@
 import { ArrowLeftRight, Check, Laptop, MonitorSpeaker, RefreshCw } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { api } from '@/api/client';
+import type { Device, SpotifyDevice } from '@/api/types';
+import { deviceIcon, spotifyDeviceIcon } from '@/lib/deviceIcon';
 import { usePlayback } from '@/composables/usePlayback';
+import { useSpotifyOutputs } from '@/composables/useSpotifyOutputs';
 import { driverLabel } from '@/lib/format';
 import { useDevicesStore } from '@/stores/devices';
+import { useSourceStore } from '@/stores/nowPlayingSource';
 import { usePlayerStore } from '@/stores/player';
+import { useSpotifyStore } from '@/stores/spotify';
 
 const devices = useDevicesStore();
 const player = usePlayerStore();
+const spotify = useSpotifyStore();
+const source = useSourceStore();
 const pb = usePlayback();
 const open = ref(false);
 const root = ref<HTMLElement>();
 
-const activeName = computed(() =>
+// One choice for what the player bar controls: a musicd player, or the Spotify device that
+// plays. The menu marks only that one; musicd's selected player carries a note instead while the
+// bar shows Spotify.
+const onSpotify = computed(() => source.kind === 'spotify');
+const spotifyName = computed(() => spotify.nowPlaying?.deviceName || 'Spotify');
+const musicdName = computed(() =>
   devices.isLocalActive ? devices.localLabel : (devices.active?.name ?? 'Unknown player'),
 );
+const activeName = computed(() => (onSpotify.value ? spotifyName.value : musicdName.value));
+// The bar button shows the icon of the device that plays: Spotify's, this computer or a player.
+const buttonIcon = computed(() => {
+  if (onSpotify.value) return spotifyDeviceIcon(spotifyRows.value.find((d) => d.active)?.type);
+  if (devices.isLocalActive) return Laptop;
+  return devices.active ? deviceIcon(devices.active) : MonitorSpeaker;
+});
+const musicdChosen = (id: string) => !onSpotify.value && id === devices.activeId;
+const musicdTarget = (id: string) => onSpotify.value && id === devices.activeId;
+const NOTE = 'musicd plays here';
+function musicdNote(d: Device) {
+  const target = musicdTarget(d.id);
+  let text: string;
+  if (!d.online) text = target ? `Offline · ${NOTE}` : 'Offline';
+  else if (playingOn(d.id)) text = target ? `Playing · ${NOTE}` : 'Playing';
+  else text = target ? NOTE : (d.model ?? d.driver);
+  return d.endpoints ? `${text} · ${driverLabel(d.driver)}` : text;
+}
 
 function onDoc(e: MouseEvent) {
   if (root.value && !root.value.contains(e.target as Node)) close();
 }
+// While the menu is open, Spotify is watched as by its page, so the devices are fetched at once
+// rather than on the player bar's slow schedule.
+let unwatch: (() => void) | undefined;
+// The outside-click listener is added after the click that opened the menu has passed.
+let listen: ReturnType<typeof setTimeout> | undefined;
 function toggle() {
-  open.value = !open.value;
-  if (open.value) setTimeout(() => document.addEventListener('click', onDoc));
-  else document.removeEventListener('click', onDoc);
+  if (open.value) return close();
+  open.value = true;
+  unwatch = spotify.watch('page');
+  listen = setTimeout(() => document.addEventListener('click', onDoc));
 }
 function close() {
   open.value = false;
+  unwatch?.();
+  unwatch = undefined;
+  clearTimeout(listen);
   document.removeEventListener('click', onDoc);
 }
-onBeforeUnmount(() => document.removeEventListener('click', onDoc));
+onBeforeUnmount(close);
 
 function pick(id: string) {
   devices.select(id);
+  source.select('musicd');
   close();
 }
 function move(id: string) {
@@ -41,6 +81,14 @@ function move(id: string) {
 }
 function playingOn(id: string) {
   return player.sessions[id]?.state === 'playing';
+}
+
+const outputs = useSpotifyOutputs();
+const showSpotify = outputs.show;
+const spotifyRows = outputs.rows;
+function pickSpotify(d: SpotifyDevice) {
+  close();
+  void outputs.pick(d);
 }
 </script>
 
@@ -54,11 +102,11 @@ function playingOn(id: string) {
       :aria-label="`Output device: ${activeName}`"
       @click.stop="toggle"
     >
-      <Laptop v-if="devices.isLocalActive" class="h-4 w-4 shrink-0" aria-hidden="true" />
-      <MonitorSpeaker v-else class="h-4 w-4 shrink-0" aria-hidden="true" />
+      <component :is="buttonIcon" class="h-4 w-4 shrink-0" aria-hidden="true" />
       <span class="truncate">{{ activeName }}</span>
+      <span v-if="onSpotify" class="shrink-0 text-xs text-zinc-500">Spotify</span>
       <span
-        v-if="!devices.isBrowserActive && devices.active && !devices.active.online"
+        v-else-if="!devices.isBrowserActive && devices.active && !devices.active.online"
         class="text-xs text-zinc-500"
         >(offline)</span
       >
@@ -69,16 +117,28 @@ function playingOn(id: string) {
       role="listbox"
       aria-label="Output devices"
     >
+      <p v-if="showSpotify" class="section-label">musicd</p>
       <div class="flex">
         <button
           role="option"
-          :aria-selected="devices.isLocalActive"
+          :aria-selected="musicdChosen(devices.localId)"
           class="device-row"
           @click="pick(devices.localId)"
         >
           <Laptop class="h-5 w-5" aria-hidden="true" />
-          <span class="flex-1 text-left">{{ devices.localLabel }}</span>
-          <Check v-if="devices.isLocalActive" class="h-4 w-4 text-accent" aria-hidden="true" />
+          <span class="min-w-0 flex-1 text-left">
+            <span class="block truncate">{{ devices.localLabel }}</span>
+            <span
+              v-if="musicdTarget(devices.localId)"
+              class="block truncate text-xs text-zinc-500"
+              >{{ NOTE }}</span
+            >
+          </span>
+          <Check
+            v-if="musicdChosen(devices.localId)"
+            class="h-4 w-4 text-accent"
+            aria-hidden="true"
+          />
         </button>
         <button
           v-if="player.transferSource(devices.localId)"
@@ -93,20 +153,19 @@ function playingOn(id: string) {
       <div v-for="d in devices.pickable" :key="d.id" class="flex">
         <button
           role="option"
-          :aria-selected="d.id === devices.activeId"
+          :aria-selected="musicdChosen(d.id)"
           class="device-row"
           :class="{ 'opacity-50': !d.online }"
           @click="pick(d.id)"
         >
-          <MonitorSpeaker class="h-5 w-5" aria-hidden="true" />
+          <component :is="deviceIcon(d)" class="h-5 w-5" aria-hidden="true" />
           <span class="min-w-0 flex-1 text-left">
             <span class="block truncate">{{ d.name }}</span>
             <span class="block truncate text-xs text-zinc-500">
-              {{ d.online ? (playingOn(d.id) ? 'Playing' : (d.model ?? d.driver)) : 'Offline'
-              }}<template v-if="d.endpoints"> · {{ driverLabel(d.driver) }}</template>
+              {{ musicdNote(d) }}
             </span>
           </span>
-          <Check v-if="d.id === devices.activeId" class="h-4 w-4 text-accent" aria-hidden="true" />
+          <Check v-if="musicdChosen(d.id)" class="h-4 w-4 text-accent" aria-hidden="true" />
         </button>
         <button
           v-if="d.online && player.transferSource(d.id)"
@@ -121,6 +180,45 @@ function playingOn(id: string) {
       <p v-if="devices.pickable.length === 0" class="px-4 py-3 text-xs text-zinc-500">
         No network players found yet.
       </p>
+      <div
+        v-if="showSpotify"
+        role="group"
+        aria-labelledby="device-picker-spotify"
+        class="border-t border-zinc-200 dark:border-zinc-800"
+      >
+        <p id="device-picker-spotify" class="section-label">Spotify</p>
+        <button
+          v-for="d in spotifyRows"
+          :key="d.id"
+          role="option"
+          :aria-selected="outputs.chosen(d)"
+          :aria-label="outputs.label(d)"
+          class="device-row disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
+          :disabled="!outputs.pickable(d)"
+          :data-spotify-device="d.id"
+          @click="pickSpotify(d)"
+        >
+          <component :is="spotifyDeviceIcon(d.type)" class="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span class="min-w-0 flex-1 text-left">
+            <span class="block truncate">{{ d.name }}</span>
+            <span class="block truncate text-xs text-zinc-500">{{ outputs.note(d) }}</span>
+          </span>
+          <Check v-if="outputs.chosen(d)" class="h-4 w-4 text-accent" aria-hidden="true" />
+        </button>
+        <div
+          v-if="spotify.devicesLoading"
+          class="flex justify-center py-3"
+          role="status"
+          aria-label="Loading Spotify devices"
+        >
+          <div
+            class="h-4 w-4 animate-spin rounded-full border-2 border-zinc-400 border-t-transparent"
+          />
+        </div>
+        <p v-else-if="spotifyRows.length === 0" class="px-4 pb-3 text-xs text-zinc-500">
+          No Spotify Connect devices. Open Spotify on a device, or wake the speaker.
+        </p>
+      </div>
       <button
         class="device-row border-t border-zinc-200 text-xs dark:border-zinc-800"
         @click="api.discover()"
@@ -135,6 +233,9 @@ function playingOn(id: string) {
 @reference '../../styles/main.css';
 .device-row {
   @apply flex w-full items-center gap-3 px-4 py-2.5 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800;
+}
+.section-label {
+  @apply px-4 pt-2.5 pb-1 text-xs font-medium text-zinc-500;
 }
 .move-btn {
   @apply flex shrink-0 items-center px-4 text-zinc-500 hover:bg-zinc-100 hover:text-accent dark:hover:bg-zinc-800;

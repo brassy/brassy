@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  Disc3,
   ListMusic,
   LoaderCircle,
   Pause,
@@ -18,67 +19,74 @@ import FormatBadge from '@/components/common/FormatBadge.vue';
 import IconButton from '@/components/common/IconButton.vue';
 import SliderBar from '@/components/common/SliderBar.vue';
 import { useHeld } from '@/composables/useHeld';
-import { usePlayback } from '@/composables/usePlayback';
-import { useReconnecting } from '@/composables/useReconnecting';
-import { formatDuration, formatQuality, isHiRes } from '@/lib/format';
-import { usePlayerStore } from '@/stores/player';
+import { useNowPlayingSource } from '@/composables/useNowPlayingSource';
+import { formatDuration } from '@/lib/format';
 
-const player = usePlayerStore();
-const pb = usePlayback();
-const s = computed(() => player.session);
-const t = computed(() => player.track);
+// musicd's selected player, or Spotify while it is what most recently started playing.
+const src = useNowPlayingSource();
+const m = computed(() => src.state.value);
 const preview = ref<number | null>(null);
 const formatVolume = (v: number) => `${Math.round(v)}%`;
-const duration = computed(() => player.durationMs);
-const reconnecting = useReconnecting();
+const duration = computed(() => m.value.durationMs);
+const reconnecting = computed(() => m.value.reconnecting);
 // Loading covers starting a track and moving playback to another player.
-const loading = computed(() => s.value?.state === 'loading');
+const loading = computed(() => m.value.loading);
 // Most loads finish within a few tens of milliseconds (skipping to the next track), so the
 // spinner only shows once a load has taken a while; a brief one would just flicker.
 const spinnerDelay = 400;
 const loadingSince = ref(0);
 watch(loading, (l) => (loadingSince.value = l ? Date.now() : 0), { immediate: true });
 const busy = computed(
-  () => (loading.value && player.now - loadingSince.value >= spinnerDelay) || reconnecting.value,
+  () => (loading.value && m.value.clock - loadingSince.value >= spinnerDelay) || reconnecting.value,
 );
 
 // Hold what the user chose until the player confirms it, so controls don't jump back.
-const clock = computed(() => player.now);
+const clock = computed(() => m.value.clock);
 const same = <T>(a: T, b: T) => a === b;
 // A player that is loading is about to play, so it shows the pause button.
 const playing = useHeld(
-  () => player.playing || loading.value || reconnecting.value,
+  () => m.value.playing || loading.value || reconnecting.value,
   (v) => v,
   same,
   clock,
 );
 const volume = useHeld(
-  () => Math.max(0, s.value?.volume ?? 0),
+  () => m.value.volume ?? 0,
   (v) => v,
   same,
   clock,
 );
 const position = useHeld(
-  () => player.positionMs,
+  () => m.value.positionMs,
   // While playing, the target keeps moving forward from the moment of the seek.
   (target, at, now) =>
-    Math.min(target + (player.playing ? now - at : 0), duration.value || Infinity),
+    Math.min(target + (m.value.playing ? now - at : 0), duration.value || Infinity),
   (server, expected) => Math.abs(server - expected) < 2000,
   clock,
 );
 const shownPos = computed(() => preview.value ?? position.value.value);
 
+// A value held for one source must not show on the other.
+watch(
+  () => m.value.kind,
+  () => {
+    playing.clear();
+    volume.clear();
+    position.clear();
+  },
+);
+
 function toggle() {
   playing.hold(!playing.value.value);
-  void pb.toggle();
+  void src.toggle();
 }
 function seek(ms: number) {
   position.hold(ms);
-  void pb.seek(ms);
+  void src.seek(ms);
 }
 function setVolume(v: number) {
   volume.hold(Math.round(v));
-  void pb.setVolume(v);
+  void src.setVolume(v);
 }
 </script>
 
@@ -88,19 +96,38 @@ function setVolume(v: number) {
     aria-label="Now playing"
     role="region"
   >
-    <RouterLink :to="{ name: 'now-playing' }" class="flex min-w-0 items-center gap-3">
-      <CoverArt :artwork-id="t?.artwork?.id" :size="64" class="w-12 shrink-0" alt="" />
-      <div class="min-w-0">
-        <p class="truncate text-sm font-medium">{{ t?.title ?? 'Nothing playing' }}</p>
-        <p class="truncate text-xs text-zinc-500">
-          {{ t?.artist }}
-          <template v-if="player.external"> · playing from another app</template>
-          <template v-else-if="s?.detached"> · another app took over this player</template>
-          <template v-else-if="s && !s.online && t"> · player offline</template>
-        </p>
+    <RouterLink :to="m.to" class="flex min-w-0 items-center gap-3">
+      <div
+        v-if="m.kind === 'spotify'"
+        class="aspect-square w-12 shrink-0 overflow-hidden rounded-md bg-zinc-200 dark:bg-zinc-800"
+      >
+        <img
+          v-if="m.coverUrl"
+          :src="m.coverUrl"
+          alt=""
+          class="h-full w-full object-cover"
+          referrerpolicy="no-referrer"
+        />
+        <div
+          v-else
+          class="flex h-full w-full items-center justify-center text-zinc-400 dark:text-zinc-600"
+        >
+          <Disc3 class="h-1/3 w-1/3" aria-hidden="true" />
+        </div>
       </div>
-      <span v-if="t" class="hidden shrink-0 lg:block">
-        <FormatBadge :label="formatQuality(t)" :hires="isHiRes(t)" />
+      <CoverArt
+        v-else
+        :artwork-id="m.artworkId ?? undefined"
+        :size="64"
+        class="w-12 shrink-0"
+        alt=""
+      />
+      <div class="min-w-0">
+        <p class="truncate text-sm font-medium">{{ m.title ?? 'Nothing playing' }}</p>
+        <p class="truncate text-xs text-zinc-500">{{ m.subtitle }}</p>
+      </div>
+      <span v-if="m.badge" class="hidden shrink-0 lg:block">
+        <FormatBadge :label="m.badge.label" :hires="m.badge.hires" />
       </span>
     </RouterLink>
 
@@ -110,23 +137,23 @@ function setVolume(v: number) {
           class="hidden md:inline-flex"
           size="sm"
           label="Shuffle"
-          :disabled="reconnecting"
-          :active="s?.shuffle"
-          @click="pb.toggleShuffle()"
+          :disabled="m.disabled"
+          :active="m.shuffle"
+          @click="src.toggleShuffle()"
         >
           <Shuffle class="h-4 w-4" aria-hidden="true" />
         </IconButton>
         <IconButton
           class="hidden sm:inline-flex"
           label="Previous track"
-          :disabled="reconnecting"
-          @click="pb.previous()"
+          :disabled="m.disabled"
+          @click="src.previous()"
         >
           <SkipBack class="h-5 w-5 fill-current" aria-hidden="true" />
         </IconButton>
         <IconButton
           :label="reconnecting ? 'Reconnecting' : playing.value.value ? 'Pause' : 'Play'"
-          :disabled="reconnecting"
+          :disabled="m.disabled"
           size="lg"
           class="bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
           :aria-busy="busy"
@@ -148,18 +175,18 @@ function setVolume(v: number) {
             aria-hidden="true"
           />
         </IconButton>
-        <IconButton label="Next track" :disabled="reconnecting" @click="pb.next()">
+        <IconButton label="Next track" :disabled="m.disabled" @click="src.next()">
           <SkipForward class="h-5 w-5 fill-current" aria-hidden="true" />
         </IconButton>
         <IconButton
           class="hidden md:inline-flex"
           size="sm"
-          :label="`Repeat: ${s?.repeat ?? 'off'}`"
-          :disabled="reconnecting"
-          :active="s?.repeat !== 'off' && !!s"
-          @click="pb.cycleRepeat()"
+          :label="`Repeat: ${m.repeat}`"
+          :disabled="m.disabled"
+          :active="m.repeat !== 'off'"
+          @click="src.cycleRepeat()"
         >
-          <Repeat1 v-if="s?.repeat === 'one'" class="h-4 w-4" aria-hidden="true" />
+          <Repeat1 v-if="m.repeat === 'one'" class="h-4 w-4" aria-hidden="true" />
           <Repeat v-else class="h-4 w-4" aria-hidden="true" />
         </IconButton>
       </div>
@@ -174,7 +201,7 @@ function setVolume(v: number) {
           :max="duration"
           label="Seek"
           :format="formatDuration"
-          :disabled="!!player.external || reconnecting"
+          :disabled="!m.canSeek"
           @preview="preview = $event"
           @change="seek"
         />
@@ -184,21 +211,29 @@ function setVolume(v: number) {
 
     <div class="hidden items-center justify-end gap-2 md:flex">
       <IconButton
+        v-if="m.canMute"
         size="sm"
-        :label="s?.muted ? 'Unmute' : 'Mute'"
-        :disabled="reconnecting"
-        @click="pb.toggleMute()"
+        :label="m.muted ? 'Unmute' : 'Mute'"
+        :disabled="m.disabled"
+        @click="src.toggleMute()"
       >
-        <VolumeX v-if="s?.muted" class="h-4 w-4" aria-hidden="true" />
+        <VolumeX v-if="m.muted" class="h-4 w-4" aria-hidden="true" />
         <Volume2 v-else class="h-4 w-4" aria-hidden="true" />
       </IconButton>
-      <div class="w-28">
+      <!-- Same box and colour as the mute button, so a change of source doesn't move the volume. -->
+      <span
+        v-else
+        class="inline-flex h-8 w-8 shrink-0 items-center justify-center text-zinc-600 dark:text-zinc-300"
+      >
+        <Volume2 class="h-4 w-4" aria-hidden="true" />
+      </span>
+      <div class="w-28 shrink-0">
         <SliderBar
           :value="volume.value.value"
           :max="100"
           label="Volume"
           :format="formatVolume"
-          :disabled="!s || s.volume < 0 || reconnecting"
+          :disabled="m.volume === null || m.disabled"
           @change="setVolume"
         />
       </div>

@@ -1,7 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
-import { describe, expect, it } from 'vite-plus/test';
+import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import AppSidebar from './AppSidebar.vue';
 import MobileNav from './MobileNav.vue';
 
 const names = [
@@ -17,9 +18,10 @@ const names = [
   'queue',
   'devices',
   'settings',
+  'spotify',
 ];
 
-async function setup(path = '/') {
+async function setup(path = '/', component: typeof MobileNav | typeof AppSidebar = MobileNav) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: names.map((name) => ({
@@ -29,7 +31,7 @@ async function setup(path = '/') {
     })),
   });
   await router.push(path);
-  const w = mount(MobileNav, {
+  const w = mount(component, {
     global: { plugins: [router, createPinia()] },
     attachTo: document.body,
   });
@@ -69,5 +71,36 @@ describe('MobileNav', () => {
     await flushPromises();
     expect(w.find('#mobile-more').exists()).toBe(false);
     w.unmount();
+  });
+});
+
+describe('Spotify entry', () => {
+  function inApp() {
+    const meta = document.createElement('meta');
+    meta.name = 'musicd-desktop-player';
+    meta.content = 'slimproto:00:00:00:00:00:00';
+    document.head.append(meta);
+  }
+  afterEach(() =>
+    document.head.querySelectorAll('meta[name="musicd-desktop-player"]').forEach((m) => m.remove()),
+  );
+
+  it('is in the sidebar and under More only in the desktop app', async () => {
+    const browser = await setup();
+    await browser.w.get('button[aria-controls="mobile-more"]').trigger('click');
+    expect(browser.w.get('#mobile-more').text()).not.toContain('Spotify');
+    browser.w.unmount();
+    const sidebar = await setup('/', AppSidebar);
+    expect(sidebar.w.text()).not.toContain('Spotify');
+    sidebar.w.unmount();
+
+    inApp();
+    const app = await setup();
+    await app.w.get('button[aria-controls="mobile-more"]').trigger('click');
+    expect(app.w.get('#mobile-more').text()).toContain('Spotify');
+    app.w.unmount();
+    const appSidebar = await setup('/', AppSidebar);
+    expect(appSidebar.w.get('a[href="/spotify"]').text()).toBe('Spotify');
+    appSidebar.w.unmount();
   });
 });

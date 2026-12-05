@@ -239,6 +239,87 @@ type StreamItem struct {
   directory, `musicd-desktop/config.json`. An exclusive flock on `musicd-desktop/lock`, taken
   before the config is read and held while the app runs, keeps a second copy from starting with
   the same player id, whatever port it is given.
+- It can be a Spotify Connect speaker, or control one, through Spotify Soloist
+  (`desktop/internal/soloist`; the protocol is in [PROTOCOLS.md](PROTOCOLS.md) §5). In launch
+  mode the app runs the user-installed binary itself and binds its WebSocket to loopback, since
+  the WebSocket has no authentication. It restarts Soloist after a crash, with a backoff of 1 s
+  to 60 s, but not once the build has expired. Soloist runs on Apple Silicon Macs only. In
+  connect mode the app connects to a Soloist the user runs, on this Mac or another host such as
+  a Pi, and retries while it doesn't answer. Its status says when that address isn't loopback,
+  so the UI can warn that anyone on the network can control it. Its snapshot carries the queue
+  Soloist pushes, the upcoming tracks; the app asks for it once Soloist reports a sign-in, so the
+  snapshot has one before the queue first changes. For a launched Soloist it also carries the
+  format of the stream playing, read from Soloist's log (PROTOCOLS.md §5).
+- `desktop/internal/spotify` keeps those settings in `musicd-desktop/spotify.json` beside
+  `config.json`, written readable by the user only since it holds the Soloist API key and the
+  Spotify account's token, and serves them on the proxy under `/desktop/spotify/`, whether or not
+  musicd is connected: `GET /desktop/spotify/state` (the runner's status, whether a client ID is
+  set and an account connected, and the account's playback and devices), `GET` and `PUT /desktop/spotify/settings` (the Soloist's mode,
+  binary path, device name and address, and the account's client ID; the key is never sent back,
+  only `hasApiKey`, a `PUT` without `apiKey` keeps it, and a section left out of a `PUT` keeps its
+  settings), and `POST /desktop/spotify/soloist` (one Soloist command, from the commands in
+  [PROTOCOLS.md](PROTOCOLS.md) §5 only). Changes take JSON only. A saved change to the Soloist
+  settings replaces the runner; the new one starts once the old Soloist has exited. A
+  launched Soloist keeps its data in `musicd-desktop/soloist/` and its cache in the user's cache
+  directory, and the device name defaults to the computer's name. `spotify.json` also keeps the
+  last volume a launched Soloist reported (`soloist.volume`), which the next launch starts at. An
+  unreadable `spotify.json` stops the app from starting, as an unreadable `config.json` does.
+- The secrets in `spotify.json`, the Soloist API key and the account's token, are sealed in its
+  `sealed` field (`desktop/internal/secrets`): `{"v":1,"nonce":…,"data":…}`, AES-256-GCM over the
+  JSON `{"apiKey":…,"token":…}` with the additional data `musicd-desktop spotify.json v1`. The
+  key is derived with HKDF-SHA256 from this Mac's hardware UUID, `IOPlatformUUID`, read with
+  `/usr/sbin/ioreg` once at start, so a copy of the file reveals nothing and is useless on another
+  Mac. It doesn't protect against programs running as the user on this Mac. The other settings
+  stay plain JSON. A file from before sealing, with the secrets in plain text, is read and saved
+  again sealed at start. When the box can't be opened, on another Mac or after a change to it, the
+  app logs a warning and starts with no API key and no account connected. It keeps the box in the
+  file, so a start that couldn't read the hardware UUID loses nothing, until a save changes the
+  API key or the sign-in: a new or removed key, a connect, a disconnect while signed in, or a new
+  client ID. When the hardware UUID can't be read, the app logs it at start, loads sealed secrets as
+  empty and refuses to save settings that hold secrets; it never writes them in plain text.
+- The same package signs in to one Spotify account for the Web API, with OAuth's authorization
+  code flow and PKCE (`golang.org/x/oauth2`), using the client ID of the user's own Spotify
+  developer app; there is no client secret. `POST /desktop/spotify/authorize` answers the URL of
+  Spotify's consent page; its `state` is good for one callback within 10 minutes. Spotify sends
+  the browser back to `GET /desktop/spotify/callback` on `http://127.0.0.1:<port>`, the proxy's
+  port, since Spotify allows plain http only on a loopback IP. The app exchanges the code and
+  redirects to `http://localhost:<port>/settings#spotify`, the origin that holds the musicd
+  session, adding `spotify_error` when the sign-in failed. `DELETE /desktop/spotify/account`
+  forgets the token, and a new client ID drops it too. All Web API calls share one token source,
+  which saves a refreshed token before it is used, since Spotify may rotate the refresh token and
+  the old one then stops working.
+- With an account connected, the app shows and controls its playback on any Spotify Connect
+  device through a small Web API client of its own (`webapi.go`): `POST
+  /desktop/spotify/player/{action}` (play, pause, next, previous, seek, volume, shuffle, repeat)
+  and `POST /desktop/spotify/transfer` (one device id; Spotify takes exactly one), and `GET
+  /desktop/spotify/queue` answers what is queued after the playing track, fetched from Spotify on
+  each request and never by the poller. A 401, or a refresh token Spotify refuses, disconnects
+  the account; a 403 means the account lacks Premium or isn't on the developer app's allowlist, unless it names a playback reason such as
+  `NO_NEXT_TRACK`, which answers 409 as a 404 `NO_ACTIVE_DEVICE` does; a 429 answers 429 with
+  Spotify's `Retry-After`. A poller fetches the playback and the devices only while the app asks:
+  each `GET /desktop/spotify/state` renews a 10 s lease, the page's, or with `?mode=background`
+  the background's (any other mode is the page's), and without one the Web API isn't called.
+  Within the page's lease, the playback is fetched every 2 s while something plays and every 5 s
+  otherwise, the devices every 15 s, and the account's name once. With only the background's,
+  for the player bar on other pages, the playback is fetched every 10 s while something plays and
+  every 30 s otherwise, a failed fetch is tried again after 30 s, the devices every 60 s, so the
+  page opens with them, and the name isn't fetched; until the devices are first fetched, the state
+  answers them as `null` rather than an empty list. A page request after the page's lease ran out
+  fetches the playback and the devices at once, and a background request after both leases ran out
+  fetches the playback at once. In both, the playback is also fetched 0.5 s after the playing track
+  should end. When the Soloist reports a new device name (it has signed in), the devices are
+  fetched at once, then every 5 s while they lack that name, for at most a minute: Spotify lists a
+  Soloist a moment after it signs in, and never one on another account. The web UI's output
+  picker asks with the page's mode while it is open. After a command the playback is fetched at
+  once, then every 0.5 s until it shows the change (for a transfer, the target device; otherwise
+  any change of device, track, play state,
+  shuffle, repeat or volume), for at most 4 s; after a transfer the devices are fetched once it
+  shows. For 8 s after a command, an empty reading is dropped as stale, and so is one of the state
+  from before it once the change has shown: Spotify can answer with nothing or the old device for a
+  moment after a transfer. After a 429, from a poll, a command or the queue, nothing is fetched and
+  commands and the queue answer 429 without calling Spotify until `Retry-After` has passed. A
+  device is marked as the Soloist when a connected Soloist has reported its name and the device has
+  it.
 
 ## Key flows
 

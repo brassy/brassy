@@ -1,0 +1,685 @@
+package spotify
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"mime"
+	"net/http"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+
+	"github.com/rs/zerolog/log"
+	"golang.org/x/oauth2"
+
+	"github.com/tallica/music-server/desktop/internal/soloist"
+)
+
+const (
+	// maxBody caps a request body; an API key and a path fit with room to spare.
+	maxBody = 16 << 10
+	// sendTimeout bounds a command sent to Soloist.
+	sendTimeout = 5 * time.Second
+	// commandTimeout bounds a player command, or a queue request, sent to the Web API.
+	commandTimeout = 10 * time.Second
+)
+
+// Options are where the service keeps its files, and the device name it falls back to.
+type Options struct {
+	// SettingsPath is spotify.json (SettingsPath).
+	SettingsPath string
+	// DataDir and CacheDir are a launched Soloist's data and cache dirs.
+	DataDir  string
+	CacheDir string
+	// DefaultDeviceName is the Soloist device name when none is saved: the computer's name.
+	DefaultDeviceName string
+	// Port is the app's proxy port, which the sign-in's redirect URI uses.
+	Port int
+	// SecretsKey seals the API key and the sign-in in spotify.json (secrets.MachineKey). Without
+	// it, sealed secrets load as empty and settings with secrets can't be saved.
+	SecretsKey []byte
+}
+
+// Service runs the Soloist runner for the saved settings, signs in to the Spotify account and
+// serves the /desktop/spotify/ routes. A change to the Soloist settings replaces the runner.
+type Service struct {
+	opts     Options
+	goarch   string
+	mux      *http.ServeMux
+	endpoint oauth2.Endpoint
+	signIns  signIns
+	// apiBase is the Web API's address, which tests replace.
+	apiBase    string
+	poll       *poller
+	pollCancel context.CancelFunc
+	pollDone   chan struct{}
+
+	ctx      context.Context
+	mu       sync.Mutex
+	settings Settings
+	runner   *soloist.Runner
+	cancel   context.CancelFunc
+	done     chan struct{}
+	// accountGen counts connects and disconnects, so a token source of an earlier sign-in stops.
+	accountGen uint64
+	// tokens is the one token source for the current sign-in (TokenSource).
+	tokens *savingSource
+}
+
+// New loads the settings and starts the runner for them; it runs until ctx is cancelled or Stop.
+func New(ctx context.Context, opts Options) (*Service, error) {
+	settings, migrate, err := LoadSettings(opts.SettingsPath, opts.SecretsKey)
+	if err != nil {
+		return nil, err
+	}
+	if migrate {
+		// A failure leaves the plain-text file as it is, until a later save works.
+		if err := settings.Save(opts.SettingsPath, opts.SecretsKey); err != nil {
+			log.Warn().Err(err).Msg("spotify: seal the saved API key and sign-in")
+		} else {
+			log.Info().Msg("spotify: sealed the saved API key and sign-in")
+		}
+	}
+	s := &Service{
+		opts:     opts,
+		goarch:   runtime.GOARCH,
+		endpoint: spotifyEndpoint,
+		apiBase:  apiBase,
+		signIns:  signIns{now: time.Now, pending: map[string]signIn{}},
+		ctx:      ctx,
+		settings: settings,
+	}
+	s.mux = http.NewServeMux()
+	s.mux.HandleFunc("GET /desktop/spotify/state", s.serveState)
+	s.mux.HandleFunc("GET /desktop/spotify/settings", s.serveSettings)
+	s.mux.HandleFunc("PUT /desktop/spotify/settings", s.saveSettings)
+	s.mux.HandleFunc("POST /desktop/spotify/soloist", s.serveCommand)
+	s.mux.HandleFunc("POST /desktop/spotify/authorize", s.serveAuthorize)
+	s.mux.HandleFunc("GET "+callbackPath, s.serveCallback)
+	s.mux.HandleFunc("DELETE /desktop/spotify/account", s.serveDisconnect)
+	s.mux.HandleFunc("POST /desktop/spotify/player/{action}", s.servePlayer)
+	s.mux.HandleFunc("POST /desktop/spotify/transfer", s.serveTransfer)
+	s.mux.HandleFunc("GET /desktop/spotify/queue", s.serveQueue)
+	s.mu.Lock()
+	s.restartLocked()
+	s.mu.Unlock()
+	s.poll = newPoller(s.remote)
+	pollCtx, pollCancel := context.WithCancel(ctx)
+	s.pollCancel, s.pollDone = pollCancel, make(chan struct{})
+	go func() {
+		defer close(s.pollDone)
+		s.poll.run(pollCtx)
+	}()
+	return s, nil
+}
+
+// Stop stops the runner and the poller, and returns once a launched Soloist has exited.
+func (s *Service) Stop() {
+	s.pollCancel()
+	s.mu.Lock()
+	s.cancel()
+	done := s.done
+	s.mu.Unlock()
+	<-done
+	<-s.pollDone
+}
+
+func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mux.ServeHTTP(w, r)
+}
+
+// restartLocked replaces the runner with one for the current settings. The new one starts once
+// the old one has stopped, so two launched Soloists never share the data dir.
+func (s *Service) restartLocked() {
+	r := soloist.NewRunner(s.runnerConfig())
+	ctx, cancel := context.WithCancel(s.ctx)
+	done := make(chan struct{})
+	prevCancel, prevDone := s.cancel, s.done
+	s.runner, s.cancel, s.done = r, cancel, done
+	go func() {
+		defer close(done)
+		if prevCancel != nil {
+			prevCancel()
+			<-prevDone
+		}
+		if ctx.Err() == nil {
+			r.Run(ctx)
+		}
+	}()
+}
+
+func (s *Service) runnerConfig() soloist.Config {
+	so := s.settings.Soloist
+	return soloist.Config{
+		Mode:       so.Mode,
+		Binary:     so.Path,
+		APIKey:     so.APIKey,
+		DeviceName: s.deviceName(),
+		DataDir:    s.opts.DataDir,
+		CacheDir:   s.opts.CacheDir,
+		Addr:       so.Addr,
+		// The runner is replaced on each Soloist settings change, so it starts at the volume
+		// saved by then.
+		InitialVolume: so.Volume,
+		OnVolume:      s.keepVolume,
+	}
+}
+
+// keepVolume saves a launched Soloist's volume in the settings, for its next launch. It
+// doesn't replace the runner, as other Soloist settings changes do.
+func (s *Service) keepVolume(vol int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if v := s.settings.Soloist.Volume; s.settings.Soloist.Mode != soloist.ModeLaunch || v != nil && *v == vol {
+		return
+	}
+	next := s.settings
+	next.Soloist.Volume = &vol
+	if err := next.Save(s.opts.SettingsPath, s.opts.SecretsKey); err != nil {
+		log.Warn().Err(err).Msg("spotify: save the Soloist volume")
+		return
+	}
+	s.settings = next
+}
+
+// deviceName is the saved device name, or the default.
+func (s *Service) deviceName() string {
+	if s.settings.Soloist.DeviceName != "" {
+		return s.settings.Soloist.DeviceName
+	}
+	return s.opts.DefaultDeviceName
+}
+
+func (s *Service) currentRunner() *soloist.Runner {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.runner
+}
+
+// stateView is GET /desktop/spotify/state. Player is nil when nothing plays on the account, or
+// no account is connected. Devices is nil while a connected account's list hasn't been
+// fetched yet.
+type stateView struct {
+	Soloist soloist.Status `json:"soloist"`
+	Account accountState   `json:"account"`
+	Player  *Player        `json:"player"`
+	Devices []Device       `json:"devices"`
+}
+
+// accountState says whether a client ID is set and an account connected, never the token.
+type accountState struct {
+	Configured bool `json:"configured"`
+	Connected  bool `json:"connected"`
+	// User is the account's name, once fetched.
+	User string `json:"user"`
+	// Error says why the last poll of the Web API failed.
+	Error string `json:"error"`
+	// RedirectURI is what the user registers in their Spotify developer app.
+	RedirectURI string `json:"redirectUri"`
+}
+
+// serveState answers the state, and keeps the poller polling the Web API: for the page, or with
+// ?mode=background for the player bar on other pages, which needs less. Any other mode is the
+// page's.
+func (s *Service) serveState(w http.ResponseWriter, r *http.Request) {
+	s.poll.touch(r.URL.Query().Get("mode") == "background")
+	s.mu.Lock()
+	a := s.settings.Account
+	gen := s.accountGen
+	runner := s.runner
+	s.mu.Unlock()
+	st := runner.Status()
+	v := stateView{
+		Soloist: st,
+		Account: accountState{
+			Configured:  a.ClientID != "",
+			Connected:   a.Token != nil,
+			RedirectURI: s.redirectURI(),
+		},
+		Devices: []Device{},
+	}
+	if a.Token != nil {
+		s.poll.expectDevice(reportedName(st))
+		d := s.poll.snapshot(gen)
+		v.Player, v.Account.Error = d.player, d.err()
+		if d.user != nil {
+			v.Account.User = d.user.Name
+		}
+		if !d.devicesFetched {
+			// Not fetched yet: null, so the page waits rather than saying there are none.
+			v.Devices = nil
+		}
+		name := reportedName(st)
+		for _, dev := range d.devices {
+			dev.Soloist = name != "" && dev.Name == name
+			v.Devices = append(v.Devices, dev)
+		}
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+// reportedName is the device name a connected Soloist reported, or "". The configured name
+// isn't used: the Spotify app on this Mac may carry it too.
+func reportedName(st soloist.Status) string {
+	if st.Snapshot == nil {
+		return ""
+	}
+	return st.Snapshot.DeviceName
+}
+
+// remote returns the Web API for the current sign-in and its generation, or ErrDisconnected.
+func (s *Service) remote() (remote, uint64, error) {
+	api, gen, err := s.webAPI()
+	if err != nil {
+		return nil, gen, err
+	}
+	return api, gen, nil
+}
+
+func (s *Service) webAPI() (*webAPI, uint64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ts, err := s.tokenSourceLocked()
+	if err != nil {
+		return nil, s.accountGen, err
+	}
+	return &webAPI{
+		base:   s.apiBase,
+		client: oauth2.NewClient(s.ctx, ts),
+		drop:   func() { s.dropToken(ts.gen) },
+	}, ts.gen, nil
+}
+
+// playerRequest is the body of POST /desktop/spotify/player/{action}: the argument the action
+// takes, if any.
+type playerRequest struct {
+	PositionMS *int64 `json:"positionMs"`
+	Volume     *int   `json:"volume"`
+	Enabled    *bool  `json:"enabled"`
+	Mode       string `json:"mode"`
+}
+
+// action returns the Web API call for an action and its argument, refusing unknown actions and
+// missing or out-of-range arguments.
+func (req playerRequest) action(name string) (func(context.Context, *webAPI) error, error) {
+	switch name {
+	case "play":
+		return func(ctx context.Context, a *webAPI) error { return a.Play(ctx) }, nil
+	case "pause":
+		return func(ctx context.Context, a *webAPI) error { return a.Pause(ctx) }, nil
+	case "next":
+		return func(ctx context.Context, a *webAPI) error { return a.Next(ctx) }, nil
+	case "previous":
+		return func(ctx context.Context, a *webAPI) error { return a.Previous(ctx) }, nil
+	case "seek":
+		if req.PositionMS == nil || *req.PositionMS < 0 {
+			return nil, errors.New("seek needs positionMs of 0 or more")
+		}
+		ms := *req.PositionMS
+		return func(ctx context.Context, a *webAPI) error { return a.Seek(ctx, ms) }, nil
+	case "volume":
+		if req.Volume == nil || *req.Volume < 0 || *req.Volume > 100 {
+			return nil, errors.New("volume needs volume from 0 to 100")
+		}
+		pct := *req.Volume
+		return func(ctx context.Context, a *webAPI) error { return a.Volume(ctx, pct) }, nil
+	case "shuffle":
+		if req.Enabled == nil {
+			return nil, errors.New("shuffle needs enabled")
+		}
+		on := *req.Enabled
+		return func(ctx context.Context, a *webAPI) error { return a.Shuffle(ctx, on) }, nil
+	case "repeat":
+		switch req.Mode {
+		case "off", "context", "track":
+		default:
+			return nil, errors.New("repeat needs mode off, context or track")
+		}
+		mode := req.Mode
+		return func(ctx context.Context, a *webAPI) error { return a.Repeat(ctx, mode) }, nil
+	}
+	return nil, fmt.Errorf("unknown action %q", name)
+}
+
+func (s *Service) servePlayer(w http.ResponseWriter, r *http.Request) {
+	var req playerRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	f, err := req.action(r.PathValue("action"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.runWebAPI(w, r, "", f)
+}
+
+// transferRequest is the body of POST /desktop/spotify/transfer.
+type transferRequest struct {
+	DeviceID string `json:"deviceId"`
+	Play     bool   `json:"play"`
+}
+
+func (s *Service) serveTransfer(w http.ResponseWriter, r *http.Request) {
+	var req transferRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	id := strings.TrimSpace(req.DeviceID)
+	if id == "" {
+		http.Error(w, "transfer needs deviceId", http.StatusBadRequest)
+		return
+	}
+	s.runWebAPI(w, r, id, func(ctx context.Context, a *webAPI) error { return a.Transfer(ctx, id, req.Play) })
+}
+
+// runWebAPI sends a command to the Web API and answers 204, then has the poller fetch the
+// playback it changed; target is the device a transfer moves it to, or "". Errors answer 409
+// (no account, or the playback refused it), 403 (Premium or allowlisting needed), 429 with
+// Retry-After, or 502. While Spotify asks to wait, it answers 429 without calling it.
+func (s *Service) runWebAPI(w http.ResponseWriter, r *http.Request, target string, f func(context.Context, *webAPI) error) {
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return
+	}
+	before := s.poll.current()
+	api, _, err := s.webAPI()
+	if err == nil {
+		ctx, cancel := context.WithTimeout(r.Context(), commandTimeout)
+		defer cancel()
+		err = f(ctx, api)
+	}
+	if err != nil {
+		s.webAPIError(w, r, err, "Spotify didn't take the command")
+		return
+	}
+	s.poll.refresh(before, target)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// queueView is GET /desktop/spotify/queue.
+type queueView struct {
+	Tracks []Track `json:"tracks"`
+}
+
+// serveQueue answers what is queued after the track playing on the account, fetched from the
+// Web API on each request, with runWebAPI's errors.
+func (s *Service) serveQueue(w http.ResponseWriter, r *http.Request) {
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return
+	}
+	api, _, err := s.webAPI()
+	var tracks []Track
+	if err == nil {
+		ctx, cancel := context.WithTimeout(r.Context(), commandTimeout)
+		defer cancel()
+		tracks, err = api.Queue(ctx)
+	}
+	if err != nil {
+		s.webAPIError(w, r, err, "Spotify didn't send the queue")
+		return
+	}
+	writeJSON(w, http.StatusOK, queueView{Tracks: tracks})
+}
+
+// webAPIError answers a failed Web API call as runWebAPI says; failed is the 502's message.
+func (s *Service) webAPIError(w http.ResponseWriter, r *http.Request, err error, failed string) {
+	var rl *RateLimitError
+	var pe *PlayerError
+	switch {
+	case errors.Is(err, ErrDisconnected):
+		http.Error(w, "not connected", http.StatusConflict)
+	case errors.Is(err, ErrForbidden):
+		http.Error(w, "Premium or allowlisting needed", http.StatusForbidden)
+	case errors.As(err, &rl):
+		s.poll.holdOff(rl.RetryAfter)
+		tooMany(w, rl.RetryAfter)
+	case errors.As(err, &pe):
+		http.Error(w, pe.Error(), http.StatusConflict)
+	default:
+		log.Warn().Err(err).Str("path", r.URL.Path).Msg("spotify: Web API call")
+		http.Error(w, failed, http.StatusBadGateway)
+	}
+}
+
+// settingsView is GET /desktop/spotify/settings. It says whether a key is saved, never the key.
+type settingsView struct {
+	Soloist soloistView `json:"soloist"`
+	Account accountView `json:"account"`
+}
+
+type accountView struct {
+	ClientID string `json:"clientId"`
+}
+
+type soloistView struct {
+	Mode       soloist.Mode `json:"mode"`
+	Path       string       `json:"path"`
+	HasAPIKey  bool         `json:"hasApiKey"`
+	DeviceName string       `json:"deviceName"`
+	Addr       string       `json:"addr"`
+	// LaunchSupported is false on an Intel Mac, which has no Soloist build.
+	LaunchSupported bool `json:"launchSupported"`
+}
+
+func (s *Service) viewLocked() settingsView {
+	so := s.settings.Soloist
+	return settingsView{Soloist: soloistView{
+		Mode:            so.Mode,
+		Path:            so.Path,
+		HasAPIKey:       so.APIKey != "",
+		DeviceName:      s.deviceName(),
+		Addr:            so.Addr,
+		LaunchSupported: s.goarch == "arm64",
+	}, Account: accountView{ClientID: s.settings.Account.ClientID}}
+}
+
+func (s *Service) serveSettings(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	v := s.viewLocked()
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, v)
+}
+
+// settingsUpdate is the body of PUT /desktop/spotify/settings: the GET shape, plus apiKey when it
+// changes. An apiKey left out keeps the saved key; an empty one removes it. A section left out
+// keeps its saved settings.
+type settingsUpdate struct {
+	Soloist *soloistUpdate `json:"soloist"`
+	Account *accountView   `json:"account"`
+}
+
+type soloistUpdate struct {
+	Mode       soloist.Mode `json:"mode"`
+	Path       string       `json:"path"`
+	APIKey     *string      `json:"apiKey"`
+	DeviceName string       `json:"deviceName"`
+	Addr       string       `json:"addr"`
+}
+
+func (s *Service) saveSettings(w http.ResponseWriter, r *http.Request) {
+	var req settingsUpdate
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.Soloist == nil && req.Account == nil {
+		http.Error(w, "nothing to save", http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.settings
+	if req.Soloist != nil {
+		var err error
+		if next.Soloist, err = s.soloistSettings(*req.Soloist); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if next.Soloist.APIKey != s.settings.Soloist.APIKey {
+			next.secretsChanged()
+		}
+	}
+	accountChanged := false
+	if req.Account != nil {
+		// A token is only good with the client ID it was issued to.
+		if id := strings.TrimSpace(req.Account.ClientID); id != next.Account.ClientID {
+			next.Account = AccountSettings{ClientID: id}
+			next.secretsChanged()
+			accountChanged = true
+		}
+	}
+	if err := next.Save(s.opts.SettingsPath, s.opts.SecretsKey); err != nil {
+		log.Error().Err(err).Msg("spotify: save settings")
+		http.Error(w, "couldn't save the settings", http.StatusInternalServerError)
+		return
+	}
+	s.settings = next
+	if accountChanged {
+		s.accountGen++
+		log.Info().Bool("clientId", next.Account.ClientID != "").Msg("spotify: client ID saved")
+	}
+	if req.Soloist != nil {
+		// Restarting even when nothing changed lets a Soloist build replaced at the same path,
+		// after the old one expired, start without other changes.
+		s.restartLocked()
+		log.Info().Str("mode", string(next.Soloist.Mode)).Msg("spotify: Soloist settings saved")
+	}
+	writeJSON(w, http.StatusOK, s.viewLocked())
+}
+
+// maxAPIKeyLen is the longest key Soloist's setup-api-key reads.
+const maxAPIKeyLen = 4096
+
+// soloistSettings makes the Soloist settings from an update. The default device name is kept
+// unsaved, so it follows the computer's name.
+func (s *Service) soloistSettings(req soloistUpdate) (SoloistSettings, error) {
+	next := SoloistSettings{
+		Mode:       req.Mode,
+		Path:       req.Path,
+		APIKey:     s.settings.Soloist.APIKey,
+		Volume:     s.settings.Soloist.Volume,
+		DeviceName: req.DeviceName,
+		Addr:       req.Addr,
+	}
+	if req.APIKey != nil {
+		next.APIKey = strings.TrimSpace(*req.APIKey)
+		// Soloist's setup-api-key takes one line without spaces.
+		if len(next.APIKey) > maxAPIKeyLen || strings.ContainsFunc(next.APIKey, unicode.IsSpace) {
+			return next, fmt.Errorf("the Soloist API key must have no spaces and at most %d characters", maxAPIKeyLen)
+		}
+	}
+	next = next.trim()
+	if next.DeviceName == s.opts.DefaultDeviceName {
+		next.DeviceName = ""
+	}
+	return next, next.validate()
+}
+
+// commandRequest is the body of POST /desktop/spotify/soloist.
+type commandRequest struct {
+	Command    string `json:"command"`
+	PositionMS *int64 `json:"positionMs"`
+	Volume     *int   `json:"volume"`
+	Enabled    *bool  `json:"enabled"`
+	URI        string `json:"uri"`
+}
+
+// command turns the request into a Soloist command carrying only the argument its name takes.
+// Names outside Soloist's command list, and missing or out-of-range arguments, are refused.
+func (c commandRequest) command() (soloist.Command, error) {
+	cmd := soloist.Command{Name: c.Command}
+	switch c.Command {
+	case soloist.CmdGetAuthState, soloist.CmdGetState, soloist.CmdGetQueue,
+		soloist.CmdPause, soloist.CmdSkipNext, soloist.CmdSkipPrev,
+		soloist.CmdActivate, soloist.CmdDeactivate:
+	case soloist.CmdPlay:
+		cmd.URI = c.URI
+	case soloist.CmdAddToQueue:
+		if c.URI == "" {
+			return cmd, errors.New("add_to_queue needs uri")
+		}
+		cmd.URI = c.URI
+	case soloist.CmdSeek:
+		if c.PositionMS == nil || *c.PositionMS < 0 {
+			return cmd, errors.New("seek needs positionMs of 0 or more")
+		}
+		cmd.PositionMS = c.PositionMS
+	case soloist.CmdSetVolume:
+		if c.Volume == nil || *c.Volume < 0 || *c.Volume > 100 {
+			return cmd, errors.New("set_volume needs volume from 0 to 100")
+		}
+		cmd.Volume = c.Volume
+	case soloist.CmdSetShuffle, soloist.CmdSetRepeatContext, soloist.CmdSetRepeatTrack:
+		if c.Enabled == nil {
+			return cmd, fmt.Errorf("%s needs enabled", c.Command)
+		}
+		cmd.Enabled = c.Enabled
+	default:
+		return cmd, fmt.Errorf("unknown command %q", c.Command)
+	}
+	return cmd, nil
+}
+
+func (s *Service) serveCommand(w http.ResponseWriter, r *http.Request) {
+	var req commandRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	cmd, err := req.command()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), sendTimeout)
+	defer cancel()
+	switch err := s.currentRunner().Send(ctx, cmd); {
+	case errors.Is(err, soloist.ErrNotConnected):
+		http.Error(w, "Soloist isn't connected", http.StatusConflict)
+	case err != nil:
+		log.Warn().Err(err).Str("command", cmd.Name).Msg("spotify: Soloist command")
+		http.Error(w, "Soloist didn't take the command", http.StatusBadGateway)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// tooMany answers 429 with Retry-After in whole seconds, rounded up.
+func tooMany(w http.ResponseWriter, d time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(int((d+time.Second-1)/time.Second)))
+	http.Error(w, "Spotify asked to wait", http.StatusTooManyRequests)
+}
+
+// decodeJSON decodes a JSON body into v, or answers the error and returns false.
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	if !requireJSON(w, r) {
+		return false
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+// requireJSON answers 415 and returns false unless the request says its body is JSON, which a
+// plain form on another site can't send. Routes that take no body still ask for it.
+func requireJSON(w http.ResponseWriter, r *http.Request) bool {
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
+		http.Error(w, "want application/json", http.StatusUnsupportedMediaType)
+		return false
+	}
+	return true
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}

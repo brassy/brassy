@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watchEffect } from 'vue';
+import { computed, onBeforeUnmount, onMounted, watchEffect } from 'vue';
 import { useRoute } from 'vue-router';
 import AppSidebar from '@/components/layout/AppSidebar.vue';
 import MobileNav from '@/components/layout/MobileNav.vue';
@@ -9,8 +9,13 @@ import TopBar from '@/components/layout/TopBar.vue';
 import { useKeyboard } from '@/composables/useKeyboard';
 import { accentFrom } from '@/lib/color';
 import { usePlayerStore } from '@/stores/player';
+import { useSpotifyStore } from '@/stores/spotify';
 
 useKeyboard();
+const spotify = useSpotifyStore();
+let unwatch: (() => void) | undefined;
+onMounted(() => (unwatch = spotify.watch('background')));
+onBeforeUnmount(() => unwatch?.());
 const route = useRoute();
 const player = usePlayerStore();
 const color = computed(() => player.track?.artwork?.color);

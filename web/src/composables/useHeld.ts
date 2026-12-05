@@ -33,5 +33,7 @@ export function useHeld<T>(
   return {
     value: computed(() => state.value.value),
     hold: (v: T) => (held.value = { value: v, at: Date.now() }),
+    /** Drops a held value, so the server's shows at once. */
+    clear: () => (held.value = null),
   };
 }

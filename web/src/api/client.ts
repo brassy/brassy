@@ -23,6 +23,13 @@ import type {
   ReplayGain,
   Root,
   Settings,
+  SpotifyAccountState,
+  SoloistCommand,
+  SpotifyPlayerAction,
+  SpotifyQueue,
+  SpotifySettings,
+  SpotifySettingsUpdate,
+  SpotifyState,
   Stats,
   SystemInfo,
   Track,
@@ -90,6 +97,24 @@ async function request<T>(
     throw new ApiError(res.status, err?.code ?? 'error', err?.message ?? res.statusText);
   }
   return data as T;
+}
+
+/**
+ * Calls the desktop app's own routes. They answer errors as plain text, not the API's JSON
+ * envelope, and a 401 here is never a musicd session ending.
+ */
+async function desktopRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch('/desktop/spotify' + path, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const text = (await res.text().catch(() => '')).trim();
+    throw new ApiError(res.status, 'error', text || res.statusText);
+  }
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 const enc = encodeURIComponent;
@@ -211,4 +236,22 @@ export const api = {
   updateUser: (id: number, patch: { username?: string; password?: string; admin?: boolean }) =>
     request<User>('PUT', `/users/${id}`, patch),
   deleteUser: (id: number) => request<void>('DELETE', `/users/${id}`),
+  spotifySettings: () => desktopRequest<SpotifySettings>('GET', '/settings'),
+  saveSpotifySettings: (update: SpotifySettingsUpdate) =>
+    desktopRequest<SpotifySettings>('PUT', '/settings', update),
+  spotifyAccount: () =>
+    desktopRequest<{ account: SpotifyAccountState }>('GET', '/state').then((s) => s.account),
+  spotifyAuthorize: () => desktopRequest<{ url: string }>('POST', '/authorize', {}),
+  spotifyDisconnect: () => desktopRequest<void>('DELETE', '/account', {}),
+  spotifyState: (mode: 'page' | 'background' = 'page') =>
+    desktopRequest<SpotifyState>(
+      'GET',
+      mode === 'background' ? '/state?mode=background' : '/state',
+    ),
+  spotifyPlayer: ({ action, ...args }: SpotifyPlayerAction) =>
+    desktopRequest<void>('POST', `/player/${action}`, args),
+  spotifyQueue: () => desktopRequest<SpotifyQueue>('GET', '/queue'),
+  spotifyTransfer: (deviceId: string, play: boolean) =>
+    desktopRequest<void>('POST', '/transfer', { deviceId, play }),
+  spotifySoloist: (cmd: SoloistCommand) => desktopRequest<void>('POST', '/soloist', cmd),
 };

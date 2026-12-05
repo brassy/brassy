@@ -37,6 +37,33 @@ or the URL in `MUSICD_URL`.
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
+The now-playing bar controls the player picked in the top bar. In the desktop app it follows
+Spotify instead while Spotify is what most recently started playing, on any page: the track links
+to the Spotify page, the subtitle names the Spotify device, and there is no mute button. The format
+badge shows only for a Soloist the app launched, such as `FLAC 44.1` or `OGG 160k`, read from its
+log ([PROTOCOLS.md](PROTOCOLS.md) §5); other Spotify devices show none. A paused source stays in
+the bar until the other starts; musicd wins when both play at load, and a musicd player another app
+took over (detached) doesn't count as playing. On a Spotify device that takes no commands
+(restricted, such as a car), the controls are disabled and the subtitle says so; the volume is
+disabled on one that can't set it. Starting musicd from the app, a move of its playback to another
+player included, pauses Spotify if it plays, except on a device that takes no commands, and
+playing Spotify from the bar pauses the selected musicd player; starts made elsewhere (a phone, a
+player's buttons) pause nothing. A start that takes the bar from Spotify, other than a move,
+toasts the player musicd plays on.
+In the desktop app with a Spotify account connected, the top bar's output picker adds a Spotify
+section with the account's Connect devices (a restricted one disabled, unless Spotify plays on
+it). The device Spotify plays on always has a row, even while the list is loading or lags behind
+the playback. The picker marks a single choice, the bar's source: musicd's selected player, or the
+Spotify device that plays, and its button names that device. Picking a musicd player selects it
+and hands the bar to musicd. Picking the device Spotify plays on only hands the bar to Spotify;
+picking another one transfers playback there, playing if Spotify played and paused if it was
+paused (picking never starts anything, as for a musicd player), pauses musicd if Spotify plays
+and hands the bar to Spotify, and a failed transfer changes neither. Starts and moves of musicd
+pause Spotify only once they succeeded, and a failed move gives the bar back. The choice holds
+until the next start, which takes the bar as before. While the bar shows Spotify, musicd's
+selected player carries the note "musicd plays here" instead of a mark, since a musicd start
+plays there.
+
 On mobile (under 768 px), the sidebar becomes a bottom tab bar (Home, Albums, Artists, Search and
 More, which opens a panel with the other sections, Devices and Settings), and the now-playing bar
 expands into a full-screen player.
@@ -56,9 +83,10 @@ expands into a full-screen player.
 | `/history` | History | Most played tracks, then every play with its time and player, 50 at a time |
 | `/search?q=` | Search | Grouped results (artists, albums, tracks). Instant search with a 150 ms debounce |
 | `/now-playing` | Now playing | Large art, technical info (codec, rate, depth, bitrate, "bit-perfect" or "transcoded" badge, ZIP badge, path with a copy button for the full path) |
-| `/queue` | Queue | Drag-to-reorder, remove, clear, save as playlist |
-| `/devices` | Devices | Discovered players with status, driver, profile and rename. A player reachable through UPnP and Squeezelite shows once, with a Protocol switch. "Move playback here" moves whatever is playing (the selected player's session, or else any playing one) to that player |
-| `/settings` | Settings | Music folders (admins switch each one on or off; a folder that can't be found is marked "Not found"), rescan, ReplayGain (mode, preamp, clipping prevention), ListenBrainz (admins connect with a user token or disconnect; everyone sees the connected user and an error when the token stops working), protocol toggles, about (the server version, and in the desktop app its own version too). Plain users see it read-only, without rescan and about |
+| `/queue` | Queue | Drag-to-reorder, remove, clear, save as playlist. In the desktop app, while the player bar shows Spotify, a read-only list of Spotify's upcoming tracks instead (the Soloist's pushed queue, or the account's from the app's `/desktop/spotify/queue`) |
+| `/devices` | Devices | **Players**: discovered players with status, driver, profile and rename. A player reachable through UPnP and Squeezelite shows once, with a Protocol switch. "Move playback here" moves whatever is playing (the selected player's session, or else any playing one) to that player. In the desktop app, **Spotify Connect** below: the account's devices, as the output picker lists them (`useSpotifyOutputs`), with "Use" (restricted ones greyed out); the Soloist's row marks it and shows its state ("Ready", "Playing"). A separate Soloist notice appears only when something needs doing (off, not installed, unsupported, unreachable, expired, failed) or when the account lists no Soloist row, such as "Pick 'name' in the Spotify app"; the remote-Soloist warning stays. One output is marked, as in the picker: musicd's selected player, or Spotify's device while the bar shows Spotify; "Use" on a player shows musicd in the bar. The section holds a `page` watch of the Spotify state. "Use" shows the playback on the chosen device at once, until the app reports it there, the transfer fails or 10 s pass |
+| `/spotify` | Spotify | In the desktop app only; elsewhere the route goes home and the entry is hidden. What plays on the connected Spotify account, on any Spotify Connect device, or on the app's Soloist when there is no account or the account plays on it (Soloist pushes its changes, so the page follows it rather than the Web API, and sends the controls to it): cover, title linked to open.spotify.com and a "Paused" mark, with no transport, seek or volume of its own (the player bar has them). No device list: a link sends device changes to the Devices page's Spotify section (`/devices#spotify`), which is scrolled to once it shows. Polls the app's `/desktop/spotify/state` every second while open and the window is visible, and every 0.25 s for 4 s after a control |
+| `/settings` | Settings | Music folders (admins switch each one on or off; a folder that can't be found is marked "Not found"), rescan, ReplayGain (mode, preamp, clipping prevention), ListenBrainz (admins connect with a user token or disconnect; everyone sees the connected user and an error when the token stops working), protocol toggles, about (the server version, and in the desktop app its own version too). In the desktop app only, a "Spotify (this app)" section sets up Soloist (off, run on this Mac, or connect to a running one, with a warning for an address that isn't this Mac) and the Spotify account (client ID, the redirect URI to register, Connect and Disconnect); the API key is never shown, and plain users can change it too, since it is the Mac's own. Plain users see the rest read-only, without rescan and about |
 | `/account` | Account | With logins on: change password, sessions, API tokens and app passwords (each secret shown once, with a copy button), sign out |
 | `/users` | Users | With logins on, admins only: add, rename, promote, delete, set a new password |
 | `/login`, `/setup` | Login, setup | With logins on, outside the normal layout. Setup asks for the code from the server log. Any `401` comes back here, then returns to the page it left |
@@ -73,6 +101,12 @@ expands into a full-screen player.
   default active device.
 - `usePlayerStore`: the active session's state, kept up to date from WebSocket `player.state`.
   Progress is interpolated client-side between ticks.
+- `useSpotifyStore`: in the desktop app only, the app's Spotify state from `/desktop/spotify/state`,
+  polled every second while the window is visible (every 0.25 s for 4 s after a control).
+  It polls on every page: `App.vue` holds a `background` watch, and the Spotify page, the
+  Devices page's Spotify section and the open output picker add a `page` watch. The mode is
+  sent as `?mode=`: the app's service polls Spotify fully while a `page` watch
+  exists and slowly (the player's state only) otherwise. Outside the app it never polls.
 - `useScanStore`: scan progress from WebSocket `scan.progress`.
 - `useToastsStore`: short messages at the bottom of the screen.
 - The queue and other server data are not stores: they are `@tanstack/vue-query` queries, which
@@ -101,7 +135,8 @@ expands into a full-screen player.
 - The visual direction is dark and artwork-forward. Accent color comes from the album art: a
   dominant color is extracted on the server and returned with the album as `artwork.color`.
 - Keyboard shortcuts: `space` play/pause, `←`/`→` seek, `shift+←`/`shift+→` previous and next
-  track, `/` focus search, `q` open the queue.
+  track, `/` focus search, `q` open the queue. The playback keys act on what the now-playing bar
+  shows.
 - Accessibility: every control has a label, focus rings are visible, and `prefers-reduced-motion` is respected.
 - Performance budget: under 200 KB JS gzipped for the initial load, and smooth scrolling for 10k albums (virtualized).
 
@@ -117,12 +152,13 @@ web/
 │   ├── App.vue
 │   ├── router/index.ts
 │   ├── api/            # generated types + thin fetch client
-│   ├── stores/         # auth, devices, player, scan, toasts
+│   ├── stores/         # auth, devices, player, scan, spotify, toasts
 │   ├── composables/    # useEventsSocket, useBrowserPlayer, usePlayback, useKeyboard, …
 │   ├── components/
 │   │   ├── layout/     # TopBar, AppSidebar, MobileNav, NowPlayingBar, DevicePicker
 │   │   ├── library/    # AlbumCard, AlbumGrid, TrackList, ArtistChips, FileInfoDialog
 │   │   ├── account/    # CredentialList (API tokens and app passwords)
+│   │   ├── spotify/    # the desktop app's Spotify page, Devices section and Settings section
 │   │   └── common/     # IconButton, SelectMenu, ModalDialog, SliderBar, FormatBadge, CopyButton
 │   ├── views/          # one per route
 │   └── styles/main.css # @import "tailwindcss"; theme tokens

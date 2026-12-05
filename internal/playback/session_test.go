@@ -1697,3 +1697,108 @@ func TestContinueAfterRestartOnlyIfPlaying(t *testing.T) {
 		})
 	}
 }
+
+// A player that comes back reporting playback left over from before continues it only
+// if the session was playing when that player went away, and only on that return. A
+// WiiM's Squeezelite client reconnecting while Spotify plays on the WiiM reports
+// playing too, and a start of ours would take the WiiM back from Spotify.
+func TestContinueOnReturnOnlyIfPlayingWhenGone(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		detached bool
+	}{{"playing when gone", false}, {"another input had it", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 3)
+			defer h.stop()
+			ctx := context.Background()
+			p := newFake("slimproto:return", true)
+			s := h.session(p)
+			if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+				t.Fatal(err)
+			}
+			cur, _ := p.URLs()
+			started(t, s, p, cur)
+			if tc.detached {
+				p.status <- PlayerStatus{State: StateStopped, Detached: true, Volume: -1}
+				waitFor(t, "the session detached", func() bool { return s.Snapshot().Detached })
+			}
+			h.reg.Offline(p.id, p)
+			waitFor(t, "the player went away", func() bool { return !s.Snapshot().Online })
+
+			back := func() *fakePlayer {
+				p2 := newFake("slimproto:return", true)
+				p2.startAt = true
+				h.reg.Online(ctx, p2)
+				p2.status <- PlayerStatus{State: StatePlaying, Position: 30 * time.Second, Volume: -1}
+				sync_(t, s)
+				return p2
+			}
+			p2 := back()
+			if tc.detached {
+				time.Sleep(100 * time.Millisecond) // a load would have been made by now
+				if c := p2.Calls(); len(c) != 0 {
+					t.Fatalf("started the player another input had: %v", c)
+				}
+				return
+			}
+			waitFor(t, "the current entry loaded", func() bool { return len(p2.Calls()) > 0 })
+
+			// Gone again after the user stopped it: not continued on the next return.
+			if err := s.Stop(ctx); err != nil {
+				t.Fatal(err)
+			}
+			h.reg.Offline(p2.id, p2)
+			waitFor(t, "the player went away again", func() bool { return !s.Snapshot().Online })
+			p3 := back()
+			time.Sleep(100 * time.Millisecond)
+			if c := p3.Calls(); len(c) != 0 {
+				t.Errorf("continued on a later return: %v", c)
+			}
+		})
+	}
+}
+
+// After a restart that continued playback, a later return of the player does not
+// continue it again: the session being playing when musicd stopped holds for the
+// return after the restart only.
+func TestRestartContinuesOnTheFirstReturnOnly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.db")
+	ctx := context.Background()
+	h := newHarness(t, path, 3)
+	p := newFake("slimproto:again", true)
+	s := h.session(p)
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	started(t, s, p, cur)
+	h.stop()
+
+	h2 := newHarness(t, path, 3)
+	defer h2.stop()
+	if err := h2.svc.Restore(ctx); err != nil {
+		t.Fatal(err)
+	}
+	p2 := newFake("slimproto:again", true)
+	p2.startAt = true
+	s2 := h2.session(p2)
+	p2.status <- PlayerStatus{State: StatePlaying, Position: 10 * time.Second, Volume: -1}
+	waitFor(t, "continued after the restart", func() bool { return len(p2.Calls()) > 0 })
+	cur2, _ := p2.URLs()
+	started(t, s2, p2, cur2)
+
+	// Spotify takes the WiiM, whose Squeezelite client then drops off and comes back.
+	p2.status <- PlayerStatus{State: StateStopped, Detached: true, Volume: -1}
+	waitFor(t, "the session detached", func() bool { return s2.Snapshot().Detached })
+	h2.reg.Offline(p2.id, p2)
+	waitFor(t, "the player went away", func() bool { return !s2.Snapshot().Online })
+	p3 := newFake("slimproto:again", true)
+	p3.startAt = true
+	h2.reg.Online(ctx, p3)
+	p3.status <- PlayerStatus{State: StatePlaying, Position: 40 * time.Second, Volume: -1}
+	sync_(t, s2)
+	time.Sleep(100 * time.Millisecond)
+	if c := p3.Calls(); len(c) != 0 {
+		t.Errorf("continued again on a later return: %v", c)
+	}
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { accentFrom } from './color';
-import { formatDuration, formatPlayedAt, formatQuality, isHiRes } from './format';
+import { formatDuration, formatPlayedAt, formatQuality, formatStream, isHiRes } from './format';
 
 describe('format', () => {
   it('formats durations', () => {
@@ -19,6 +19,21 @@ describe('format', () => {
     expect(formatQuality({ codec: 'mp3', bitrate: 320, lossless: false })).toBe('MP3 320');
     expect(isHiRes({ lossless: true, bitDepth: 24, sampleRate: 44100 })).toBe(true);
     expect(isHiRes({ lossless: true, bitDepth: 16, sampleRate: 44100 })).toBe(false);
+  });
+
+  it("formats Soloist's stream badges", () => {
+    expect(formatStream({ codec: 'flac', bitrate: 700_000, sampleRate: 44_100 })).toEqual({
+      label: 'FLAC 44.1',
+      hires: false,
+    });
+    expect(formatStream({ codec: 'flac', bitrate: 2_000_000, sampleRate: 96_000 })).toEqual({
+      label: 'FLAC 96',
+      hires: true,
+    });
+    expect(formatStream({ codec: 'vorbis', bitrate: 160_000, sampleRate: 44_100 })).toEqual({
+      label: 'OGG 160k',
+      hires: false,
+    });
   });
 
   it('derives readable accents', () => {

@@ -108,6 +108,83 @@ Limits of this first version:
 - No media keys and no Now Playing entry in the menu bar or Control Center.
 - The app is not signed or notarised yet.
 
+#### Spotify
+
+The app can make this Mac a Spotify Connect speaker by running Spotify Soloist, Spotify's own
+Connect receiver, or connect to a Soloist you run elsewhere, such as on a Raspberry Pi with a DAC.
+Soloist's sound plays on the machine it runs on, not on musicd's players; a WiiM is a Spotify
+Connect speaker of its own. Soloist is not part of the app: download it yourself from
+[Spotify](https://github.com/spotify/soloist). Running it on this Mac needs Apple Silicon and
+Soloist 2.0.0.1 or newer: the app gives it the API key with `setup-api-key`, which older builds lack.
+
+1. In the [Spotify developer dashboard](https://developer.spotify.com/dashboard), get a Soloist
+   API key.
+2. In the app's Spotify settings, choose **Run Soloist on this Mac**, with the path of the binary
+   and the key, or **Connect to a running Soloist**, with its address as `host:port`. The device
+   name defaults to the computer's name.
+3. In the Spotify app, pick that device from the list of devices to play on. Soloist remembers the
+   account from then on.
+
+Soloist builds expire 90 days after they are built. Then download a new one; saving the settings
+again starts it, also when it replaced the old one at the same path.
+
+To run Soloist yourself, start it with `--ws <address>:<port>` so the app can reach it, for
+example `--ws 127.0.0.1:9000` on this Mac. Soloist's WebSocket has no password: on an address other
+than loopback, anyone on your network can control it. The app keeps
+these settings in `~/Library/Application Support/musicd-desktop/spotify.json`, readable by your
+user only. The API key in it is sealed with a key tied to this Mac, so a copy of the file, in a
+backup or a bug report, doesn't reveal it. This doesn't protect it from programs running as you
+on this Mac. On another Mac, such as after restoring a backup, enter the API key again.
+
+The app can also connect your Spotify account, to show and control what plays on it. It signs in
+with a Spotify developer app of your own, since Spotify gives no shared one to apps like this:
+
+1. In the [Spotify developer dashboard](https://developer.spotify.com/dashboard), create an app
+   with the Web API. As its redirect URI, add the one the app's Spotify settings show, such as
+   `http://127.0.0.1:47800/desktop/spotify/callback`. It has the app's port in it, so add another
+   if you change the port.
+2. Paste the app's client ID into the app's Spotify settings, then choose **Connect** and sign in
+   to Spotify. You come back to Settings once it's done.
+
+A developer app starts in Development Mode: at most 5 Spotify users, each added to its allowlist
+in the dashboard, can sign in with it, and its owner needs Spotify Premium. Spotify ends a
+sign-in after 6 months; then choose **Connect** again. **Disconnect** forgets the sign-in, and so
+does changing the client ID. The sign-in is kept in `spotify.json` too, sealed to this Mac as
+the API key is: on another Mac, choose **Connect** again.
+
+The app's **Spotify** page, in the sidebar (under **More** on a narrow window), shows what plays
+on your account, on any device such as the WiiM, with a link to open it in Spotify; the controls
+are in the player bar. Without a connected account, the page shows what plays on Soloist.
+
+Spotify's devices are outputs, like musicd's players: the **Devices** page lists them under
+**Spotify Connect**, below musicd's **Players**, and so does the output picker. **Use** on a
+Spotify device moves the playback there, playing or paused as it was, and shows Spotify in the
+player bar; greyed-out devices don't take commands from other apps. The Soloist's row says what
+it is doing, such as "Ready"; a **Soloist** notice appears there only when something needs doing,
+such as picking it in the Spotify app or downloading a new build.
+
+While Spotify plays, the player bar at the bottom of every page shows and controls it instead of
+musicd's player, and so do the keyboard shortcuts; it goes back to musicd once a musicd player
+starts playing. Its track links to the Spotify page. On a Soloist the app runs, the bar shows the
+stream's quality, such as `FLAC 44.1` with Spotify's Lossless quality or `OGG 160k` without;
+Spotify reports no quality for other devices. Each device's quality, Lossless included, is set in
+the Spotify app's device menu; the app can't set it, because neither Spotify's Web API nor Soloist
+offers a way to. Starting musicd from the app, or moving its playback to another player, pauses
+Spotify (not on a device that takes no commands), and playing Spotify from the bar pauses musicd;
+starts made elsewhere, such as from your phone, pause nothing.
+The output picker at the top lists your Spotify Connect devices under **Spotify**, below musicd's
+players, and marks the one choice the bar and the shortcuts control. Picking a musicd player hands
+the bar to musicd. Picking the device Spotify plays on hands the bar to Spotify; picking another
+one moves Spotify's playback there, playing or paused as it was, and hands the bar to Spotify;
+if Spotify plays, musicd pauses. Picking never starts playback. The next start takes the bar
+again. While the bar shows Spotify, musicd's selected player reads "musicd plays here":
+a start from the library plays there, and a toast names the player when it starts.
+While the bar shows Spotify, the queue page (and the bar's queue button) lists what plays next on
+Spotify, read-only; musicd's queue shows again when the bar goes back to musicd.
+
+The steps above were followed with Soloist 2.0.0.1 on macOS and a real Spotify account. A later
+Soloist release may change what the app reads from its log, such as the quality badge.
+
 ### On a WiiM over UPnP
 
 Nothing to set up: the WiiM shows in the device menu within a few seconds of musicd starting.

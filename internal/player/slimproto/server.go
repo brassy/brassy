@@ -279,6 +279,9 @@ func (s *Server) serve(ctx context.Context, c net.Conn) {
 	defer p.Close()
 
 	go s.tick(p)
+	if p.otherInput != nil {
+		go watchInput(p)
+	}
 	for {
 		_ = c.SetReadDeadline(time.Now().Add(readTimeout))
 		op, data, err := readFrame(r)
@@ -324,6 +327,20 @@ func (s *Server) tick(p *Player) {
 			_ = p.send("strm", strm(cmdStatus, '0', 'f', uint32(time.Now().UnixMilli()), netip.AddrPort{}, ""))
 		case <-retry.C:
 			p.retryStart()
+		}
+	}
+}
+
+// watchInput reads, every inputEvery, which input owns a player that can tell.
+func watchInput(p *Player) {
+	t := time.NewTicker(inputEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-p.done:
+			return
+		case <-t.C:
+			p.checkInput()
 		}
 	}
 }
