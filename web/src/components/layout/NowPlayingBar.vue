@@ -224,10 +224,14 @@ function setVolume(v: number) {
         <VolumeX v-if="m.muted" class="h-4 w-4" aria-hidden="true" />
         <Volume2 v-else class="h-4 w-4" aria-hidden="true" />
       </IconButton>
-      <span v-else class="inline-flex h-8 w-8 items-center justify-center text-zinc-500">
+      <!-- Same box and colour as the mute button, so a source switch doesn't move the volume. -->
+      <span
+        v-else
+        class="inline-flex h-8 w-8 shrink-0 items-center justify-center text-zinc-600 dark:text-zinc-300"
+      >
         <Volume2 class="h-4 w-4" aria-hidden="true" />
       </span>
-      <div class="w-28">
+      <div class="w-28 shrink-0">
         <SliderBar
           :value="volume.value.value"
           :max="100"
@@ -241,14 +245,19 @@ function setVolume(v: number) {
         v-if="src.canSwitch.value"
         role="group"
         aria-label="Player bar source"
-        class="inline-flex overflow-hidden rounded-full border border-zinc-500/30 text-xs"
+        class="flex shrink-0 rounded-full border border-zinc-300 p-0.5 text-xs dark:border-zinc-700"
       >
+        <!-- Fixed widths and one font weight, so a switch never moves the volume beside it. -->
         <button
           v-for="k in sources"
           :key="k.kind"
           type="button"
-          class="px-2.5 py-1 hover:bg-zinc-500/15"
-          :class="m.kind === k.kind ? 'bg-zinc-500/25 font-medium' : 'text-zinc-500'"
+          class="w-16 rounded-full py-0.5 text-center"
+          :class="
+            m.kind === k.kind
+              ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+              : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100'
+          "
           :aria-pressed="m.kind === k.kind"
           @click="src.select(k.kind)"
         >
