@@ -294,7 +294,7 @@ type StreamItem struct {
   the old one then stops working.
 - With an account connected, the app shows and controls its playback on any Spotify Connect
   device through a small Web API client of its own (`webapi.go`; the playback includes its context, the album or playlist it plays from): `POST
-  /desktop/spotify/player/{action}` (play, pause, next, previous, seek, volume, shuffle, repeat)
+  /desktop/spotify/player/{action}` (play, which with `contextUri` and `offsetUri` starts that track inside the album, playlist or Liked Songs (the last to verify), pause, next, previous, seek, volume, shuffle, repeat)
   and `POST /desktop/spotify/transfer` (one device id; Spotify takes exactly one), and `GET
   /desktop/spotify/queue` answers what is queued after the playing track, fetched from Spotify on
   each request and never by the poller. `GET /desktop/spotify/context?uri=` answers the album,

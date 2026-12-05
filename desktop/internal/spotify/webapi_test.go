@@ -446,6 +446,51 @@ func TestPlayerActions(t *testing.T) {
 	}
 }
 
+func TestPlayInContext(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusNoContent, ""))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	const track = "spotify:track:0000000000000000000002"
+	const album = "spotify:album:0000000000000000000001"
+	body := `{"contextUri":"` + album + `","offsetUri":"` + track + `"}`
+	if r := call(t, s, http.MethodPost, "/desktop/spotify/player/play", body); r.status != http.StatusNoContent {
+		t.Fatalf("play in context: status %d: %s", r.status, r.body)
+	}
+	got := api.seen()
+	if len(got) != 1 {
+		t.Fatalf("%d requests, want 1: %+v", len(got), got)
+	}
+	want := `{"context_uri":"` + album + `","offset":{"uri":"` + track + `"}}`
+	if got[0].method != http.MethodPut || got[0].path != "/v1/me/player/play" || got[0].body != want {
+		t.Errorf("request %+v, want PUT /v1/me/player/play with %s", got[0], want)
+	}
+
+	// Plain play sends no body.
+	before := len(api.seen())
+	if r := call(t, s, http.MethodPost, "/desktop/spotify/player/play", `{}`); r.status != http.StatusNoContent {
+		t.Fatalf("plain play: status %d: %s", r.status, r.body)
+	}
+	if got := api.seen()[before]; got.body != "" {
+		t.Errorf("plain play sent body %q, want none", got.body)
+	}
+
+	before = len(api.seen())
+	for _, body := range []string{
+		`{"contextUri":"` + album + `"}`,
+		`{"offsetUri":"` + track + `"}`,
+		`{"contextUri":"http://example.com","offsetUri":"` + track + `"}`,
+		`{"contextUri":"spotify:","offsetUri":"` + track + `"}`,
+		`{"contextUri":"` + album + `","offsetUri":"spotify:album:0000000000000000000001"}`,
+		`{"contextUri":"` + album + `","offsetUri":"track:1"}`,
+	} {
+		if r := call(t, s, http.MethodPost, "/desktop/spotify/player/play", body); r.status != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", body, r.status)
+		}
+	}
+	if n := len(api.seen()) - before; n != 0 {
+		t.Errorf("%d requests for refused plays, want none", n)
+	}
+}
+
 func TestActionsWithoutAccount(t *testing.T) {
 	s, _ := newService(t, Settings{})
 	for _, path := range []string{"/desktop/spotify/player/play", "/desktop/spotify/transfer"} {

@@ -309,6 +309,9 @@ type playerRequest struct {
 	Volume     *int   `json:"volume"`
 	Enabled    *bool  `json:"enabled"`
 	Mode       string `json:"mode"`
+	// ContextURI and OffsetURI make play start OffsetURI inside the context ContextURI.
+	ContextURI string `json:"contextUri"`
+	OffsetURI  string `json:"offsetUri"`
 }
 
 // action returns the Web API call for an action and its argument, refusing unknown actions and
@@ -316,7 +319,17 @@ type playerRequest struct {
 func (req playerRequest) action(name string) (func(context.Context, *webAPI) error, error) {
 	switch name {
 	case "play":
-		return func(ctx context.Context, a *webAPI) error { return a.Play(ctx) }, nil
+		if req.ContextURI == "" && req.OffsetURI == "" {
+			return func(ctx context.Context, a *webAPI) error { return a.Play(ctx) }, nil
+		}
+		if !strings.HasPrefix(req.ContextURI, "spotify:") || len(req.ContextURI) == len("spotify:") {
+			return nil, errors.New("play in a context needs contextUri, a spotify: URI")
+		}
+		if !strings.HasPrefix(req.OffsetURI, "spotify:track:") && !strings.HasPrefix(req.OffsetURI, "spotify:episode:") {
+			return nil, errors.New("play in a context needs offsetUri, a spotify:track: or spotify:episode: URI")
+		}
+		contextURI, offsetURI := req.ContextURI, req.OffsetURI
+		return func(ctx context.Context, a *webAPI) error { return a.PlayContext(ctx, contextURI, offsetURI) }, nil
 	case "pause":
 		return func(ctx context.Context, a *webAPI) error { return a.Pause(ctx) }, nil
 	case "next":

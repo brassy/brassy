@@ -533,6 +533,20 @@ func (a *webAPI) Transfer(ctx context.Context, id string, play bool) error {
 // Play resumes the playback.
 func (a *webAPI) Play(ctx context.Context) error { return a.command(ctx, http.MethodPut, "play", nil) }
 
+// PlayContext starts the track or episode offsetURI inside contextURI: an album, a playlist or
+// Liked Songs (the last to verify against the real service).
+func (a *webAPI) PlayContext(ctx context.Context, contextURI, offsetURI string) error {
+	body := struct {
+		ContextURI string `json:"context_uri"`
+		Offset     struct {
+			URI string `json:"uri"`
+		} `json:"offset"`
+	}{ContextURI: contextURI}
+	body.Offset.URI = offsetURI
+	_, err := a.do(ctx, http.MethodPut, "/me/player/play", nil, body, nil)
+	return err
+}
+
 // Pause pauses the playback.
 func (a *webAPI) Pause(ctx context.Context) error {
 	return a.command(ctx, http.MethodPut, "pause", nil)
