@@ -5,7 +5,9 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 
-defineProps<{ devices: SpotifyDevice[]; loading?: boolean }>();
+// While loading, the list hasn't been fetched yet: a fetch that failed shows its error
+// where the spinner would be, never "no devices" for a list that isn't there.
+defineProps<{ devices: SpotifyDevice[]; loading?: boolean; error?: string }>();
 const spotify = useSpotifyStore();
 const toasts = useToastsStore();
 
@@ -67,6 +69,9 @@ async function playHere(d: SpotifyDevice) {
         </button>
       </li>
     </ul>
+    <p v-else-if="loading && error" class="text-sm text-red-600 dark:text-red-400">
+      {{ error }}
+    </p>
     <LoadingSpinner v-else-if="loading" />
     <p v-else class="text-sm text-zinc-500">
       No Spotify Connect devices. Open Spotify on a device, or wake the speaker, to see it here.

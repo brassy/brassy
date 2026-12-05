@@ -21,13 +21,18 @@ onBeforeUnmount(() => unwatch?.());
     <LoadingSpinner v-if="!spotify.state && !spotify.error" />
     <template v-if="spotify.state">
       <SpotifyNowPlaying />
-      <p v-if="spotify.account?.error" class="text-sm text-red-600 dark:text-red-400">
+      <!-- Before the first device list, the error shows in the Devices section instead. -->
+      <p
+        v-if="spotify.account?.error && !spotify.devicesLoading"
+        class="text-sm text-red-600 dark:text-red-400"
+      >
         {{ spotify.account.error }}
       </p>
       <SpotifyDevices
         v-if="spotify.account?.connected"
         :devices="spotify.devices"
-        :loading="spotify.devicesLoading && !spotify.account.error"
+        :loading="spotify.devicesLoading"
+        :error="spotify.account.error"
       />
       <section v-else aria-labelledby="spotify-account-heading">
         <h2 id="spotify-account-heading" class="mb-2 text-lg font-semibold">Spotify account</h2>

@@ -351,11 +351,24 @@ describe('SpotifyView devices', () => {
     expect(wrapper.get(section).text()).toContain('No Spotify Connect devices');
   });
 
-  it('drops the spinner when fetching fails, as the error says why', async () => {
+  it("shows the error in the spinner's place when fetching fails", async () => {
     const { wrapper } = await setup(
       state({ account: { ...connected, error: "Spotify didn't answer" }, devices: null }),
     );
     expect(wrapper.find(`${section} [role="status"]`).exists()).toBe(false);
+    expect(wrapper.get(section).text()).toContain("Spotify didn't answer");
+    expect(wrapper.get(section).text()).not.toContain('No Spotify Connect devices');
+    expect(wrapper.text().split("Spotify didn't answer")).toHaveLength(2);
+  });
+
+  it('keeps a fetched list when a later fetch fails', async () => {
+    const { wrapper } = await setup(
+      state({
+        account: { ...connected, error: "Spotify didn't answer" },
+        devices: [device({ name: 'Kitchen' })],
+      }),
+    );
+    expect(wrapper.get(section).text()).toContain('Kitchen');
     expect(wrapper.text()).toContain("Spotify didn't answer");
   });
 });
