@@ -73,12 +73,14 @@ type Player struct {
 	Repeat string `json:"repeat"`
 }
 
-// PlayerDevice is the device the playback is on. Volume is nil when the device doesn't say.
+// PlayerDevice is the device the playback is on. Volume is nil when the device doesn't say or
+// can't set it; a restricted device takes no Web API commands.
 type PlayerDevice struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Type   string `json:"type"`
-	Volume *int   `json:"volume"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Type       string `json:"type"`
+	Volume     *int   `json:"volume"`
+	Restricted bool   `json:"restricted"`
 }
 
 // Track is what plays: a track, or a podcast episode with its show as the artist and album.
@@ -120,6 +122,16 @@ type apiDevice struct {
 	IsActive     bool    `json:"is_active"`
 	IsRestricted bool    `json:"is_restricted"`
 	Volume       *int    `json:"volume_percent"`
+	// SupportsVolume is nil when the answer leaves it out.
+	SupportsVolume *bool `json:"supports_volume"`
+}
+
+// volume is the device's volume, or nil when it doesn't say or says it can't be set.
+func (d *apiDevice) volume() *int {
+	if d.SupportsVolume != nil && !*d.SupportsVolume {
+		return nil
+	}
+	return d.Volume
 }
 
 type apiItem struct {
@@ -162,7 +174,9 @@ func (a *webAPI) Player(ctx context.Context) (*Player, error) {
 		out.PositionMS = *p.ProgressMS
 	}
 	if d := p.Device; d != nil {
-		out.Device = &PlayerDevice{ID: deref(d.ID), Name: d.Name, Type: d.Type, Volume: d.Volume}
+		out.Device = &PlayerDevice{
+			ID: deref(d.ID), Name: d.Name, Type: d.Type, Volume: d.volume(), Restricted: d.IsRestricted,
+		}
 	}
 	if p.Item != nil {
 		out.Track = p.Item.track()
@@ -214,7 +228,7 @@ func (a *webAPI) Devices(ctx context.Context) ([]Device, error) {
 	for _, d := range body.Devices {
 		id := deref(d.ID)
 		out = append(out, Device{
-			ID: id, Name: d.Name, Type: d.Type, Active: d.IsActive, Volume: d.Volume,
+			ID: id, Name: d.Name, Type: d.Type, Active: d.IsActive, Volume: d.volume(),
 			Restricted: d.IsRestricted || id == "",
 		})
 	}

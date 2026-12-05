@@ -130,7 +130,14 @@ export type SpotifyTrack = {
 };
 
 export type SpotifyPlayer = {
-  device: { id: string; name: string; type: string; volume: number | null } | null;
+  /** restricted: the device takes no commands from the app. */
+  device: {
+    id: string;
+    name: string;
+    type: string;
+    volume: number | null;
+    restricted: boolean;
+  } | null;
   playing: boolean;
   track: SpotifyTrack | null;
   positionMs: number;

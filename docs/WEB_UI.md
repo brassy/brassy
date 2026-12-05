@@ -41,7 +41,9 @@ The now-playing bar controls the player picked in the top bar. In the desktop ap
 Spotify instead while Spotify is what most recently started playing, on any page: the track links
 to the Spotify page, the subtitle names the Spotify device, and there is no mute button or format
 badge. A paused source stays in the bar until the other starts; musicd wins when both play at load,
-and a musicd player another app took over (detached) doesn't count as playing.
+and a musicd player another app took over (detached) doesn't count as playing. On a Spotify device
+that takes no commands (restricted, such as a car), the controls are disabled and the subtitle says
+so; the volume is disabled on one that can't set it.
 
 On mobile (under 768 px), the sidebar becomes a bottom tab bar (Home, Albums, Artists, Search and
 More, which opens a panel with the other sections, Devices and Settings), and the now-playing bar

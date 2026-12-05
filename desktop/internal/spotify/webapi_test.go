@@ -147,10 +147,28 @@ func TestEpisodeAndForeignLink(t *testing.T) {
 	}
 }
 
+func TestPlayerDeviceRestrictedWithoutVolume(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{
+		"device": {"id": "dev-1", "name": "Car", "type": "Automobile", "volume_percent": 50,
+			"supports_volume": false, "is_restricted": true, "is_active": true},
+		"is_playing": true, "repeat_state": "off"
+	}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	p, err := mustAPI(t, s).Player(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &PlayerDevice{ID: "dev-1", Name: "Car", Type: "Automobile", Restricted: true}
+	if !reflect.DeepEqual(p.Device, want) {
+		t.Errorf("device %+v, want %+v", p.Device, want)
+	}
+}
+
 func TestDevicesWithoutIDAreRestricted(t *testing.T) {
 	api := newFakeSpotify(t, answer(http.StatusOK, `{"devices": [
 		{"id": "dev-1", "name": "Kitchen", "type": "Speaker", "is_active": true, "volume_percent": 30},
-		{"id": null, "name": "Car", "type": "Automobile", "volume_percent": null}
+		{"id": null, "name": "Car", "type": "Automobile", "volume_percent": null},
+		{"id": "dev-2", "name": "TV", "type": "TV", "volume_percent": 20, "supports_volume": false}
 	]}`))
 	s, _, _ := newConnectedService(t, validToken(), api)
 	devs, err := mustAPI(t, s).Devices(context.Background())
@@ -161,6 +179,7 @@ func TestDevicesWithoutIDAreRestricted(t *testing.T) {
 	want := []Device{
 		{ID: "dev-1", Name: "Kitchen", Type: "Speaker", Active: true, Volume: &vol},
 		{Name: "Car", Type: "Automobile", Restricted: true},
+		{ID: "dev-2", Name: "TV", Type: "TV"},
 	}
 	if !reflect.DeepEqual(devs, want) {
 		t.Errorf("devices %+v, want %+v", devs, want)

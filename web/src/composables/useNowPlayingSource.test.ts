@@ -20,7 +20,7 @@ function spotifyState(patch: Partial<NonNullable<SpotifyState['player']>> = {}):
       redirectUri: 'http://127.0.0.1:8321/desktop/spotify/callback',
     },
     player: {
-      device: { id: 'dev-1', name: 'Living room', type: 'Speaker', volume: 40 },
+      device: { id: 'dev-1', name: 'Living room', type: 'Speaker', volume: 40, restricted: false },
       playing: true,
       track: {
         uri: 'spotify:track:0000000000000000000001',
@@ -179,6 +179,16 @@ describe('useNowPlayingSource', () => {
     spotify.state = spotifyState({ playing: false });
     await nextTick();
     expect(src.state.value.kind).toBe('musicd');
+  });
+
+  it('waits on a device that takes no commands', () => {
+    const spotify = useSpotifyStore();
+    const st = spotifyState();
+    st.player!.device!.restricted = true;
+    spotify.state = st;
+    const m = useNowPlayingSource().state.value;
+    expect(m).toMatchObject({ kind: 'spotify', disabled: true, canSeek: false });
+    expect(m.subtitle).toBe("Test Artist, Guest · on Living room · can't be controlled from here");
   });
 
   it("maps Spotify's repeat modes", async () => {

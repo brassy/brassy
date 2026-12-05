@@ -78,7 +78,13 @@ describe('NowPlayingBar', () => {
       soloist: { mode: 'off', state: 'off', deviceName: 'Test Mac', remote: false, snapshot: null },
       account: { configured: true, connected: true, user: 'Listener', error: '', redirectUri: '' },
       player: {
-        device: { id: 'dev-1', name: 'Living room', type: 'Speaker', volume: 40 },
+        device: {
+          id: 'dev-1',
+          name: 'Living room',
+          type: 'Speaker',
+          volume: 40,
+          restricted: false,
+        },
         playing: true,
         track: {
           uri: 'spotify:track:0000000000000000000001',

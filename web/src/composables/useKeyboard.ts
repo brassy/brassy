@@ -17,7 +17,7 @@ export function useKeyboard() {
   function onKey(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
     // Like the controls, playback shortcuts wait while musicd or its player reconnects, or while
-    // the app cannot reach Spotify.
+    // the app cannot reach Spotify or its device takes no commands.
     if (playbackKeys.has(e.key) && src.state.value.disabled) {
       e.preventDefault();
       return;

@@ -22,7 +22,7 @@ function state(patch: Partial<SpotifyState> = {}): SpotifyState {
     },
     account,
     player: {
-      device: { id: 'dev-1', name: 'Living room', type: 'Speaker', volume: 40 },
+      device: { id: 'dev-1', name: 'Living room', type: 'Speaker', volume: 40, restricted: false },
       playing: true,
       track: {
         uri: 'spotify:track:0000000000000000000001',
@@ -283,7 +283,13 @@ describe('spotify store commands', () => {
     expect(s.nowPlaying).toMatchObject({ deviceName: 'Kitchen' });
 
     const moved = twoDevices();
-    moved.player!.device = { id: 'dev-2', name: 'Kitchen', type: 'Speaker', volume: 30 };
+    moved.player!.device = {
+      id: 'dev-2',
+      name: 'Kitchen',
+      type: 'Speaker',
+      volume: 30,
+      restricted: false,
+    };
     current = moved;
     await vi.advanceTimersByTimeAsync(250);
     expect(s.nowPlaying).toMatchObject({ deviceName: 'Kitchen', volume: 30 });
@@ -296,7 +302,13 @@ describe('spotify store commands', () => {
   it('marks the device the playback is on, over the device list', async () => {
     inApp();
     const moved = twoDevices();
-    moved.player!.device = { id: 'dev-2', name: 'Kitchen', type: 'Speaker', volume: 30 };
+    moved.player!.device = {
+      id: 'dev-2',
+      name: 'Kitchen',
+      type: 'Speaker',
+      volume: 30,
+      restricted: false,
+    };
     current = moved;
     const s = useSpotifyStore();
     watch(s);

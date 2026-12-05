@@ -134,11 +134,15 @@ export function useNowPlayingSource() {
   const fromStore = (): NowPlayingState => {
     const np = spotify.nowPlaying!;
     const t = np.track!;
-    const disabled = !!spotify.error;
+    // A restricted device refuses every command: the controls wait as for an unreachable app.
+    const disabled = !!spotify.error || np.restricted;
     return {
       kind: 'spotify',
       title: t.name,
-      subtitle: t.artists.join(', ') + (np.deviceName ? ` · on ${np.deviceName}` : ''),
+      subtitle:
+        t.artists.join(', ') +
+        (np.deviceName ? ` · on ${np.deviceName}` : '') +
+        (np.restricted ? " · can't be controlled from here" : ''),
       artworkId: null,
       coverUrl: t.coverUrl,
       to: { name: 'spotify' },

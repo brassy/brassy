@@ -20,10 +20,12 @@ export type SpotifyNowPlaying = {
     url: string;
   } | null;
   positionMs: number;
-  /** 0 to 100, or null when the device doesn't say. */
+  /** 0 to 100, or null when the device doesn't say or can't set it. */
   volume: number | null;
   shuffle: boolean;
   repeat: SpotifyRepeat;
+  /** Whether the device takes no commands from the app (a car, a receive-only TV). */
+  restricted: boolean;
 };
 
 /** What a watch needs: the page's full detail, or only the player bar's playback. */
@@ -50,6 +52,7 @@ function fromSoloist(s: SoloistSnapshot, deviceName: string): SpotifyNowPlaying 
     volume: s.volume,
     shuffle: s.shuffle,
     repeat: s.repeatTrack ? 'track' : s.repeatContext ? 'context' : 'off',
+    restricted: false,
   };
 }
 
@@ -136,6 +139,8 @@ export const useSpotifyStore = defineStore('spotify', () => {
         volume: t ? t.volume : (p.device?.volume ?? null),
         shuffle: p.shuffle,
         repeat: p.repeat,
+        // A transfer only goes to a device that takes commands.
+        restricted: !t && !!p.device?.restricted,
       };
     }
     const snap = s.soloist.snapshot;
