@@ -229,6 +229,18 @@ func TestBackgroundLeaseRunsOut(t *testing.T) {
 	tp.want(t, "lease over", 1, 0)
 }
 
+func TestBackgroundAfterItsLeaseFetchesAtOnce(t *testing.T) {
+	tp := newTestPoller()
+	tp.touch(true)
+	tp.at(0)
+	tp.at(12 * time.Second)
+	tp.want(t, "lease over", 1, 0)
+	// The background comes back before the idle rate's next poll at 30 s: the playback at once.
+	tp.touch(true)
+	tp.at(12 * time.Second)
+	tp.want(t, "background back", 2, 0)
+}
+
 func TestBackgroundRetriesAFailureSlowly(t *testing.T) {
 	tp := newTestPoller()
 	tp.remote.playerErr = errors.New("connection reset")

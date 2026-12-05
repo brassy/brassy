@@ -140,11 +140,15 @@ func newPoller(api func() (remote, uint64, error)) *poller {
 
 // touch renews the page's lease, or the background's, and lets the poller fetch what is due.
 // A page that comes back after its lease ran out gets the playback and the devices at once,
-// rather than on the background's slower schedule.
+// rather than on the background's slower schedule; the background, after both leases ran out,
+// gets the playback at once.
 func (p *poller) touch(background bool) {
 	p.mu.Lock()
 	now := p.now()
 	if background {
+		if !leasedAt(p.bgLease, now) && !leasedAt(p.lease, now) {
+			p.nextPlayer = time.Time{}
+		}
 		p.bgLease = now
 	} else {
 		if !leasedAt(p.lease, now) {
