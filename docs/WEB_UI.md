@@ -43,7 +43,9 @@ to the Spotify page, the subtitle names the Spotify device, and there is no mute
 badge. A paused source stays in the bar until the other starts; musicd wins when both play at load,
 and a musicd player another app took over (detached) doesn't count as playing. On a Spotify device
 that takes no commands (restricted, such as a car), the controls are disabled and the subtitle says
-so; the volume is disabled on one that can't set it.
+so; the volume is disabled on one that can't set it. Starting musicd from the app pauses Spotify if
+it plays, except on a device that takes no commands, and playing Spotify from the bar pauses the
+selected musicd player; starts made elsewhere (a phone, a player's buttons) pause nothing.
 
 On mobile (under 768 px), the sidebar becomes a bottom tab bar (Home, Albums, Artists, Search and
 More, which opens a panel with the other sections, Devices and Settings), and the now-playing bar

@@ -235,4 +235,45 @@ describe('useNowPlayingSource', () => {
     await src.next();
     expect(useToastsStore().toasts.map((t) => t.message)).toContain('No active device');
   });
+
+  it('pauses a playing musicd when Spotify resumes from the bar', async () => {
+    const player = usePlayerStore();
+    const spotify = useSpotifyStore();
+    spotify.state = spotifyState({ playing: false });
+    const src = useNowPlayingSource();
+    player.set(session('playing'));
+    await nextTick();
+    // Spotify starts from elsewhere and takes the bar, then pauses while musicd plays on.
+    spotify.state = spotifyState();
+    await nextTick();
+    spotify.state = spotifyState({ playing: false });
+    await nextTick();
+    expect(src.state.value.kind).toBe('spotify');
+
+    const play = vi.spyOn(spotify, 'play').mockResolvedValue();
+    await src.toggle();
+    expect(play).toHaveBeenCalledOnce();
+    expect(urls().at(-1)).toMatch(/\/pause$/);
+    expect(src.state.value.kind).toBe('spotify');
+  });
+
+  it("doesn't pause musicd when Spotify resumes while musicd is paused or detached", async () => {
+    const player = usePlayerStore();
+    const spotify = useSpotifyStore();
+    spotify.state = spotifyState({ playing: false });
+    const src = useNowPlayingSource();
+    vi.spyOn(spotify, 'play').mockResolvedValue();
+    spotify.state = spotifyState();
+    await nextTick();
+    spotify.state = spotifyState({ playing: false });
+    await nextTick();
+    expect(src.state.value.kind).toBe('spotify');
+
+    player.set(session('paused'));
+    await src.toggle();
+    player.set(session('playing', { detached: true }));
+    await src.toggle();
+    expect(src.state.value.kind).toBe('spotify');
+    expect(urls().filter((u) => u.endsWith('/pause'))).toEqual([]);
+  });
 });

@@ -158,7 +158,9 @@ in the Spotify app or downloading a new build.
 
 While Spotify plays, the player bar at the bottom of every page shows and controls it instead of
 musicd's player, and so do the keyboard shortcuts; it goes back to musicd once a musicd player
-starts playing. Its track links to the Spotify page.
+starts playing. Its track links to the Spotify page. Starting musicd from the app pauses Spotify
+(not on a device that takes no commands), and playing Spotify from the bar pauses musicd; starts
+made elsewhere, such as from your phone, pause nothing.
 
 The steps above follow Spotify's Soloist and Web API documentation and are to verify with a real
 Soloist and account.

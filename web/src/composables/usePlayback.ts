@@ -2,6 +2,7 @@ import { api, ApiError } from '@/api/client';
 import type { QueueMode, QueueSource } from '@/api/types';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
+import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 
 const messages: Record<string, string> = {
@@ -14,6 +15,17 @@ export function usePlayback() {
   const devices = useDevicesStore();
   const player = usePlayerStore();
   const toasts = useToastsStore();
+  const spotify = useSpotifyStore();
+
+  /**
+   * Pauses Spotify when it plays, for a start of musicd from this app. Not awaited: the start
+   * doesn't wait for it, and a failure is a toast. Outside the desktop app there is no Spotify.
+   */
+  function pauseSpotify() {
+    const np = spotify.nowPlaying;
+    if (!np?.track || !np.playing || np.restricted) return;
+    spotify.pause().catch((e) => toasts.push(e instanceof Error ? e.message : String(e), 'error'));
+  }
 
   async function run(fn: (id: string) => Promise<unknown>) {
     try {
@@ -39,6 +51,7 @@ export function usePlayback() {
       startIndex?: number,
     ) =>
       run(async (id) => {
+        if (play) pauseSpotify();
         const s = await api.enqueue(id, source, mode, play, startIndex);
         if (labels[mode]) toasts.push(labels[mode]);
         return s;
@@ -46,9 +59,16 @@ export function usePlayback() {
     toggle: () =>
       run((id) => {
         const st = player.session?.state;
-        return st === 'playing' || st === 'loading' ? api.pause(id) : api.play(id);
+        if (st === 'playing' || st === 'loading') return api.pause(id);
+        pauseSpotify();
+        return api.play(id);
       }),
-    playIndex: (index: number) => run((id) => api.play(id, index)),
+    playIndex: (index: number) =>
+      run((id) => {
+        pauseSpotify();
+        return api.play(id, index);
+      }),
+    pause: () => run((id) => api.pause(id)),
     next: () => run((id) => api.next(id)),
     previous: () => run((id) => api.previous(id)),
     stop: () => run((id) => api.stop(id)),

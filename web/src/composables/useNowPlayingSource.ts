@@ -88,7 +88,7 @@ const useSourceStore = defineStore('nowPlayingSource', () => {
   const kind = computed<NowPlayingKind>(() =>
     source.value === 'spotify' && spotifyTrack.value ? 'spotify' : 'musicd',
   );
-  return { kind };
+  return { kind, musicdPlaying };
 });
 
 /** The player bar's source, musicd or Spotify, with the controls aimed at it. */
@@ -175,10 +175,16 @@ export function useNowPlayingSource() {
     }
   }
 
+  /** Spotify's play and pause; a play pauses a musicd player that plays, not waiting for it. */
+  function toggleSpotify() {
+    if (spotify.nowPlaying?.playing) return run(spotify.pause);
+    if (choice.musicdPlaying) void pb.pause();
+    return run(spotify.play);
+  }
+
   return {
     state,
-    toggle: () =>
-      onSpotify() ? run(spotify.nowPlaying?.playing ? spotify.pause : spotify.play) : pb.toggle(),
+    toggle: () => (onSpotify() ? toggleSpotify() : pb.toggle()),
     next: () => (onSpotify() ? run(spotify.next) : pb.next()),
     previous: () => (onSpotify() ? run(spotify.previous) : pb.previous()),
     seek: (ms: number) => (onSpotify() ? run(() => spotify.seek(ms)) : pb.seek(ms)),
