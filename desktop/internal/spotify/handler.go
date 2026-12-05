@@ -188,9 +188,11 @@ type accountState struct {
 	RedirectURI string `json:"redirectUri"`
 }
 
-// serveState answers the state, and keeps the poller polling the Web API for the page.
-func (s *Service) serveState(w http.ResponseWriter, _ *http.Request) {
-	s.poll.touch()
+// serveState answers the state, and keeps the poller polling the Web API: for the page, or with
+// ?mode=background for the player bar on other pages, which needs less. Any other mode is the
+// page's.
+func (s *Service) serveState(w http.ResponseWriter, r *http.Request) {
+	s.poll.touch(r.URL.Query().Get("mode") == "background")
 	s.mu.Lock()
 	a := s.settings.Account
 	gen := s.accountGen

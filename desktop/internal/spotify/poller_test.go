@@ -111,7 +111,7 @@ func TestNoPollingWithoutState(t *testing.T) {
 	}
 	tp.want(t, "never asked", 0, 0)
 
-	tp.touch()
+	tp.touch(false)
 	tp.at(0)
 	tp.want(t, "asked", 1, 1)
 	tp.at(9 * time.Second)
@@ -126,7 +126,7 @@ func TestPollingRates(t *testing.T) {
 	tp := newTestPoller()
 	tp.remote.set(true, nil)
 	for s := 0; s <= 16; s++ {
-		tp.touch()
+		tp.touch(false)
 		tp.at(time.Duration(s) * time.Second)
 	}
 	// Playing: the playback at 0, 2, 4, …, 16 s; the devices at 0 and 15 s.
@@ -134,7 +134,7 @@ func TestPollingRates(t *testing.T) {
 
 	tp = newTestPoller()
 	for s := 0; s <= 16; s++ {
-		tp.touch()
+		tp.touch(false)
 		tp.at(time.Duration(s) * time.Second)
 	}
 	// Not playing: the playback at 0, 5, 10 and 15 s.
@@ -144,10 +144,105 @@ func TestPollingRates(t *testing.T) {
 	}
 }
 
+func TestBackgroundPollsOnlyThePlaybackSlowly(t *testing.T) {
+	tp := newTestPoller()
+	tp.remote.set(true, nil)
+	for s := 0; s <= 31; s++ {
+		tp.touch(true)
+		tp.at(time.Duration(s) * time.Second)
+	}
+	// Playing: the playback at 0, 10, 20 and 30 s; never the devices.
+	tp.want(t, "playing", 4, 0)
+
+	tp = newTestPoller()
+	for s := 0; s <= 31; s++ {
+		tp.touch(true)
+		tp.at(time.Duration(s) * time.Second)
+	}
+	// Not playing: the playback at 0 and 30 s.
+	tp.want(t, "idle", 2, 0)
+	if _, _, mes := tp.remote.counts(); mes != 0 {
+		t.Errorf("%d account fetches in the background, want none", mes)
+	}
+	if wait, ok := tp.step(context.Background()); !ok || wait != 29*time.Second {
+		t.Errorf("wait %s, %v; want 29s, the devices' schedule ignored", wait, ok)
+	}
+}
+
+func TestBackgroundSettlesFast(t *testing.T) {
+	tp := newTestPoller()
+	tp.remote.set(true, nil)
+	tp.touch(true)
+	tp.at(0)
+	tp.refresh(tp.current(), "")
+	for ms := 0; ms <= 12000; ms += 250 {
+		tp.touch(true)
+		tp.at(time.Duration(ms) * time.Millisecond)
+	}
+	// The playback never shows a change: every 0.5 s from 0 to 3.5 s, then at 4 s, which sets the
+	// background's playing rate (next at 14 s).
+	tp.want(t, "after a command", 1+9, 0)
+}
+
+func TestPageAfterBackgroundFetchesAtOnce(t *testing.T) {
+	tp := newTestPoller()
+	tp.touch(true)
+	tp.at(0)
+	tp.want(t, "background", 1, 0)
+	tp.touch(true)
+	tp.at(5 * time.Second)
+	tp.want(t, "background, idle", 1, 0)
+	// The page opens: the playback, the devices and the account's name at once.
+	tp.touch(false)
+	tp.at(5 * time.Second)
+	tp.want(t, "page opened", 2, 1)
+	if _, _, mes := tp.remote.counts(); mes != 1 {
+		t.Errorf("%d account fetches, want 1", mes)
+	}
+	// Within the page's lease, a page request doesn't fetch again.
+	tp.touch(false)
+	tp.at(6 * time.Second)
+	tp.want(t, "page within its lease", 2, 1)
+	// The page closes; the background takes over at its own rate.
+	for s := 7; s <= 40; s++ {
+		tp.touch(true)
+		tp.at(time.Duration(s) * time.Second)
+	}
+	// The playback at 10 s (page rate, set at 5 s) and then 40 s; the devices not again.
+	tp.want(t, "page closed", 4, 1)
+}
+
+func TestBackgroundLeaseRunsOut(t *testing.T) {
+	tp := newTestPoller()
+	tp.touch(true)
+	tp.at(0)
+	tp.at(9 * time.Second)
+	tp.want(t, "within the lease", 1, 0)
+	if _, ok := tp.step(context.Background()); !ok {
+		t.Error("step within the lease wants no timer")
+	}
+	tp.at(10 * time.Second)
+	if _, ok := tp.step(context.Background()); ok {
+		t.Error("step after the lease wants a timer")
+	}
+	tp.at(time.Minute)
+	tp.want(t, "lease over", 1, 0)
+}
+
+func TestBackgroundRetriesAFailureSlowly(t *testing.T) {
+	tp := newTestPoller()
+	tp.remote.playerErr = errors.New("connection reset")
+	for s := 0; s <= 31; s++ {
+		tp.touch(true)
+		tp.at(time.Duration(s) * time.Second)
+	}
+	tp.want(t, "failing", 2, 0)
+}
+
 func TestNextStepWaitsForTheEarliestFetch(t *testing.T) {
 	tp := newTestPoller()
 	tp.remote.set(true, nil)
-	tp.touch()
+	tp.touch(false)
 	if wait, ok := tp.step(context.Background()); !ok || wait != playingEvery {
 		t.Errorf("wait %s, %v; want %s", wait, ok, playingEvery)
 	}
@@ -155,7 +250,7 @@ func TestNextStepWaitsForTheEarliestFetch(t *testing.T) {
 
 func TestCommandRefreshesAtOnce(t *testing.T) {
 	tp := newTestPoller()
-	tp.touch()
+	tp.touch(false)
 	tp.at(0)
 	tp.at(time.Second)
 	tp.want(t, "before the command", 1, 1)
@@ -167,11 +262,11 @@ func TestCommandRefreshesAtOnce(t *testing.T) {
 func TestCommandPollsOftenForAMoment(t *testing.T) {
 	tp := newTestPoller()
 	tp.remote.set(true, nil)
-	tp.touch()
+	tp.touch(false)
 	tp.at(0)
 	tp.refresh(tp.current(), "")
 	for ms := 0; ms <= 6000; ms += 250 {
-		tp.touch()
+		tp.touch(false)
 		tp.at(time.Duration(ms) * time.Millisecond)
 	}
 	// The playback never shows a change: every 0.5 s from 0 to 3.5 s, then at 4 s, which sets the
@@ -185,7 +280,7 @@ func TestCommandStopsPollingOftenOnceItShows(t *testing.T) {
 	tp.remote.player = func() *Player {
 		return &Player{Playing: true, Track: &Track{URI: track}}
 	}
-	tp.touch()
+	tp.touch(false)
 	tp.at(0)
 	tp.refresh(tp.current(), "")
 	tp.at(0)
@@ -195,7 +290,7 @@ func TestCommandStopsPollingOftenOnceItShows(t *testing.T) {
 	tp.at(time.Second)
 	tp.want(t, "it shows", 4, 1)
 	for ms := 1250; ms < 3000; ms += 250 {
-		tp.touch()
+		tp.touch(false)
 		tp.at(time.Duration(ms) * time.Millisecond)
 	}
 	tp.want(t, "after it showed", 4, 1)
@@ -212,7 +307,7 @@ func TestTransferDropsStaleReadings(t *testing.T) {
 	var answer *Player
 	tp.remote.player = func() *Player { return answer }
 	answer = on("dev-1")
-	tp.touch()
+	tp.touch(false)
 	tp.at(0)
 	shown := func(when, want string) {
 		t.Helper()
@@ -239,16 +334,16 @@ func TestTransferDropsStaleReadings(t *testing.T) {
 	tp.want(t, "moved", 4, 2)
 
 	answer = on("dev-1")
-	tp.touch()
+	tp.touch(false)
 	tp.at(3 * time.Second)
 	shown("stale old device", "dev-2")
 	answer = nil
-	tp.touch()
+	tp.touch(false)
 	tp.at(5 * time.Second)
 	shown("stale nothing", "dev-2")
 	// After the guard, any reading is taken: the playback may really have moved back.
 	answer = on("dev-1")
-	tp.touch()
+	tp.touch(false)
 	tp.at(8 * time.Second)
 	shown("after the guard", "dev-1")
 }
@@ -257,7 +352,7 @@ func TestTransferKnowsTheDeviceFromBeforeIt(t *testing.T) {
 	tp := newTestPoller()
 	answer := &Player{Playing: true, Device: &PlayerDevice{ID: "dev-1"}}
 	tp.remote.player = func() *Player { return answer }
-	tp.touch()
+	tp.touch(false)
 	tp.at(0)
 	// An earlier command keeps the poller fetching every 0.5 s.
 	tp.refresh(tp.current(), "")
@@ -269,7 +364,7 @@ func TestTransferKnowsTheDeviceFromBeforeIt(t *testing.T) {
 	tp.refresh(before, "dev-2")
 	tp.at(500 * time.Millisecond)
 	answer = &Player{Playing: true, Device: &PlayerDevice{ID: "dev-1"}}
-	tp.touch()
+	tp.touch(false)
 	tp.at(3 * time.Second)
 	if pl := tp.snapshot(tp.gen).player; pl == nil || pl.Device.ID != "dev-2" {
 		t.Errorf("playback %+v after a stale reading, want it kept on dev-2", pl)
@@ -290,20 +385,34 @@ func TestPollsWhenTheTrackShouldEnd(t *testing.T) {
 	}
 	now := time.Unix(1_000_000, 0)
 	for _, c := range cases {
-		if got := nextPlayerPoll(now, c.pl, false).Sub(now); got != c.want {
+		if got := nextPlayerPoll(now, c.pl, false, false).Sub(now); got != c.want {
 			t.Errorf("%s: next poll in %s, want %s", c.name, got, c.want)
 		}
 	}
 	near := cases[2].pl
-	if got := nextPlayerPoll(now, near, true).Sub(now); got != settleEvery {
+	if got := nextPlayerPoll(now, near, true, false).Sub(now); got != settleEvery {
 		t.Errorf("settling near the end: next poll in %s, want %s", got, settleEvery)
+	}
+
+	// The track-end poll applies in the background too, where 9 s left is within its rate.
+	bg := map[string]time.Duration{
+		"paused":           bgIdleEvery,
+		"far from the end": 9*time.Second + trackEndSlack,
+		"near the end":     time.Second + trackEndSlack,
+		"past the end":     bgPlayingEvery,
+		"no duration":      bgPlayingEvery,
+	}
+	for _, c := range cases {
+		if got := nextPlayerPoll(now, c.pl, false, true).Sub(now); got != bg[c.name] {
+			t.Errorf("background, %s: next poll in %s, want %s", c.name, got, bg[c.name])
+		}
 	}
 }
 
 func TestRateLimitHoldsOff(t *testing.T) {
 	tp := newTestPoller()
 	tp.remote.set(false, &RateLimitError{RetryAfter: 30 * time.Second})
-	tp.touch()
+	tp.touch(false)
 	tp.at(0)
 	// The 429 on the playback stops this step's other fetches.
 	tp.want(t, "limited", 1, 0)
@@ -312,12 +421,12 @@ func TestRateLimitHoldsOff(t *testing.T) {
 	}
 	tp.remote.set(false, nil)
 	for s := 1; s < 30; s++ {
-		tp.touch()
+		tp.touch(false)
 		tp.refresh(tp.current(), "")
 		tp.at(time.Duration(s) * time.Second)
 	}
 	tp.want(t, "within Retry-After", 1, 0)
-	tp.touch()
+	tp.touch(false)
 	tp.at(30 * time.Second)
 	tp.want(t, "after Retry-After", 2, 1)
 	if d := tp.snapshot(tp.gen); d.err() != "" || d.user == nil {
@@ -328,7 +437,7 @@ func TestRateLimitHoldsOff(t *testing.T) {
 func TestFailedFetchStaysReported(t *testing.T) {
 	tp := newTestPoller()
 	tp.remote.playerErr = errors.New("connection reset")
-	tp.touch()
+	tp.touch(false)
 	tp.at(0)
 	tp.want(t, "first step", 1, 1)
 	d := tp.snapshot(tp.gen)
@@ -349,7 +458,7 @@ func TestFailedFetchStaysReported(t *testing.T) {
 func TestNewSignInClearsTheData(t *testing.T) {
 	tp := newTestPoller()
 	tp.remote.set(true, nil)
-	tp.touch()
+	tp.touch(false)
 	tp.at(0)
 	if d := tp.snapshot(tp.gen); d.player == nil || len(d.devices) != 1 || d.user == nil {
 		t.Fatalf("snapshot %+v, want the fetched data", d)

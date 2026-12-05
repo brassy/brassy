@@ -137,6 +137,30 @@ func TestStateShape(t *testing.T) {
 	}
 }
 
+func TestStateRenewsTheLeaseOfItsMode(t *testing.T) {
+	for _, tc := range []struct {
+		query            string
+		page, background bool
+	}{
+		{"", true, false},
+		{"?mode=page", true, false},
+		{"?mode=other", true, false},
+		{"?mode=background", false, true},
+	} {
+		s, _ := newService(t, Settings{})
+		if r := call(t, s, http.MethodGet, "/desktop/spotify/state"+tc.query, ""); r.status != http.StatusOK {
+			t.Fatalf("state%s: status %d", tc.query, r.status)
+		}
+		s.poll.mu.Lock()
+		page, background := !s.poll.lease.IsZero(), !s.poll.bgLease.IsZero()
+		s.poll.mu.Unlock()
+		if page != tc.page || background != tc.background {
+			t.Errorf("state%s: page lease %v, background lease %v; want %v and %v",
+				tc.query, page, background, tc.page, tc.background)
+		}
+	}
+}
+
 func TestSettingsShape(t *testing.T) {
 	s, _ := newService(t, Settings{})
 	r := call(t, s, http.MethodGet, "/desktop/spotify/settings", "")

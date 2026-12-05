@@ -278,11 +278,16 @@ type StreamItem struct {
   refresh token Spotify refuses, disconnects the account; a 403 means the account lacks Premium
   or isn't on the developer app's allowlist, unless it names a playback reason such as
   `NO_NEXT_TRACK`, which answers 409 as a 404 `NO_ACTIVE_DEVICE` does; a 429 answers 429 with
-  Spotify's `Retry-After`. A poller fetches the playback and the devices only while the page asks:
-  each `GET /desktop/spotify/state` renews a 10 s lease, and without one the Web API isn't
-  called. Within it, the playback is fetched every 2 s while something plays and every 5 s
-  otherwise, the devices every 15 s, and the account's name once. The playback is also fetched
-  0.5 s after the playing track should end. After a command the playback is fetched at once,
+  Spotify's `Retry-After`. A poller fetches the playback and the devices only while the app asks:
+  each `GET /desktop/spotify/state` renews a 10 s lease, the page's, or with `?mode=background`
+  the background's (any other mode is the page's), and without one the Web API isn't called.
+  Within the page's lease, the playback is fetched every 2 s while something plays and every 5 s
+  otherwise, the devices every 15 s, and the account's name once. With only the background's,
+  for the player bar on other pages, the playback is fetched every 10 s while something plays and
+  every 30 s otherwise, a failed fetch is tried again after 30 s, and the devices and the name
+  aren't fetched; a page request after the page's lease ran out fetches the playback and the
+  devices at once. In both, the playback is also fetched 0.5 s after the playing track should
+  end. After a command the playback is fetched at once,
   then every 0.5 s until it shows the change (for a transfer, the target device; otherwise any
   change of device, track, play state, shuffle, repeat or volume), for at most 4 s; after a
   transfer the devices are fetched once it shows. For 8 s after a command, an empty reading is
