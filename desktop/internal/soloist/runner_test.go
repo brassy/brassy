@@ -33,9 +33,14 @@ import (
 //   - crash-once: crash on the first start, serve after
 //   - drop-once: as serve, but close the first WebSocket connection at once
 //   - drop-always: as serve, but close every WebSocket connection at once
+//   - format-early: as serve, signed in from the start, after logging a stream's format before
+//     the WebSocket opens
+//   - format-crash-once: on the first start, log a stream's format and exit with 1; serve signed
+//     in after
 //
 // The served WebSocket answers get_auth_state with logged_in false, activate with logged_in true
-// (standing in for pairing in the Spotify app) and play with playback_changed playing.
+// (standing in for pairing in the Spotify app) and play with playback_changed playing, after
+// logging the stream's format to stderr as Soloist does.
 const fakeEnv = "SOLOIST_TEST_FAKE"
 
 func TestMain(m *testing.M) {
@@ -78,6 +83,13 @@ func fakeSoloistMain(mode string, args []string) int {
 		}
 	case "slow":
 		time.Sleep(300 * time.Millisecond)
+	case "format-early":
+		logFormat()
+	case "format-crash-once":
+		if strings.Count(string(starts), "\n") == 1 {
+			logFormat()
+			return 1
+		}
 	}
 
 	term := make(chan os.Signal, 1)
@@ -117,7 +129,7 @@ func fakeHandler(name, mode string) http.Handler {
 			return
 		}
 		ctx := context.Background()
-		paired := false
+		paired := mode == "format-early" || mode == "format-crash-once"
 		for {
 			_, data, err := conn.Read(ctx)
 			if err != nil {
@@ -133,6 +145,7 @@ func fakeHandler(name, mode string) http.Handler {
 			case CmdGetAuthState:
 				reply = fmt.Sprintf(`{"type":"auth_state","logged_in":%t,"is_active":%t,"device_name":%q}`, paired, paired, name)
 			case CmdPlay:
+				logFormat()
 				reply = `{"type":"playback_changed","status":"playing"}`
 			default:
 				continue
@@ -142,6 +155,13 @@ func fakeHandler(name, mode string) http.Handler {
 			}
 		}
 	})
+}
+
+// logFormat logs a stream's format to stderr as Soloist does.
+func logFormat() {
+	for _, l := range []string{"codec: flac", "bitrate: 700000 bits/s", "sample rate: 44100 Hz"} {
+		fmt.Fprintln(os.Stderr, "12:00:00.000 I [f:123   ]     "+l)
+	}
 }
 
 // testRunner returns a runner with short backoffs, launching the test binary as a fake Soloist
@@ -252,6 +272,56 @@ func TestLaunchStates(t *testing.T) {
 	want := "-n Test speaker -k <soloist-api-key> -D " + dataDir + " -w 127.0.0.1:0 -v -C "
 	if args := strings.Join(got[0][2:], " "); !strings.HasPrefix(args, want) {
 		t.Errorf("args = %q, want prefix %q", args, want)
+	}
+}
+
+func TestLaunchReportsStreamFormat(t *testing.T) {
+	r, _ := testRunner(t, "serve")
+	start(t, r)
+	waitState(t, r, StateNotPaired)
+	send(t, r, CmdActivate)
+	waitState(t, r, StateReady)
+	send(t, r, CmdPlay)
+	waitState(t, r, StatePlaying)
+	waitFormat(t, r)
+}
+
+func TestLaunchKeepsFormatLoggedBeforeConnecting(t *testing.T) {
+	r, _ := testRunner(t, "format-early")
+	start(t, r)
+	waitState(t, r, StateReady)
+	waitFormat(t, r)
+}
+
+func TestRelaunchForgetsFormat(t *testing.T) {
+	r, dataDir := testRunner(t, "format-crash-once")
+	start(t, r)
+	st := waitState(t, r, StateReady)
+	if n := len(starts(t, dataDir)); n != 2 {
+		t.Fatalf("started %d times, want 2", n)
+	}
+	if st.Snapshot.Format != nil {
+		t.Errorf("format after a relaunch = %+v, want nil", *st.Snapshot.Format)
+	}
+}
+
+// waitFormat polls r until its snapshot has the format the fake logs.
+func waitFormat(t *testing.T, r *Runner) {
+	t.Helper()
+	want := Format{Codec: "flac", Bitrate: 700000, SampleRate: 44100}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		st := r.Status()
+		if st.Snapshot != nil && st.Snapshot.Format != nil {
+			if *st.Snapshot.Format != want {
+				t.Fatalf("format = %+v, want %+v", *st.Snapshot.Format, want)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no format reported: %+v", st)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 

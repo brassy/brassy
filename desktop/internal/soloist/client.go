@@ -100,6 +100,26 @@ func (c *Client) Snapshot() Snapshot {
 	return c.state.snapshot(c.now())
 }
 
+// setFormat records the format of the stream Soloist opened at at.
+func (c *Client) setFormat(f Format, at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.state.setFormat(f, at)
+}
+
+// format returns the format of the stream Soloist opened and when it was logged; nil when
+// unknown.
+func (c *Client) format() (*Format, time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	f := c.state.snap.Format
+	if f != nil {
+		cp := *f
+		f = &cp
+	}
+	return f, c.state.formatAt
+}
+
 // Done is closed once the connection is closed.
 func (c *Client) Done() <-chan struct{} {
 	return c.done

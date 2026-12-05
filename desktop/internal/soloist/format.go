@@ -1,0 +1,79 @@
+package soloist
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Format is the audio format of a stream Soloist opened.
+type Format struct {
+	// Codec is as Soloist names it, lower case: "flac" or "vorbis".
+	Codec string `json:"codec"`
+	// Bitrate is in bits per second.
+	Bitrate    int `json:"bitrate"`
+	SampleRate int `json:"sampleRate"`
+}
+
+const (
+	// formatGrace is how long before a track change a logged format still counts as the new
+	// track's: Soloist logs a skipped-to track's stream in the same second as its track_changed,
+	// in either order.
+	formatGrace = 3 * time.Second
+)
+
+// Soloist's verbose log (-v) describes each stream it opens in a block of indented lines, after
+// its own timestamp and thread header:
+//
+//	codec: flac
+//	bitrate: 700000 bits/s
+//	sample rate: 44100 Hz
+//	sample format: 32-bit-float-pcm
+//
+// The format is undocumented, seen in Soloist 2.0.0.1; a line that doesn't match changes nothing.
+var (
+	codecLine   = regexp.MustCompile(`(?:^|\s)codec: ([A-Za-z0-9_.-]+)$`)
+	bitrateLine = regexp.MustCompile(`(?:^|\s)bitrate: (\d+) bits/s$`)
+	rateLine    = regexp.MustCompile(`(?:^|\s)sample rate: (\d+) Hz$`)
+)
+
+// formatParser reads Soloist's log lines, one at a time, for the format blocks in them.
+type formatParser struct {
+	cur  Format
+	open bool
+}
+
+// feed reads one line, and returns the format once a block has its codec, bitrate and sample
+// rate.
+func (p *formatParser) feed(line string) (Format, bool) {
+	if m := codecLine.FindStringSubmatch(line); m != nil {
+		p.cur, p.open = Format{Codec: strings.ToLower(m[1])}, true
+		return Format{}, false
+	}
+	if !p.open {
+		return Format{}, false
+	}
+	if n, ok := match(bitrateLine, line); ok {
+		p.cur.Bitrate = n
+	} else if n, ok := match(rateLine, line); ok {
+		p.cur.SampleRate = n
+	} else {
+		return Format{}, false
+	}
+	if p.cur.Bitrate == 0 || p.cur.SampleRate == 0 {
+		return Format{}, false
+	}
+	p.open = false
+	return p.cur, true
+}
+
+// match returns re's number in line, when it matches and the number is positive.
+func match(re *regexp.Regexp, line string) (int, bool) {
+	m := re.FindStringSubmatch(line)
+	if m == nil {
+		return 0, false
+	}
+	n, err := strconv.Atoi(m[1])
+	return n, err == nil && n > 0
+}

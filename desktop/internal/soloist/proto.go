@@ -200,6 +200,8 @@ type Snapshot struct {
 	RepeatTrack   bool   `json:"repeatTrack"`
 	// Upcoming is the queue after the track, the next first, as far as Soloist reported it.
 	Upcoming []Track `json:"upcoming"`
+	// Format is the stream Soloist last opened, from its log; nil when unknown.
+	Format *Format `json:"format"`
 }
 
 // state is the snapshot plus the position anchor it is extrapolated from.
@@ -208,6 +210,8 @@ type state struct {
 	// posAt is when snap.PositionMS was measured; speed is how fast it advances from there.
 	posAt time.Time
 	speed float64
+	// formatAt is when snap.Format was set.
+	formatAt time.Time
 }
 
 // apply updates the state from one event; now stands in for a missing anchor timestamp.
@@ -269,8 +273,15 @@ func (s *state) apply(e Event, now time.Time) {
 	}
 }
 
-// setTrack sets the track; nil means nothing is loaded.
+// setTrack sets the track; nil means nothing is loaded. A new track clears the format, unless
+// the format came within formatGrace, as the new track's stream may be logged first.
 func (s *state) setTrack(t *Track, now time.Time) {
+	switch prev := s.snap.Track; {
+	case t == nil:
+		s.snap.Format = nil
+	case prev != nil && prev.URI != t.URI && now.Sub(s.formatAt) > formatGrace:
+		s.snap.Format = nil
+	}
 	if t != nil && (s.snap.Track == nil || s.snap.Track.URI != t.URI) {
 		// The new track starts from 0 at the old speed until a position_sync says otherwise.
 		s.snap.PositionMS = 0
@@ -301,6 +312,11 @@ func (s *state) setPosition(p Position, now time.Time) {
 	}
 }
 
+func (s *state) setFormat(f Format, now time.Time) {
+	s.snap.Format = &f
+	s.formatAt = now
+}
+
 func (s *state) setOptions(o Options) {
 	s.snap.Shuffle = o.Shuffle
 	s.snap.RepeatContext = o.Repeat == "context"
@@ -317,6 +333,10 @@ func (s *state) snapshot(now time.Time) Snapshot {
 		snap.Track = &t
 	}
 	snap.Upcoming = slices.Clone(snap.Upcoming)
+	if snap.Format != nil {
+		f := *snap.Format
+		snap.Format = &f
+	}
 	return snap
 }
 

@@ -70,6 +70,11 @@ type Runner struct {
 	state   State
 	message string
 	client  *Client
+	// format is the stream a launched Soloist last logged, and formatAt when, kept while no
+	// client is connected for the next one. A connected client holds it instead, so that its
+	// clears (a track change, a sign-out) also hold for the next client.
+	format   *Format
+	formatAt time.Time
 }
 
 // NewRunner returns a runner for cfg. Nothing starts until Run.
@@ -146,10 +151,31 @@ func (r *Runner) set(state State, message string) {
 	r.mu.Unlock()
 }
 
+// setClient sets the connected client. The format passes from one client to the next through
+// the runner: a stream opened before the first connection, or during a redial, is still the one
+// playing.
 func (r *Runner) setClient(c *Client) {
 	r.mu.Lock()
+	defer r.mu.Unlock()
+	if old := r.client; old != nil {
+		r.format, r.formatAt = old.format()
+	}
 	r.client = c
-	r.mu.Unlock()
+	if c != nil && r.format != nil {
+		c.setFormat(*r.format, r.formatAt)
+		r.format = nil
+	}
+}
+
+// setFormat records a format from Soloist's log, on the connected client or else for the next.
+func (r *Runner) setFormat(f Format) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.client != nil {
+		r.client.setFormat(f, time.Now())
+		return
+	}
+	r.format, r.formatAt = &f, time.Now()
 }
 
 func (r *Runner) runConnect(ctx context.Context) {
@@ -276,7 +302,11 @@ func (r *Runner) launchOnce(ctx context.Context) (expired, stable bool, err erro
 	cmd := exec.CommandContext(actx, cfg.Binary, args...)
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = r.killGrace
-	out := &logWriter{}
+	// A new process has opened no stream yet.
+	r.mu.Lock()
+	r.format = nil
+	r.mu.Unlock()
+	out := &logWriter{onFormat: r.setFormat}
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Start(); err != nil {
 		return false, false, fmt.Errorf("start soloist: %w", err)
@@ -459,11 +489,13 @@ func sleep(ctx context.Context, d time.Duration) bool {
 }
 
 // logWriter logs Soloist's output line by line at debug level and keeps the last line, which
-// says why it exited.
+// says why it exited. It passes each stream format it reads to onFormat, when set.
 type logWriter struct {
-	mu   sync.Mutex
-	buf  []byte
-	last string
+	mu       sync.Mutex
+	buf      []byte
+	last     string
+	format   formatParser
+	onFormat func(Format)
 }
 
 // maxLine bounds a line kept in the buffer; a longer one is logged in pieces.
@@ -494,6 +526,9 @@ func (w *logWriter) line(b []byte) {
 	}
 	log.Debug().Str("line", s).Msg("soloist")
 	w.last = s
+	if f, ok := w.format.feed(s); ok && w.onFormat != nil {
+		w.onFormat(f)
+	}
 }
 
 func (w *logWriter) lastLine() string {

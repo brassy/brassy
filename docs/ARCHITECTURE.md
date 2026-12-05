@@ -248,7 +248,8 @@ type StreamItem struct {
   a Pi, and retries while it doesn't answer. Its status says when that address isn't loopback,
   so the UI can warn that anyone on the network can control it. Its snapshot carries the queue
   Soloist pushes, the upcoming tracks; the app asks for it once Soloist reports a sign-in, so the
-  snapshot has one before the queue first changes.
+  snapshot has one before the queue first changes. For a launched Soloist it also carries the
+  format of the stream playing, read from Soloist's log (PROTOCOLS.md §5).
 - `desktop/internal/spotify` keeps those settings in `musicd-desktop/spotify.json` beside
   `config.json`, written readable by the user only since it holds the Soloist API key and the
   Spotify account's token, and serves them on the proxy under `/desktop/spotify/`, whether or not
