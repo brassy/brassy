@@ -98,7 +98,7 @@ func waitFor(t *testing.T, c *Client, ok func(Snapshot) bool) Snapshot {
 	}
 }
 
-// connect dials the fake with a clock fixed at now and drains the two opening commands.
+// connect dials the fake with a clock fixed at now and drains the opening command.
 func connect(t *testing.T, f *fakeSoloist, now time.Time) (*Client, *websocket.Conn, context.CancelFunc) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -109,11 +109,10 @@ func connect(t *testing.T, f *fakeSoloist, now time.Time) (*Client, *websocket.C
 	}
 	conn := f.conn(t)
 	f.frame(t)
-	f.frame(t)
 	return c, conn, cancel
 }
 
-func TestDialAsksForAuthAndState(t *testing.T) {
+func TestDialAsksOnlyForAuth(t *testing.T) {
 	f := newFake(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -121,25 +120,30 @@ func TestDialAsksForAuthAndState(t *testing.T) {
 		t.Fatalf("dial: %v", err)
 	}
 	f.conn(t)
-	for _, want := range []string{
-		`{"type":"command","command":"get_auth_state"}`,
-		`{"type":"command","command":"get_state"}`,
-	} {
-		if got := f.frame(t); got != want {
-			t.Errorf("frame = %s, want %s", got, want)
-		}
+	if got, want := f.frame(t), `{"type":"command","command":"get_auth_state"}`; got != want {
+		t.Errorf("frame = %s, want %s", got, want)
+	}
+	// get_state needs a sign-in, so it waits for one.
+	select {
+	case got := <-f.frames:
+		t.Errorf("frame %s before a sign-in, want none", got)
+	case <-time.After(50 * time.Millisecond):
 	}
 }
 
-func TestSignInAsksForQueue(t *testing.T) {
+func TestSignInAsksForStateAndQueue(t *testing.T) {
 	f := newFake(t)
 	c, conn, _ := connect(t, f, time.Now())
 	write(t, conn, `{"type":"auth_state","logged_in":false,"is_active":false,"device_name":"Test speaker"}`)
 	waitFor(t, c, func(s Snapshot) bool { return s.DeviceName == "Test speaker" })
 	write(t, conn, `{"type":"auth_state","logged_in":true,"is_active":false,"device_name":"Test speaker"}`)
-	want := `{"type":"command","command":"get_queue","limit":10}`
-	if got := f.frame(t); got != want {
-		t.Fatalf("frame = %s, want %s", got, want)
+	for _, want := range []string{
+		`{"type":"command","command":"get_state"}`,
+		`{"type":"command","command":"get_queue","limit":10}`,
+	} {
+		if got := f.frame(t); got != want {
+			t.Fatalf("frame = %s, want %s", got, want)
+		}
 	}
 
 	// Staying signed in asks no more.

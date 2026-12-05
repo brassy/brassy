@@ -589,8 +589,9 @@ to verify against a real binary**.
 - **Frames:** JSON text frames. A command is `{"type":"command","command":"<name>", …}` with its
   parameters at the top level. An event is `{"type":"<event>", …}`, also with its fields at the top
   level.
-- **Commands used:** `get_auth_state` and `get_state` on connect; `get_queue` (`limit` 10) once
-  `auth_state` reports a sign-in, answered with a `queue_changed` and no `command_result`; `play`
+- **Commands used:** `get_auth_state` on connect; `get_state` and `get_queue` (`limit` 10) once
+  `auth_state` reports a sign-in, since both are refused before one ("command requires
+  authentication"), `get_queue` answered with a `queue_changed` and no `command_result`; `play`
   (optional `uri`), `pause`, `skip_next`, `skip_prev`, `seek` (`position_ms`), `set_volume`
   (`volume`, 0–100), `set_shuffle`, `set_repeat_context` and `set_repeat_track` (`enabled`),
   `add_to_queue` (`uri`), `activate` and `deactivate`. An accepted command gets a

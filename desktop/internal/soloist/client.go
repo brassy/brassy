@@ -63,11 +63,11 @@ func dial(ctx context.Context, addr string, now func() time.Time) (*Client, erro
 	conn.SetReadLimit(readLimit)
 
 	c := &Client{conn: conn, ctx: ctx, now: now, done: make(chan struct{})}
-	for _, name := range []string{CmdGetAuthState, CmdGetState} {
-		if err := c.Send(ctx, Command{Name: name}); err != nil {
-			_ = conn.CloseNow()
-			return nil, err
-		}
+	// Only the sign-in state: Soloist refuses get_state until it is signed in, which a just
+	// launched one may not be yet. The sign-in asks for the rest.
+	if err := c.Send(ctx, Command{Name: CmdGetAuthState}); err != nil {
+		_ = conn.CloseNow()
+		return nil, err
 	}
 	go c.readLoop()
 	go func() {
@@ -167,20 +167,23 @@ func (c *Client) handle(data []byte) {
 		loggedIn := !wasIn && c.state.snap.LoggedIn
 		c.mu.Unlock()
 		if loggedIn {
-			c.askForQueue()
+			c.askForState()
 		}
 	case EvContextChanged, EvCommandResult:
 	case EvError:
-		log.Warn().Str("message", e.Message).Msg("soloist: command refused")
+		log.Warn().Str("reason", e.Message).Msg("soloist: command refused")
 	default:
 		log.Debug().RawJSON("frame", e.Raw).Msg("soloist: ignoring unknown event")
 	}
 }
 
-// askForQueue asks for the queue once Soloist reports a sign-in, which get_queue needs, so the
-// snapshot has one before the queue first changes.
-func (c *Client) askForQueue() {
-	if err := c.Send(c.ctx, Command{Name: CmdGetQueue, Limit: new(queueLimit)}); err != nil {
-		log.Debug().Err(err).Msg("soloist: asking for the queue")
+// askForState asks for the playback state and the queue once Soloist reports a sign-in, which
+// both commands need, so the snapshot has them before they first change.
+func (c *Client) askForState() {
+	for _, cmd := range []Command{{Name: CmdGetState}, {Name: CmdGetQueue, Limit: new(queueLimit)}} {
+		if err := c.Send(c.ctx, cmd); err != nil {
+			log.Debug().Err(err).Str("command", cmd.Name).Msg("soloist: asking for the state")
+			return
+		}
 	}
 }
