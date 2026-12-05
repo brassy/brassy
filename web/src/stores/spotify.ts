@@ -92,6 +92,12 @@ export const useSpotifyStore = defineStore('spotify', () => {
   const player = computed(() => state.value?.player ?? null);
   const pending = shallowRef<PendingTransfer | null>(null);
   /**
+   * The account's last position above 0, for a paused Soloist that reports 0. Right after a
+   * transfer the Web API may report no playback, or 0, before it catches up. Dropped once the
+   * Soloist plays or reports a position of its own.
+   */
+  const accountPosition = shallowRef<{ uri: string; positionMs: number } | null>(null);
+  /**
    * The account's devices, with the one the playback is on marked active: a pending transfer's
    * target, or the playback's device. The device list is fetched less often than the playback,
    * so its own flags lag behind it.
@@ -152,7 +158,15 @@ export const useSpotifyStore = defineStore('spotify', () => {
       };
     }
     const snap = s.soloist.snapshot;
-    return snap?.track ? fromSoloist(snap, s.soloist.deviceName) : null;
+    if (!snap?.track) return null;
+    const np = fromSoloist(snap, s.soloist.deviceName);
+    // A restarted Soloist restores the paused track at 0 and learns its position only once it
+    // plays; until then the account's last position for the same track stands in.
+    const known = accountPosition.value;
+    if (!np.playing && np.positionMs === 0 && known?.uri === np.track!.uri) {
+      np.positionMs = known.positionMs;
+    }
+    return np;
   });
 
   /** The Soloist's queued tracks, when the page follows it; the account's come from the app's API. */
@@ -177,6 +191,12 @@ export const useSpotifyStore = defineStore('spotify', () => {
 
   function setState(next: SpotifyState) {
     const prev = nowPlaying.value;
+    const snap = next.soloist.snapshot;
+    const p = next.player;
+    if (snap?.playing || snap?.positionMs) accountPosition.value = null;
+    else if (p?.track && p.positionMs > 0) {
+      accountPosition.value = { uri: p.track.uri, positionMs: p.positionMs };
+    }
     state.value = next;
     const t = pending.value;
     if (

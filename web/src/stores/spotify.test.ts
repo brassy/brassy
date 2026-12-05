@@ -483,6 +483,63 @@ describe('spotify store sources', () => {
     expect(posts()).toEqual([['/desktop/spotify/soloist', { command: 'skip_next' }]]);
   });
 
+  it("shows the account's position while a restarted Soloist reports 0 for the paused track", async () => {
+    inApp();
+    const solo = soloistState();
+    const snap = { ...solo.soloist.snapshot!, playing: false, positionMs: 0 };
+    const p = state().player!;
+    current = {
+      ...solo,
+      account,
+      soloist: { ...solo.soloist, snapshot: snap },
+      player: {
+        ...p,
+        playing: false,
+        device: { ...p.device!, name: 'Test Mac' },
+        track: { ...p.track!, uri: snap.track!.uri },
+        positionMs: 42_000,
+      },
+    };
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.nowPlaying).toMatchObject({ source: 'soloist', positionMs: 42_000 });
+    expect(s.positionMs).toBe(42_000);
+
+    // Right after a transfer the Web API may report no playback, or 0, for a moment.
+    const before = current;
+    current = { ...before, player: null };
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(s.positionMs).toBe(42_000);
+    current = { ...before, player: { ...before.player!, positionMs: 0 } };
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(s.positionMs).toBe(42_000);
+
+    // Once the Soloist reports a position of its own, its 0 is a real one again.
+    const withSnap = (positionMs: number): SpotifyState => ({
+      ...before,
+      player: { ...before.player!, positionMs: 0 },
+      soloist: { ...before.soloist, snapshot: { ...snap, positionMs } },
+    });
+    current = withSnap(50_000);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(s.positionMs).toBe(50_000);
+    current = withSnap(0);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(s.positionMs).toBe(0);
+
+    // Another track on the account says nothing about the Soloist's.
+    current = {
+      ...before,
+      player: {
+        ...before.player!,
+        track: { ...p.track!, uri: 'spotify:track:0000000000000000000009' },
+      },
+    };
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(s.positionMs).toBe(0);
+  });
+
   it('shows nothing playing when the account plays nothing', async () => {
     inApp();
     const solo = soloistState();

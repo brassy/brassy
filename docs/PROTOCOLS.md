@@ -621,6 +621,9 @@ to verify against a real binary**.
   one). A broadcast `queue_changed` holds at most 10 entries.
 - **Position:** an anchor, `position_ms` at `timestamp_ms` (Unix ms on Soloist's clock) moving at
   `speed`. The app extrapolates from it, so a Soloist on another host needs a synced clock.
+  A restarted Soloist restores the paused track at `position_ms` 0, and still reports 0 once it is
+  made active. It reports the real position only when playback starts (seen in Soloist 2.0.0.1).
+  Until then, the page shows the account's position for that track.
 - **Ignored:** `context_changed` and `command_result`. An `error` (`message`) is logged; the
   connection stays open after one. Frames of unknown types are logged at debug level, and so are
   whole `playback_state`, `track_changed` and `queue_changed` frames.
