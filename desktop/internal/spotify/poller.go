@@ -326,6 +326,8 @@ func (p *poller) step(ctx context.Context) (wait time.Duration, ok bool) {
 		p.data = accountData{gen: gen}
 		p.nextPlayer, p.nextDevices, p.retryAt = time.Time{}, time.Time{}, time.Time{}
 		p.settle = settle{}
+		// Another account lists the Soloist anew, once it signs in there.
+		p.expectSince = now
 	}
 	if err != nil {
 		p.mu.Unlock()

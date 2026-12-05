@@ -691,3 +691,27 @@ func TestSoloistMissingFromTheDevicesStopsTheHurry(t *testing.T) {
 	// Every 5 s for the first minute (0, 5, …, 60 s), then at the background's rate (120 s).
 	tp.want(t, "never listed", 5, 14)
 }
+
+func TestNewAccountLooksForTheSoloistAgain(t *testing.T) {
+	tp := newTestPoller()
+	tp.remote.mu.Lock()
+	tp.remote.devices = []Device{{ID: "dev-2", Name: "Test Mac"}}
+	tp.remote.mu.Unlock()
+	tp.expectDevice("Test Mac")
+	tp.touch(true)
+	tp.at(0)
+	tp.want(t, "listed", 1, 1)
+
+	// Minutes later another account connects, which doesn't list the Soloist yet.
+	tp.remote.mu.Lock()
+	tp.remote.devices = []Device{{ID: "dev-1", Name: "Kitchen"}}
+	tp.remote.mu.Unlock()
+	tp.gen = 2
+	for s := 300; s <= 311; s++ {
+		tp.touch(true)
+		tp.at(time.Duration(s) * time.Second)
+	}
+	// The lease ran out long ago, so the first touch counts from 301 s: the devices at 301, 306
+	// and 311 s, not only at 301 s.
+	tp.want(t, "other account", 2, 4)
+}
