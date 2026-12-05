@@ -103,6 +103,9 @@ type Track struct {
 	DurationMS int64    `json:"durationMs"`
 	// URL opens the item on open.spotify.com.
 	URL string `json:"url"`
+	// LinkedFrom is the URI an album or playlist lists when Spotify plays another copy of the
+	// track in the account's market, under URI: the player reports that one.
+	LinkedFrom string `json:"linkedFrom,omitempty"`
 }
 
 // Device is a Spotify Connect device of the account. Soloist is set by the handler.
@@ -164,6 +167,10 @@ type apiItem struct {
 		Name string `json:"name"`
 	} `json:"show"`
 	Images []apiImage `json:"images"`
+	// LinkedFrom is set on a track relinked for the market the request names.
+	LinkedFrom *struct {
+		URI string `json:"uri"`
+	} `json:"linked_from"`
 }
 
 type apiPlayer struct {
@@ -255,6 +262,12 @@ type PlayingContext struct {
 	Unavailable string  `json:"unavailable"`
 }
 
+// fromToken asks Spotify to relink a list's tracks for the account's market, as playback does,
+// so that the player's track URI is one the list holds.
+const fromToken = "from_token"
+
+func marketQuery() url.Values { return url.Values{"market": {fromToken}} }
+
 // apiPage is a page of a Web API list.
 type apiPage[T any] struct {
 	Items []T     `json:"items"`
@@ -275,7 +288,7 @@ func (a *webAPI) Album(ctx context.Context, id string) (*PlayingContext, error) 
 		Tracks apiPage[*apiItem] `json:"tracks"`
 	}
 	path := "/albums/" + url.PathEscape(id)
-	if _, err := a.do(ctx, http.MethodGet, path, nil, nil, &al); err != nil {
+	if _, err := a.do(ctx, http.MethodGet, path, marketQuery(), nil, &al); err != nil {
 		return nil, err
 	}
 	out := &PlayingContext{
@@ -299,7 +312,7 @@ func (a *webAPI) Album(ctx context.Context, id string) (*PlayingContext, error) 
 	out.Tracks = appendTracks(make([]Track, 0, len(al.Tracks.Items)), al.Tracks.Items, track)
 	if al.Tracks.Next != nil && len(al.Tracks.Items) > 0 {
 		var err error
-		out.Tracks, err = pageTracks(ctx, a, path+"/tracks", nil, len(al.Tracks.Items), out.Tracks, nil, track)
+		out.Tracks, err = pageTracks(ctx, a, path+"/tracks", marketQuery(), len(al.Tracks.Items), out.Tracks, nil, track)
 		if err != nil {
 			return nil, err
 		}
@@ -337,7 +350,7 @@ func (a *webAPI) Playlist(ctx context.Context, id string) (*PlayingContext, erro
 			out.Owner = o.ID
 		}
 	}
-	tracks, err := pageTracks(ctx, a, path+"/items", url.Values{"additional_types": {"track,episode"}}, 0, []Track{}, &out.Total,
+	tracks, err := pageTracks(ctx, a, path+"/items", url.Values{"additional_types": {"track,episode"}, "market": {fromToken}}, 0, []Track{}, &out.Total,
 		func(e struct {
 			Item *apiItem `json:"item"`
 		}) *Track {
@@ -437,7 +450,7 @@ func (a *webAPI) RecentlyPlayed(ctx context.Context) ([]Played, error) {
 // the account's name.
 func (a *webAPI) SavedTracks(ctx context.Context) (*PlayingContext, error) {
 	out := &PlayingContext{Type: "collection", Name: "Liked Songs", URL: likedSongsURL}
-	tracks, err := pageTracks(ctx, a, "/me/tracks", nil, 0, []Track{}, &out.Total,
+	tracks, err := pageTracks(ctx, a, "/me/tracks", marketQuery(), 0, []Track{}, &out.Total,
 		func(e struct {
 			Track *apiItem `json:"track"`
 		}) *Track {
@@ -538,6 +551,9 @@ func widest(images []apiImage) string {
 
 func (it *apiItem) track() *Track {
 	t := &Track{URI: it.URI, Name: it.Name, DurationMS: it.DurationMS, URL: openURL(it.ExternalURLs["spotify"])}
+	if l := it.LinkedFrom; l != nil && l.URI != it.URI {
+		t.LinkedFrom = l.URI
+	}
 	for _, a := range it.Artists {
 		t.Artists = append(t.Artists, a.Name)
 	}

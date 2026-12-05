@@ -95,6 +95,26 @@ const playedAt = computed(() => {
 const tracks = computed(() =>
   (data.value?.tracks ?? []).map((t) => ({ ...t, artists: t.artists ?? [] })),
 );
+/** How far apart two copies of one recording may run. */
+const sameLengthMs = 2000;
+/**
+ * The marked track's row. The player may report another copy of a listed track: one Spotify
+ * relinked for the market, which the list links, or another release of the album, which nothing
+ * links, so a row with the same name, artists and length stands in for that.
+ */
+const marked = computed(() => {
+  const c = current.value;
+  if (!c) return -1;
+  const i = tracks.value.findIndex((t) => t.uri === c.uri || t.linkedFrom === c.uri);
+  if (i >= 0) return i;
+  const artists = c.artists.join('\n');
+  return tracks.value.findIndex(
+    (t) =>
+      t.name === c.name &&
+      t.artists.join('\n') === artists &&
+      Math.abs(t.durationMs - c.durationMs) <= sameLengthMs,
+  );
+});
 // An empty list shows the track alone, as no list does.
 const listed = computed(() => !!data.value?.tracks?.length);
 const more = computed(() => Math.max(0, (data.value?.total ?? 0) - maxTracks));
@@ -232,20 +252,20 @@ watch(
               :key="`${i}-${t.uri}`"
               class="flex items-center gap-3 rounded-lg px-2 py-1.5"
               :class="{
-                'text-accent': t.uri === current?.uri,
+                'text-accent': i === marked,
                 'cursor-pointer hover:bg-zinc-500/10': playable,
               }"
-              :aria-current="t.uri === current?.uri ? 'true' : undefined"
+              :aria-current="i === marked ? 'true' : undefined"
               :role="playable ? 'button' : undefined"
               :tabindex="playable ? 0 : undefined"
               :aria-label="playable ? `Play ${t.name}` : undefined"
               data-testid="spotify-context-row"
-              @click="play(t.uri)"
-              @keydown.enter="play(t.uri)"
+              @click="play(t.linkedFrom || t.uri)"
+              @keydown.enter="play(t.linkedFrom || t.uri)"
             >
               <span class="w-8 shrink-0 text-right text-sm text-zinc-500 tabular-nums">
                 <AudioLines
-                  v-if="t.uri === current?.uri"
+                  v-if="i === marked"
                   class="ml-auto h-4 w-4 text-accent"
                   aria-hidden="true"
                 />

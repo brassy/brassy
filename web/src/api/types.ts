@@ -138,6 +138,8 @@ export type SpotifyTrack = {
   coverUrl: string;
   durationMs: number;
   url: string;
+  /** In an album or playlist, the URI it lists when Spotify plays another copy, under uri. */
+  linkedFrom?: string;
 };
 
 /** GET /desktop/spotify/queue: the account's upcoming tracks, the next first. */

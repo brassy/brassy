@@ -163,6 +163,37 @@ describe('SpotifyContext', () => {
     ]);
   });
 
+  it('marks a track Spotify relinked, and plays it by the URI the list holds', async () => {
+    const relinked = { ...track(9), linkedFrom: track(2).uri };
+    const st = state();
+    st.player!.track = { ...track(9) };
+    const { rows, posts } = await setup(st, album({ tracks: [track(1), relinked, track(3)] }));
+    const marked = rows().filter((r) => r.attributes('aria-current') === 'true');
+    expect(marked).toHaveLength(1);
+    expect(marked[0]!.text()).toContain('Sine 9');
+    await marked[0]!.trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([
+      ['/desktop/spotify/player/play', { contextUri: albumUri, offsetUri: track(2).uri }],
+    ]);
+  });
+
+  it('marks the listed copy of a track from another release of its album', async () => {
+    const st = state();
+    st.player!.track = { ...track(2), uri: track(9).uri };
+    const { rows } = await setup(st);
+    const marked = rows().filter((r) => r.attributes('aria-current') === 'true');
+    expect(marked).toHaveLength(1);
+    expect(marked[0]!.text()).toContain('Sine 2');
+  });
+
+  it('marks no row for a track of the same name but another length', async () => {
+    const st = state();
+    st.player!.track = { ...track(2), uri: track(9).uri, durationMs: 240_000 };
+    const { rows } = await setup(st);
+    expect(rows().filter((r) => r.attributes('aria-current') === 'true')).toHaveLength(0);
+  });
+
   it('plays nothing on a restricted device', async () => {
     const st = state();
     st.player!.device!.restricted = true;

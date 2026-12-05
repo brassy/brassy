@@ -603,8 +603,9 @@ func TestAlbumTakesTwoPagesWithItsCover(t *testing.T) {
 		}
 	}
 	reqs := api.seen()
-	if len(reqs) != 2 || reqs[1].path != "/v1/albums/0000000000000000000001/tracks" || reqs[1].query != "limit=50&offset=50" {
-		t.Errorf("requests %+v, want the album, then its tracks from 50", reqs)
+	if len(reqs) != 2 || reqs[1].path != "/v1/albums/0000000000000000000001/tracks" || reqs[0].query != "market=from_token" ||
+		reqs[1].query != "limit=50&market=from_token&offset=50" {
+		t.Errorf("requests %+v, want the album, then its tracks from 50, for the account's market", reqs)
 	}
 }
 
@@ -618,6 +619,7 @@ func TestPlaylistReadsItems(t *testing.T) {
 		case "/v1/playlists/0000000000000000000002/items":
 			answer(http.StatusOK, `{"items": [
 				{"item": {"uri": "spotify:track:0000000000000000000003", "name": "Song", "duration_ms": 200000,
+					"linked_from": {"uri": "spotify:track:0000000000000000000005"},
 					"artists": [{"name": "A"}], "album": {"name": "Album", "images": [{"url": "https://i.scdn.co/image/big"}]}}},
 				{"item": null},
 				{"item": {"uri": "spotify:episode:0000000000000000000004", "name": "Episode", "duration_ms": 60000,
@@ -637,7 +639,7 @@ func TestPlaylistReadsItems(t *testing.T) {
 		CoverURL: "https://i.scdn.co/image/mosaic", URL: "https://open.spotify.com/playlist/0000000000000000000002", Total: 3,
 		Tracks: []Track{
 			{URI: "spotify:track:0000000000000000000003", Name: "Song", Artists: []string{"A"}, Album: "Album",
-				CoverURL: "https://i.scdn.co/image/big", DurationMS: 200000},
+				CoverURL: "https://i.scdn.co/image/big", DurationMS: 200000, LinkedFrom: "spotify:track:0000000000000000000005"},
 			{URI: "spotify:episode:0000000000000000000004", Name: "Episode", Artists: []string{"Show"}, Album: "Show",
 				CoverURL: "https://i.scdn.co/image/ep", DurationMS: 60000},
 		},
@@ -647,8 +649,8 @@ func TestPlaylistReadsItems(t *testing.T) {
 	}
 	reqs := api.seen()
 	if len(reqs) != 2 || !strings.Contains(reqs[0].query, "fields=") ||
-		reqs[1].query != "additional_types=track%2Cepisode&limit=50&offset=0" {
-		t.Errorf("requests %+v, want the playlist's fields, then its tracks and episodes", reqs)
+		reqs[1].query != "additional_types=track%2Cepisode&limit=50&market=from_token&offset=0" {
+		t.Errorf("requests %+v, want the playlist's fields, then its tracks and episodes relinked for the account's market", reqs)
 	}
 }
 
@@ -672,7 +674,7 @@ func TestContextTracksStopAt500(t *testing.T) {
 	if n := len(api.seen()); n != maxContextTracks/pageSize {
 		t.Errorf("%d requests, want %d", n, maxContextTracks/pageSize)
 	}
-	if r := api.seen()[0]; r.path != "/v1/me/tracks" {
+	if r := api.seen()[0]; r.path != "/v1/me/tracks" || !strings.Contains(r.query, "market=from_token") {
 		t.Errorf("request %+v, want GET /v1/me/tracks", r)
 	}
 }
