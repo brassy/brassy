@@ -288,19 +288,20 @@ type StreamItem struct {
   Within the page's lease, the playback is fetched every 2 s while something plays and every 5 s
   otherwise, the devices every 15 s, and the account's name once. With only the background's,
   for the player bar on other pages, the playback is fetched every 10 s while something plays and
-  every 30 s otherwise, a failed fetch is tried again after 30 s, and the devices and the name
-  aren't fetched; a page request after the page's lease ran out fetches the playback and the
-  devices at once, and a background request after both leases ran out fetches the playback at
-  once. In both, the playback is also fetched 0.5 s after the playing track should end. After a
-  command the playback is fetched at once,
-  then every 0.5 s until it shows the change (for a transfer, the target device; otherwise any
-  change of device, track, play state, shuffle, repeat or volume), for at most 4 s; after a
-  transfer the devices are fetched once it shows. For 8 s after a command, an empty reading is
-  dropped as stale, and so is one of the state from before it once the change has shown: Spotify
-  can answer with nothing or the old device for a moment after a transfer. After a 429, from a
-  poll, a command or the queue, nothing is fetched and commands and the queue answer 429 without
-  calling Spotify until `Retry-After` has passed. A device is marked as the Soloist when a
-  connected Soloist has reported its name and the device has it.
+  every 30 s otherwise, a failed fetch is tried again after 30 s, the devices every 60 s, so the
+  page opens with them, and the name isn't fetched; until the devices are first fetched, the state
+  answers them as `null` rather than an empty list. A page request after the page's lease ran out
+  fetches the playback and the devices at once, and a background request after both leases ran out
+  fetches the playback at once. In both, the playback is also fetched 0.5 s after the playing track
+  should end. After a command the playback is fetched at once, then every 0.5 s until it shows the
+  change (for a transfer, the target device; otherwise any change of device, track, play state,
+  shuffle, repeat or volume), for at most 4 s; after a transfer the devices are fetched once it
+  shows. For 8 s after a command, an empty reading is dropped as stale, and so is one of the state
+  from before it once the change has shown: Spotify can answer with nothing or the old device for a
+  moment after a transfer. After a 429, from a poll, a command or the queue, nothing is fetched and
+  commands and the queue answer 429 without calling Spotify until `Retry-After` has passed. A
+  device is marked as the Soloist when a connected Soloist has reported its name and the device has
+  it.
 
 ## Key flows
 

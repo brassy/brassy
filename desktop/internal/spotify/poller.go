@@ -18,11 +18,13 @@ const (
 	playingEvery = 2 * time.Second
 	idleEvery    = 5 * time.Second
 	// bgPlayingEvery and bgIdleEvery are the same rates with only the background lease: the
-	// player bar needs the playback, not the devices, and less often.
+	// player bar needs the playback, and less often.
 	bgPlayingEvery = 10 * time.Second
 	bgIdleEvery    = 30 * time.Second
-	// devicesEvery is how often the device list is polled.
-	devicesEvery = 15 * time.Second
+	// devicesEvery is how often the device list is polled for the page, and bgDevicesEvery with
+	// only the background lease: the player bar doesn't show it, but the page then opens with it.
+	devicesEvery   = 15 * time.Second
+	bgDevicesEvery = 60 * time.Second
 	// After a command the playback is polled every settleEvery until it shows the change, for
 	// at most settleFor: the Web API often reports the old track or device for a moment.
 	settleFor   = 4 * time.Second
@@ -60,7 +62,9 @@ type accountData struct {
 	gen     uint64
 	player  *Player
 	devices []Device
-	user    *User
+	// devicesFetched is set once the device list was fetched, so an empty one means none.
+	devicesFetched bool
+	user           *User
 	// errs says why each kind's last fetch failed; a fetch that succeeds clears only its own.
 	errs [fetchKinds]string
 }
@@ -78,7 +82,8 @@ func (d accountData) err() string {
 // poller fetches the account's playback and devices while the page asks for them: only within
 // leaseTTL of the last state request, at the rates above, often after a command until it shows,
 // and when the track should end. A background request, for the player bar on other pages, keeps
-// only the playback polled, at the slower rates. It waits out a 429's Retry-After.
+// the playback and the devices polled at the slower rates, and not the account's name. It
+// waits out a 429's Retry-After.
 type poller struct {
 	// api returns the current sign-in's Web API and its generation, or ErrDisconnected.
 	api  func() (remote, uint64, error)
@@ -270,7 +275,7 @@ func (p *poller) run(ctx context.Context) {
 
 // step fetches what is due and returns how long to wait for the next fetch; ok is false when
 // nothing will be due until the poller is woken: the leases ran out or no account is connected.
-// With only the background lease, the devices and the account's name aren't fetched.
+// With only the background lease, the account's name isn't fetched.
 func (p *poller) step(ctx context.Context) (wait time.Duration, ok bool) {
 	now := p.now()
 	p.mu.Lock()
@@ -296,8 +301,8 @@ func (p *poller) step(ctx context.Context) (wait time.Duration, ok bool) {
 		return p.retryAt.Sub(now), true
 	}
 	doPlayer := !now.Before(p.nextPlayer)
-	doDevices := page && !now.Before(p.nextDevices)
-	doMe := doDevices && p.data.user == nil
+	doDevices := !now.Before(p.nextDevices)
+	doMe := page && doDevices && p.data.user == nil
 	p.mu.Unlock()
 
 	var rl *RateLimitError
@@ -312,8 +317,8 @@ func (p *poller) step(ctx context.Context) (wait time.Duration, ok bool) {
 	if doDevices {
 		devs, err := fetch(ctx, api.Devices)
 		p.store(gen, now, fetchDevices, err, background, func(d *accountData) {
-			d.devices = devs
-			p.nextDevices = now.Add(devicesEvery)
+			d.devices, d.devicesFetched = devs, true
+			p.nextDevices = now.Add(devicesRate(background))
 		})
 		doMe = doMe && !errors.As(err, &rl)
 	}
@@ -331,7 +336,7 @@ func (p *poller) step(ctx context.Context) (wait time.Duration, ok bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	next := p.nextPlayer
-	if page && p.nextDevices.Before(next) {
+	if p.nextDevices.Before(next) {
 		next = p.nextDevices
 	}
 	if p.retryAt.After(next) {
@@ -372,6 +377,14 @@ func idleRate(background bool) time.Duration {
 	return idleEvery
 }
 
+// devicesRate is how often the devices are polled, for the page or the background.
+func devicesRate(background bool) time.Duration {
+	if background {
+		return bgDevicesEvery
+	}
+	return devicesEvery
+}
+
 func fetch[T any](ctx context.Context, f func(context.Context) (T, error)) (T, error) {
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
@@ -410,7 +423,7 @@ func (p *poller) store(gen uint64, now time.Time, kind fetchKind, err error, bac
 	case fetchPlayer:
 		p.nextPlayer = now.Add(idleRate(background))
 	case fetchDevices:
-		p.nextDevices = now.Add(devicesEvery)
+		p.nextDevices = now.Add(devicesRate(background))
 	}
 }
 

@@ -30,7 +30,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   developer app.
 - In the desktop app, a Spotify page shows what plays on your Spotify account and on Soloist, and
   moves playback between Spotify Connect devices such as the WiiM. The controls are in the player
-  bar; the Soloist's state shows on its device row.
+  bar; the Soloist's state shows on its device row. The device list is kept up to date in the
+  background, so the page opens with it.
 - In the desktop app, the player bar shows and controls Spotify while it plays, on any page.
 - In the desktop app, a switch in the player bar picks whether it controls musicd or Spotify while
   both have a track.

@@ -144,28 +144,28 @@ func TestPollingRates(t *testing.T) {
 	}
 }
 
-func TestBackgroundPollsOnlyThePlaybackSlowly(t *testing.T) {
+func TestBackgroundPollsSlowly(t *testing.T) {
 	tp := newTestPoller()
 	tp.remote.set(true, nil)
 	for s := 0; s <= 31; s++ {
 		tp.touch(true)
 		tp.at(time.Duration(s) * time.Second)
 	}
-	// Playing: the playback at 0, 10, 20 and 30 s; never the devices.
-	tp.want(t, "playing", 4, 0)
+	// Playing: the playback at 0, 10, 20 and 30 s; the devices at 0 s.
+	tp.want(t, "playing", 4, 1)
 
 	tp = newTestPoller()
-	for s := 0; s <= 31; s++ {
+	for s := 0; s <= 61; s++ {
 		tp.touch(true)
 		tp.at(time.Duration(s) * time.Second)
 	}
-	// Not playing: the playback at 0 and 30 s.
-	tp.want(t, "idle", 2, 0)
+	// Not playing: the playback at 0, 30 and 60 s; the devices at 0 and 60 s.
+	tp.want(t, "idle", 3, 2)
 	if _, _, mes := tp.remote.counts(); mes != 0 {
 		t.Errorf("%d account fetches in the background, want none", mes)
 	}
 	if wait, ok := tp.step(context.Background()); !ok || wait != 29*time.Second {
-		t.Errorf("wait %s, %v; want 29s, the devices' schedule ignored", wait, ok)
+		t.Errorf("wait %s, %v; want 29s, until the playback at 90 s", wait, ok)
 	}
 }
 
@@ -181,35 +181,36 @@ func TestBackgroundSettlesFast(t *testing.T) {
 	}
 	// The playback never shows a change: every 0.5 s from 0 to 3.5 s, then at 4 s, which sets the
 	// background's playing rate (next at 14 s).
-	tp.want(t, "after a command", 1+9, 0)
+	tp.want(t, "after a command", 1+9, 1)
 }
 
 func TestPageAfterBackgroundFetchesAtOnce(t *testing.T) {
 	tp := newTestPoller()
 	tp.touch(true)
 	tp.at(0)
-	tp.want(t, "background", 1, 0)
+	tp.want(t, "background", 1, 1)
 	tp.touch(true)
 	tp.at(5 * time.Second)
-	tp.want(t, "background, idle", 1, 0)
+	tp.want(t, "background, idle", 1, 1)
 	// The page opens: the playback, the devices and the account's name at once.
 	tp.touch(false)
 	tp.at(5 * time.Second)
-	tp.want(t, "page opened", 2, 1)
+	tp.want(t, "page opened", 2, 2)
 	if _, _, mes := tp.remote.counts(); mes != 1 {
 		t.Errorf("%d account fetches, want 1", mes)
 	}
 	// Within the page's lease, a page request doesn't fetch again.
 	tp.touch(false)
 	tp.at(6 * time.Second)
-	tp.want(t, "page within its lease", 2, 1)
+	tp.want(t, "page within its lease", 2, 2)
 	// The page closes; the background takes over at its own rate.
 	for s := 7; s <= 40; s++ {
 		tp.touch(true)
 		tp.at(time.Duration(s) * time.Second)
 	}
-	// The playback at 10 s (page rate, set at 5 s) and then 40 s; the devices not again.
-	tp.want(t, "page closed", 4, 1)
+	// The playback at 10 s (page rate, set at 5 s) and then 40 s; the devices at 20 s (page
+	// rate, set at 5 s), and then not until 80 s.
+	tp.want(t, "page closed", 4, 3)
 }
 
 func TestBackgroundLeaseRunsOut(t *testing.T) {
@@ -217,7 +218,7 @@ func TestBackgroundLeaseRunsOut(t *testing.T) {
 	tp.touch(true)
 	tp.at(0)
 	tp.at(9 * time.Second)
-	tp.want(t, "within the lease", 1, 0)
+	tp.want(t, "within the lease", 1, 1)
 	if _, ok := tp.step(context.Background()); !ok {
 		t.Error("step within the lease wants no timer")
 	}
@@ -226,7 +227,7 @@ func TestBackgroundLeaseRunsOut(t *testing.T) {
 		t.Error("step after the lease wants a timer")
 	}
 	tp.at(time.Minute)
-	tp.want(t, "lease over", 1, 0)
+	tp.want(t, "lease over", 1, 1)
 }
 
 func TestBackgroundAfterItsLeaseFetchesAtOnce(t *testing.T) {
@@ -234,11 +235,11 @@ func TestBackgroundAfterItsLeaseFetchesAtOnce(t *testing.T) {
 	tp.touch(true)
 	tp.at(0)
 	tp.at(12 * time.Second)
-	tp.want(t, "lease over", 1, 0)
+	tp.want(t, "lease over", 1, 1)
 	// The background comes back before the idle rate's next poll at 30 s: the playback at once.
 	tp.touch(true)
 	tp.at(12 * time.Second)
-	tp.want(t, "background back", 2, 0)
+	tp.want(t, "background back", 2, 1)
 }
 
 func TestBackgroundRetriesAFailureSlowly(t *testing.T) {
@@ -248,7 +249,7 @@ func TestBackgroundRetriesAFailureSlowly(t *testing.T) {
 		tp.touch(true)
 		tp.at(time.Duration(s) * time.Second)
 	}
-	tp.want(t, "failing", 2, 0)
+	tp.want(t, "failing", 2, 1)
 }
 
 func TestNextStepWaitsForTheEarliestFetch(t *testing.T) {
@@ -579,6 +580,38 @@ func TestStateStartsPolling(t *testing.T) {
 	r := call(t, s, http.MethodGet, "/desktop/spotify/state", "")
 	if strings.Contains(r.body, "access-0") || strings.Contains(r.body, "refresh-0") {
 		t.Errorf("state shows the token: %s", r.body)
+	}
+}
+
+func TestStateSaysWhenTheDevicesArentFetchedYet(t *testing.T) {
+	release := make(chan struct{})
+	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/me/player":
+			w.WriteHeader(http.StatusNoContent)
+		case "/v1/me/player/devices":
+			<-release
+			answer(http.StatusOK, `{"devices":[]}`)(w, r)
+		default:
+			answer(http.StatusOK, `{"id":"listener"}`)(w, r)
+		}
+	})
+	s, _, _ := newConnectedService(t, validToken(), api)
+	r := call(t, s, http.MethodGet, "/desktop/spotify/state", "")
+	if !strings.Contains(r.body, `"devices":null`) {
+		t.Errorf("state %s before the devices were fetched, want them null", r.body)
+	}
+	close(release)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		r = call(t, s, http.MethodGet, "/desktop/spotify/state", "")
+		if strings.Contains(r.body, `"devices":[]`) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("state %s, want an empty device list once fetched", r.body)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

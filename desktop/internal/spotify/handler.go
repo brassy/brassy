@@ -169,7 +169,8 @@ func (s *Service) currentRunner() *soloist.Runner {
 }
 
 // stateView is GET /desktop/spotify/state. Player is nil when nothing plays on the account, or
-// no account is connected.
+// no account is connected. Devices is nil while a connected account's list hasn't been
+// fetched yet.
 type stateView struct {
 	Soloist soloist.Status `json:"soloist"`
 	Account accountState   `json:"account"`
@@ -214,6 +215,10 @@ func (s *Service) serveState(w http.ResponseWriter, r *http.Request) {
 		v.Player, v.Account.Error = d.player, d.err()
 		if d.user != nil {
 			v.Account.User = d.user.Name
+		}
+		if !d.devicesFetched {
+			// Not fetched yet: null, so the page waits rather than saying there are none.
+			v.Devices = nil
 		}
 		name := reportedName(st)
 		for _, dev := range d.devices {
