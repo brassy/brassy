@@ -212,6 +212,8 @@ type state struct {
 	speed float64
 	// formatAt is when snap.Format was set.
 	formatAt time.Time
+	// next is a stream opened for a track that isn't playing yet, shown once that track starts.
+	next *Format
 }
 
 // apply updates the state from one event; now stands in for a missing anchor timestamp.
@@ -273,14 +275,22 @@ func (s *state) apply(e Event, now time.Time) {
 	}
 }
 
-// setTrack sets the track; nil means nothing is loaded. A new track clears the format, unless
-// the format came within formatGrace, as the new track's stream may be logged first.
+// setTrack sets the track; nil means nothing is loaded. A new track takes the stream opened for
+// it ahead of time. Otherwise it keeps the format only when that names it, or, naming no track,
+// came within formatGrace, as the new track's stream may be logged first.
 func (s *state) setTrack(t *Track, now time.Time) {
 	switch prev := s.snap.Track; {
 	case t == nil:
-		s.snap.Format = nil
-	case prev != nil && prev.URI != t.URI && now.Sub(s.formatAt) > formatGrace:
-		s.snap.Format = nil
+		s.snap.Format, s.next = nil, nil
+	case prev == nil || prev.URI == t.URI:
+		// The first track keeps a stream logged before it; next is only set while a track plays.
+	case s.next != nil && s.next.uri == t.URI:
+		s.snap.Format, s.formatAt, s.next = s.next, now, nil
+	default:
+		s.next = nil
+		if f := s.snap.Format; f != nil && (f.uri != "" && f.uri != t.URI || f.uri == "" && now.Sub(s.formatAt) > formatGrace) {
+			s.snap.Format = nil
+		}
 	}
 	if t != nil && (s.snap.Track == nil || s.snap.Track.URI != t.URI) {
 		// The new track starts from 0 at the old speed until a position_sync says otherwise.
@@ -312,7 +322,12 @@ func (s *state) setPosition(p Position, now time.Time) {
 	}
 }
 
+// setFormat records a stream's format. One for a track other than the playing one waits in next.
 func (s *state) setFormat(f Format, now time.Time) {
+	if t := s.snap.Track; t != nil && f.uri != "" && f.uri != t.URI {
+		s.next = &f
+		return
+	}
 	s.snap.Format = &f
 	s.formatAt = now
 }

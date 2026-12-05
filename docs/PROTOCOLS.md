@@ -634,17 +634,19 @@ to verify against a real binary**.
   `-v`, Soloist logs each stream it opens as indented lines after its own timestamp and thread
   header: `codec: flac` (or `vorbis`), `bitrate: 700000 bits/s`, `sample rate: 44100 Hz` and
   `sample format: 32-bit-float-pcm`, each line ending in a terminal colour reset (`ESC[0m`), which
-  the app strips. The app reads a launched Soloist's output for that block, and
-  only a block with the codec, bitrate and sample rate sets the snapshot's `format`; other lines
-  change nothing. A track change clears it unless a block came within 3 s before, since a skip's
-  stream is logged in the same second as its `track_changed`, in either order; nothing loaded and a
-  sign-out clear it too. The format, or its clearing, carries over to the next connection to the
-  same process, such as a redial, and a block logged while none is open goes to the next one; a
-  relaunched Soloist starts without one. A connected Soloist's log is out of reach, so it has no
-  format. The log text is undocumented, seen in Soloist 2.0.0.1 with
-  Lossless on and off, and is **to verify** on later releases, as is the gapless case: Soloist may
-  open the next track's stream before the track changes, which would show the next track's format
-  early, or none on the new track.
+  the app strips. Just before the block, a line names the track the stream is for:
+  `timeline_conductor: spotify:track:<id> no playable video`. The app reads a launched Soloist's
+  output for these lines, and only a block with the codec, bitrate and sample rate sets the
+  snapshot's `format`; other lines change nothing. For gapless playback, Soloist opens the next
+  track's stream about 3 s before the current track ends, so a block naming another track than the
+  playing one waits, and becomes the format when that track starts. A track change keeps a format
+  that names the new track. A format that names no track is kept only if it came within 3 s
+  before, since a skip's stream is logged in the same second as its `track_changed`, in either
+  order. Any other format is cleared. Nothing loaded and a sign-out clear it too. The format, or
+  its clearing, carries over to the next connection to the same process, such as a redial, and a
+  block logged while none is open goes to the next one; a relaunched Soloist starts without one. A
+  connected Soloist's log is out of reach, so it has no format. The log text is undocumented, seen
+  in Soloist 2.0.0.1 with Lossless on and off, and is **to verify** on later releases.
 - **Setting the quality:** no Soloist flag or command and no Web API field sets the streaming
   quality (Spotify's docs as of 2026-12). Soloist follows the quality set for it in the Spotify app,
   as its log shows (seen in Soloist 2.0.0.1).

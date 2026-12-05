@@ -86,6 +86,29 @@ func TestFormatParser(t *testing.T) {
 	}
 }
 
+func TestFormatParserNamesTrack(t *testing.T) {
+	var p formatParser
+	got := feedAll(&p,
+		"codec: flac", "bitrate: 1400000 bits/s", "sample rate: 44100 Hz",
+		"timeline_conductor: spotify:track:t1 no playable video",
+		"FileStreamer file average bitrate: 1550226",
+		"codec: flac", "bitrate: 1400000 bits/s", "sample rate: 44100 Hz",
+		// A resume reopens the named track's stream, with no timeline_conductor line of its own.
+		"codec: vorbis", "bitrate: 160000 bits/s", "sample rate: 44100 Hz",
+		"timeline_conductor: spotify:track:t2",
+		"codec: flac", "bitrate: 1400000 bits/s", "sample rate: 44100 Hz",
+	)
+	want := []string{"", "spotify:track:t1", "spotify:track:t1", "spotify:track:t2"}
+	if len(got) != len(want) {
+		t.Fatalf("formats = %+v, want %d", got, len(want))
+	}
+	for i, f := range got {
+		if f.uri != want[i] {
+			t.Errorf("format %d names %q, want %q", i, f.uri, want[i])
+		}
+	}
+}
+
 func repeat(s string, n int) []string {
 	out := make([]string, n)
 	for i := range out {
@@ -173,6 +196,57 @@ func TestFormatFollowsTrack(t *testing.T) {
 	s.apply(Event{Type: EvAuthState, LoggedIn: new(false)}, anchor.Add(6*time.Minute))
 	if f := format(&s); f != nil {
 		t.Errorf("format after a logout = %+v, want nil", f)
+	}
+}
+
+func TestFormatOfNextTrack(t *testing.T) {
+	anchor := time.UnixMilli(1_000_000)
+	track := func(uri string) Event { return Event{Type: EvTrackChanged, Item: &Entity{URI: uri}} }
+	named := func(codec, uri string) Format {
+		return Format{Codec: codec, Bitrate: 1400000, SampleRate: 44100, uri: uri}
+	}
+	format := func(s *state) *Format { return s.snapshot(anchor).Format }
+	is := func(f *Format, codec string) bool { return f != nil && f.Codec == codec }
+
+	var s state
+	s.apply(track("spotify:track:t1"), anchor)
+	s.setFormat(named("flac", "spotify:track:t1"), anchor)
+	if f := format(&s); !is(f, "flac") {
+		t.Fatalf("format of the playing track = %+v, want flac", f)
+	}
+
+	// Gapless: the next track's stream opens 3 s before the change (seen 3.005 s), and waits.
+	s.setFormat(named("vorbis", "spotify:track:t2"), anchor.Add(4*time.Minute))
+	if f := format(&s); !is(f, "flac") {
+		t.Errorf("format before the change = %+v, want the playing track's flac", f)
+	}
+	s.apply(track("spotify:track:t2"), anchor.Add(4*time.Minute+3005*time.Millisecond))
+	if f := format(&s); !is(f, "vorbis") {
+		t.Errorf("format after the automatic change = %+v, want vorbis", f)
+	}
+
+	// A skip past the track whose stream was opened drops it.
+	s.setFormat(named("flac", "spotify:track:t3"), anchor.Add(8*time.Minute))
+	s.apply(track("spotify:track:t4"), anchor.Add(8*time.Minute+time.Second))
+	if f := format(&s); f != nil {
+		t.Errorf("format after skipping the opened track = %+v, want nil", f)
+	}
+	s.apply(track("spotify:track:t3"), anchor.Add(9*time.Minute))
+	if f := format(&s); f != nil {
+		t.Errorf("format of a track whose stream was dropped = %+v, want nil", f)
+	}
+
+	// A skip whose stream comes after its track_changed shows at once.
+	s.setFormat(named("flac", "spotify:track:t3"), anchor.Add(9*time.Minute+time.Second))
+	if f := format(&s); !is(f, "flac") {
+		t.Errorf("format logged after the change = %+v, want flac", f)
+	}
+
+	// A named format for another track is cleared by a change, however recent.
+	s.setFormat(named("vorbis", "spotify:track:t5"), anchor.Add(10*time.Minute))
+	s.apply(track("spotify:track:t6"), anchor.Add(10*time.Minute))
+	if f := format(&s); f != nil {
+		t.Errorf("format after a change to an unnamed track = %+v, want nil", f)
 	}
 }
 

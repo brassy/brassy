@@ -14,6 +14,8 @@ type Format struct {
 	// Bitrate is in bits per second.
 	Bitrate    int `json:"bitrate"`
 	SampleRate int `json:"sampleRate"`
+	// uri is the track the stream is for, when the log named it.
+	uri string
 }
 
 const (
@@ -31,11 +33,19 @@ const (
 //	sample rate: 44100 Hz
 //	sample format: 32-bit-float-pcm
 //
+// Just before the block, a line names the track the stream is for:
+//
+//	timeline_conductor: spotify:track:<id> no playable video
+//
+// For gapless playback, Soloist opens the next track's stream about 3 s before the current one
+// ends, so the track a block names may not be the one playing yet.
+//
 // The format is undocumented, seen in Soloist 2.0.0.1; a line that doesn't match changes nothing.
 var (
-	codecLine   = regexp.MustCompile(`(?:^|\s)codec: ([A-Za-z0-9_.-]+)$`)
-	bitrateLine = regexp.MustCompile(`(?:^|\s)bitrate: (\d+) bits/s$`)
-	rateLine    = regexp.MustCompile(`(?:^|\s)sample rate: (\d+) Hz$`)
+	conductorLine = regexp.MustCompile(`(?:^|\s)timeline_conductor: (spotify:[a-z]+:[A-Za-z0-9]+)(?:\s|$)`)
+	codecLine     = regexp.MustCompile(`(?:^|\s)codec: ([A-Za-z0-9_.-]+)$`)
+	bitrateLine   = regexp.MustCompile(`(?:^|\s)bitrate: (\d+) bits/s$`)
+	rateLine      = regexp.MustCompile(`(?:^|\s)sample rate: (\d+) Hz$`)
 	// ansiCSI is a terminal escape sequence, such as the colour reset Soloist ends its lines with.
 	ansiCSI = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
 )
@@ -52,13 +62,19 @@ func stripANSI(s string) string {
 type formatParser struct {
 	cur  Format
 	open bool
+	// uri is the track the last timeline_conductor line named.
+	uri string
 }
 
 // feed reads one line, and returns the format once a block has its codec, bitrate and sample
 // rate.
 func (p *formatParser) feed(line string) (Format, bool) {
+	if m := conductorLine.FindStringSubmatch(line); m != nil {
+		p.uri = m[1]
+		return Format{}, false
+	}
 	if m := codecLine.FindStringSubmatch(line); m != nil {
-		p.cur, p.open = Format{Codec: strings.ToLower(m[1])}, true
+		p.cur, p.open = Format{Codec: strings.ToLower(m[1]), uri: p.uri}, true
 		return Format{}, false
 	}
 	if !p.open {
