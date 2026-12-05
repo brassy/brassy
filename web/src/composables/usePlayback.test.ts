@@ -181,6 +181,76 @@ describe('usePlayback pausing Spotify', () => {
     expect(useToastsStore().toasts.map((t) => t.message)).toContain('No active device');
   });
 
+  it('says which player musicd starts on, as its owner named it, when it takes the bar from Spotify', async () => {
+    playingSpotify();
+    useDevicesStore().setAll([
+      {
+        id: 'slimproto:wiim',
+        name: 'kitchen WiiM',
+        driver: 'slimproto',
+        online: true,
+        settings: {},
+      },
+    ] as never);
+    useDevicesStore().select('slimproto:wiim');
+    expect(useSourceStore().kind).toBe('spotify');
+    await usePlayback().enqueue(source, 'replace');
+    expect(useToastsStore().toasts.map((t) => t.message)).toEqual(['Playing on kitchen WiiM']);
+  });
+
+  it('capitalises the local player in that toast', async () => {
+    playingSpotify();
+    await usePlayback().enqueue(source, 'replace');
+    expect(useToastsStore().toasts.map((t) => t.message)).toEqual([
+      `Playing on ${useDevicesStore().localLabel}`,
+    ]);
+  });
+
+  it("doesn't say it when the bar already showed musicd", async () => {
+    await usePlayback().enqueue(source, 'replace');
+    expect(useSourceStore().kind).toBe('musicd');
+    expect(useToastsStore().toasts).toHaveLength(0);
+  });
+
+  it('gives only the error toast when the start fails', async () => {
+    playingSpotify();
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ error: { code: 'offline', message: 'offline' } }), {
+          status: 409,
+        }),
+      ),
+    );
+    await usePlayback().enqueue(source, 'replace');
+    expect(useToastsStore().toasts.map((t) => t.message)).toEqual([
+      'The selected player is offline.',
+    ]);
+  });
+
+  it("doesn't say it for a move, which the user picked", async () => {
+    playingSpotify();
+    useDevicesStore().setAll([
+      { id: 'slimproto:wiim', name: 'WiiM', driver: 'slimproto', online: true, settings: {} },
+    ] as never);
+    usePlayerStore().set(session('paused'));
+    await usePlayback().transferTo('slimproto:wiim');
+    expect(useSourceStore().kind).toBe('musicd');
+    expect(useToastsStore().toasts).toHaveLength(0);
+  });
+
+  it('says it when toggle resumes or playIndex starts from Spotify', async () => {
+    playingSpotify();
+    usePlayerStore().set(session('paused'));
+    await usePlayback().toggle();
+    const messages = () => useToastsStore().toasts.map((t) => t.message);
+    expect(messages()).toHaveLength(1);
+    expect(messages()[0]).toMatch(/^Playing on /);
+
+    useSourceStore().select('spotify');
+    await usePlayback().playIndex(1);
+    expect(messages()).toHaveLength(2);
+  });
+
   it('has a pause for the selected player', async () => {
     await usePlayback().pause();
     expect(urls().at(-1)).toMatch(/\/pause$/);

@@ -48,7 +48,8 @@ took over (detached) doesn't count as playing. On a Spotify device that takes no
 disabled on one that can't set it. Starting musicd from the app, a move of its playback to another
 player included, pauses Spotify if it plays, except on a device that takes no commands, and
 playing Spotify from the bar pauses the selected musicd player; starts made elsewhere (a phone, a
-player's buttons) pause nothing.
+player's buttons) pause nothing. A start that takes the bar from Spotify, other than a move,
+toasts the player musicd plays on.
 In the desktop app with a Spotify account connected, the top bar's output picker adds a Spotify
 section with the account's Connect devices (a restricted one disabled, unless Spotify plays on
 it). The device Spotify plays on always has a row, even while the list is loading or lags behind

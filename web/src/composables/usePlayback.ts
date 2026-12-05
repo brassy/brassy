@@ -30,11 +30,28 @@ export function usePlayback() {
   }
 
   /**
-   * Runs a start of musicd. Once it succeeded, Spotify pauses and the bar shows musicd, even if
-   * it played already; a failed start leaves both as they were.
+   * A player's name starting a sentence. nameOf lower-cases the local label and the other
+   * browsers' for mid-sentence use; a network player keeps the name its owner gave it.
    */
-  async function start<T>(f: () => Promise<T>): Promise<T> {
+  function playerName(id: string) {
+    const name = devices.nameOf(id);
+    if (id !== devices.localId && !id.startsWith('browser:')) return name;
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  }
+
+  /**
+   * Runs a start of musicd on player id. Once it succeeded, Spotify pauses and the bar shows
+   * musicd, even if it played already; a failed start leaves both as they were. A start that
+   * takes the bar from Spotify says which player it went to, unless announce is false.
+   */
+  async function start<T>(
+    id: string,
+    f: () => Promise<T>,
+    { announce = true }: { announce?: boolean } = {},
+  ): Promise<T> {
+    const fromSpotify = source.kind === 'spotify';
     const res = await f();
+    if (announce && fromSpotify) toasts.push(`Playing on ${playerName(id)}`);
     pauseSpotify();
     source.select('musicd');
     return res;
@@ -65,7 +82,7 @@ export function usePlayback() {
     ) =>
       run(async (id) => {
         const go = () => api.enqueue(id, source, mode, play, startIndex);
-        const s = await (play ? start(go) : go());
+        const s = await (play ? start(id, go) : go());
         if (labels[mode]) toasts.push(labels[mode]);
         return s;
       }),
@@ -73,9 +90,9 @@ export function usePlayback() {
       run((id) => {
         const st = player.session?.state;
         if (st === 'playing' || st === 'loading') return api.pause(id);
-        return start(() => api.play(id));
+        return start(id, () => api.play(id));
       }),
-    playIndex: (index: number) => run((id) => start(() => api.play(id, index))),
+    playIndex: (index: number) => run((id) => start(id, () => api.play(id, index))),
     pause: () => run((id) => api.pause(id)),
     next: () => run((id) => api.next(id)),
     previous: () => run((id) => api.previous(id)),
@@ -109,7 +126,7 @@ export function usePlayback() {
         const restore = player.previewTransfer(from, target);
         devices.select(target);
         try {
-          return await start(() => api.transfer(from, target));
+          return await start(target, () => api.transfer(from, target), { announce: false });
         } catch (e) {
           restore();
           devices.select(previous);
