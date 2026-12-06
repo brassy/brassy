@@ -429,8 +429,8 @@ describe('SpotifyView context', () => {
       unavailable: '',
     };
     const { wrapper, fetchMock } = await setup(playing({ uri, type: 'album' }), {}, SpotifyView);
-    expect(wrapper.find('[data-testid="spotify-context"]').exists()).toBe(true);
-    const rows = wrapper.findAll('[data-testid="spotify-context-row"]');
+    expect(wrapper.find('[data-testid="spotify-detail"]').exists()).toBe(true);
+    const rows = wrapper.findAll('[data-testid="spotify-detail-row"]');
     expect(rows).toHaveLength(2);
     expect(rows[1]!.attributes('aria-current')).toBe('true');
     expect(wrapper.text()).toContain('Move it to another speaker in');
@@ -462,7 +462,7 @@ describe('SpotifyView context', () => {
       unavailable: 'restricted',
     };
     const { wrapper } = await setup(playing({ uri, type }), {}, SpotifyView);
-    expect(wrapper.find('[data-testid="spotify-context"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="spotify-detail"]').exists()).toBe(true);
     expect(wrapper.get('h2').text()).toBe('Test Context');
   });
 
@@ -471,7 +471,7 @@ describe('SpotifyView context', () => {
     ['a show', { uri: 'spotify:show:0000000000000000000001', type: 'show' }],
   ])('shows the playing track alone with %s', async (_, context) => {
     const { wrapper } = await setup(playing(context), {}, SpotifyView);
-    expect(wrapper.find('[data-testid="spotify-context"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="spotify-detail"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('Test Artist · Test Album');
   });
 });
@@ -533,7 +533,7 @@ describe('SpotifyView home', () => {
       SpotifyView,
     );
     expect(wrapper.find(home).exists()).toBe(true);
-    expect(wrapper.find('[data-testid="spotify-context"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="spotify-detail"]').exists()).toBe(false);
   });
 
   it('keeps the paused context once the player bar opened it', async () => {
@@ -567,7 +567,7 @@ describe('SpotifyView home', () => {
       SpotifyView,
     );
     expect(wrapper.find(home).exists()).toBe(false);
-    expect(wrapper.find('[data-testid="spotify-context"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="spotify-detail"]').exists()).toBe(true);
   });
 
   it('shows no home without an account', async () => {
@@ -706,7 +706,7 @@ describe('SpotifyView search', () => {
     const rows = wrapper.findAll('[data-testid="spotify-search-track"]');
     expect(rows.map((r) => r.attributes('aria-current'))).toEqual(['true', undefined]);
     expect(wrapper.find(playingSection).exists()).toBe(false);
-    expect(wrapper.find('[data-testid="spotify-context-row"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="spotify-detail-row"]').exists()).toBe(false);
   });
 
   it('shows what plays again when the box is emptied', async () => {

@@ -177,7 +177,9 @@ playlists and Spotify's own (such as Discover Weekly), the page shows only the p
 For an artist's popular tracks, played from the artist's page on Soloist, it lists the tracks
 Soloist has played and queued from them, in the list's order; they only show,
 since Spotify can't start an artist's list at a track (to verify), and tracks from before you
-opened the page are missing. Played from another device, an artist shows only the playing track. Anything else, such as a podcast, shows the playing track on its own.
+opened the page are missing. Played from another device, an artist shows only the playing track.
+With a connected account, an artist that plays also lists its albums below, as when you open it.
+Anything else, such as a podcast, shows the playing track on its own.
 
 When nothing plays on your account and Soloist holds no track, the page shows "Nothing playing"
 without a connected account. With one, it shows your home: **Recently played** (the last song,
@@ -198,7 +200,8 @@ device that takes no commands from other apps, songs are only shown.
 Click an album to see its tracks: click a track to play it within the album, or **Play** to play
 the album from its start. Click an artist to see its albums, and click one to open it; **Play**
 plays the artist, and Spotify picks what it starts with. An artist shows albums, not tracks,
-because Spotify no longer lets apps list an artist's tracks. **Back** returns to the results.
+because Spotify no longer lets apps list an artist's tracks. An album or artist that already plays
+has no **Play**: the player bar pauses and resumes it. **Back** returns to the results.
 
 While the results or an opened album show, they take the place of what plays; the song that
 plays is marked in them. Click the track in the player bar to see what plays again: your search
