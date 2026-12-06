@@ -11,6 +11,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Added
 
+- On the Spotify page, a home button before the search box returns to the home from search results,
+  an opened album or artist, or what plays.
 - On the Spotify page, the artist and album names in a song, the queue, the playing context and
   the now-playing track open that artist or album.
 - A user guide (`docs/USER_GUIDE.md`) and a troubleshooting page (`docs/TROUBLESHOOTING.md`).
@@ -32,9 +34,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   developer app.
 - In the desktop app, a Spotify page shows what plays on your Spotify account and on Soloist. The
   controls are in the player bar.
-- In the desktop app, connecting Spotify now also asks to read your playlists and Liked Songs, so the
-  Spotify page can list their tracks. Until you allow it, the Spotify page and Spotify settings ask
-  for it with an **Allow access** button.
+- In the desktop app, connecting Spotify now also asks to read your playlists, Liked Songs,
+  recently played tracks and top artists, so the Spotify page can list their tracks and show what
+  played last.
+  Until you allow it, the Spotify page and Spotify settings ask for it with an **Allow access**
+  button.
 - In the desktop app, the Spotify page shows the album, playlist or Liked Songs that plays, with
   its running time and its tracks, the playing one marked; click a track to play it there.
 - In the desktop app, the Spotify page lists an artist's popular tracks while Soloist plays them,
@@ -46,6 +50,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   artist its albums.
 - Spotify albums in search results and in an artist's albums show a Play button on hover, like
   albums in the library.
+- The desktop app answers what played last on Spotify at `GET /desktop/spotify/recent`: the last
+  track and the last track of up to 8 other albums, playlists, artists or Liked Songs.
+- In the desktop app, the Spotify page shows your recently played, playlists, saved albums and top
+  artists. Click one to open it, or hover and press Play. What plays shows after a click on the
+  player bar's Spotify track. Reconnect Spotify to allow reading what played and your top artists.
 - In the desktop app, the Devices page lists your Spotify Connect devices, such as the WiiM, below
   musicd's players, and moves Spotify's playback between them. The Soloist's state shows on its
   device row. With nothing playing on Spotify, it and the output picker mark the device Spotify
@@ -69,6 +78,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Changed
 
+- On the Spotify page, a search or an opened album no longer shows the playing context under it;
+  the playing song is marked in the list, and the player bar's track opens the playing context.
 - Album cards highlight on mouse hover, like artist, folder and track rows.
 - Players and Spotify Connect devices show an icon for their kind (computer, phone, speaker,
   streamer and so on) in the Devices page and the output picker. For musicd's own players the
@@ -79,6 +90,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- On the Spotify page, an artist opened from a name, or listed in Recently played, shows its
+  own image and name instead of a blank placeholder.
+- Leaving the Spotify page right after typing a search no longer brings back the new text over
+  the old results.
 - On a WiiM's Squeezelite side, musicd notices when Spotify Connect or another input takes the
   WiiM, and lets go of it as it does on the UPnP side. It used to show its track still playing,
   silently, until the end of the track, and starting it again on the WiiM did nothing. A WiiM

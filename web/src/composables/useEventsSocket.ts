@@ -25,6 +25,13 @@ let resume: (() => void) | null = null;
 let stopped = false;
 let retry: ReturnType<typeof setTimeout> | undefined;
 
+// A library or annotation change refetches everything but the queue, and the Spotify queries,
+// which the local library doesn't affect and which cost Spotify API calls.
+export const refetchesOnLibraryChange = (q: { queryKey: readonly unknown[] }) => {
+  const key = q.queryKey[0];
+  return key !== 'queue' && !(typeof key === 'string' && key.startsWith('spotify-'));
+};
+
 function send(msg: unknown) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
 }
@@ -101,9 +108,9 @@ export function startEventsSocket(queryClient: QueryClient) {
     'queue.changed': (d: { deviceId: string }) =>
       void queryClient.invalidateQueries({ queryKey: ['queue', d.deviceId] }),
     'library.changed': () =>
-      void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'queue' }),
+      void queryClient.invalidateQueries({ predicate: refetchesOnLibraryChange }),
     'annotations.changed': () =>
-      void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'queue' }),
+      void queryClient.invalidateQueries({ predicate: refetchesOnLibraryChange }),
     'scan.progress': (p: ScanProgress) => scan.set(p),
     'browser.command': (c: BrowserCommand) => void player?.handle(c),
   };

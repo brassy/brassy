@@ -1,19 +1,28 @@
 <script setup lang="ts">
 import { Disc3, Play } from '@lucide/vue';
-import type { SpotifyAlbumSummary } from '@/api/types';
 
-// An album in a Spotify grid, laid out like AlbumCard in the library: the cover opens the album
-// and a Play button shows on hover. Play is offered only when the account can take commands.
-defineProps<{
-  album: SpotifyAlbumSummary;
-  subtitle: string;
-  playable: boolean;
-}>();
+// An album, playlist or artist in a Spotify grid, laid out like AlbumCard in the library: the
+// cover opens it and a Play button shows on hover. Play is offered only when the account can take
+// commands. An artist's cover is round; with openable false the cover opens nothing.
+withDefaults(
+  defineProps<{
+    album: { name: string; coverUrl: string };
+    subtitle: string;
+    playable: boolean;
+    round?: boolean;
+    openable?: boolean;
+  }>(),
+  { round: false, openable: true },
+);
 const emit = defineEmits<{ open: []; play: [] }>();
 </script>
 
 <template>
-  <div class="group relative isolate min-w-0 cursor-pointer" @click="emit('open')">
+  <div
+    class="group relative isolate min-w-0"
+    :class="{ 'cursor-pointer': openable }"
+    @click="openable && emit('open')"
+  >
     <div
       class="pointer-events-none absolute -inset-2 -z-10 rounded-lg transition-colors group-hover:bg-zinc-500/10"
       aria-hidden="true"
@@ -21,9 +30,14 @@ const emit = defineEmits<{ open: []; play: [] }>();
     <button
       type="button"
       class="block w-full rounded-md text-left"
-      :aria-label="`Open ${album.name}`"
+      :class="{ 'cursor-default': !openable }"
+      :disabled="!openable"
+      :aria-label="openable ? `Open ${album.name}` : album.name"
     >
-      <div class="aspect-square overflow-hidden rounded-md bg-zinc-200 shadow-sm dark:bg-zinc-800">
+      <div
+        class="aspect-square overflow-hidden bg-zinc-200 shadow-sm dark:bg-zinc-800"
+        :class="round ? 'rounded-full' : 'rounded-md'"
+      >
         <img
           v-if="album.coverUrl"
           :src="album.coverUrl"

@@ -147,9 +147,10 @@ with a Spotify developer app of your own, since Spotify gives no shared one to a
 2. Paste the app's client ID into the app's Spotify settings, then choose **Connect** and sign in
    to Spotify. You come back to Settings once it's done.
 
-Signing in asks Spotify to let the app see and control your playback, and to read your playlists
-and Liked Songs, so the Spotify page can list their tracks. A sign-in made before the app asked
-for the last two stays connected. Until you allow them, Spotify settings and the Spotify page say "Spotify needs your permission" with an
+Signing in asks Spotify to let the app see and control your playback, and to read your playlists,
+Liked Songs and recently played tracks, so the Spotify page can list their tracks and show what
+played last. A sign-in made before the app asked for the last three stays connected. Until you
+allow them, Spotify settings and the Spotify page say "Spotify needs your permission" with an
 **Allow access** button, which opens Spotify's consent page and comes back to Settings.
 
 A developer app starts in Development Mode: at most 5 Spotify users, each added to its allowlist
@@ -178,7 +179,15 @@ Soloist has played and queued from them, in the list's order; they only show,
 since Spotify can't start an artist's list at a track (to verify), and tracks from before you
 opened the page are missing. Played from another device, an artist shows only the playing track. Anything else, such as a podcast, shows the playing track on its own.
 
-When nothing plays on your account and Soloist holds no track, the page shows "Nothing playing".
+When nothing plays on your account and Soloist holds no track, the page shows "Nothing playing"
+without a connected account. With one, it shows your home: **Recently played** (the last song,
+then the last song of each album, playlist, artist or Liked Songs before it), **Your playlists**,
+**Saved albums** and **Top artists**. Click a card to open it as you would a search result, or
+hover it and press **Play** to start it; **Show more** adds more playlists and albums. If Spotify
+shares any playlists it owns with apps, **Made for you** lists them; Spotify gives apps no Daily
+Mix or Discover Weekly, so it may not show (to verify). A row that needs a new sign-in shows
+"Spotify needs your permission" with **Allow access**, and one that fails shows its error, while
+the others stay. A section Spotify sends nothing for is left out.
 
 With a connected account, the box at the top of the Spotify page searches Spotify. It shows up
 to 10 songs, albums and artists, and **Show more** under a section adds more of them. Click a song,
@@ -190,6 +199,10 @@ Click an album to see its tracks: click a track to play it within the album, or 
 the album from its start. Click an artist to see its albums, and click one to open it; **Play**
 plays the artist, and Spotify picks what it starts with. An artist shows albums, not tracks,
 because Spotify no longer lets apps list an artist's tracks. **Back** returns to the results.
+
+While the results or an opened album show, they take the place of what plays; the song that
+plays is marked in them. Click the track in the player bar to see what plays again: your search
+stays in the box, and clicking or typing in it brings the results back.
 
 Spotify's devices are outputs, like musicd's players: the **Devices** page lists them under
 **Spotify Connect**, below musicd's **Players**, and so does the output picker. **Use** on a

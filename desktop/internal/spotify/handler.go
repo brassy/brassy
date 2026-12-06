@@ -29,8 +29,13 @@ const (
 	// commandTimeout bounds a player command, or a queue request, sent to the Web API.
 	commandTimeout = 10 * time.Second
 	// contextTimeout bounds a context request, which takes up to 11 Web API calls: 10 pages, after
-	// a header for a playlist, or before the account's name for Liked Songs.
+	// a header for a playlist, or before the account's name for Liked Songs. It bounds a request
+	// for what played last too, which takes up to 10: the history, then a header per playlist.
 	contextTimeout = 30 * time.Second
+	// maxRecent caps the entries of what played last: the last one and 8 other contexts.
+	maxRecent = 9
+	// maxPlaylistHeaders caps the playlist headers kept for what played last.
+	maxPlaylistHeaders = 64
 )
 
 // Options are where the service keeps its files, and the device name it falls back to.
@@ -73,6 +78,10 @@ type Service struct {
 	accountGen uint64
 	// tokens is the one token source for the current sign-in (TokenSource).
 	tokens *savingSource
+	// playlists keeps the playlist headers that what played last looked up, by URI, for the
+	// sign-in playlistsGen, so a new sign-in looks them up again.
+	playlists    map[string]PlaylistHeader
+	playlistsGen uint64
 }
 
 // New loads the settings and starts the runner for them; it runs until ctx is cancelled or Stop.
@@ -113,6 +122,10 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("GET /desktop/spotify/search", s.serveSearch)
 	s.mux.HandleFunc("GET /desktop/spotify/artist-albums", s.serveArtistAlbums)
 	s.mux.HandleFunc("GET /desktop/spotify/track", s.serveTrack)
+	s.mux.HandleFunc("GET /desktop/spotify/recent", s.serveRecent)
+	s.mux.HandleFunc("GET /desktop/spotify/playlists", s.servePlaylists)
+	s.mux.HandleFunc("GET /desktop/spotify/saved-albums", s.serveSavedAlbums)
+	s.mux.HandleFunc("GET /desktop/spotify/top-artists", s.serveTopArtists)
 	s.mu.Lock()
 	s.restartLocked()
 	s.mu.Unlock()
@@ -493,8 +506,27 @@ func (c contextRef) name() string {
 	return "the " + c.kind
 }
 
-// parseContextURI reads spotify:album:<id>, spotify:playlist:<id>, spotify:artist:<id> and Liked
-// Songs as spotify:user:<id>:collection; ids are base62.
+// key is the URI a card and a repeat are told by: a playlist's legacy URI becomes the canonical one.
+func (c contextRef) key(uri string) string {
+	if c.kind == "playlist" {
+		return "spotify:playlist:" + c.id
+	}
+	return uri
+}
+
+// scopes are the ones listing the context needs: an album or an artist needs none.
+func (c contextRef) scopes() []string {
+	switch c.kind {
+	case "playlist":
+		return []string{"playlist-read-private", "playlist-read-collaborative"}
+	case "collection":
+		return []string{"user-library-read"}
+	}
+	return nil
+}
+
+// parseContextURI reads spotify:album:<id>, spotify:playlist:<id>, spotify:artist:<id>, the legacy
+// spotify:user:<id>:playlist:<id> and Liked Songs as spotify:user:<id>:collection; ids are base62.
 func parseContextURI(uri string) (contextRef, bool) {
 	parts := strings.Split(uri, ":")
 	if len(parts) < 2 || parts[0] != "spotify" {
@@ -503,6 +535,8 @@ func parseContextURI(uri string) (contextRef, bool) {
 	switch {
 	case len(parts) == 3 && (parts[1] == "album" || parts[1] == "playlist" || parts[1] == "artist") && base62(parts[2]):
 		return contextRef{parts[1], parts[2]}, true
+	case len(parts) == 5 && parts[1] == "user" && parts[2] != "" && parts[3] == "playlist" && base62(parts[4]):
+		return contextRef{"playlist", parts[4]}, true
 	case len(parts) == 4 && parts[1] == "user" && parts[2] != "" && parts[3] == "collection":
 		return contextRef{kind: "collection"}, true
 	}
@@ -531,7 +565,7 @@ func (s *Service) serveContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	reconnect := !hasScopes(s.settings.Account.Scopes)
+	reconnect := !hasAllOf(s.settings.Account.Scopes, ref.scopes()...)
 	s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
 	defer cancel()
@@ -560,7 +594,7 @@ func (s *Service) serveContext(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if pc.Unavailable == UnavailableRestricted && reconnect && ref.kind != "artist" {
+	if pc.Unavailable == UnavailableRestricted && reconnect {
 		pc.Unavailable = UnavailableReconnect
 	}
 	writeJSON(w, http.StatusOK, pc)
@@ -692,6 +726,300 @@ func (s *Service) serveArtistAlbums(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// homeOffset reads ?offset= (0 to 1000), writing 400 and returning false when it is bad.
+func homeOffset(w http.ResponseWriter, r *http.Request) (int, bool) {
+	v := r.URL.Query().Get("offset")
+	if v == "" {
+		return 0, true
+	}
+	offset, err := strconv.Atoi(v)
+	if err != nil || offset < 0 || offset > maxSearchOffset {
+		http.Error(w, "offset must be 0 to 1000", http.StatusBadRequest)
+		return 0, false
+	}
+	return offset, true
+}
+
+// serveHomePage answers with what fetch gets from the Web API for a section of the home view,
+// passed through wrap, with runWebAPI's errors. A section Spotify refuses with a 403 or 404
+// answers an empty page, so that the others still show.
+func serveHomePage[T any](s *Service, w http.ResponseWriter, r *http.Request, failed string, offset int,
+	fetch func(context.Context, *webAPI) (*Page[T], error), wrap func(*Page[T]) any) {
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
+	defer cancel()
+	api, _, err := s.webAPI()
+	var res *Page[T]
+	if err == nil {
+		res, err = fetch(ctx, api)
+		if refused(err) {
+			res, err = &Page[T]{Items: []T{}, Next: offset}, nil
+		}
+	}
+	if err != nil {
+		s.webAPIError(w, r, err, failed)
+		return
+	}
+	writeJSON(w, http.StatusOK, wrap(res))
+}
+
+func plainPage[T any](p *Page[T]) any { return p }
+
+// servePlaylists answers the page of the account's playlists from ?offset= (0 to 1000), 20 at a
+// time, fetched on each request, with serveHomePage's answers and 400 for a bad offset.
+func (s *Service) servePlaylists(w http.ResponseWriter, r *http.Request) {
+	offset, ok := homeOffset(w, r)
+	if !ok {
+		return
+	}
+	serveHomePage(s, w, r, "Spotify didn't send your playlists", offset,
+		func(ctx context.Context, api *webAPI) (*Page[PlaylistSummary], error) {
+			return api.Playlists(ctx, offset)
+		},
+		plainPage)
+}
+
+// serveSavedAlbums answers the page of the albums the account saved, as servePlaylists does.
+func (s *Service) serveSavedAlbums(w http.ResponseWriter, r *http.Request) {
+	offset, ok := homeOffset(w, r)
+	if !ok {
+		return
+	}
+	serveHomePage(s, w, r, "Spotify didn't send your saved albums", offset,
+		func(ctx context.Context, api *webAPI) (*Page[AlbumSummary], error) {
+			return api.SavedAlbums(ctx, offset)
+		},
+		plainPage)
+}
+
+// topArtistsView is GET /desktop/spotify/top-artists. Unavailable is "reconnect", with an empty
+// page, while the sign-in lacks a scope.
+type topArtistsView struct {
+	Unavailable string               `json:"unavailable"`
+	Page        *Page[ArtistSummary] `json:"page"`
+}
+
+// serveTopArtists answers the account's 20 most played artists of the last six months, fetched on
+// each request, with serveHomePage's answers.
+func (s *Service) serveTopArtists(w http.ResponseWriter, r *http.Request) {
+	if _, _, err := s.webAPI(); err != nil {
+		s.webAPIError(w, r, err, "Spotify didn't send your top artists")
+		return
+	}
+	s.mu.Lock()
+	reconnect := !hasScopes(s.settings.Account.Scopes)
+	s.mu.Unlock()
+	if reconnect {
+		writeJSON(w, http.StatusOK, topArtistsView{Unavailable: UnavailableReconnect, Page: &Page[ArtistSummary]{Items: []ArtistSummary{}}})
+		return
+	}
+	serveHomePage(s, w, r, "Spotify didn't send your top artists", 0,
+		func(ctx context.Context, api *webAPI) (*Page[ArtistSummary], error) { return api.TopArtists(ctx) },
+		func(p *Page[ArtistSummary]) any { return topArtistsView{Page: p} })
+}
+
+// recentView is GET /desktop/spotify/recent. Unavailable is "reconnect", with no entries, while
+// the sign-in lacks a scope.
+type recentView struct {
+	Unavailable string        `json:"unavailable"`
+	Entries     []recentEntry `json:"entries"`
+}
+
+// recentEntry is the track last played from a context. Context is nil only for the first entry,
+// a track played from no context the page can list.
+type recentEntry struct {
+	Track    Track          `json:"track"`
+	PlayedAt string         `json:"playedAt"`
+	Context  *recentContext `json:"context"`
+}
+
+// recentContext names a context of what played last for the page. Name and CoverURL are empty
+// when Spotify didn't give them.
+type recentContext struct {
+	URI      string `json:"uri"`
+	Type     string `json:"type"`
+	Name     string `json:"name"`
+	CoverURL string `json:"coverUrl"`
+	URL      string `json:"url"`
+}
+
+// serveRecent answers what played last on the account: the last track, then the last track of
+// each other album, playlist, artist or Liked Songs played, up to maxRecent entries, fetched from
+// the Web API on each request and never by the poller, with runWebAPI's errors. Each playlist
+// costs a call for its name and cover, unless an earlier request looked it up.
+func (s *Service) serveRecent(w http.ResponseWriter, r *http.Request) {
+	api, gen, err := s.webAPI()
+	if err != nil {
+		s.webAPIError(w, r, err, "Spotify didn't send what played last")
+		return
+	}
+	s.mu.Lock()
+	reconnect := !hasScopes(s.settings.Account.Scopes)
+	s.mu.Unlock()
+	if reconnect {
+		writeJSON(w, http.StatusOK, recentView{Unavailable: UnavailableReconnect, Entries: []recentEntry{}})
+		return
+	}
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
+	defer cancel()
+	played, err := api.RecentlyPlayed(ctx)
+	if err == nil {
+		entries := recentEntries(played)
+		if err = s.namePlaylists(ctx, api, gen, entries); err == nil {
+			writeJSON(w, http.StatusOK, recentView{Entries: entries})
+			return
+		}
+	}
+	s.webAPIError(w, r, err, "Spotify didn't send what played last")
+}
+
+// recentEntries keeps the newest track of each context the page can list, up to maxRecent, and
+// the newest track played when it came from no such context. Playlists are left unnamed.
+func recentEntries(played []Played) []recentEntry {
+	out := []recentEntry{}
+	seen := map[string]bool{}
+	for i, p := range played {
+		var ref contextRef
+		ok := false
+		if p.Context != nil {
+			ref, ok = parseContextURI(p.Context.URI)
+		}
+		switch {
+		case !ok && i == 0:
+			out = append(out, recentEntry{Track: p.Track, PlayedAt: p.PlayedAt})
+		case !ok || seen[ref.key(p.Context.URI)]:
+			continue
+		default:
+			seen[ref.key(p.Context.URI)] = true
+			out = append(out, recentEntry{Track: p.Track, PlayedAt: p.PlayedAt, Context: p.namedContext(ref)})
+		}
+		if len(out) == maxRecent {
+			break
+		}
+	}
+	return out
+}
+
+// namedContext names the context ref of p from what the track says: its album, the artist the
+// context is, or Liked Songs. A playlist gets only its link.
+func (p Played) namedContext(ref contextRef) *recentContext {
+	c := &recentContext{URI: ref.key(p.Context.URI), Type: ref.kind}
+	switch ref.kind {
+	case "collection":
+		c.Name, c.URL = "Liked Songs", likedSongsURL
+		return c
+	case "album":
+		if al := p.album; al != nil {
+			c.Name, c.CoverURL = al.name, al.coverURL
+			if al.uri == c.URI {
+				c.URL = al.url
+			}
+		}
+	case "artist":
+		for _, ar := range p.artists {
+			if ar.uri == c.URI {
+				c.Name = ar.name
+				break
+			}
+		}
+		if c.Name == "" && len(p.artists) > 0 {
+			c.Name = p.artists[0].name
+		}
+		if p.album != nil {
+			c.CoverURL = p.album.coverURL
+		}
+	}
+	if c.URL == "" {
+		c.URL = "https://open.spotify.com/" + ref.kind + "/" + ref.id
+	}
+	return c
+}
+
+// namePlaylists fills the name and cover of each playlist in entries, from the headers kept for
+// the sign-in gen or with one call each, kept for the next request. A playlist Spotify refuses
+// stays unnamed for the sign-in, one it fails to send for this request; a 429 holds off the Web
+// API and leaves the rest unnamed. It
+// returns ErrDisconnected when the sign-in went away meanwhile.
+func (s *Service) namePlaylists(ctx context.Context, api *webAPI, gen uint64, entries []recentEntry) error {
+	held := false
+	for _, e := range entries {
+		c := e.Context
+		if c == nil || c.Type != "playlist" {
+			continue
+		}
+		h, ok := s.playlistHeader(gen, c.URI)
+		if !ok {
+			if held || ctx.Err() != nil {
+				continue
+			}
+			var err error
+			h, err = api.PlaylistHeader(ctx, strings.TrimPrefix(c.URI, "spotify:playlist:"))
+			var rl *RateLimitError
+			switch {
+			case err == nil:
+				s.keepPlaylistHeader(gen, c.URI, h)
+			case errors.Is(err, ErrDisconnected):
+				return err
+			case errors.As(err, &rl):
+				s.poll.holdOff(rl.RetryAfter)
+				held = true
+				continue
+			case refused(err):
+				// Kept unnamed, so a playlist Spotify won't show this sign-in costs one call.
+				s.keepPlaylistHeader(gen, c.URI, PlaylistHeader{})
+				continue
+			default:
+				log.Warn().Err(err).Msg("spotify: playlist header")
+				continue
+			}
+		}
+		c.Name, c.CoverURL = h.Name, h.CoverURL
+		if h.URL != "" {
+			c.URL = h.URL
+		}
+	}
+	return nil
+}
+
+// playlistHeader is the header kept for the playlist uri under the sign-in gen.
+func (s *Service) playlistHeader(gen uint64, uri string) (PlaylistHeader, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.playlistsGen != gen {
+		return PlaylistHeader{}, false
+	}
+	h, ok := s.playlists[uri]
+	return h, ok
+}
+
+// keepPlaylistHeader keeps a playlist's header for the sign-in gen, dropping those of an earlier
+// sign-in, and an arbitrary one once maxPlaylistHeaders are kept. A header from a request of an
+// earlier sign-in is dropped.
+func (s *Service) keepPlaylistHeader(gen uint64, uri string, h PlaylistHeader) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.playlists != nil && gen < s.playlistsGen {
+		return
+	}
+	if s.playlists == nil || s.playlistsGen != gen {
+		s.playlists, s.playlistsGen = map[string]PlaylistHeader{}, gen
+	}
+	if _, ok := s.playlists[uri]; !ok && len(s.playlists) >= maxPlaylistHeaders {
+		for k := range s.playlists {
+			delete(s.playlists, k)
+			break
+		}
+	}
+	s.playlists[uri] = h
 }
 
 // userName is the account's name the poller fetched, or, before its first fetch of it, the

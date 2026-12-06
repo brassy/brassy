@@ -165,6 +165,42 @@ export type SpotifyAlbumSummary = {
 /** An artist a Spotify search found. */
 export type SpotifyArtistSummary = { uri: string; name: string; coverUrl: string; url: string };
 
+/** A playlist in GET /desktop/spotify/playlists; spotifyOwned is true for one Spotify owns, such as a mix. */
+export type SpotifyPlaylistSummary = {
+  uri: string;
+  name: string;
+  coverUrl: string;
+  owner: string;
+  spotifyOwned: boolean;
+  total: number;
+  url: string;
+};
+
+/**
+ * What a track of GET /desktop/spotify/recent played from. name and coverUrl are empty when
+ * Spotify gave none.
+ */
+export type SpotifyRecentContext = {
+  uri: string;
+  type: 'album' | 'playlist' | 'artist' | 'collection';
+  name: string;
+  coverUrl: string;
+  url: string;
+};
+
+/** The track last played from a context; context is null for a track played from none. */
+export type SpotifyRecentEntry = {
+  track: SpotifyTrack;
+  playedAt: string;
+  context: SpotifyRecentContext | null;
+};
+
+/** GET /desktop/spotify/recent; unavailable is reconnect when the sign-in lacks a scope. */
+export type SpotifyRecent = { unavailable: string; entries: SpotifyRecentEntry[] };
+
+/** GET /desktop/spotify/top-artists; unavailable is reconnect when the sign-in lacks a scope. */
+export type SpotifyTopArtists = { unavailable: string; page: SpotifyPage<SpotifyArtistSummary> };
+
 /**
  * One page of results of one type; hasMore says a later offset finds more, and next is the offset
  * the following page starts at.
@@ -178,9 +214,12 @@ export type SpotifySearchResult = {
   artists: SpotifyPage<SpotifyArtistSummary> | null;
 };
 
-/** What the Spotify search page opens: an album's tracks or an artist's albums. */
+/**
+ * What the Spotify page opens: the tracks of an album, playlist or Liked Songs (collection), or an
+ * artist's albums.
+ */
 export type SpotifyBrowseTarget = {
-  type: 'album' | 'artist';
+  type: 'album' | 'artist' | 'playlist' | 'collection';
   uri: string;
   name: string;
   coverUrl: string;

@@ -139,7 +139,7 @@ func TestSignInSendsChallengeAndVerifier(t *testing.T) {
 		"response_type":         "code",
 		"redirect_uri":          redirect,
 		"code_challenge_method": "S256",
-		"scope":                 "user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-read-collaborative user-library-read",
+		"scope":                 "user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-read-collaborative user-library-read user-read-recently-played user-top-read",
 	} {
 		if got := q.Get(k); got != want {
 			t.Errorf("authorize %s = %q, want %q", k, got, want)

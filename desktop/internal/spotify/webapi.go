@@ -129,6 +129,21 @@ type AlbumSummary struct {
 	URL string `json:"url"`
 }
 
+// PlaylistSummary is a playlist of the account's list of playlists.
+type PlaylistSummary struct {
+	URI      string `json:"uri"`
+	Name     string `json:"name"`
+	CoverURL string `json:"coverUrl"`
+	// Owner is the owner's display name, or its id when it has none.
+	Owner string `json:"owner"`
+	// SpotifyOwned is true for a playlist Spotify itself owns, such as a mix.
+	SpotifyOwned bool `json:"spotifyOwned"`
+	// Total is the number of items the playlist holds.
+	Total int `json:"total"`
+	// URL opens the playlist on open.spotify.com.
+	URL string `json:"url"`
+}
+
 // ArtistSummary is an artist a search found.
 type ArtistSummary struct {
 	URI      string `json:"uri"`
@@ -205,9 +220,10 @@ type apiItem struct {
 		Name string `json:"name"`
 	} `json:"artists"`
 	Album *struct {
-		URI    string     `json:"uri"`
-		Name   string     `json:"name"`
-		Images []apiImage `json:"images"`
+		URI          string            `json:"uri"`
+		Name         string            `json:"name"`
+		ExternalURLs map[string]string `json:"external_urls"`
+		Images       []apiImage        `json:"images"`
 	} `json:"album"`
 	// An episode has its show and its own images.
 	Show *struct {
@@ -412,6 +428,87 @@ func (a *webAPI) Playlist(ctx context.Context, id string) (*PlayingContext, erro
 		out.Total = pl.Items.Total
 	}
 	return out, out.setTracks(tracks, err)
+}
+
+// PlaylistHeader is a playlist's name, cover and link, without its items.
+type PlaylistHeader struct {
+	Name     string
+	CoverURL string
+	URL      string
+}
+
+// PlaylistHeader returns the playlist id's name, cover and link in one call.
+func (a *webAPI) PlaylistHeader(ctx context.Context, id string) (PlaylistHeader, error) {
+	var pl struct {
+		Name         string            `json:"name"`
+		ExternalURLs map[string]string `json:"external_urls"`
+		Images       []apiImage        `json:"images"`
+	}
+	q := url.Values{"fields": {"name,images,external_urls"}}
+	if _, err := a.do(ctx, http.MethodGet, "/playlists/"+url.PathEscape(id), q, nil, &pl); err != nil {
+		return PlaylistHeader{}, err
+	}
+	return PlaylistHeader{Name: pl.Name, CoverURL: widest(pl.Images), URL: openURL(pl.ExternalURLs["spotify"])}, nil
+}
+
+// Played is a track from the account's listening history, and what it played from: Context is
+// nil when Spotify names none.
+type Played struct {
+	Track    Track
+	PlayedAt string
+	Context  *PlayerContext
+	// album and artists are what the track says of its album and artists, which name an album or
+	// artist context without another call.
+	album   *playedAlbum
+	artists []playedArtist
+}
+
+type playedAlbum struct {
+	uri, name, coverURL, url string
+}
+
+type playedArtist struct {
+	uri, name string
+}
+
+// maxRecentlyPlayed is the most tracks Spotify lists from the listening history in one call.
+const maxRecentlyPlayed = 50
+
+// RecentlyPlayed returns the account's last played tracks, the newest first. Spotify lists
+// tracks only, never episodes.
+func (a *webAPI) RecentlyPlayed(ctx context.Context) ([]Played, error) {
+	var body struct {
+		Items []struct {
+			Track    *apiItem `json:"track"`
+			PlayedAt string   `json:"played_at"`
+			Context  *struct {
+				URI  string `json:"uri"`
+				Type string `json:"type"`
+			} `json:"context"`
+		} `json:"items"`
+	}
+	q := url.Values{"limit": {strconv.Itoa(maxRecentlyPlayed)}}
+	if _, err := a.do(ctx, http.MethodGet, "/me/player/recently-played", q, nil, &body); err != nil {
+		return nil, err
+	}
+	out := make([]Played, 0, len(body.Items))
+	for _, it := range body.Items {
+		if it.Track == nil {
+			continue
+		}
+		p := Played{Track: *it.Track.track(), PlayedAt: it.PlayedAt}
+		if c := it.Context; c != nil && c.URI != "" {
+			p.Context = &PlayerContext{URI: c.URI, Type: c.Type}
+		}
+		if al := it.Track.Album; al != nil {
+			p.album = &playedAlbum{uri: al.URI, name: al.Name, coverURL: widest(al.Images), url: openURL(al.ExternalURLs["spotify"])}
+		}
+		for _, ar := range it.Track.Artists {
+			p.artists = append(p.artists, playedArtist{uri: ar.URI, name: ar.Name})
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // SavedTracks returns Liked Songs, the newest first. Owner is left for the caller, which knows
@@ -651,6 +748,87 @@ func (al *apiAlbum) summary() *AlbumSummary {
 		out.ArtistURIs = append(out.ArtistURIs, ar.URI)
 	}
 	return out
+}
+
+// homeLimit is the most items one page of the account's playlists, saved albums or top artists holds.
+const homeLimit = 20
+
+// spotifyOwnerID is the id Spotify's own playlists have as their owner.
+const spotifyOwnerID = "spotify"
+
+// Playlists lists the account's playlists, homeLimit of them from offset. Items Spotify sends as
+// null are skipped.
+func (a *webAPI) Playlists(ctx context.Context, offset int) (*Page[PlaylistSummary], error) {
+	var body apiPage[*apiPlaylist]
+	if _, err := a.do(ctx, http.MethodGet, "/me/playlists", homeQuery(offset), nil, &body); err != nil {
+		return nil, err
+	}
+	return searchPage(&body, offset, (*apiPlaylist).summary), nil
+}
+
+// SavedAlbums lists the albums the account saved, homeLimit of them from offset, the newest
+// first. Items Spotify sends as null are skipped. Like the other album endpoints it takes no
+// market, since the token's country applies.
+func (a *webAPI) SavedAlbums(ctx context.Context, offset int) (*Page[AlbumSummary], error) {
+	var body apiPage[*apiSavedAlbum]
+	if _, err := a.do(ctx, http.MethodGet, "/me/albums", homeQuery(offset), nil, &body); err != nil {
+		return nil, err
+	}
+	return searchPage(&body, offset, (*apiSavedAlbum).summary), nil
+}
+
+// TopArtists lists the account's most played artists of the last six months, homeLimit of them.
+// Items Spotify sends as null are skipped.
+func (a *webAPI) TopArtists(ctx context.Context) (*Page[ArtistSummary], error) {
+	q := homeQuery(0)
+	q.Set("time_range", "medium_term")
+	var body apiPage[*apiArtist]
+	if _, err := a.do(ctx, http.MethodGet, "/me/top/artists", q, nil, &body); err != nil {
+		return nil, err
+	}
+	return searchPage(&body, 0, (*apiArtist).summary), nil
+}
+
+func homeQuery(offset int) url.Values {
+	return url.Values{"limit": {strconv.Itoa(homeLimit)}, "offset": {strconv.Itoa(offset)}}
+}
+
+type apiPlaylist struct {
+	URI          string            `json:"uri"`
+	Name         string            `json:"name"`
+	ExternalURLs map[string]string `json:"external_urls"`
+	Images       []apiImage        `json:"images"`
+	Owner        struct {
+		ID          string `json:"id"`
+		DisplayName string `json:"display_name"`
+	} `json:"owner"`
+	// Items replaces the deprecated tracks object, which Spotify may stop sending.
+	Items struct {
+		Total int `json:"total"`
+	} `json:"items"`
+}
+
+func (p *apiPlaylist) summary() *PlaylistSummary {
+	owner := p.Owner.DisplayName
+	if owner == "" {
+		owner = p.Owner.ID
+	}
+	return &PlaylistSummary{
+		URI: p.URI, Name: p.Name, CoverURL: widest(p.Images), Owner: owner,
+		SpotifyOwned: p.Owner.ID == spotifyOwnerID, Total: p.Items.Total, URL: openURL(p.ExternalURLs["spotify"]),
+	}
+}
+
+// apiSavedAlbum is an item of the account's saved albums: the album and when it was saved.
+type apiSavedAlbum struct {
+	Album *apiAlbum `json:"album"`
+}
+
+func (s *apiSavedAlbum) summary() *AlbumSummary {
+	if s.Album == nil {
+		return nil
+	}
+	return s.Album.summary()
 }
 
 type apiArtist struct {

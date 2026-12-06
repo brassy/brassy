@@ -23,9 +23,9 @@ class FakeSocket {
 }
 
 // The composable keeps its socket and player in module state: each test loads it afresh.
-async function start() {
+async function start(queryClient = new QueryClient()) {
   const mod = await import('./useEventsSocket');
-  mod.startEventsSocket(new QueryClient());
+  mod.startEventsSocket(queryClient);
   const params = new URL(FakeSocket.urls.at(-1)!).searchParams;
   return { mod, params };
 }
@@ -77,6 +77,21 @@ describe('startEventsSocket', () => {
     expect(useToastsStore().toasts.map((t) => t.message)).toEqual([
       'musicd was updated. Update the desktop app if something stops working.',
     ]);
+    mod.stopEventsSocket();
+  });
+
+  it('leaves the queue and the Spotify queries alone when the library changes', async () => {
+    const queryClient = new QueryClient();
+    const { mod } = await start(queryClient);
+    const keys = [['albums'], ['queue', 'dev'], ['spotify-recent'], ['spotify-playlists']];
+    for (const k of keys) queryClient.setQueryData(k, 1);
+    const invalidated = () =>
+      keys.filter((k) => queryClient.getQueryState(k)?.isInvalidated).map((k) => k[0]);
+    FakeSocket.last!.receive('library.changed', {});
+    expect(invalidated()).toEqual(['albums']);
+    for (const k of keys) queryClient.setQueryData(k, 1);
+    FakeSocket.last!.receive('annotations.changed', {});
+    expect(invalidated()).toEqual(['albums']);
     mod.stopEventsSocket();
   });
 });

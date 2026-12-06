@@ -9,6 +9,8 @@ import type {
   SpotifyState,
   SpotifyTrack,
 } from '@/api/types';
+import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
@@ -97,6 +99,8 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
+  useSpotifySearch().reset();
+  useSpotifyBrowse().reset();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -167,6 +171,28 @@ describe('SpotifySearch', () => {
     await settle();
     expect(searches()).toEqual([{ q: 'sine' }]);
     expect(wrapper.get('input').attributes('placeholder')).toBe('Search Spotify');
+  });
+
+  it('clears the term, the results and what the player bar opened when the home button is clicked', async () => {
+    const { wrapper, searches } = await setup();
+    await type(wrapper, 'sine');
+    await settle();
+    expect(useSpotifySearch().open.value).toBe(true);
+    await wrapper.get('[data-testid="spotify-home-button"]').trigger('click');
+    await settle();
+    expect(useSpotifySearch().open.value).toBe(false);
+    expect(useSpotifySearch().term.value).toBe('');
+    expect((wrapper.get('input').element as HTMLInputElement).value).toBe('');
+    expect(useSpotifyBrowse().showPlaying.value).toBe(false);
+    expect(searches()).toEqual([{ q: 'sine' }]);
+  });
+
+  it('keeps text typed within the debounce as the term when the page unmounts', async () => {
+    const { wrapper } = await setup();
+    await type(wrapper, 'sine');
+    wrapper.unmount();
+    expect(useSpotifySearch().text.value).toBe('sine');
+    expect(useSpotifySearch().term.value).toBe('sine');
   });
 
   it('sends nothing for an empty or blank term', async () => {
@@ -280,6 +306,35 @@ describe('SpotifySearch', () => {
     await wrapper.get('[data-testid="spotify-album-play"]').trigger('click');
     await flushPromises();
     expect(pauses()).toHaveLength(2);
+  });
+
+  it('marks the song that plays, by the copy Spotify reports', async () => {
+    // Another release of Sine 2: same name, artists and length, another URI.
+    const playing = { ...track(2), uri: `spotify:track:${id(50)}`, artists: ['Test Artist'] };
+    const { wrapper } = await setup(
+      undefined,
+      state({
+        player: {
+          device: { id: 'dev-1', name: 'Speaker', type: 'Speaker', volume: 40, restricted: false },
+          playing: true,
+          track: playing,
+          context: null,
+          positionMs: 0,
+          shuffle: false,
+          repeat: 'off',
+        },
+      }),
+    );
+    await type(wrapper, 'sine');
+    await settle();
+    const rows = wrapper.findAll('[data-testid="spotify-search-track"]');
+    expect(rows.map((r) => r.attributes('aria-current'))).toEqual([
+      undefined,
+      'true',
+      ...Array(8).fill(undefined),
+    ]);
+    expect(rows[1]!.classes()).toContain('text-accent');
+    expect(rows[0]!.classes()).not.toContain('text-accent');
   });
 
   it('plays nothing with no device to start on', async () => {

@@ -1,12 +1,52 @@
 import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import type { SpotifyState } from '@/api/types';
+import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { connected } from '@/lib/connection';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
 import FormatBadge from '@/components/common/FormatBadge.vue';
 import NowPlayingBar from './NowPlayingBar.vue';
+
+/** The account plays a track on a speaker. */
+const spotifyPlaying = (): SpotifyState => ({
+  soloist: { mode: 'off', state: 'off', deviceName: 'Test Mac', remote: false, snapshot: null },
+  account: {
+    configured: true,
+    connected: true,
+    user: 'Listener',
+    error: '',
+    redirectUri: '',
+    reconnect: false,
+  },
+  player: {
+    device: {
+      id: 'dev-1',
+      name: 'Living room',
+      type: 'Speaker',
+      volume: 40,
+      restricted: false,
+    },
+    playing: true,
+    track: {
+      uri: 'spotify:track:0000000000000000000001',
+      name: 'Sine',
+      artists: ['Test Artist'],
+      artistUris: ['spotify:artist:0000000000000000000002'],
+      album: 'Test Album',
+      albumUri: 'spotify:album:0000000000000000000003',
+      coverUrl: 'https://example.com/cover.jpg',
+      durationMs: 200_000,
+      url: '',
+    },
+    positionMs: 10_000,
+    shuffle: false,
+    repeat: 'off',
+  },
+  devices: [],
+});
 
 describe('NowPlayingBar', () => {
   afterEach(() => {
@@ -74,42 +114,7 @@ describe('NowPlayingBar', () => {
       rev: 1,
     } as never);
     const spotify = useSpotifyStore();
-    spotify.state = {
-      soloist: { mode: 'off', state: 'off', deviceName: 'Test Mac', remote: false, snapshot: null },
-      account: {
-        configured: true,
-        connected: true,
-        user: 'Listener',
-        error: '',
-        redirectUri: '',
-        reconnect: false,
-      },
-      player: {
-        device: {
-          id: 'dev-1',
-          name: 'Living room',
-          type: 'Speaker',
-          volume: 40,
-          restricted: false,
-        },
-        playing: true,
-        track: {
-          uri: 'spotify:track:0000000000000000000001',
-          name: 'Sine',
-          artists: ['Test Artist'],
-          artistUris: ['spotify:artist:0000000000000000000002'],
-          album: 'Test Album',
-          albumUri: 'spotify:album:0000000000000000000003',
-          coverUrl: 'https://example.com/cover.jpg',
-          durationMs: 200_000,
-          url: '',
-        },
-        positionMs: 10_000,
-        shuffle: false,
-        repeat: 'off',
-      },
-      devices: [],
-    };
+    spotify.state = spotifyPlaying();
     const pause = vi.spyOn(spotify, 'pause').mockResolvedValue();
     const w = mount(NowPlayingBar, {
       global: {
@@ -130,5 +135,29 @@ describe('NowPlayingBar', () => {
     await w.get('button[aria-label="Pause"]').trigger('click');
     expect(pause).toHaveBeenCalledOnce();
     w.unmount();
+  });
+
+  it.each([
+    ['closes', 'Spotify', true],
+    ['keeps', 'musicd', false],
+  ])('%s the Spotify search on a click on the track of %s', async (_, __, spotifyPlays) => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    if (spotifyPlays) useSpotifyStore().state = spotifyPlaying();
+    const search = useSpotifySearch();
+    search.show();
+    const w = mount(NowPlayingBar, {
+      global: {
+        plugins: [pinia],
+        stubs: { RouterLink: { props: ['to'], template: '<a :data-to="to.name"><slot /></a>' } },
+      },
+    });
+    try {
+      await w.findAll('a[data-to]')[1]!.trigger('click');
+      expect(search.open.value).toBe(!spotifyPlays);
+    } finally {
+      w.unmount();
+      search.reset();
+    }
   });
 });

@@ -2,9 +2,12 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import type { Component } from 'vue';
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import type { SoloistStatus, SpotifyDevice, SpotifyState } from '@/api/types';
+import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { useSpotifySearch } from '@/composables/useSpotifySearch';
+import { useSpotifyStore } from '@/stores/spotify';
 import { useAuthStore } from '@/stores/auth';
 import SpotifyDevices from '@/components/spotify/SpotifyDevices.vue';
 import SpotifyView from './SpotifyView.vue';
@@ -55,6 +58,8 @@ function respond(status: number, body?: unknown) {
 let wrapper: VueWrapper | undefined;
 /** What GET /desktop/spotify/context answers, or undefined for a 404. */
 let contextBody: unknown;
+/** What GET /desktop/spotify/search answers, or undefined for a 404. */
+let searchBody: unknown;
 
 async function setup(
   current: SpotifyState,
@@ -73,6 +78,9 @@ async function setup(
     if (url === '/desktop/spotify/settings') return respond(200, settings);
     if (url.startsWith('/desktop/spotify/context?') && contextBody) {
       return respond(200, contextBody);
+    }
+    if (url.startsWith('/desktop/spotify/search?') && searchBody) {
+      return respond(200, searchBody);
     }
     return respond(404, {});
   });
@@ -98,7 +106,11 @@ async function setup(
 afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
+  useSpotifySearch().reset();
+  useSpotifyBrowse().reset();
   contextBody = undefined;
+  searchBody = undefined;
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   document.head.querySelectorAll('meta[name="musicd-desktop-player"]').forEach((m) => m.remove());
 });
@@ -229,6 +241,8 @@ describe('Devices page: Soloist row', () => {
 });
 
 describe('SpotifyView playback', () => {
+  // What plays shows once the player bar has opened it.
+  beforeEach(() => useSpotifyBrowse().openPlaying());
   it("shows the Soloist's track without an account, linked to open.spotify.com", async () => {
     const { wrapper, fetchMock } = await setup(
       state({
@@ -375,6 +389,8 @@ describe('SpotifyView playback', () => {
 });
 
 describe('SpotifyView context', () => {
+  // What plays shows once the player bar has opened it.
+  beforeEach(() => useSpotifyBrowse().openPlaying());
   const connected = { ...disconnected, configured: true, connected: true };
   const track = (n: number) => ({
     uri: `spotify:track:000000000000000000000${n}`,
@@ -467,7 +483,123 @@ describe('SpotifyView with nothing playing', () => {
   });
 });
 
+describe('SpotifyView home', () => {
+  const connected = { ...disconnected, configured: true, connected: true };
+  const track = {
+    uri: 'spotify:track:0000000000000000000001',
+    name: 'Sine 1',
+    artists: ['Test Artist'],
+    album: 'Test Album',
+    coverUrl: '',
+    durationMs: 180_000,
+    url: '',
+  };
+  const home = '[data-testid="spotify-home"]';
+  beforeEach(() => useSpotifyBrowse().reset());
+  const playing = state({
+    account: connected,
+    player: {
+      device: { id: 'dev-1', name: 'WiiM', type: 'Speaker', volume: 40, restricted: false },
+      playing: true,
+      track,
+      context: null,
+      positionMs: 0,
+      shuffle: false,
+      repeat: 'off',
+    },
+  });
+
+  it('shows the home when nothing plays and the box is empty', async () => {
+    const { wrapper } = await setup(state({ account: connected }), {}, SpotifyView);
+    expect(wrapper.find(home).exists()).toBe(true);
+  });
+
+  it('shows the home, not the last context, when a pause leaves no track', async () => {
+    const uri = 'spotify:album:0000000000000000000001';
+    const { wrapper } = await setup(
+      state({
+        account: connected,
+        player: {
+          device: { id: 'dev-1', name: 'WiiM', type: 'Speaker', volume: 40, restricted: false },
+          playing: false,
+          track,
+          context: { uri, type: 'album' },
+          positionMs: 0,
+          shuffle: false,
+          repeat: 'off',
+        },
+      }),
+      {},
+      SpotifyView,
+    );
+    expect(wrapper.find(home).exists()).toBe(true);
+    expect(wrapper.find('[data-testid="spotify-context"]').exists()).toBe(false);
+  });
+
+  it('keeps the paused context once the player bar opened it', async () => {
+    const uri = 'spotify:album:0000000000000000000001';
+    contextBody = {
+      uri,
+      type: 'album',
+      name: 'Test Album',
+      owner: 'Test Artist',
+      coverUrl: '',
+      url: '',
+      total: 1,
+      tracks: [track],
+      unavailable: '',
+    };
+    useSpotifyBrowse().openPlaying();
+    const { wrapper } = await setup(
+      state({
+        account: connected,
+        player: {
+          device: { id: 'dev-1', name: 'WiiM', type: 'Speaker', volume: 40, restricted: false },
+          playing: false,
+          track,
+          context: { uri, type: 'album' },
+          positionMs: 0,
+          shuffle: false,
+          repeat: 'off',
+        },
+      }),
+      {},
+      SpotifyView,
+    );
+    expect(wrapper.find(home).exists()).toBe(false);
+    expect(wrapper.find('[data-testid="spotify-context"]').exists()).toBe(true);
+  });
+
+  it('shows no home without an account', async () => {
+    const { wrapper } = await setup(state(), {}, SpotifyView);
+    expect(wrapper.find(home).exists()).toBe(false);
+    expect(wrapper.text()).toContain('Nothing playing');
+  });
+
+  it('shows the home while something plays, until the player bar opens what plays', async () => {
+    const { wrapper } = await setup(playing, {}, SpotifyView);
+    expect(wrapper.find(home).exists()).toBe(true);
+    expect(wrapper.find('[aria-label="Playing on Spotify"]').exists()).toBe(false);
+    useSpotifyBrowse().openPlaying();
+    await flushPromises();
+    expect(wrapper.find(home).exists()).toBe(false);
+    expect(wrapper.find('[aria-label="Playing on Spotify"]').exists()).toBe(true);
+  });
+
+  it('hides the home while the search shows, and brings it back when the search closes', async () => {
+    const { wrapper } = await setup(state({ account: connected }), {}, SpotifyView);
+    useSpotifySearch().show();
+    await flushPromises();
+    expect(wrapper.find(home).exists()).toBe(false);
+    useSpotifySearch().close();
+    await flushPromises();
+    expect(wrapper.find(home).exists()).toBe(true);
+  });
+});
+
 describe('SpotifyView search', () => {
+  // What plays shows once the player bar has opened it.
+  beforeEach(() => useSpotifyBrowse().openPlaying());
   it('offers a Spotify search with a connected account', async () => {
     const { wrapper } = await setup(
       state({ account: { ...disconnected, configured: true, connected: true } }),
@@ -475,6 +607,158 @@ describe('SpotifyView search', () => {
       SpotifyView,
     );
     expect(wrapper.find('[data-testid="spotify-search"] input[type="search"]').exists()).toBe(true);
+  });
+
+  const connected = { ...disconnected, configured: true, connected: true };
+  const uri = (n: number) => `spotify:track:${String(n).padStart(22, '0')}`;
+  const albumUri = 'spotify:album:0000000000000000000001';
+  const track = (n: number) => ({
+    uri: uri(n),
+    name: `Sine ${n}`,
+    artists: ['Test Artist'],
+    album: 'Test Album',
+    albumUri,
+    coverUrl: '',
+    durationMs: 180_000,
+    url: '',
+  });
+  const playing = (n: number, context: { uri: string; type: string } | null) =>
+    state({
+      account: connected,
+      player: {
+        device: { id: 'dev-1', name: 'WiiM', type: 'Speaker', volume: 40, restricted: false },
+        playing: true,
+        track: track(n),
+        context,
+        positionMs: 0,
+        shuffle: false,
+        repeat: 'off',
+      },
+    });
+  const playingSection = '[aria-label="Playing on Spotify"]';
+
+  async function search(text: string) {
+    await wrapper!.get('input[type="search"]').setValue(text);
+    await vi.advanceTimersByTimeAsync(300);
+    await flushPromises();
+  }
+
+  function answer() {
+    contextBody = {
+      uri: albumUri,
+      type: 'album',
+      name: 'Test Album',
+      owner: 'Test Artist',
+      coverUrl: '',
+      url: '',
+      total: 2,
+      tracks: [track(1), track(2)],
+      unavailable: '',
+    };
+    const empty = { items: [], total: 0, hasMore: false, next: 0 };
+    searchBody = {
+      tracks: { items: [track(1), track(2)], total: 2, hasMore: false, next: 2 },
+      albums: empty,
+      artists: empty,
+    };
+  }
+
+  it.each([
+    ['the album that plays', { uri: albumUri, type: 'album' }],
+    ['the track that plays alone', null],
+  ])('shows the results in place of %s until the player bar closes them', async (_, context) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    answer();
+    const { wrapper } = await setup(playing(2, context), {}, SpotifyView);
+    expect(wrapper.find(playingSection).exists()).toBe(true);
+
+    await search('sine');
+    expect(wrapper.findAll('[data-testid="spotify-search-track"]')).toHaveLength(2);
+    expect(wrapper.find(playingSection).exists()).toBe(false);
+
+    useSpotifySearch().close();
+    await flushPromises();
+    expect(wrapper.find(playingSection).exists()).toBe(true);
+    expect(wrapper.find('[data-testid="spotify-search-track"]').exists()).toBe(false);
+    const input = wrapper.get('input[type="search"]');
+    expect((input.element as HTMLInputElement).value).toBe('sine');
+
+    // Focusing the box brings the results back.
+    await input.trigger('focus');
+    expect(wrapper.findAll('[data-testid="spotify-search-track"]')).toHaveLength(2);
+    expect(wrapper.find(playingSection).exists()).toBe(false);
+  });
+
+  it('marks a song played from the results there, with no second list under them', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    answer();
+    const { wrapper, fetchMock } = await setup(playing(2, null), {}, SpotifyView);
+    await search('sine');
+    await wrapper.findAll('[data-testid="spotify-search-track"]')[0]!.trigger('click');
+    await flushPromises();
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    expect(post[0]).toBe('/desktop/spotify/player/play');
+    expect(JSON.parse(post[1]!.body as string)).toMatchObject({ trackUri: uri(1) });
+
+    // Spotify reports the song, from its album.
+    useSpotifyStore().state = playing(1, { uri: albumUri, type: 'album' });
+    await flushPromises();
+    const rows = wrapper.findAll('[data-testid="spotify-search-track"]');
+    expect(rows.map((r) => r.attributes('aria-current'))).toEqual(['true', undefined]);
+    expect(wrapper.find(playingSection).exists()).toBe(false);
+    expect(wrapper.find('[data-testid="spotify-context-row"]').exists()).toBe(false);
+  });
+
+  it('shows what plays again when the box is emptied', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    answer();
+    const { wrapper } = await setup(playing(2, null), {}, SpotifyView);
+    await search('sine');
+    expect(wrapper.find(playingSection).exists()).toBe(false);
+    await search('');
+    expect(wrapper.find(playingSection).exists()).toBe(true);
+  });
+
+  it('shows what plays again when the box is emptied before the search starts', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    answer();
+    const { wrapper } = await setup(playing(2, null), {}, SpotifyView);
+    await wrapper.get('input[type="search"]').setValue('s');
+    await wrapper.get('input[type="search"]').setValue('');
+    await vi.advanceTimersByTimeAsync(300);
+    await flushPromises();
+    expect(wrapper.find(playingSection).exists()).toBe(true);
+  });
+
+  it("keeps the player bar's close when the search starts after it", async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    answer();
+    const { wrapper } = await setup(playing(2, null), {}, SpotifyView);
+    await wrapper.get('input[type="search"]').setValue('sine');
+    useSpotifySearch().close();
+    await vi.advanceTimersByTimeAsync(300);
+    await flushPromises();
+    expect(wrapper.find(playingSection).exists()).toBe(true);
+    expect(wrapper.find('[data-testid="spotify-search-track"]').exists()).toBe(false);
+  });
+
+  it('keeps showing what plays without an account when a name opens a page', async () => {
+    const view = (await setup(state(), {}, SpotifyView)).wrapper;
+    useSpotifyBrowse().openArtistByUri('spotify:artist:0000000000000000000009', 'Test Artist');
+    await flushPromises();
+    expect(view.find(playingSection).exists()).toBe(true);
+  });
+
+  it('finds an opened album again after the page was left and returned to', async () => {
+    const connected = { ...disconnected, configured: true, connected: true };
+    const { wrapper: first } = await setup(state({ account: connected }), {}, SpotifyView);
+    useSpotifyBrowse().openArtistByUri('spotify:artist:0000000000000000000009', 'Test Artist');
+    await flushPromises();
+    first.unmount();
+    wrapper = undefined;
+    const { wrapper: second } = await setup(state({ account: connected }), {}, SpotifyView);
+    expect(useSpotifyBrowse().current.value?.name).toBe('Test Artist');
+    expect(second.find('[data-testid="spotify-home"]').exists()).toBe(false);
   });
 
   it('offers none without an account', async () => {

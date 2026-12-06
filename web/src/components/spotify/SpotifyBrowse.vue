@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, Disc3, Play, User } from '@lucide/vue';
+import { AudioLines, Disc3, Heart, ListMusic, Play, User } from '@lucide/vue';
 import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { api } from '@/api/client';
@@ -7,29 +7,40 @@ import type { SpotifyAlbumSummary, SpotifyBrowseTarget } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import { formatDuration } from '@/lib/format';
+import { findPlaying } from '@/lib/spotifyTrack';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useToastsStore } from '@/stores/toasts';
+import SpotifyAllowAccess from '@/components/spotify/SpotifyAllowAccess.vue';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 
-// An album's tracks or an artist's albums, opened from a Spotify search result. An album's row
-// plays inside the album; Play starts the album or the artist from its start. Spotify lists no
-// tracks of an artist, so an artist shows its albums.
+// The tracks of an album, playlist or Liked Songs, or an artist's albums, opened from a Spotify
+// search result or the home. A track row plays inside its list; Play starts the list or the artist
+// from its start. Spotify lists no tracks of an artist, so an artist shows its albums. The Back
+// button is in the search row above.
 const props = defineProps<{ target: SpotifyBrowseTarget }>();
-const emit = defineEmits<{ back: [] }>();
 const { openAlbum } = useSpotifyBrowse();
 
 const spotify = useSpotifyStore();
 const toasts = useToastsStore();
 const playback = useSpotifyPlayback();
 const connected = computed(() => !!spotify.account?.connected);
+const isList = computed(() => props.target.type !== 'artist');
 const isAlbum = computed(() => props.target.type === 'album');
+const kindLabels = {
+  album: 'Album',
+  playlist: 'Playlist',
+  collection: 'Liked Songs',
+  artist: 'Artist',
+};
 
-const album = useQuery({
+// An artist opened from a name carries no image; its context answers with one.
+const needsCover = computed(() => !isList.value && !props.target.coverUrl);
+const list = useQuery({
   queryKey: computed(() => ['spotify-context', props.target.uri]),
   queryFn: () => api.spotifyContext(props.target.uri),
-  enabled: computed(() => isAlbum.value && connected.value),
+  enabled: computed(() => (isList.value || needsCover.value) && connected.value),
   staleTime: 5 * 60_000,
 });
 const artistId = computed(() => props.target.uri.split(':').pop() ?? '');
@@ -38,26 +49,31 @@ const albums = useInfiniteQuery({
   queryFn: ({ pageParam }) => api.spotifyArtistAlbums(artistId.value, pageParam),
   initialPageParam: 0,
   getNextPageParam: (last) => (last.hasMore ? last.next : undefined),
-  enabled: computed(() => !isAlbum.value && connected.value),
+  enabled: computed(() => !isList.value && connected.value),
   staleTime: 5 * 60_000,
 });
 
 const tracks = computed(() =>
-  (album.data.value?.tracks ?? []).map((t) => ({ ...t, artists: t.artists ?? [] })),
+  (list.data.value?.tracks ?? []).map((t) => ({ ...t, artists: t.artists ?? [] })),
 );
+const playingIndex = computed(() => findPlaying(tracks.value, spotify.nowPlaying?.track));
 const albumList = computed(() =>
   (albums.data.value?.pages ?? [])
     .flatMap((p) => p.items)
     .map((a) => ({ ...a, artists: a.artists ?? [] })),
 );
-const query = computed(() => (isAlbum.value ? album : albums));
+const query = computed(() => (isList.value ? list : albums));
+// An artist opened from a name carries a stand-in name; its context has the real one.
+const name = computed(() => (isList.value ? '' : list.data.value?.name) || props.target.name);
+const coverUrl = computed(() => props.target.coverUrl || list.data.value?.coverUrl || '');
+const unavailable = computed(() => list.data.value?.unavailable ?? '');
 const failure = computed(() => {
   // A failed next page keeps the albums already listed and toasts instead.
   const e = connected.value && !albumList.value.length ? query.value.error.value : null;
   if (!e) return '';
   return (
     e.message ||
-    (isAlbum.value ? "Spotify didn't send the album." : "Spotify didn't send the albums.")
+    (isList.value ? "Spotify didn't send the tracks." : "Spotify didn't send the albums.")
   );
 });
 const pending = computed(() => connected.value && query.value.isPending.value);
@@ -93,31 +109,29 @@ const albumSubtitle = (a: SpotifyAlbumSummary) =>
 </script>
 
 <template>
-  <section :aria-label="target.name" data-testid="spotify-browse">
-    <button type="button" class="btn" data-testid="spotify-browse-back" @click="emit('back')">
-      <ArrowLeft class="h-4 w-4" aria-hidden="true" /> Back
-    </button>
-
-    <header class="mt-4 flex items-center gap-4">
+  <section :aria-label="name" data-testid="spotify-browse">
+    <header class="flex items-center gap-4">
       <div
         class="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden bg-zinc-200 text-zinc-400 dark:bg-zinc-800"
-        :class="isAlbum ? 'rounded-lg' : 'rounded-full'"
+        :class="isList ? 'rounded-lg' : 'rounded-full'"
       >
         <img
-          v-if="target.coverUrl"
-          :src="target.coverUrl"
+          v-if="coverUrl"
+          :src="coverUrl"
           alt=""
           class="h-full w-full object-cover"
           referrerpolicy="no-referrer"
         />
         <Disc3 v-else-if="isAlbum" class="h-1/3 w-1/3" aria-hidden="true" />
+        <Heart v-else-if="target.type === 'collection'" class="h-1/3 w-1/3" aria-hidden="true" />
+        <ListMusic v-else-if="isList" class="h-1/3 w-1/3" aria-hidden="true" />
         <User v-else class="h-1/3 w-1/3" aria-hidden="true" />
       </div>
       <div class="min-w-0">
         <p class="text-xs font-semibold tracking-wider text-zinc-500 uppercase">
-          {{ isAlbum ? 'Album' : 'Artist' }}
+          {{ kindLabels[target.type] }}
         </p>
-        <h2 class="truncate text-xl font-bold" :title="target.name">{{ target.name }}</h2>
+        <h2 class="truncate text-xl font-bold" :title="name">{{ name }}</h2>
         <p v-if="target.artists?.length" class="truncate text-sm text-zinc-500">
           <SpotifyArtists :names="target.artists" :uris="target.artistUris" />
         </p>
@@ -136,16 +150,24 @@ const albumSubtitle = (a: SpotifyAlbumSummary) =>
     <div class="mt-6">
       <LoadingSpinner v-if="pending" />
       <p v-else-if="failure" class="text-sm text-red-500" role="alert">{{ failure }}</p>
-      <template v-else-if="isAlbum">
-        <p v-if="!tracks.length" class="text-sm text-zinc-500">
-          Spotify lists no tracks for this album.
+      <template v-else-if="isList">
+        <SpotifyAllowAccess v-if="unavailable === 'reconnect'" class="mb-3" />
+        <p v-else-if="unavailable === 'restricted'" class="text-sm text-zinc-500">
+          Spotify doesn't share this list's tracks with apps.
+        </p>
+        <p v-else-if="!tracks.length" class="text-sm text-zinc-500">
+          Spotify lists no tracks for this {{ isAlbum ? 'album' : 'list' }}.
         </p>
         <ol v-else>
           <li
             v-for="(t, i) in tracks"
             :key="`${i}-${t.uri}`"
             class="flex items-center gap-3 rounded-lg px-2 py-1.5"
-            :class="{ 'cursor-pointer hover:bg-zinc-500/10': playable }"
+            :class="{
+              'text-accent': i === playingIndex,
+              'cursor-pointer hover:bg-zinc-500/10': playable,
+            }"
+            :aria-current="i === playingIndex ? 'true' : undefined"
             :role="playable ? 'button' : undefined"
             :tabindex="playable ? 0 : undefined"
             :aria-label="playable ? `Play ${t.name}` : undefined"
@@ -153,9 +175,14 @@ const albumSubtitle = (a: SpotifyAlbumSummary) =>
             @click="playRow(t.linkedFrom || t.uri)"
             @keydown.enter="playRow(t.linkedFrom || t.uri)"
           >
-            <span class="w-8 shrink-0 text-right text-sm text-zinc-500 tabular-nums">{{
-              i + 1
-            }}</span>
+            <span class="w-8 shrink-0 text-right text-sm text-zinc-500 tabular-nums">
+              <AudioLines
+                v-if="i === playingIndex"
+                class="ml-auto h-4 w-4 text-accent"
+                aria-hidden="true"
+              />
+              <template v-else>{{ i + 1 }}</template>
+            </span>
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm">{{ t.name }}</p>
               <p class="truncate text-xs text-zinc-500">

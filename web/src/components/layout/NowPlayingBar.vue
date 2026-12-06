@@ -22,6 +22,7 @@ import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 import { useHeld } from '@/composables/useHeld';
 import { useNowPlayingSource } from '@/composables/useNowPlayingSource';
+import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { formatDuration } from '@/lib/format';
 
 // musicd's selected player, or Spotify while it is what most recently started playing.
@@ -68,6 +69,12 @@ const position = useHeld(
 );
 const shownPos = computed(() => preview.value ?? position.value.value);
 
+// Spotify's track opens what it plays from, in place of a search on the Spotify page.
+const browse = useSpotifyBrowse();
+function openPlayer() {
+  if (m.value.kind === 'spotify') browse.openPlaying();
+}
+
 // A value held for one source must not show on the other.
 watch(
   () => m.value.kind,
@@ -99,7 +106,13 @@ function setVolume(v: number) {
     role="region"
   >
     <div class="flex min-w-0 items-center gap-3">
-      <RouterLink :to="m.to" class="shrink-0" aria-label="Open the player page" tabindex="-1">
+      <RouterLink
+        :to="m.to"
+        class="shrink-0"
+        aria-label="Open the player page"
+        tabindex="-1"
+        @click="openPlayer"
+      >
         <div
           v-if="m.kind === 'spotify'"
           class="aspect-square w-12 shrink-0 overflow-hidden rounded-md bg-zinc-200 dark:bg-zinc-800"
@@ -127,7 +140,7 @@ function setVolume(v: number) {
         />
       </RouterLink>
       <div class="min-w-0">
-        <RouterLink :to="m.to" class="block truncate text-sm font-medium">{{
+        <RouterLink :to="m.to" class="block truncate text-sm font-medium" @click="openPlayer">{{
           m.title ?? 'Nothing playing'
         }}</RouterLink>
         <p v-if="m.linked" class="truncate text-xs text-zinc-500" data-testid="np-subtitle">
