@@ -187,6 +187,14 @@ describe('SpotifySearch', () => {
     expect(searches()).toEqual([{ q: 'sine' }]);
   });
 
+  it('keeps text typed within the debounce as the term when the page unmounts', async () => {
+    const { wrapper } = await setup();
+    await type(wrapper, 'sine');
+    wrapper.unmount();
+    expect(useSpotifySearch().text.value).toBe('sine');
+    expect(useSpotifySearch().term.value).toBe('sine');
+  });
+
   it('sends nothing for an empty or blank term', async () => {
     const { wrapper, searches } = await setup();
     await type(wrapper, '   ');

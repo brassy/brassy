@@ -92,6 +92,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 - On the Spotify page, an artist opened from a name, or listed in Recently played, shows its
   own image and name instead of a blank placeholder.
+- Leaving the Spotify page right after typing a search no longer brings back the new text over
+  the old results.
 - On a WiiM's Squeezelite side, musicd notices when Spotify Connect or another input takes the
   WiiM, and lets go of it as it does on the UPnP side. It used to show its track still playing,
   silently, until the end of the track, and starting it again on the WiiM did nothing. A WiiM

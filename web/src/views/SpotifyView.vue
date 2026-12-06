@@ -28,7 +28,6 @@ const home = computed(() => !!spotify.account?.connected && !browse.showPlaying.
 // an account there is no search, so a name opened from the player bar can't hide it.
 const searching = computed(() => search.open.value && !!spotify.account?.connected);
 const browse = useSpotifyBrowse();
-onBeforeUnmount(() => {});
 </script>
 
 <template>

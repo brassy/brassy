@@ -142,8 +142,15 @@ watch(term, (t) => {
   if (!t) search.close();
 });
 // The term, the opened pages and what shows stay when the page unmounts, so a return to the tab
-// finds them.
-onBeforeUnmount(() => clearTimeout(timer));
+// finds them. Text typed within the debounce becomes the term, so it doesn't return over the old
+// term's results.
+onBeforeUnmount(() => {
+  clearTimeout(timer);
+  const t = text.value.trim();
+  if (t === term.value) return;
+  term.value = t;
+  if (!t && !current.value) search.close();
+});
 
 function onFocus() {
   if (term.value || current.value) search.show();
