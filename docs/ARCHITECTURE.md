@@ -286,8 +286,7 @@ type StreamItem struct {
   redirects to `http://localhost:<port>/settings#spotify`, the origin that holds the musicd
   session, adding `spotify_error` when the sign-in failed. The scopes asked for are the playback
   ones (`user-read-playback-state`, `user-modify-playback-state`, `user-read-currently-playing`) and
-  `playlist-read-private`, `playlist-read-collaborative`, `user-library-read` and
-  `user-read-recently-played`. A saved token
+  `playlist-read-private`, `playlist-read-collaborative` and `user-library-read`. A saved token
   loses its `scope`, so the grant is saved beside it in `spotify.json` (`account.scopes`, no
   secret), and the state's `account.reconnect` is true when a connected sign-in lacks one. `DELETE /desktop/spotify/account`
   forgets the token, and a new client ID drops it too. All Web API calls share one token source,
@@ -311,18 +310,7 @@ type StreamItem struct {
   advances; the list URI shape `spotify:list:<segment>:artist_<id>`, mapped to the artist, was
   seen on a real Soloist, the `previous` entries are to verify). Soloist's snapshot drops its
   queue when the context changes. Liked Songs' owner is the account's name, fetched then if the poller
-  hasn't yet. `GET /desktop/spotify/recent` answers what played last (no page of the web UI uses it now),
-  also fetched on each request and never by the poller: Spotify's last 50 played tracks
-  (`/me/player/recently-played`), kept as the newest track of each album, playlist, artist or
-  Liked Songs played, newest first, up to 9 `entries`, each with its `track`, `playedAt` and
-  `context` (`uri`, `type`, `name`, `coverUrl`, `url`). The first entry has `context: null` when
-  the last track came from no such context, and other tracks without one are dropped. Albums and
-  artists take their name and cover from the track, so only a playlist costs a call
-  (`/playlists/{id}` with `fields`), one each, kept in memory for the sign-in, at most 64; a
-  playlist Spotify refuses stays unnamed for the sign-in, one it fails to send for that request,
-  and a 429 leaves the rest unnamed. While
-  the sign-in lacks `user-read-recently-played` it answers `unavailable: "reconnect"` and no
-  entries without calling Spotify. A 401, or a refresh token Spotify refuses, disconnects the account; a 403 means the account lacks Premium or isn't on the developer app's allowlist, unless it names a playback reason such as
+  hasn't yet. A 401, or a refresh token Spotify refuses, disconnects the account; a 403 means the account lacks Premium or isn't on the developer app's allowlist, unless it names a playback reason such as
   `NO_NEXT_TRACK`, which answers 409 as a 404 `NO_ACTIVE_DEVICE` does; a 429 answers 429 with
   Spotify's `Retry-After`. A poller fetches the playback and the devices only while the app asks:
   each `GET /desktop/spotify/state` renews a 10 s lease, the page's, or with `?mode=background`
