@@ -44,8 +44,8 @@ is the cause.
 
 The player fetches each track from `http://<advertise-address>:8080/stream/…`. If the server has
 more than one network interface (Ethernet and Wi-Fi, Docker bridges, a VPN), musicd may advertise
-an address the player can't reach. It prefers Ethernet and Wi-Fi interfaces and skips Docker, VPN
-and Tailscale ones, and it answers each player with an address on that player's subnet where it has
+an address the player can't reach. It prefers Ethernet and Wi-Fi interfaces and ranks Docker, VPN
+and Tailscale ones last (they are still a fallback), and it answers each player with an address on that player's subnet where it has
 one.
 
 - Check the `advertising` line at start. If it is the wrong address, set `advertise_address` (or

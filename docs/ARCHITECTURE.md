@@ -214,7 +214,7 @@ type StreamItem struct {
 - Why Slimproto and not OpenSubsonic: musicd owns the queue and controls a Slimproto player, so
   the app is one more device that the web UI's device picker, playback transfer and, later,
   multi-room sync work with. An OpenSubsonic client owns its own queue, and musicd only serves it
-  files. music-client's player also gives gapless, bit-perfect output and shares the ReplayGain,
+  files. music-client's player also gives gapless, bit-perfect output (to verify) and shares the ReplayGain,
   seek and format handling of the WiiM path. The cost is that the app works on the LAN only
   (port 3483, no logins on Slimproto). Remote and phone use is left to third-party OpenSubsonic
   apps.
@@ -446,7 +446,7 @@ stop accepting connections, unsubscribe GENA, send `BYE` to players, and checkpo
 ## Networking notes
 
 - `advertise_address` is auto-detected as the first private IPv4 address on an up, non-loopback
-  interface. It can be overridden in config. It is used in every URL we hand to a device.
+  interface, trying Ethernet and Wi-Fi first and Docker, VPN and Tailscale last. It can be overridden in config. It is used in every URL we hand to a device.
 - Multicast needs the host network. Docker must run with `--network host`, and VMs need bridged networking.
 - On macOS, the first run prompts for "Local Network" permission. The docs and the launchd plist
   mention this.

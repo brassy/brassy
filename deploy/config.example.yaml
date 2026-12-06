@@ -8,7 +8,7 @@ data_dir: ~/.local/share/musicd
 http:
   listen: ":8080"
   trusted_proxies: []        # reverse proxies whose X-Forwarded-For/-Proto are believed, e.g. ["127.0.0.1"]
-advertise_address: ""        # auto: first private IPv4 address
+advertise_address: ""        # auto: first private IPv4 address, Ethernet/Wi-Fi first
 lan_only: true               # refuse streams, artwork, UPnP and Slimproto from public IPs
 log:
   level: info                # trace | debug | info | warn | error
