@@ -127,7 +127,7 @@ describe('NowPlayingBar', () => {
     expect(w.text()).toContain('Test Artist · Test Album · on Living room');
     expect(w.get('a[data-to]').attributes('data-to')).toBe('spotify');
     expect(w.get('img').attributes('src')).toBe('https://example.com/cover.jpg');
-    expect(w.find('button[aria-label="Mute"]').exists()).toBe(false);
+    expect(w.find('button[aria-label="Mute"]').exists()).toBe(true);
     expect(w.findComponent(FormatBadge).exists()).toBe(false);
     expect(w.find('[data-testid="spotify-artist-link"]').text()).toBe('Test Artist');
     expect(w.find('[data-testid="spotify-album-link"]').text()).toBe('Test Album');

@@ -11,6 +11,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Added
 
+- An album card's Play button turns into Pause while that album plays, and stays visible while it
+  plays or is paused, so it can be paused and resumed from the card; on the Spotify page this
+  covers playlists, artists and recently played too.
+- The player bar's speaker button mutes and unmutes Spotify too, by setting its volume to 0 and
+  back to the last level.
+- The Spotify search box lists your recent searches when focused empty; a search is remembered when
+  you press Enter or use one of its results.
 - On the Spotify page, a home button before the search box returns to the home from search results,
   an opened album or artist, or what plays.
 - On the Spotify page, the artist and album names in a song, the queue, the playing context and
@@ -90,6 +97,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- The accent colour follows the album artwork while the player bar shows Spotify.
+- The accent colour taken from the artwork no longer comes out nearly white on the dark theme or
+  nearly black on the light one, and a colourless cover uses the default accent.
 - On the Spotify page, an artist opened from a name, or listed in Recently played, shows its
   own image and name instead of a blank placeholder.
 - Leaving the Spotify page right after typing a search no longer brings back the new text over

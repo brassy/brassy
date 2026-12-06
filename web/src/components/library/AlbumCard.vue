@@ -1,13 +1,30 @@
 <script setup lang="ts">
-import { Play } from '@lucide/vue';
+import { computed } from 'vue';
 import type { AlbumSummary } from '@/api/types';
+import CardPlayButton from '@/components/common/CardPlayButton.vue';
 import CoverArt from '@/components/common/CoverArt.vue';
 import FormatBadge from '@/components/common/FormatBadge.vue';
 import ZipBadge from '@/components/common/ZipBadge.vue';
 import { usePlayback } from '@/composables/usePlayback';
+import { usePlayerStore } from '@/stores/player';
 
 const props = defineProps<{ album: AlbumSummary }>();
 const pb = usePlayback();
+const player = usePlayerStore();
+
+// Whether this album is the one the selected player has loaded: its Play button then pauses and
+// resumes it instead of starting it again.
+const state = computed<'idle' | 'playing' | 'paused'>(() => {
+  if (player.external || player.track?.albumId !== props.album.id) return 'idle';
+  const st = player.session?.state;
+  return st === 'playing' || st === 'loading' ? 'playing' : st === 'paused' ? 'paused' : 'idle';
+});
+
+function onPlay() {
+  if (state.value === 'playing') void pb.pause();
+  else if (state.value === 'paused') void pb.toggle();
+  else void pb.enqueue({ albumId: props.album.id });
+}
 </script>
 
 <template>
@@ -24,14 +41,12 @@ const pb = usePlayback();
         class="shadow-sm"
       />
     </RouterLink>
-    <button
-      type="button"
-      class="absolute right-2 bottom-[4.25rem] flex h-10 w-10 translate-y-1 items-center justify-center rounded-full bg-accent text-zinc-950 opacity-0 shadow-lg transition group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100"
-      :aria-label="`Play ${album.title}`"
-      @click="pb.enqueue({ albumId: props.album.id })"
-    >
-      <Play class="h-5 w-5 fill-current" aria-hidden="true" />
-    </button>
+    <CardPlayButton
+      class="right-2 bottom-[4.25rem]"
+      :name="album.title"
+      :state="state"
+      @click="onPlay"
+    />
     <div class="mt-2 min-w-0">
       <RouterLink
         :to="{ name: 'album', params: { id: album.id } }"

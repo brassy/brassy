@@ -9,6 +9,7 @@ import type {
   SpotifyState,
 } from '@/api/types';
 import { desktopPlayerId } from '@/lib/desktop';
+import { load, save } from '@/lib/storage';
 
 /** What the page shows as playing: the account's playback, or else the Soloist's. */
 export type SpotifyNowPlaying = {
@@ -511,6 +512,28 @@ export const useSpotifyStore = defineStore('spotify', () => {
         ? api.spotifyPlayer({ action: 'volume', volume })
         : api.spotifySoloist({ command: 'set_volume', volume });
     });
+
+  // Spotify has no mute command: muting sets the volume to 0 and unmuting goes back to the last
+  // level heard, kept across reloads so a mute survives one.
+  const UNMUTE_KEY = 'musicd.spotify.unmuteVolume';
+  const DEFAULT_UNMUTE = 50;
+  const remembered = Number(load(UNMUTE_KEY));
+  const lastVolume = ref<number | null>(
+    Number.isInteger(remembered) && remembered >= 1 && remembered <= 100 ? remembered : null,
+  );
+  watchRef(
+    () => nowPlaying.value?.volume,
+    (v) => {
+      if (v == null || v <= 0) return;
+      lastVolume.value = v;
+      save(UNMUTE_KEY, String(v));
+    },
+    { immediate: true },
+  );
+  const toggleMute = () => {
+    const v = nowPlaying.value?.volume;
+    return setVolume(v != null && v > 0 ? 0 : (lastVolume.value ?? DEFAULT_UNMUTE));
+  };
   const setShuffle = (enabled: boolean) =>
     send(() =>
       viaAccount()
@@ -598,6 +621,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
     previous,
     seek,
     setVolume,
+    toggleMute,
     setShuffle,
     setRepeat,
     playInContext,
