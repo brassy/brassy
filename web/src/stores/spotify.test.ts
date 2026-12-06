@@ -351,7 +351,8 @@ describe('spotify store commands', () => {
     expect(s.startDevice?.id).toBe('dev-2');
     s.setStart('dev-tv');
     expect(s.startDevice?.id).toBe('dev-mac');
-    expect(localStorage.length).toBe(0);
+    // Picking a start device is not remembered; only the unmute level is kept.
+    expect(Object.keys(localStorage)).toEqual(['musicd.spotify.unmuteVolume']);
   });
 
   it('shows the playback where it was when a transfer fails, or is never confirmed', async () => {

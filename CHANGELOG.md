@@ -11,6 +11,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Added
 
+- The player bar's speaker button mutes and unmutes Spotify too, by setting its volume to 0 and
+  back to the last level.
 - On the Spotify page, a home button before the search box returns to the home from search results,
   an opened album or artist, or what plays.
 - On the Spotify page, the artist and album names in a song, the queue, the playing context and

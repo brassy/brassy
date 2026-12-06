@@ -39,17 +39,18 @@ or the URL in `MUSICD_URL`.
 
 The now-playing bar controls the player picked in the top bar. In the desktop app it follows
 Spotify instead while Spotify is what most recently started playing, on any page: the track links
-to the Spotify page, the subtitle names the Spotify device, and there is no mute button. The format
-badge shows only for a Soloist the app launched, such as `FLAC 44.1` or `OGG 160k`, read from its
-log ([PROTOCOLS.md](PROTOCOLS.md) §5); other Spotify devices show none. A paused source stays in
-the bar until the other starts; musicd wins when both play at load, and a musicd player another app
-took over (detached) doesn't count as playing. On a Spotify device that takes no commands
-(restricted, such as a car), the controls are disabled and the subtitle says so; the volume is
-disabled on one that can't set it. Starting musicd from the app, a move of its playback to another
-player included, pauses Spotify if it plays, except on a device that takes no commands, and
-playing Spotify from the bar pauses the selected musicd player; starts made elsewhere (a phone, a
-player's buttons) pause nothing. A start that takes the bar from Spotify, other than a move,
-toasts the player musicd plays on.
+to the Spotify page, the subtitle names the Spotify device, and the speaker button mutes by setting
+Spotify's volume to 0 and unmutes back to the last level heard (50 if none is known), since Spotify
+has no mute command. The format badge shows only for a Soloist the app launched, such as `FLAC 44.1`
+or `OGG 160k`, read from its log ([PROTOCOLS.md](PROTOCOLS.md) §5); other Spotify devices show
+none. A paused source stays in the bar until the other starts; musicd wins when both play at load,
+and a musicd player another app took over (detached) doesn't count as playing. On a Spotify device
+that takes no commands (restricted, such as a car), the controls are disabled and the subtitle says
+so; the volume is disabled on one that can't set it. Starting musicd from the app, a move of its
+playback to another player included, pauses Spotify if it plays, except on a device that takes no
+commands, and playing Spotify from the bar pauses the selected musicd player; starts made elsewhere
+(a phone, a player's buttons) pause nothing. A start that takes the bar from Spotify, other than a
+move, toasts the player musicd plays on.
 In the desktop app with a Spotify account connected, the top bar's output picker adds a Spotify
 section with the account's Connect devices (a restricted one disabled, unless Spotify plays on
 it). The device Spotify plays on always has a row, even while the list is loading or lags behind

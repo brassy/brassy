@@ -10,7 +10,10 @@ import { useToastsStore } from '@/stores/toasts';
 import { useNowPlayingSource } from './useNowPlayingSource';
 import { usePlayback } from './usePlayback';
 
-function spotifyState(patch: Partial<NonNullable<SpotifyState['player']>> = {}): SpotifyState {
+function spotifyState(
+  patch: Partial<NonNullable<SpotifyState['player']>> = {},
+  volume: number | null = 40,
+): SpotifyState {
   return {
     soloist: { mode: 'off', state: 'off', deviceName: 'Test Mac', remote: false, snapshot: null },
     account: {
@@ -22,7 +25,7 @@ function spotifyState(patch: Partial<NonNullable<SpotifyState['player']>> = {}):
       reconnect: false,
     },
     player: {
-      device: { id: 'dev-1', name: 'Living room', type: 'Speaker', volume: 40, restricted: false },
+      device: { id: 'dev-1', name: 'Living room', type: 'Speaker', volume, restricted: false },
       playing: true,
       track: {
         uri: 'spotify:track:0000000000000000000001',
@@ -66,6 +69,7 @@ function session(state: string, patch: Partial<Session> = {}): Session {
 let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  localStorage.clear();
   setActivePinia(createPinia());
   connected.value = true;
   fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
@@ -107,9 +111,18 @@ describe('useNowPlayingSource', () => {
       coverUrl: 'https://example.com/cover.jpg',
       to: { name: 'spotify' },
       volume: 40,
-      canMute: false,
+      muted: false,
+      canMute: true,
       badge: null,
     });
+
+    spotify.state = spotifyState({}, 0);
+    await nextTick();
+    expect(src.state.value).toMatchObject({ volume: 0, muted: true, canMute: true });
+
+    spotify.state = spotifyState({}, null);
+    await nextTick();
+    expect(src.state.value).toMatchObject({ volume: null, muted: false, canMute: false });
 
     spotify.state = spotifyState({ playing: false });
     await nextTick();
@@ -297,13 +310,64 @@ describe('useNowPlayingSource', () => {
     await nextTick();
     const pause = vi.spyOn(spotify, 'pause').mockResolvedValue();
     const setRepeat = vi.spyOn(spotify, 'setRepeat').mockResolvedValue();
+    const toggleMute = vi.spyOn(spotify, 'toggleMute').mockResolvedValue();
     const calls = fetchMock.mock.calls.length;
     await src.toggle();
     await src.cycleRepeat();
     await src.toggleMute();
     expect(pause).toHaveBeenCalledOnce();
     expect(setRepeat).toHaveBeenCalledWith('track');
+    expect(toggleMute).toHaveBeenCalledOnce();
     expect(fetchMock.mock.calls.length).toBe(calls);
+  });
+
+  describe('muting Spotify', () => {
+    // Spotify has no mute command, so the bar sets the volume to 0 and back.
+    const volumes = () =>
+      fetchMock.mock.calls
+        .filter(([url]) => url === '/desktop/spotify/player/volume')
+        .map(([, init]) => JSON.parse((init as RequestInit).body as string).volume as number);
+
+    it('sets the volume to 0, then back to the level it had', async () => {
+      const spotify = useSpotifyStore();
+      spotify.state = spotifyState({}, 40);
+      await nextTick();
+      const src = useNowPlayingSource();
+
+      await src.toggleMute();
+      expect(volumes()).toEqual([0]);
+
+      spotify.state = spotifyState({}, 0);
+      await nextTick();
+      await src.toggleMute();
+      expect(volumes()).toEqual([0, 40]);
+    });
+
+    it('unmutes to 50 when no level is known', async () => {
+      const spotify = useSpotifyStore();
+      spotify.state = spotifyState({}, 0);
+      await nextTick();
+      await useNowPlayingSource().toggleMute();
+      expect(volumes()).toEqual([50]);
+    });
+
+    it('unmutes to the level kept from an earlier visit', async () => {
+      localStorage.setItem('musicd.spotify.unmuteVolume', '65');
+      const spotify = useSpotifyStore();
+      spotify.state = spotifyState({}, 0);
+      await nextTick();
+      await useNowPlayingSource().toggleMute();
+      expect(volumes()).toEqual([65]);
+    });
+
+    it('keeps the last audible level for a reload', async () => {
+      const spotify = useSpotifyStore();
+      spotify.state = spotifyState({}, 40);
+      await nextTick();
+      spotify.state = spotifyState({}, 0);
+      await nextTick();
+      expect(localStorage.getItem('musicd.spotify.unmuteVolume')).toBe('40');
+    });
   });
 
   it("shows a Spotify command's failure as a toast", async () => {

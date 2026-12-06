@@ -117,8 +117,9 @@ export function useNowPlayingSource() {
       volume: np.volume,
       shuffle: np.shuffle,
       repeat: fromSpotify[np.repeat],
-      muted: false,
-      canMute: false,
+      // Spotify has no mute: volume 0 stands in for it.
+      muted: np.volume === 0,
+      canMute: np.volume !== null,
       canSeek: !disabled,
       // Only a Soloist's log tells the stream's format; the Web API doesn't.
       badge: np.source === 'soloist' && np.format ? formatStream(np.format) : null,
@@ -163,7 +164,7 @@ export function useNowPlayingSource() {
       onSpotify()
         ? run(() => spotify.setRepeat(nextSpotify[spotify.nowPlaying?.repeat ?? 'off']))
         : pb.cycleRepeat(),
-    /** Spotify has no mute: does nothing there. */
-    toggleMute: () => (onSpotify() ? Promise.resolve() : pb.toggleMute()),
+    /** On Spotify, mutes by setting its volume to 0 and unmutes back to the last level. */
+    toggleMute: () => (onSpotify() ? run(spotify.toggleMute) : pb.toggleMute()),
   };
 }
