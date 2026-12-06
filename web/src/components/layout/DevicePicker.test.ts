@@ -327,6 +327,51 @@ describe('DevicePicker', () => {
     w.unmount();
   });
 
+  it("lists a Soloist missing from the account's devices while it holds a paused track and the account plays nothing", async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(''))),
+    );
+    setActivePinia(createPinia());
+    const base = spotifyState({
+      devices: [sd('sp-2', 'Kitchen')],
+    });
+    useSpotifyStore().state = {
+      ...base,
+      player: null,
+      soloist: {
+        ...base.soloist,
+        deviceName: 'Test Mac',
+        snapshot: {
+          loggedIn: true,
+          active: false,
+          deviceName: 'Test Mac',
+          playing: false,
+          track: {
+            uri: 'spotify:track:0000000000000000000002',
+            name: 'Square',
+            artists: null,
+            album: '',
+            coverUrl: '',
+            durationMs: 100_000,
+          },
+          positionMs: 0,
+          volume: 50,
+          shuffle: false,
+          repeatContext: false,
+          repeatTrack: false,
+        },
+      },
+    };
+    const w = await openPicker();
+    const rows = w.findAll('[data-spotify-device]');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.attributes('aria-label')).toBe('Show Spotify on Test Mac in the player bar');
+    await rows[0]!.trigger('click');
+    expect(useSourceStore().kind).toBe('spotify');
+    w.unmount();
+  });
+
   it('shows no Spotify section without a connected account', async () => {
     const pinia = createPinia();
     setActivePinia(pinia);

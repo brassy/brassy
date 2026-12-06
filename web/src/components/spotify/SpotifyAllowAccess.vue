@@ -38,3 +38,10 @@ async function allow() {
     <button type="button" class="btn" :disabled="busy" @click="allow">Allow access</button>
   </div>
 </template>
+
+<style scoped>
+@reference '../../styles/main.css';
+.btn {
+  @apply inline-flex items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-1.5 text-sm hover:bg-zinc-500/10 disabled:opacity-50 dark:border-zinc-700;
+}
+</style>

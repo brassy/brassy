@@ -27,7 +27,9 @@ export function useSpotifyOutputs() {
   const rows = computed<SpotifyDevice[]>(() => {
     const list = spotify.devices;
     const np = spotify.nowPlaying;
-    if (!np?.track || idle.value || list.some((d) => d.active)) return list;
+    if (!np?.track || list.some((d) => d.active)) return list;
+    // With no account playback the track is the Soloist's: its own row stands for it when listed.
+    if (idle.value && list.some((d) => d.soloist)) return list;
     const here: SpotifyDevice = {
       id: '',
       name: np.deviceName || 'Spotify',

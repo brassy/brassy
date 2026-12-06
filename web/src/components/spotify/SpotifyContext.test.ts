@@ -284,6 +284,47 @@ describe('SpotifyContext', () => {
     expect(posts()[0]![1]).toMatchObject({ deviceId: 'dev-mac' });
   });
 
+  it("plays nothing while the Soloist's paused track is shown and the account doesn't list the Soloist", async () => {
+    const dev = (id: string, name: string, soloist = false) => ({
+      id,
+      name,
+      type: 'Computer',
+      active: false,
+      volume: 50,
+      restricted: false,
+      soloist,
+    });
+    const { rows, posts } = await setup(
+      state({
+        player: null,
+        devices: [dev('dev-tv', 'TV')],
+        soloist: {
+          mode: 'launch',
+          state: 'ready',
+          deviceName: 'Test Mac',
+          remote: false,
+          snapshot: {
+            loggedIn: true,
+            active: false,
+            deviceName: 'Test Mac',
+            playing: false,
+            track: track(2),
+            context: { uri: albumUri, name: 'Test Album', coverUrl: '' },
+            positionMs: 0,
+            volume: 70,
+            shuffle: false,
+            repeatContext: false,
+            repeatTrack: false,
+          },
+        },
+      }),
+    );
+    useSpotifyStore().setStart('dev-tv');
+    await rows()[2]!.trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([]);
+  });
+
   it('asks a sign-in without the scopes for access to the list', async () => {
     const playlist = 'spotify:playlist:0000000000000000000005';
     const st = state();
