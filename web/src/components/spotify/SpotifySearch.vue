@@ -214,7 +214,10 @@ function onEnter() {
   term.value = t;
   recent.add(t);
 }
-function onArrow(step: 1 | -1) {
+function onArrow(step: 1 | -1, e: KeyboardEvent) {
+  // With text in the box the list cannot open: leave the arrow to the caret.
+  if (text.value || !recent.items.value.length) return;
+  e.preventDefault();
   if (!listOpen.value) {
     dismissed.value = false;
     active.value = step === 1 ? 0 : recent.items.value.length - 1;
@@ -303,8 +306,8 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
             @focus="onFocus"
             @blur="onBlur"
             @keydown.enter="onEnter"
-            @keydown.down.prevent="onArrow(1)"
-            @keydown.up.prevent="onArrow(-1)"
+            @keydown.down="onArrow(1, $event)"
+            @keydown.up="onArrow(-1, $event)"
             @keydown.esc="onEscape"
             class="w-full rounded-full border border-zinc-300 bg-transparent py-1.5 pr-3 pl-9 text-sm placeholder:text-zinc-400 dark:border-zinc-700"
           />
@@ -406,7 +409,7 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
               </div>
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm">{{ t.name }}</p>
-                <p class="truncate text-xs text-zinc-500">
+                <p class="truncate text-xs text-zinc-500" @click.capture="recent.add(term)">
                   <SpotifyArtists :names="t.artists" :uris="t.artistUris" /><template
                     v-if="t.album"
                   >

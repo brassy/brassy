@@ -458,6 +458,34 @@ describe('SpotifySearch', () => {
       expect(recent()).toEqual(['sine']);
     });
 
+    it("remembers the term when a result song's artist or album name is opened", async () => {
+      const { wrapper } = await setup();
+      await type(wrapper, 'sine');
+      await settle();
+      const row = wrapper.get('[data-testid="spotify-search-track"]');
+      await row.get('[data-testid="spotify-artist-link"]').trigger('click');
+      expect(recent()).toEqual(['sine']);
+      useRecentSearches().clear();
+      await wrapper.get('[data-testid="spotify-browse-back"]').trigger('click');
+      await row.get('[data-testid="spotify-album-link"]').trigger('click');
+      expect(recent()).toEqual(['sine']);
+    });
+
+    it('leaves the arrows to the caret while the box holds text', async () => {
+      useRecentSearches().add('one');
+      const { wrapper } = await setup();
+      const input = wrapper.get('input');
+      await input.trigger('focus');
+      await input.setValue('t');
+      const down = new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true });
+      input.element.dispatchEvent(down);
+      expect(down.defaultPrevented).toBe(false);
+      await input.setValue('');
+      const up = new KeyboardEvent('keydown', { key: 'ArrowUp', cancelable: true });
+      input.element.dispatchEvent(up);
+      expect(up.defaultPrevented).toBe(true);
+    });
+
     it('lists the terms when the empty box is focused, and not when it holds text', async () => {
       useRecentSearches().add('one');
       useRecentSearches().add('two');
