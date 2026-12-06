@@ -788,8 +788,9 @@ func TestSearchAsksForTenOfEachTypeAndMapsThem(t *testing.T) {
 		q.Get("limit") != "10" || q.Get("offset") != "10" || q.Get("market") != "from_token" {
 		t.Errorf("request %s?%s", req.path, req.query)
 	}
-	if got.Tracks == nil || len(got.Tracks.Items) != 1 || got.Tracks.Total != 25 || !got.Tracks.HasMore {
-		t.Errorf("tracks %+v, want 1 item skipping the null, total 25 and more", got.Tracks)
+	if got.Tracks == nil || len(got.Tracks.Items) != 1 || got.Tracks.Total != 25 || !got.Tracks.HasMore ||
+		got.Tracks.Next != 12 {
+		t.Errorf("tracks %+v, want 1 item skipping the null, total 25, more and next 12", got.Tracks)
 	}
 	if got.Albums == nil || len(got.Albums.Items) != 1 || got.Albums.HasMore {
 		t.Fatalf("albums %+v, want 1 item and no more", got.Albums)
@@ -831,6 +832,33 @@ func TestSearchRateLimit(t *testing.T) {
 	}
 }
 
+// A page shorter than asked for, with more after it, says where the next one starts, so a request
+// for the next page skips nothing.
+func TestSearchPageShorterThanAskedForSaysWhereTheNextStarts(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"tracks": {"total": 25, "items": [null, `+trackJSON(1, 2)+`]}}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	got, err := mustAPI(t, s).Search(context.Background(), "x", []string{"track"}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Tracks.Items) != 2 || !got.Tracks.HasMore || got.Tracks.Next != 13 {
+		t.Errorf("tracks %+v, want 2 items, more and next 13", got.Tracks)
+	}
+}
+
+// A type Spotify left out of its answer is an empty page whose next offset is the one asked for.
+func TestSearchMissingTypeStaysAtItsOffset(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	got, err := mustAPI(t, s).Search(context.Background(), "x", []string{"album"}, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Albums == nil || len(got.Albums.Items) != 0 || got.Albums.HasMore || got.Albums.Next != 20 {
+		t.Errorf("albums %+v, want an empty page with no more at next 20", got.Albums)
+	}
+}
+
 // Spotify takes offsets up to 1000, so a page whose next offset is past it has no more.
 func TestSearchHasNoMoreBeyondTheOffsetCap(t *testing.T) {
 	api := newFakeSpotify(t, answer(http.StatusOK, `{"tracks": {"total": 5000, "items": [`+trackJSON(1, 10)+`]}}`))
@@ -864,8 +892,8 @@ func TestArtistAlbumsAsksForAlbumsAndSinglesAndMapsThem(t *testing.T) {
 		q.Get("limit") != "10" || q.Get("offset") != "10" || q.Get("market") != "from_token" {
 		t.Errorf("request %s?%s", req.path, req.query)
 	}
-	if len(got.Items) != 4 || got.Total != 25 || !got.HasMore {
-		t.Fatalf("page %+v, want 4 items skipping the null, total 25 and more", got)
+	if len(got.Items) != 4 || got.Total != 25 || !got.HasMore || got.Next != 15 {
+		t.Fatalf("page %+v, want 4 items skipping the null, total 25, more and next 15", got)
 	}
 	for i, year := range []string{"2020", "2020", "2020", ""} {
 		if got.Items[i].Year != year {

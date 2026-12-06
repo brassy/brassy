@@ -137,6 +137,9 @@ type Page[T any] struct {
 	Total int `json:"total"`
 	// HasMore is true when Spotify has results after this page that a later offset can reach.
 	HasMore bool `json:"hasMore"`
+	// Next is the offset the following page starts at: this page's offset plus the items Spotify
+	// sent, the skipped null ones included, so a page shorter than asked for loses nothing.
+	Next int `json:"next"`
 }
 
 // SearchResult is a search's answer: a page for each type asked for, nil for the others.
@@ -589,7 +592,7 @@ func (a *webAPI) ArtistAlbums(ctx context.Context, id string, offset int) (*Page
 // searchPage maps a page's items, skipping null ones and those summary gives nothing for. A type
 // Spotify left out of its answer is an empty page.
 func searchPage[A, T any](p *apiPage[*A], offset int, summary func(*A) *T) *Page[T] {
-	out := &Page[T]{Items: []T{}}
+	out := &Page[T]{Items: []T{}, Next: offset}
 	if p == nil {
 		return out
 	}
@@ -602,8 +605,8 @@ func searchPage[A, T any](p *apiPage[*A], offset int, summary func(*A) *T) *Page
 		}
 	}
 	out.Total = p.Total
-	next := offset + len(p.Items)
-	out.HasMore = next < p.Total && next <= maxSearchOffset
+	out.Next = offset + len(p.Items)
+	out.HasMore = out.Next < p.Total && out.Next <= maxSearchOffset
 	return out
 }
 

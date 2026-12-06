@@ -538,7 +538,10 @@ func TestSearchRoute(t *testing.T) {
 	}
 	decode(t, r, &got)
 	if got.Tracks == nil || len(got.Tracks.Items) != 1 || got.Tracks.Items[0].Name != "Song" || got.Albums != nil || got.Artists != nil {
-		t.Errorf("search %+v, want one track and no other type", got)
+		t.Fatalf("search %+v, want one track and no other type", got)
+	}
+	if !strings.Contains(r.body, `"next":1001`) {
+		t.Errorf("search body %s, want the next offset 1001", r.body)
 	}
 	req := api.seen()[len(api.seen())-1]
 	if q, _ := url.ParseQuery(req.query); q.Get("type") != "track" || q.Get("offset") != "1000" || q.Get("q") != "abba" {
