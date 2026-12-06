@@ -204,33 +204,6 @@ export type SpotifyState = {
   devices: SpotifyDevice[] | null;
 };
 
-/** An album, playlist, artist or Liked Songs the account played from, with its name and cover. */
-export type SpotifyRecentContext = {
-  uri: string;
-  type: 'album' | 'playlist' | 'artist' | 'collection';
-  /** Empty when a playlist lookup was refused. */
-  name: string;
-  coverUrl: string;
-  url: string;
-};
-
-/** What played last from one context; the context is null only for the first entry. */
-export type SpotifyRecentEntry = {
-  track: SpotifyTrack;
-  /** RFC 3339. */
-  playedAt: string;
-  context: SpotifyRecentContext | null;
-};
-
-/**
- * GET /desktop/spotify/recent: entries[0] is what played last, the rest are other recent
- * contexts, newest first. reconnect: the sign-in lacks the scope, and entries is empty.
- */
-export type SpotifyRecent = {
-  unavailable: '' | 'reconnect';
-  entries: SpotifyRecentEntry[];
-};
-
 /** An action of POST /desktop/spotify/player/{action} and its argument. */
 export type SpotifyPlayerAction =
   | { action: 'pause' | 'next' | 'previous' }

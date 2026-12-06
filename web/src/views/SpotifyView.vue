@@ -3,7 +3,6 @@ import { MonitorSpeaker } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted } from 'vue';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyContext from '@/components/spotify/SpotifyContext.vue';
-import SpotifyLastPlayed from '@/components/spotify/SpotifyLastPlayed.vue';
 import SpotifyNowPlaying from '@/components/spotify/SpotifyNowPlaying.vue';
 import { useSpotifyStore } from '@/stores/spotify';
 
@@ -17,8 +16,6 @@ onBeforeUnmount(() => unwatch?.());
 // The page is the context the track plays from, when Spotify reports one the app can show.
 const contextTypes = new Set(['album', 'playlist', 'collection', 'artist']);
 const inContext = computed(() => contextTypes.has(spotify.nowPlaying?.context?.type ?? ''));
-// With nothing playing, the connected account's page is what played last.
-const idle = computed(() => !spotify.nowPlaying?.track && !!spotify.account?.connected);
 </script>
 
 <template>
@@ -30,13 +27,11 @@ const idle = computed(() => !spotify.nowPlaying?.track && !!spotify.account?.con
     <LoadingSpinner v-if="!spotify.state && !spotify.error" />
     <template v-if="spotify.state">
       <SpotifyContext v-if="inContext" />
-      <SpotifyLastPlayed v-else-if="idle" />
       <SpotifyNowPlaying v-else />
       <p v-if="spotify.account?.error" class="text-sm text-red-600 dark:text-red-400">
         {{ spotify.account.error }}
       </p>
-      <!-- What played last has its own line, about where a click plays. -->
-      <p v-if="!idle" class="flex items-center gap-2 text-sm text-zinc-500">
+      <p class="flex items-center gap-2 text-sm text-zinc-500">
         <MonitorSpeaker class="h-4 w-4 shrink-0" aria-hidden="true" />
         <span>
           {{

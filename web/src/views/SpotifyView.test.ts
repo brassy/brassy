@@ -2,7 +2,7 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import type { Component } from 'vue';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import type { SoloistStatus, SpotifyDevice, SpotifyState } from '@/api/types';
 import { useAuthStore } from '@/stores/auth';
@@ -55,8 +55,6 @@ function respond(status: number, body?: unknown) {
 let wrapper: VueWrapper | undefined;
 /** What GET /desktop/spotify/context answers, or undefined for a 404. */
 let contextBody: unknown;
-/** What GET /desktop/spotify/recent answers, or undefined for a 404. */
-let recentBody: unknown;
 
 async function setup(
   current: SpotifyState,
@@ -76,7 +74,6 @@ async function setup(
     if (url.startsWith('/desktop/spotify/context?') && contextBody) {
       return respond(200, contextBody);
     }
-    if (url === '/desktop/spotify/recent' && recentBody) return respond(200, recentBody);
     return respond(404, {});
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -102,7 +99,6 @@ afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
   contextBody = undefined;
-  recentBody = undefined;
   vi.unstubAllGlobals();
   document.head.querySelectorAll('meta[name="musicd-desktop-player"]').forEach((m) => m.remove());
 });
@@ -465,45 +461,14 @@ describe('SpotifyView context', () => {
 });
 
 describe('SpotifyView with nothing playing', () => {
-  const connected = { ...disconnected, configured: true, connected: true };
-  const track = {
-    uri: 'spotify:track:0000000000000000000002',
-    name: 'Square',
-    artists: ['Test Artist'],
-    album: 'Test Album',
-    coverUrl: '',
-    durationMs: 100_000,
-    url: '',
-  };
-
-  beforeEach(() => {
-    recentBody = {
-      unavailable: '',
-      entries: [{ track, playedAt: '2026-12-05T10:00:00Z', context: null }],
-    };
-  });
-
-  it('shows what played last on a connected account', async () => {
-    const { wrapper, fetchMock } = await setup(state({ account: connected }), {}, SpotifyView);
-    expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/desktop/spotify/recent');
-    expect(wrapper.get('[data-testid="spotify-context"]').text()).toContain('Last played');
-    expect(wrapper.get('h2').text()).toBe('Square');
-    expect(wrapper.text()).not.toContain('Nothing playing');
-    // One line points to Devices: the view's own gives way to the last-played one.
-    expect(wrapper.text().split('pick a speaker in Devices')).toHaveLength(2);
-  });
-
-  it('keeps "Nothing playing" for Soloist without an account', async () => {
-    const { wrapper, fetchMock } = await setup(state(), {}, SpotifyView);
+  it('shows "Nothing playing" for the Soloist without an account', async () => {
+    const { wrapper } = await setup(state(), {}, SpotifyView);
     expect(wrapper.text()).toContain('Nothing playing');
-    expect(wrapper.text()).not.toContain('Last played');
-    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/desktop/spotify/recent');
   });
 });
 
 describe('SpotifyView devices link', () => {
   it('sends device changes to the Devices page, with no device list of its own', async () => {
-    recentBody = { unavailable: '', entries: [] };
     const { wrapper } = await setup(
       state({
         account: { ...disconnected, configured: true, connected: true },

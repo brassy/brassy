@@ -311,8 +311,8 @@ type StreamItem struct {
   advances; the list URI shape `spotify:list:<segment>:artist_<id>`, mapped to the artist, was
   seen on a real Soloist, the `previous` entries are to verify). Soloist's snapshot drops its
   queue when the context changes. Liked Songs' owner is the account's name, fetched then if the poller
-  hasn't yet. `GET /desktop/spotify/recent` answers what played last, for the page when nothing
-  plays, also fetched on each request and never by the poller: Spotify's last 50 played tracks
+  hasn't yet. `GET /desktop/spotify/recent` answers what played last (no page of the web UI uses it now),
+  also fetched on each request and never by the poller: Spotify's last 50 played tracks
   (`/me/player/recently-played`), kept as the newest track of each album, playlist, artist or
   Liked Songs played, newest first, up to 9 `entries`, each with its `track`, `playedAt` and
   `context` (`uri`, `type`, `name`, `coverUrl`, `url`). The first entry has `context: null` when
