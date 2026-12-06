@@ -126,6 +126,7 @@ variable, which beats the file.
 - **Manual testing without a WiiM:** `go run ./cmd/fakerenderer -listen 127.0.0.1:49200` runs the
   same fake as a standalone renderer that advances tracks in real time. Point musicd at it with
   `MUSICD_UPNP__RENDERERS=http://127.0.0.1:49200/desc.xml musicd --advertise 127.0.0.1 --music /path/to/music`.
+  `-name` sets the friendly name, `-no-gapless` stops it offering `SetNextAVTransportURI`,
   `-lag 700ms` delays the effect of commands, and `-wiim` mimics quirks seen on a WiiM Pro Plus
   (a placeholder track URI, the full duration as the position while stopped, `STOPPED` while
   seeking, and the previous track's position for a moment after switching tracks).
@@ -136,6 +137,8 @@ variable, which beats the file.
   it. `-http-log` also logs requests to the advertised HTTP port and answers JSON-RPC there with a
   synthetic playing track, `-cli 9090` answers the command line, and `-tcp-log 9000` logs raw data
   sent to other TCP ports.
+  `-name`, `-http-port` and `-advertise` set what discovery replies announce, and `-prepare` sends
+  `aude`, `strm q` and `strm f` before playing; `-h` lists every flag.
   Its logs contain the player's MAC address: don't commit them.
 - **Hardware tests (manual, checklist per release):** run against a real WiiM (musicd is tested on
   a WiiM Pro Plus).

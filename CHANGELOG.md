@@ -493,7 +493,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 - The play/pause button shows a spinner while a player loads, including while playback moves to
   another player, until the player confirms it is playing at the right position.
-
 - `log.level` accepts `trace`, which logs every status report from the players.
 - `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.
 
