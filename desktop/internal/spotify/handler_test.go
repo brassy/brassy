@@ -135,7 +135,7 @@ func TestQueueRoute(t *testing.T) {
 	}
 	var got queueView
 	decode(t, r, &got)
-	want := queueView{Tracks: []Track{{URI: "spotify:track:0000000000000000000001", Name: "Next", Artists: []string{"A"}}}}
+	want := queueView{Tracks: []Track{{URI: "spotify:track:0000000000000000000001", Name: "Next", Artists: []string{"A"}, ArtistURIs: []string{""}}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("queue %+v, want %+v", got, want)
 	}

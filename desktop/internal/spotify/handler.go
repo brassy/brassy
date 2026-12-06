@@ -112,6 +112,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("GET /desktop/spotify/context", s.serveContext)
 	s.mux.HandleFunc("GET /desktop/spotify/search", s.serveSearch)
 	s.mux.HandleFunc("GET /desktop/spotify/artist-albums", s.serveArtistAlbums)
+	s.mux.HandleFunc("GET /desktop/spotify/track", s.serveTrack)
 	s.mu.Lock()
 	s.restartLocked()
 	s.mu.Unlock()
@@ -625,6 +626,33 @@ func (s *Service) serveSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.webAPIError(w, r, err, "Spotify didn't send the search results")
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// serveTrack answers the track ?id= (base62) as the Web API describes it, so that a track the
+// Soloist reports by name gains the URIs of its artists and album. Errors are runWebAPI's, and 400
+// is for a bad id.
+func (s *Service) serveTrack(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	if !base62(id) {
+		http.Error(w, "id must be a Spotify id", http.StatusBadRequest)
+		return
+	}
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
+	defer cancel()
+	api, _, err := s.webAPI()
+	var res *Track
+	if err == nil {
+		res, err = api.Track(ctx, id)
+	}
+	if err != nil {
+		s.webAPIError(w, r, err, "Spotify didn't send the track")
 		return
 	}
 	writeJSON(w, http.StatusOK, res)

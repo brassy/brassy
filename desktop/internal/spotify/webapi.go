@@ -95,12 +95,17 @@ type PlayerDevice struct {
 
 // Track is what plays: a track, or a podcast episode with its show as the artist and album.
 type Track struct {
-	URI        string   `json:"uri"`
-	Name       string   `json:"name"`
-	Artists    []string `json:"artists"`
+	URI     string   `json:"uri"`
+	Name    string   `json:"name"`
+	Artists []string `json:"artists"`
+	// ArtistURIs are the artists' URIs, one per entry of Artists and in its order, empty where
+	// Spotify sent none; nil for an episode.
+	ArtistURIs []string `json:"artistUris"`
 	Album      string   `json:"album"`
-	CoverURL   string   `json:"coverUrl"`
-	DurationMS int64    `json:"durationMs"`
+	// AlbumURI is the album's URI, or empty when the item has none (an episode, a local file).
+	AlbumURI   string `json:"albumUri"`
+	CoverURL   string `json:"coverUrl"`
+	DurationMS int64  `json:"durationMs"`
 	// URL opens the item on open.spotify.com.
 	URL string `json:"url"`
 	// LinkedFrom is the URI an album or playlist lists when Spotify plays another copy of the
@@ -110,10 +115,12 @@ type Track struct {
 
 // AlbumSummary is an album a search or an artist's album list found.
 type AlbumSummary struct {
-	URI      string   `json:"uri"`
-	Name     string   `json:"name"`
-	Artists  []string `json:"artists"`
-	CoverURL string   `json:"coverUrl"`
+	URI     string   `json:"uri"`
+	Name    string   `json:"name"`
+	Artists []string `json:"artists"`
+	// ArtistURIs are the artists' URIs, in the order of Artists.
+	ArtistURIs []string `json:"artistUris"`
+	CoverURL   string   `json:"coverUrl"`
 	// Year is the year of the release date, or empty when Spotify sent none.
 	Year string `json:"year"`
 	// Type is album, single or compilation.
@@ -194,9 +201,11 @@ type apiItem struct {
 	DurationMS   int64             `json:"duration_ms"`
 	ExternalURLs map[string]string `json:"external_urls"`
 	Artists      []struct {
+		URI  string `json:"uri"`
 		Name string `json:"name"`
 	} `json:"artists"`
 	Album *struct {
+		URI    string     `json:"uri"`
 		Name   string     `json:"name"`
 		Images []apiImage `json:"images"`
 	} `json:"album"`
@@ -346,7 +355,7 @@ func (a *webAPI) Album(ctx context.Context, id string) (*PlayingContext, error) 
 			return nil
 		}
 		t := it.track()
-		t.Album, t.CoverURL = out.Name, out.CoverURL
+		t.Album, t.AlbumURI, t.CoverURL = out.Name, out.URI, out.CoverURL
 		return t
 	}
 	out.Tracks = appendTracks(make([]Track, 0, len(al.Tracks.Items)), al.Tracks.Items, track)
@@ -515,10 +524,11 @@ func (it *apiItem) track() *Track {
 	}
 	for _, a := range it.Artists {
 		t.Artists = append(t.Artists, a.Name)
+		t.ArtistURIs = append(t.ArtistURIs, a.URI)
 	}
 	images := it.Images
 	if it.Album != nil {
-		t.Album = it.Album.Name
+		t.Album, t.AlbumURI = it.Album.Name, it.Album.URI
 		images = it.Album.Images
 	}
 	if it.Show != nil {
@@ -584,6 +594,15 @@ func (a *webAPI) ArtistAlbums(ctx context.Context, id string, offset int) (*Page
 	return searchPage(&body, offset, (*apiAlbum).summary), nil
 }
 
+// Track returns the track id as the Web API describes it, with its artists' and album's URIs.
+func (a *webAPI) Track(ctx context.Context, id string) (*Track, error) {
+	var it apiItem
+	if _, err := a.do(ctx, http.MethodGet, "/tracks/"+url.PathEscape(id), nil, nil, &it); err != nil {
+		return nil, err
+	}
+	return it.track(), nil
+}
+
 // searchPage maps a page's items, skipping null ones and those summary gives nothing for. A type
 // Spotify left out of its answer is an empty page.
 func searchPage[A, T any](p *apiPage[*A], offset int, summary func(*A) *T) *Page[T] {
@@ -613,13 +632,14 @@ type apiAlbum struct {
 	ExternalURLs map[string]string `json:"external_urls"`
 	Images       []apiImage        `json:"images"`
 	Artists      []struct {
+		URI  string `json:"uri"`
 		Name string `json:"name"`
 	} `json:"artists"`
 }
 
 func (al *apiAlbum) summary() *AlbumSummary {
 	out := &AlbumSummary{
-		URI: al.URI, Name: al.Name, Artists: []string{}, CoverURL: widest(al.Images),
+		URI: al.URI, Name: al.Name, Artists: []string{}, ArtistURIs: []string{}, CoverURL: widest(al.Images),
 		Type: al.AlbumType, URL: openURL(al.ExternalURLs["spotify"]),
 	}
 	// The release date is YYYY, YYYY-MM or YYYY-MM-DD.
@@ -628,6 +648,7 @@ func (al *apiAlbum) summary() *AlbumSummary {
 	}
 	for _, ar := range al.Artists {
 		out.Artists = append(out.Artists, ar.Name)
+		out.ArtistURIs = append(out.ArtistURIs, ar.URI)
 	}
 	return out
 }

@@ -306,7 +306,7 @@ type StreamItem struct {
   skips included. `GET /desktop/spotify/artist-albums?id=&offset=` answers a page of up to 10
   albums and singles of that artist (`id` base62, else 400; `offset` as for the search), fetched
   on each request with no market, since Spotify takes the account's country from the token there
-  (to verify with a Development Mode token). `GET /desktop/spotify/context?uri=` answers the album,
+  (to verify with a Development Mode token). `GET /desktop/spotify/track?id=` answers one track (`id` base62, else 400) with the URIs of its artists and album, fetched on each request: the Soloist reports a track by names only, and the web UI asks once per Soloist track so that the names link. `GET /desktop/spotify/context?uri=` answers the album,
   playlist, artist or Liked Songs (`spotify:user:<id>:collection`; the form Spotify sends is to
   verify) a playback plays from, also fetched on each request and never by the poller: its name,
   owner, cover, link, the track count Spotify reports and its first 500 tracks in order, at most

@@ -126,7 +126,7 @@ func TestPlayerIsNormalised(t *testing.T) {
 		Device:  &PlayerDevice{ID: "dev-1", Name: "Kitchen", Type: "Speaker", Volume: &vol},
 		Playing: true, PositionMS: 1234, Shuffle: true, Repeat: "context",
 		Track: &Track{
-			URI: "spotify:track:t1", Name: "Song", Artists: []string{"A", "B"}, Album: "Album",
+			URI: "spotify:track:t1", Name: "Song", Artists: []string{"A", "B"}, ArtistURIs: []string{"", ""}, Album: "Album",
 			CoverURL: "https://i.scdn.co/image/big", DurationMS: 200000, URL: "https://open.spotify.com/track/t1",
 		},
 	}
@@ -187,7 +187,7 @@ func TestQueueDecodesTracksAndEpisodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Track{
-		{URI: "spotify:track:0000000000000000000001", Name: "Next", Artists: []string{"A"}, Album: "Album",
+		{URI: "spotify:track:0000000000000000000001", Name: "Next", Artists: []string{"A"}, ArtistURIs: []string{""}, Album: "Album",
 			CoverURL: "https://i.scdn.co/image/big", DurationMS: 200000, URL: "https://open.spotify.com/track/0000000000000000000001"},
 		{URI: "spotify:episode:0000000000000000000002", Name: "Episode", Artists: []string{"Show"}, Album: "Show",
 			CoverURL: "https://i.scdn.co/image/ep", DurationMS: 60000},
@@ -656,7 +656,8 @@ func TestPlaylistReadsItems(t *testing.T) {
 			answer(http.StatusOK, `{"items": [
 				{"item": {"uri": "spotify:track:0000000000000000000003", "name": "Song", "duration_ms": 200000,
 					"linked_from": {"uri": "spotify:track:0000000000000000000005"},
-					"artists": [{"name": "A"}], "album": {"name": "Album", "images": [{"url": "https://i.scdn.co/image/big"}]}}},
+					"artists": [{"uri": "spotify:artist:0000000000000000000006", "name": "A"}],
+					"album": {"uri": "spotify:album:0000000000000000000007", "name": "Album", "images": [{"url": "https://i.scdn.co/image/big"}]}}},
 				{"item": null},
 				{"item": {"uri": "spotify:episode:0000000000000000000004", "name": "Episode", "duration_ms": 60000,
 					"show": {"name": "Show"}, "images": [{"url": "https://i.scdn.co/image/ep"}]}}
@@ -675,6 +676,7 @@ func TestPlaylistReadsItems(t *testing.T) {
 		CoverURL: "https://i.scdn.co/image/mosaic", URL: "https://open.spotify.com/playlist/0000000000000000000002", Total: 3,
 		Tracks: []Track{
 			{URI: "spotify:track:0000000000000000000003", Name: "Song", Artists: []string{"A"}, Album: "Album",
+				ArtistURIs: []string{"spotify:artist:0000000000000000000006"}, AlbumURI: "spotify:album:0000000000000000000007",
 				CoverURL: "https://i.scdn.co/image/big", DurationMS: 200000, LinkedFrom: "spotify:track:0000000000000000000005"},
 			{URI: "spotify:episode:0000000000000000000004", Name: "Episode", Artists: []string{"Show"}, Album: "Show",
 				CoverURL: "https://i.scdn.co/image/ep", DurationMS: 60000},
@@ -911,5 +913,26 @@ func TestArtistAlbumsRateLimit(t *testing.T) {
 	var rl *RateLimitError
 	if _, err := mustAPI(t, s).ArtistAlbums(context.Background(), "0000000000000000000005", 0); !errors.As(err, &rl) || rl.RetryAfter != 3*time.Second {
 		t.Errorf("artist albums: %v, want a RateLimitError of 3s", err)
+	}
+}
+
+func TestTrackCarriesArtistAndAlbumURIs(t *testing.T) {
+	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/tracks/0000000000000000000001" {
+			answer(http.StatusNotFound, "")(w, r)
+			return
+		}
+		answer(http.StatusOK, `{"uri": "spotify:track:0000000000000000000001", "name": "Song", "duration_ms": 1000,
+			"artists": [{"name": "Nameless"}, {"uri": "spotify:artist:0000000000000000000002", "name": "A"}],
+			"album": {"uri": "spotify:album:0000000000000000000003", "name": "Album"}}`)(w, r)
+	})
+	s, _, _ := newConnectedService(t, validToken(), api)
+	got, err := mustAPI(t, s).Track(context.Background(), "0000000000000000000001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.ArtistURIs, []string{"", "spotify:artist:0000000000000000000002"}) ||
+		got.AlbumURI != "spotify:album:0000000000000000000003" || got.Album != "Album" {
+		t.Errorf("track %+v, want its artist URIs aligned with the names, and the album URI", got)
 	}
 }
