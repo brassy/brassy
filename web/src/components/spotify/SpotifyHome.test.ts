@@ -1,6 +1,6 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import { createPinia, setActivePinia } from 'pinia';
+import { createPinia, getActivePinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import type {
   SpotifyAlbumSummary,
@@ -371,5 +371,24 @@ describe('SpotifyHome', () => {
     await flushPromises();
     expect(urls()).toContain('/desktop/spotify/saved-albums?offset=20');
     expect(cards(wrapper, 'albums')).toHaveLength(2);
+  });
+
+  it('fetches what played last again when the home returns', async () => {
+    const a = answers();
+    const { wrapper: first, urls, queryClient } = await setup(a);
+    const recentCalls = () => urls().filter((u) => u === '/desktop/spotify/recent').length;
+    const playlistCalls = () =>
+      urls().filter((u) => String(u).startsWith('/desktop/spotify/playlists')).length;
+    expect(recentCalls()).toBe(1);
+    first.unmount();
+    a.recent = { unavailable: '', entries: [entry(2)] };
+    const again = mount(SpotifyHome, {
+      global: { plugins: [getActivePinia()!, [VueQueryPlugin, { queryClient }]] },
+    });
+    wrapper = again;
+    await flushPromises();
+    expect(recentCalls()).toBe(2);
+    expect(playlistCalls()).toBe(1);
+    expect(again.text()).toContain('Recent 2');
   });
 });

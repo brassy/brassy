@@ -28,6 +28,8 @@ const recent = useQuery({
   queryFn: () => api.spotifyRecent(),
   enabled: connected,
   staleTime,
+  // What played last changes while the home is away, and nothing else tells it.
+  refetchOnMount: 'always',
 });
 const playlists = useInfiniteQuery({
   queryKey: ['spotify-playlists'],
