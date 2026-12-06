@@ -124,6 +124,9 @@ async function setup(
       if ('status' in r) return Promise.resolve(new Response(r.text, { status: r.status }));
       return respond(200, r);
     }
+    if (url.startsWith('/desktop/spotify/artist-albums?')) {
+      return respond(200, { items: range(1, 3).map(album), total: 3, hasMore: false, next: 3 });
+    }
     return respond(404);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -401,16 +404,46 @@ describe('SpotifySearch', () => {
     const row = wrapper.get('[data-testid="spotify-search-track"]');
     await row.get('[data-testid="spotify-artist-link"]').trigger('click');
     await settle();
-    expect(wrapper.get('[data-testid="spotify-browse"]').attributes('aria-label')).toBe(
+    expect(wrapper.get('[data-testid="spotify-detail"]').attributes('aria-label')).toBe(
       'Test Artist',
     );
-    await wrapper.get('[data-testid="spotify-browse-back"]').trigger('click');
+    await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
     await row.get('[data-testid="spotify-album-link"]').trigger('click');
     await settle();
-    expect(wrapper.get('[data-testid="spotify-browse"]').attributes('aria-label')).toBe(
+    expect(wrapper.get('[data-testid="spotify-detail"]').attributes('aria-label')).toBe(
       'Test Album',
     );
     expect(posts()).toEqual([]);
+  });
+
+  it('opens an album from an artist, and Back steps back one view at a time', async () => {
+    const { wrapper } = await setup();
+    await type(wrapper, 'sine');
+    await settle();
+    await wrapper.get('[data-testid="spotify-search-artist"]').trigger('click');
+    await settle();
+    await wrapper.findAll('[data-testid="spotify-detail-album"]')[2]!.trigger('click');
+    await settle();
+    expect(wrapper.get('[data-testid="spotify-detail"]').attributes('aria-label')).toBe('Album 3');
+
+    await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
+    expect(wrapper.get('[data-testid="spotify-detail"]').attributes('aria-label')).toBe('Artist 1');
+    await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
+    expect(wrapper.find('[data-testid="spotify-detail"]').exists()).toBe(false);
+    expect(names(wrapper, 'spotify-search-album')).toHaveLength(2);
+  });
+
+  it('returns from Back to the results with the term kept, without searching again', async () => {
+    const { wrapper, searches } = await setup();
+    await type(wrapper, 'sine');
+    await settle();
+    await wrapper.get('[data-testid="spotify-search-album"]').trigger('click');
+    await settle();
+    await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
+    await settle();
+    expect((wrapper.get('input').element as HTMLInputElement).value).toBe('sine');
+    expect(names(wrapper, 'spotify-search-track')).toHaveLength(10);
+    expect(searches()).toHaveLength(1);
   });
 
   describe('recent searches', () => {
@@ -466,7 +499,7 @@ describe('SpotifySearch', () => {
       await row.get('[data-testid="spotify-artist-link"]').trigger('click');
       expect(recent()).toEqual(['sine']);
       useRecentSearches().clear();
-      await wrapper.get('[data-testid="spotify-browse-back"]').trigger('click');
+      await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
       await row.get('[data-testid="spotify-album-link"]').trigger('click');
       expect(recent()).toEqual(['sine']);
     });
