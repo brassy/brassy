@@ -11,7 +11,7 @@ import type {
 } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
-import SpotifyBrowse from '@/components/spotify/SpotifyBrowse.vue';
+import SpotifyContext from '@/components/spotify/SpotifyContext.vue';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { formatDuration } from '@/lib/format';
 import { findPlaying } from '@/lib/spotifyTrack';
@@ -280,7 +280,7 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
         v-if="open && current"
         type="button"
         class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-1.5 text-sm whitespace-nowrap hover:bg-zinc-500/10 dark:border-zinc-700"
-        data-testid="spotify-browse-back"
+        data-testid="spotify-context-back"
         @click="onBack"
       >
         <ArrowLeft class="h-4 w-4" aria-hidden="true" /> Back
@@ -363,7 +363,7 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
       </div>
     </div>
 
-    <SpotifyBrowse v-if="open && current" :key="current.uri" class="mt-6" :target="current" />
+    <SpotifyContext v-if="open && current" :key="current.uri" class="mt-6" :target="current" />
     <div v-else-if="open && term" class="mt-6 space-y-8">
       <LoadingSpinner v-if="pending" />
       <p v-else-if="failure" class="text-sm text-red-500" role="alert">{{ failure }}</p>
