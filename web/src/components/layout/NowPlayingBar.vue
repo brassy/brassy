@@ -22,7 +22,7 @@ import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 import { useHeld } from '@/composables/useHeld';
 import { useNowPlayingSource } from '@/composables/useNowPlayingSource';
-import { useSpotifySearch } from '@/composables/useSpotifySearch';
+import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { formatDuration } from '@/lib/format';
 
 // musicd's selected player, or Spotify while it is what most recently started playing.
@@ -70,9 +70,9 @@ const position = useHeld(
 const shownPos = computed(() => preview.value ?? position.value.value);
 
 // Spotify's track opens what it plays from, in place of a search on the Spotify page.
-const search = useSpotifySearch();
+const browse = useSpotifyBrowse();
 function openPlayer() {
-  if (m.value.kind === 'spotify') search.close();
+  if (m.value.kind === 'spotify') browse.openPlaying();
 }
 
 // A value held for one source must not show on the other.

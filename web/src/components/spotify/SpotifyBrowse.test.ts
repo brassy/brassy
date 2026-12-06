@@ -11,6 +11,7 @@ import type {
   SpotifyState,
   SpotifyTrack,
 } from '@/api/types';
+import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useSpotifyStore } from '@/stores/spotify';
 import SpotifySearch from './SpotifySearch.vue';
@@ -113,6 +114,8 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
+  useSpotifySearch().reset();
+  useSpotifyBrowse().reset();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });

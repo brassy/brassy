@@ -141,11 +141,9 @@ watch(term, (t) => {
   clear();
   if (!t) search.close();
 });
-onBeforeUnmount(() => {
-  clearTimeout(timer);
-  clear();
-  search.reset();
-});
+// The term, the opened pages and what shows stay when the page unmounts, so a return to the tab
+// finds them.
+onBeforeUnmount(() => clearTimeout(timer));
 
 function onFocus() {
   if (term.value || current.value) search.show();

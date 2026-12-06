@@ -9,6 +9,8 @@ import type {
   SpotifyState,
   SpotifyTrack,
 } from '@/api/types';
+import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
@@ -97,6 +99,8 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
+  useSpotifySearch().reset();
+  useSpotifyBrowse().reset();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });

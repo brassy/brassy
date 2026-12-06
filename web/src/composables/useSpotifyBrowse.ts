@@ -1,4 +1,4 @@
-import { computed, inject, ref } from 'vue';
+import { computed, inject, readonly, ref } from 'vue';
 import { routerKey } from 'vue-router';
 import type {
   SpotifyAlbumSummary,
@@ -11,6 +11,9 @@ import { useSpotifySearch } from '@/composables/useSpotifySearch';
 // The albums and artists opened on the Spotify page, the last shown; Back pops one. Shared so that
 // a name in a search result, the queue or the now-playing track opens the same page.
 const opened = ref<SpotifyBrowseTarget[]>([]);
+// Whether the player bar opened what plays: only then does the page show it, otherwise it shows the
+// home, as Spotify keeps reporting the last track and context after a pause.
+const showPlaying = ref(false);
 
 export function useSpotifyBrowse() {
   const current = computed(() => opened.value.at(-1));
@@ -28,6 +31,17 @@ export function useSpotifyBrowse() {
     open,
     back: () => opened.value.pop(),
     clear: () => (opened.value = []),
+    showPlaying: readonly(showPlaying),
+    /** The player bar's track: closes the search and shows what plays. */
+    openPlaying: () => {
+      search.close();
+      showPlaying.value = true;
+    },
+    /** Nothing opened, and what plays is not shown until the player bar is clicked again. */
+    reset: () => {
+      opened.value = [];
+      showPlaying.value = false;
+    },
     openAlbum: (a: SpotifyAlbumSummary) =>
       open({
         type: 'album',

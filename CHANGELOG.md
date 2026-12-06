@@ -51,8 +51,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - The desktop app answers what played last on Spotify at `GET /desktop/spotify/recent`: the last
   track and the last track of up to 8 other albums, playlists, artists or Liked Songs.
 - In the desktop app, the Spotify page shows your recently played, playlists, saved albums and top
-  artists when nothing plays. Click one to open it, or hover and press Play. Reconnect Spotify to
-  allow reading what played and your top artists.
+  artists. Click one to open it, or hover and press Play. What plays shows after a click on the
+  player bar's Spotify track. Reconnect Spotify to allow reading what played and your top artists.
 - In the desktop app, the Devices page lists your Spotify Connect devices, such as the WiiM, below
   musicd's players, and moves Spotify's playback between them. The Soloist's state shows on its
   device row. With nothing playing on Spotify, it and the output picker mark the device Spotify

@@ -20,15 +20,15 @@ onBeforeUnmount(() => unwatch?.());
 // The page is the context the track plays from, when Spotify reports one the app can show.
 const contextTypes = new Set(['album', 'playlist', 'collection', 'artist']);
 const inContext = computed(() => contextTypes.has(spotify.nowPlaying?.context?.type ?? ''));
+// The home shows unless the player bar opened what plays: Spotify keeps reporting the last track
+// and context after a pause, so what plays is not a reason to show it.
+const search = useSpotifySearch();
+const home = computed(() => !!spotify.account?.connected && !browse.showPlaying.value);
 // Search results or an opened album show in its place; the player bar shows what plays. Without
 // an account there is no search, so a name opened from the player bar can't hide it.
-const search = useSpotifySearch();
 const searching = computed(() => search.open.value && !!spotify.account?.connected);
 const browse = useSpotifyBrowse();
-onBeforeUnmount(() => {
-  search.reset();
-  browse.clear();
-});
+onBeforeUnmount(() => {});
 </script>
 
 <template>
@@ -41,8 +41,8 @@ onBeforeUnmount(() => {
     <template v-if="spotify.state">
       <SpotifySearch v-if="spotify.account?.connected" />
       <template v-if="!searching">
-        <SpotifyContext v-if="inContext" />
-        <SpotifyHome v-else-if="!spotify.nowPlaying?.track && spotify.account?.connected" />
+        <SpotifyHome v-if="home" />
+        <SpotifyContext v-else-if="inContext" />
         <SpotifyNowPlaying v-else />
       </template>
       <p v-if="spotify.account?.error" class="text-sm text-red-600 dark:text-red-400">
