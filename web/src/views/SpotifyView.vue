@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted } from 'vue';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyContext from '@/components/spotify/SpotifyContext.vue';
 import SpotifyNowPlaying from '@/components/spotify/SpotifyNowPlaying.vue';
+import SpotifySearch from '@/components/spotify/SpotifySearch.vue';
 import { useSpotifyStore } from '@/stores/spotify';
 
 // What plays on Spotify. Its devices, the Soloist among them, are outputs: they're on the Devices
@@ -26,6 +27,7 @@ const inContext = computed(() => contextTypes.has(spotify.nowPlaying?.context?.t
     </p>
     <LoadingSpinner v-if="!spotify.state && !spotify.error" />
     <template v-if="spotify.state">
+      <SpotifySearch v-if="spotify.account?.connected" />
       <SpotifyContext v-if="inContext" />
       <SpotifyNowPlaying v-else />
       <p v-if="spotify.account?.error" class="text-sm text-red-600 dark:text-red-400">

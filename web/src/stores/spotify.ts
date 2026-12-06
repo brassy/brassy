@@ -493,21 +493,26 @@ export const useSpotifyStore = defineStore('spotify', () => {
       await api.spotifySoloist({ command: 'set_repeat_track', enabled: false });
       await api.spotifySoloist({ command: 'set_repeat_context', enabled: mode === 'context' });
     });
+  /** The device a play goes to: deviceId, else the start device with no account playback. */
+  const playOn = (deviceId?: string) => {
+    const on = deviceId || (accountIdle.value ? startDevice.value?.id : '');
+    return on ? { deviceId: on } : {};
+  };
   /**
    * Plays a track of an album or playlist there, through the account on whatever device plays,
    * the Soloist included, since it is one of the account's Connect devices. With deviceId it
    * plays there; with no account playback, on the start device.
    */
   const playInContext = (contextUri: string, trackUri: string, deviceId?: string) =>
-    send(() => {
-      const on = deviceId || (accountIdle.value ? startDevice.value?.id : '');
-      return api.spotifyPlayer({
-        action: 'play',
-        contextUri,
-        offsetUri: trackUri,
-        ...(on ? { deviceId: on } : {}),
-      });
-    });
+    send(() =>
+      api.spotifyPlayer({ action: 'play', contextUri, offsetUri: trackUri, ...playOn(deviceId) }),
+    );
+  /** Plays a track alone, with no context, on the device playInContext would pick. */
+  const playTrack = (trackUri: string, deviceId?: string) =>
+    send(() => api.spotifyPlayer({ action: 'play', trackUri, ...playOn(deviceId) }));
+  /** Plays an album, playlist or artist from its start, on the device playInContext would pick. */
+  const playContext = (contextUri: string, deviceId?: string) =>
+    send(() => api.spotifyPlayer({ action: 'play', contextUri, ...playOn(deviceId) }));
   /**
    * Moves the account's playback to a device, playing there with play; without, Spotify keeps
    * its state, which in practice pauses a moved playback. The page shows it there at once, until
@@ -561,6 +566,8 @@ export const useSpotifyStore = defineStore('spotify', () => {
     setShuffle,
     setRepeat,
     playInContext,
+    playTrack,
+    playContext,
     transfer,
   };
 });

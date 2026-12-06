@@ -467,6 +467,22 @@ describe('SpotifyView with nothing playing', () => {
   });
 });
 
+describe('SpotifyView search', () => {
+  it('offers a Spotify search with a connected account', async () => {
+    const { wrapper } = await setup(
+      state({ account: { ...disconnected, configured: true, connected: true } }),
+      {},
+      SpotifyView,
+    );
+    expect(wrapper.find('[data-testid="spotify-search"] input[type="search"]').exists()).toBe(true);
+  });
+
+  it('offers none without an account', async () => {
+    const { wrapper } = await setup(state(), {}, SpotifyView);
+    expect(wrapper.find('[data-testid="spotify-search"]').exists()).toBe(false);
+  });
+});
+
 describe('SpotifyView devices link', () => {
   it('sends device changes to the Devices page, with no device list of its own', async () => {
     const { wrapper } = await setup(

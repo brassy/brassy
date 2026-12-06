@@ -28,6 +28,8 @@ import type {
   SoloistCommand,
   SpotifyPlayerAction,
   SpotifyQueue,
+  SpotifySearchResult,
+  SpotifySearchType,
   SpotifySettings,
   SpotifySettingsUpdate,
   SpotifyState,
@@ -254,6 +256,14 @@ export const api = {
   spotifyQueue: () => desktopRequest<SpotifyQueue>('GET', '/queue'),
   spotifyContext: (uri: string) =>
     desktopRequest<SpotifyContext>('GET', `/context?uri=${enc(uri)}`),
+  /** Searches Spotify: types defaults to all three, offset to 0. */
+  spotifySearch: (q: string, types?: SpotifySearchType[], offset?: number) =>
+    desktopRequest<SpotifySearchResult>(
+      'GET',
+      `/search?q=${enc(q)}` +
+        (types?.length ? `&type=${types.join(',')}` : '') +
+        (offset ? `&offset=${offset}` : ''),
+    ),
   spotifyTransfer: (deviceId: string, play: boolean) =>
     desktopRequest<void>('POST', '/transfer', { deviceId, play }),
   spotifySoloist: (cmd: SoloistCommand) => desktopRequest<void>('POST', '/soloist', cmd),

@@ -38,6 +38,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - In the desktop app, the Spotify page lists an artist's popular tracks while Soloist plays them,
   from the tracks Soloist reports as played and queued (to verify); Spotify gives apps no such
   list. The rows only show; they don't play.
+- Search Spotify for songs, albums and artists on the Spotify page of the desktop app; a song
+  plays on the picked output.
 - In the desktop app, the Devices page lists your Spotify Connect devices, such as the WiiM, below
   musicd's players, and moves Spotify's playback between them. The Soloist's state shows on its
   device row. With nothing playing on Spotify, it and the output picker mark the device Spotify

@@ -180,6 +180,12 @@ opened the page are missing. Played from another device, an artist shows only th
 
 When nothing plays on your account and Soloist holds no track, the page shows "Nothing playing".
 
+With a connected account, the box at the top of the Spotify page searches Spotify. It shows up
+to 10 songs, albums and artists, and **Show more** under a section adds more of them. Click a song,
+or press Enter on it, to play it on its own: where your account plays, or, with nothing playing,
+on the device marked "Starts here". With no device to start on, or while your account plays on a
+device that takes no commands from other apps, songs are only shown.
+
 Spotify's devices are outputs, like musicd's players: the **Devices** page lists them under
 **Spotify Connect**, below musicd's **Players**, and so does the output picker. **Use** on a
 Spotify device moves the playback there, playing or paused as it was, and shows Spotify in the
