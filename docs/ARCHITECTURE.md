@@ -299,9 +299,9 @@ type StreamItem struct {
   /desktop/spotify/queue` answers what is queued after the playing track, fetched from Spotify on
   each request and never by the poller. `GET /desktop/spotify/search?q=&type=&offset=` answers a
   page of up to 10 tracks, albums and artists matching `q` (`type` is a comma list of `track`,
-  `album` and `artist`, all three by default; `offset` 0 to 1000), fetched the same way for the
-  account's market (`from_token`); an empty or over-long (200 bytes) `q`, another type or a bad
-  offset answer 400. Each page has `items`, `total`, `hasMore` and `next`, the offset its
+  `album` and `artist`, all three by default; `offset` 0 to 1000), fetched on each request with no
+  market (`from_token` drew an empty 403 from `/search`; to verify it was the cause); an empty or
+  over-long (200 bytes) `q`, another type or a bad offset answer 400. Each page has `items`, `total`, `hasMore` and `next`, the offset its
   following page starts at: the page's offset plus the items Spotify sent, the null ones the app
   skips included. `GET /desktop/spotify/artist-albums?id=&offset=` answers a page of up to 10
   albums and singles of that artist (`id` base62, else 400; `offset` as for the search), fetched

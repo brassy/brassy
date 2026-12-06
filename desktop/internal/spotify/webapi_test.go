@@ -785,8 +785,8 @@ func TestSearchAsksForTenOfEachTypeAndMapsThem(t *testing.T) {
 	req := api.seen()[len(api.seen())-1]
 	q, _ := url.ParseQuery(req.query)
 	if req.path != "/v1/search" || q.Get("q") != "a b" || q.Get("type") != "track,album,artist" ||
-		q.Get("limit") != "10" || q.Get("offset") != "10" || q.Get("market") != "from_token" {
-		t.Errorf("request %s?%s", req.path, req.query)
+		q.Get("limit") != "10" || q.Get("offset") != "10" || q.Has("market") {
+		t.Errorf("request %s?%s, want the search from 10 with no market", req.path, req.query)
 	}
 	if got.Tracks == nil || len(got.Tracks.Items) != 1 || got.Tracks.Total != 25 || !got.Tracks.HasMore ||
 		got.Tracks.Next != 12 {

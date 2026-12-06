@@ -548,11 +548,8 @@ const searchLimit = 10
 // Search looks q up among the types (track, album, artist), searchLimit items of each from
 // offset. Items Spotify sends as null are skipped.
 func (a *webAPI) Search(ctx context.Context, q string, types []string, offset int) (*SearchResult, error) {
-	query := marketQuery()
-	query.Set("q", q)
-	query.Set("type", strings.Join(types, ","))
-	query.Set("limit", strconv.Itoa(searchLimit))
-	query.Set("offset", strconv.Itoa(offset))
+	query := url.Values{"q": {q}, "type": {strings.Join(types, ",")}, "limit": {strconv.Itoa(searchLimit)},
+		"offset": {strconv.Itoa(offset)}}
 	var body struct {
 		Tracks  *apiPage[*apiItem]   `json:"tracks"`
 		Albums  *apiPage[*apiAlbum]  `json:"albums"`
@@ -844,6 +841,10 @@ func apiError(method, path string, resp *http.Response) error {
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, maxAnswer)).Decode(&body)
 	reason := body.Error.Reason
+	if resp.StatusCode == http.StatusForbidden {
+		log.Warn().Str("method", method).Str("path", path).Str("reason", reason).
+			Str("message", body.Error.Message).Msg("spotify: Web API refused the request")
+	}
 	switch {
 	case resp.StatusCode == http.StatusForbidden && (reason == "" || reason == "PREMIUM_REQUIRED"):
 		return ErrForbidden
