@@ -19,7 +19,9 @@ export type SpotifyNowPlaying = {
     uri: string;
     name: string;
     artists: string[];
+    artistUris?: string[] | null;
     album: string;
+    albumUri?: string;
     coverUrl: string;
     durationMs: number;
     /** The item on open.spotify.com, or '' when the URI names none. */
@@ -258,7 +260,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
     { immediate: true },
   );
 
-  const nowPlaying = computed<SpotifyNowPlaying | null>(() => {
+  const playing = computed<SpotifyNowPlaying | null>(() => {
     const s = state.value;
     if (!s) return null;
     if (!followSoloist.value) {
@@ -302,6 +304,39 @@ export const useSpotifyStore = defineStore('spotify', () => {
       np.positionMs = known.positionMs;
     }
     return np;
+  });
+
+  // The Soloist reports a track by names only, so the URIs of its artists and album, which make
+  // the names links, are asked of Spotify once per track.
+  const trackLinks = shallowRef<Record<string, { artistUris: string[]; albumUri: string }>>({});
+  const linksAsked = new Set<string>();
+  watchRef(
+    // The account connecting while the track plays asks again.
+    () => [playing.value?.track?.uri, state.value?.account.connected] as const,
+    ([uri]) => {
+      const t = playing.value?.track;
+      if (!uri || !t || playing.value?.source !== 'soloist') return;
+      if (t.albumUri || t.artistUris?.length) return;
+      if (!uri.startsWith('spotify:track:') || linksAsked.has(uri)) return;
+      if (!state.value?.account.connected) return;
+      linksAsked.add(uri);
+      api
+        .spotifyTrack(uri.slice('spotify:track:'.length))
+        .then((r) => {
+          trackLinks.value = {
+            ...trackLinks.value,
+            [uri]: { artistUris: r.artistUris ?? [], albumUri: r.albumUri ?? '' },
+          };
+        })
+        .catch(() => linksAsked.delete(uri));
+    },
+    { immediate: true },
+  );
+
+  const nowPlaying = computed<SpotifyNowPlaying | null>(() => {
+    const np = playing.value;
+    const l = np?.track && trackLinks.value[np.track.uri];
+    return np && l ? { ...np, track: { ...np.track!, ...l } } : np;
   });
 
   /** The Soloist's queued tracks, when the page follows it; the account's come from the app's API. */

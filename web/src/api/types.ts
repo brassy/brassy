@@ -138,7 +138,11 @@ export type SpotifyTrack = {
   uri: string;
   name: string;
   artists: string[] | null;
+  /** The artists' URIs, in the order of artists; absent for an episode. */
+  artistUris?: string[] | null;
   album: string;
+  /** The album's URI; empty when the item has no album. */
+  albumUri?: string;
   coverUrl: string;
   durationMs: number;
   url: string;
@@ -151,6 +155,7 @@ export type SpotifyAlbumSummary = {
   uri: string;
   name: string;
   artists: string[] | null;
+  artistUris?: string[] | null;
   coverUrl: string;
   year: string;
   type: 'album' | 'single' | 'compilation';
@@ -181,6 +186,7 @@ export type SpotifyBrowseTarget = {
   coverUrl: string;
   /** An album's artists, for its header. */
   artists?: string[];
+  artistUris?: string[];
 };
 
 /** A result type of GET /desktop/spotify/search. */

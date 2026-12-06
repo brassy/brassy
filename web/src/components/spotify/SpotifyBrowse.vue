@@ -9,13 +9,16 @@ import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import { formatDuration } from '@/lib/format';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
+import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useToastsStore } from '@/stores/toasts';
+import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 
 // An album's tracks or an artist's albums, opened from a Spotify search result. An album's row
 // plays inside the album; Play starts the album or the artist from its start. Spotify lists no
 // tracks of an artist, so an artist shows its albums.
 const props = defineProps<{ target: SpotifyBrowseTarget }>();
-const emit = defineEmits<{ back: []; open: [target: SpotifyBrowseTarget] }>();
+const emit = defineEmits<{ back: [] }>();
+const { openAlbum } = useSpotifyBrowse();
 
 const spotify = useSpotifyStore();
 const toasts = useToastsStore();
@@ -79,16 +82,6 @@ function playContext(uri: string) {
 }
 const playAll = () => playContext(props.target.uri);
 
-function openAlbum(a: SpotifyAlbumSummary) {
-  emit('open', {
-    type: 'album',
-    uri: a.uri,
-    name: a.name,
-    coverUrl: a.coverUrl,
-    artists: a.artists ?? [],
-  });
-}
-
 async function showMore() {
   const r = await albums.fetchNextPage();
   if (r.isError) fail(r.error);
@@ -126,7 +119,7 @@ const albumSubtitle = (a: SpotifyAlbumSummary) =>
         </p>
         <h2 class="truncate text-xl font-bold" :title="target.name">{{ target.name }}</h2>
         <p v-if="target.artists?.length" class="truncate text-sm text-zinc-500">
-          {{ target.artists.join(', ') }}
+          <SpotifyArtists :names="target.artists" :uris="target.artistUris" />
         </p>
         <button
           v-if="playable"
@@ -165,7 +158,9 @@ const albumSubtitle = (a: SpotifyAlbumSummary) =>
             }}</span>
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm">{{ t.name }}</p>
-              <p class="truncate text-xs text-zinc-500">{{ t.artists.join(', ') }}</p>
+              <p class="truncate text-xs text-zinc-500">
+                <SpotifyArtists :names="t.artists" :uris="t.artistUris" />
+              </p>
             </div>
             <span class="text-sm text-zinc-500 tabular-nums">{{
               formatDuration(t.durationMs)

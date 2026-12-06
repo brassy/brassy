@@ -22,7 +22,9 @@ function track(n: number): SpotifyTrack {
     uri: `spotify:track:${id(n)}`,
     name: `Sine ${n}`,
     artists: ['Test Artist'],
+    artistUris: [`spotify:artist:${id(90)}`],
     album: 'Test Album',
+    albumUri: `spotify:album:${id(91)}`,
     coverUrl: '',
     durationMs: 180_000,
     url: '',
@@ -275,6 +277,9 @@ describe('SpotifySearch', () => {
     const pauses = () =>
       fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/sessions/dev-1/pause'));
     expect(pauses()).toHaveLength(1);
+    await wrapper.get('[data-testid="spotify-album-play"]').trigger('click');
+    await flushPromises();
+    expect(pauses()).toHaveLength(2);
   });
 
   it('plays nothing with no device to start on', async () => {
@@ -329,5 +334,24 @@ describe('SpotifySearch', () => {
       "Spotify didn't send the search results",
     ]);
     expect(wrapper.get('button.more').attributes('disabled')).toBeUndefined();
+  });
+
+  it("opens a song's artist or album from its name without playing the song", async () => {
+    const { wrapper, posts } = await setup();
+    await type(wrapper, 'sine');
+    await settle();
+    const row = wrapper.get('[data-testid="spotify-search-track"]');
+    await row.get('[data-testid="spotify-artist-link"]').trigger('click');
+    await settle();
+    expect(wrapper.get('[data-testid="spotify-browse"]').attributes('aria-label')).toBe(
+      'Test Artist',
+    );
+    await wrapper.get('[data-testid="spotify-browse-back"]').trigger('click');
+    await row.get('[data-testid="spotify-album-link"]').trigger('click');
+    await settle();
+    expect(wrapper.get('[data-testid="spotify-browse"]').attributes('aria-label')).toBe(
+      'Test Album',
+    );
+    expect(posts()).toEqual([]);
   });
 });

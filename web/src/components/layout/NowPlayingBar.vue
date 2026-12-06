@@ -18,6 +18,8 @@ import CoverArt from '@/components/common/CoverArt.vue';
 import FormatBadge from '@/components/common/FormatBadge.vue';
 import IconButton from '@/components/common/IconButton.vue';
 import SliderBar from '@/components/common/SliderBar.vue';
+import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
+import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 import { useHeld } from '@/composables/useHeld';
 import { useNowPlayingSource } from '@/composables/useNowPlayingSource';
 import { formatDuration } from '@/lib/format';
@@ -96,40 +98,52 @@ function setVolume(v: number) {
     aria-label="Now playing"
     role="region"
   >
-    <RouterLink :to="m.to" class="flex min-w-0 items-center gap-3">
-      <div
-        v-if="m.kind === 'spotify'"
-        class="aspect-square w-12 shrink-0 overflow-hidden rounded-md bg-zinc-200 dark:bg-zinc-800"
-      >
-        <img
-          v-if="m.coverUrl"
-          :src="m.coverUrl"
-          alt=""
-          class="h-full w-full object-cover"
-          referrerpolicy="no-referrer"
-        />
+    <div class="flex min-w-0 items-center gap-3">
+      <RouterLink :to="m.to" class="shrink-0" aria-label="Open the player page" tabindex="-1">
         <div
-          v-else
-          class="flex h-full w-full items-center justify-center text-zinc-400 dark:text-zinc-600"
+          v-if="m.kind === 'spotify'"
+          class="aspect-square w-12 shrink-0 overflow-hidden rounded-md bg-zinc-200 dark:bg-zinc-800"
         >
-          <Disc3 class="h-1/3 w-1/3" aria-hidden="true" />
+          <img
+            v-if="m.coverUrl"
+            :src="m.coverUrl"
+            alt=""
+            class="h-full w-full object-cover"
+            referrerpolicy="no-referrer"
+          />
+          <div
+            v-else
+            class="flex h-full w-full items-center justify-center text-zinc-400 dark:text-zinc-600"
+          >
+            <Disc3 class="h-1/3 w-1/3" aria-hidden="true" />
+          </div>
         </div>
-      </div>
-      <CoverArt
-        v-else
-        :artwork-id="m.artworkId ?? undefined"
-        :size="64"
-        class="w-12 shrink-0"
-        alt=""
-      />
+        <CoverArt
+          v-else
+          :artwork-id="m.artworkId ?? undefined"
+          :size="64"
+          class="w-12 shrink-0"
+          alt=""
+        />
+      </RouterLink>
       <div class="min-w-0">
-        <p class="truncate text-sm font-medium">{{ m.title ?? 'Nothing playing' }}</p>
-        <p class="truncate text-xs text-zinc-500">{{ m.subtitle }}</p>
+        <RouterLink :to="m.to" class="block truncate text-sm font-medium">{{
+          m.title ?? 'Nothing playing'
+        }}</RouterLink>
+        <p v-if="m.linked" class="truncate text-xs text-zinc-500" data-testid="np-subtitle">
+          <SpotifyArtists :names="m.linked.track.artists ?? []" :uris="m.linked.track.artistUris" />
+          <template v-if="m.linked.track.album">
+            · <SpotifyAlbumLink :track="m.linked.track" /></template
+          >{{ m.linked.suffix }}
+        </p>
+        <RouterLink v-else :to="m.to" class="block truncate text-xs text-zinc-500">{{
+          m.subtitle
+        }}</RouterLink>
       </div>
       <span v-if="m.badge" class="hidden shrink-0 lg:block">
         <FormatBadge :label="m.badge.label" :hires="m.badge.hires" />
       </span>
-    </RouterLink>
+    </div>
 
     <div class="flex flex-col items-center gap-1">
       <div class="flex items-center gap-1">

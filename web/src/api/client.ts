@@ -28,6 +28,7 @@ import type {
   SpotifyContext,
   SoloistCommand,
   SpotifyPage,
+  SpotifyTrack,
   SpotifyPlayerAction,
   SpotifyQueue,
   SpotifySearchResult,
@@ -256,6 +257,8 @@ export const api = {
   spotifyPlayer: ({ action, ...args }: SpotifyPlayerAction) =>
     desktopRequest<void>('POST', `/player/${action}`, args),
   spotifyQueue: () => desktopRequest<SpotifyQueue>('GET', '/queue'),
+  /** A track with its artists' and album's URIs; id is the track's base62 id. */
+  spotifyTrack: (id: string) => desktopRequest<SpotifyTrack>('GET', `/track?id=${enc(id)}`),
   spotifyContext: (uri: string) =>
     desktopRequest<SpotifyContext>('GET', `/context?uri=${enc(uri)}`),
   /** Searches Spotify: types defaults to all three, offset to 0. */

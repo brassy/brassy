@@ -9,6 +9,7 @@ import SpotifyAllowAccess from '@/components/spotify/SpotifyAllowAccess.vue';
 import { formatDuration, formatLongDuration, headingSize } from '@/lib/format';
 import { type SpotifyPlayingContext, spotifyUrl, useSpotifyStore } from '@/stores/spotify';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
+import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 
 // The album, playlist, Liked Songs or artist the track plays from, with its tracks. The controls
 // live in the player bar.
@@ -251,7 +252,9 @@ watch(
               </span>
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm">{{ t.name }}</p>
-                <p class="truncate text-xs text-zinc-500">{{ t.artists.join(', ') }}</p>
+                <p class="truncate text-xs text-zinc-500">
+                  <SpotifyArtists :names="t.artists" :uris="t.artistUris" />
+                </p>
               </div>
               <span class="text-sm text-zinc-500 tabular-nums">{{
                 formatDuration(t.durationMs)
@@ -269,7 +272,9 @@ watch(
             </span>
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm">{{ current.name }}</p>
-              <p class="truncate text-xs text-zinc-500">{{ current.artists.join(', ') }}</p>
+              <p class="truncate text-xs text-zinc-500">
+                <SpotifyArtists :names="current.artists" :uris="current.artistUris" />
+              </p>
             </div>
             <span class="text-sm text-zinc-500 tabular-nums">{{
               formatDuration(current.durationMs)

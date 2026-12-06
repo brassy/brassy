@@ -1,5 +1,5 @@
 import { computed } from 'vue';
-import type { SpotifyRepeat } from '@/api/types';
+import type { SpotifyRepeat, SpotifyTrack } from '@/api/types';
 import { formatQuality, formatStream, isHiRes } from '@/lib/format';
 import { useSourceStore, type NowPlayingKind } from '@/stores/nowPlayingSource';
 import { usePlayerStore } from '@/stores/player';
@@ -17,6 +17,8 @@ export type NowPlayingState = {
   /** null when nothing is loaded. */
   title: string | null;
   subtitle: string;
+  /** A Spotify track whose artist and album names are links, then the suffix; replaces subtitle. */
+  linked?: { track: SpotifyTrack; suffix: string };
   /** One of the two, by kind: musicd's artwork, or Spotify's cover URL. */
   artworkId: number | null;
   coverUrl: string;
@@ -97,13 +99,14 @@ export function useNowPlayingSource() {
     const t = np.track!;
     // A restricted device refuses every command: the controls wait as for an unreachable app.
     const disabled = !!spotify.error || np.restricted;
+    const suffix =
+      (np.deviceName ? ` · on ${np.deviceName}` : '') +
+      (np.restricted ? " · can't be controlled from here" : '');
     return {
       kind: 'spotify',
       title: t.name,
-      subtitle:
-        t.artists.join(', ') +
-        (np.deviceName ? ` · on ${np.deviceName}` : '') +
-        (np.restricted ? " · can't be controlled from here" : ''),
+      subtitle: t.artists.join(', ') + suffix,
+      linked: { track: t, suffix },
       artworkId: null,
       coverUrl: t.coverUrl,
       to: { name: 'spotify' },

@@ -6,6 +6,7 @@ import { api } from '@/api/client';
 import EmptyState from '@/components/common/EmptyState.vue';
 import { formatDuration } from '@/lib/format';
 import { spotifyUrl, useSpotifyStore } from '@/stores/spotify';
+import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 
 const spotify = useSpotifyStore();
 const np = computed(() => spotify.nowPlaying);
@@ -60,7 +61,9 @@ const failure = computed(() => {
         </span>
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm">{{ np.track.name }}</p>
-          <p class="truncate text-xs text-zinc-500">{{ np.track.artists.join(', ') }}</p>
+          <p class="truncate text-xs text-zinc-500">
+            <SpotifyArtists :names="np.track.artists" :uris="np.track.artistUris" />
+          </p>
         </div>
         <span class="text-sm text-zinc-500 tabular-nums">{{
           formatDuration(np.track.durationMs)
@@ -83,7 +86,9 @@ const failure = computed(() => {
         </span>
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm">{{ t.name }}</p>
-          <p class="truncate text-xs text-zinc-500">{{ t.artists.join(', ') }}</p>
+          <p class="truncate text-xs text-zinc-500">
+            <SpotifyArtists :names="t.artists" :uris="t.artistUris" />
+          </p>
         </div>
         <span class="text-sm text-zinc-500 tabular-nums">{{ formatDuration(t.durationMs) }}</span>
       </li>

@@ -5,7 +5,6 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { api } from '@/api/client';
 import type {
   SpotifyAlbumSummary,
-  SpotifyBrowseTarget,
   SpotifyArtistSummary,
   SpotifySearchType,
   SpotifyTrack,
@@ -17,6 +16,9 @@ import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { formatDuration } from '@/lib/format';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
+import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
+import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
+import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 
 // Searches Spotify for songs, albums and artists. A song plays alone on the output the page plays
 // on; each section fetches its next page on its own; an album or artist opens in place of the
@@ -124,16 +126,12 @@ function play(uri: string) {
   void playback.playTrack(uri);
 }
 
-/** The albums and artists opened from the results, the last shown; Back pops one. */
-const opened = ref<SpotifyBrowseTarget[]>([]);
-const current = computed(() => opened.value.at(-1));
-const open = (t: SpotifyBrowseTarget) => opened.value.push(t);
-const openAlbum = (a: SpotifyAlbumSummary) =>
-  open({ type: 'album', uri: a.uri, name: a.name, coverUrl: a.coverUrl, artists: a.artists ?? [] });
-const openArtist = (a: SpotifyArtistSummary) =>
-  open({ type: 'artist', uri: a.uri, name: a.name, coverUrl: a.coverUrl });
+// Albums and artists opened from the results, or from a name anywhere on the page, show in place
+// of the results; Back returns to them.
+const { current, back, clear, openAlbum, openArtist } = useSpotifyBrowse();
 // A new term shows its results, not the album or artist opened from the last one.
-watch(term, () => (opened.value = []));
+watch(term, clear);
+onBeforeUnmount(clear);
 
 const albumLabels: Record<string, string> = { single: 'Single', compilation: 'Compilation' };
 const albumSubtitle = (a: SpotifyAlbumSummary) =>
@@ -162,14 +160,7 @@ function playAlbum(uri: string) {
       />
     </label>
 
-    <SpotifyBrowse
-      v-if="current && term"
-      :key="current.uri"
-      class="mt-6"
-      :target="current"
-      @back="opened.pop()"
-      @open="open"
-    />
+    <SpotifyBrowse v-if="current" :key="current.uri" class="mt-6" :target="current" @back="back" />
     <div v-else-if="term" class="mt-6 space-y-8">
       <LoadingSpinner v-if="pending" />
       <p v-else-if="failure" class="text-sm text-red-500" role="alert">{{ failure }}</p>
@@ -204,7 +195,11 @@ function playAlbum(uri: string) {
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm">{{ t.name }}</p>
                 <p class="truncate text-xs text-zinc-500">
-                  {{ t.artists.join(', ') }}<template v-if="t.album"> · {{ t.album }}</template>
+                  <SpotifyArtists :names="t.artists" :uris="t.artistUris" /><template
+                    v-if="t.album"
+                  >
+                    · <SpotifyAlbumLink :track="t"
+                  /></template>
                 </p>
               </div>
               <span class="text-sm text-zinc-500 tabular-nums">{{

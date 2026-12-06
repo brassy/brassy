@@ -2,6 +2,8 @@
 import { Disc3, ExternalLink } from '@lucide/vue';
 import { computed } from 'vue';
 import { useSpotifyStore } from '@/stores/spotify';
+import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
+import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
 
 // The controls live in the player bar; this is the detail view of what plays.
 const spotify = useSpotifyStore();
@@ -49,7 +51,9 @@ const t = computed(() => np.value?.track ?? null);
         >
         <p v-else class="truncate text-xl font-semibold">{{ t.name }}</p>
         <p class="truncate text-sm text-zinc-500">
-          {{ t.artists.join(', ') }}<template v-if="t.album"> · {{ t.album }}</template>
+          <SpotifyArtists :names="t.artists" :uris="t.artistUris" /><template v-if="t.album">
+            · <SpotifyAlbumLink :track="t"
+          /></template>
         </p>
         <a
           v-if="t.url"
