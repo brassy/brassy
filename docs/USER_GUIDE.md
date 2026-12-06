@@ -191,6 +191,10 @@ the album from its start. Click an artist to see its albums, and click one to op
 plays the artist, and Spotify picks what it starts with. An artist shows albums, not tracks,
 because Spotify no longer lets apps list an artist's tracks. **Back** returns to the results.
 
+While the results or an opened album show, they take the place of what plays; the song that
+plays is marked in them. Click the track in the player bar to see what plays again: your search
+stays in the box, and clicking or typing in it brings the results back.
+
 Spotify's devices are outputs, like musicd's players: the **Devices** page lists them under
 **Spotify Connect**, below musicd's **Players**, and so does the output picker. **Use** on a
 Spotify device moves the playback there, playing or paused as it was, and shows Spotify in the

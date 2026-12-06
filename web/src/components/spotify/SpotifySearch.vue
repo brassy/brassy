@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Search, User } from '@lucide/vue';
+import { AudioLines, Search, User } from '@lucide/vue';
 import { useQuery } from '@tanstack/vue-query';
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, watch } from 'vue';
 import { api } from '@/api/client';
 import type {
   SpotifyAlbumSummary,
@@ -14,29 +14,37 @@ import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import SpotifyBrowse from '@/components/spotify/SpotifyBrowse.vue';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { formatDuration } from '@/lib/format';
+import { findPlaying } from '@/lib/spotifyTrack';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { useSpotifySearch } from '@/composables/useSpotifySearch';
 
 // Searches Spotify for songs, albums and artists. A song plays alone on the output the page plays
 // on; each section fetches its next page on its own; an album or artist opens in place of the
-// results, and Back returns to them.
+// results, and Back returns to them. While they show, the page hides what plays; the player bar's
+// track closes them, and typing or focusing the box shows them again.
 const spotify = useSpotifyStore();
 const toasts = useToastsStore();
 const playback = useSpotifyPlayback();
 const connected = computed(() => !!spotify.account?.connected);
 
 const debounceMs = 300;
-const text = ref('');
-const term = ref('');
+const search = useSpotifySearch();
+const { text, term, open } = search;
+// Albums and artists opened from the results, or from a name anywhere on the page, show in place
+// of the results; Back returns to them.
+const { current, back, clear, openAlbum, openArtist } = useSpotifyBrowse();
 let timer: ReturnType<typeof setTimeout> | undefined;
 watch(text, (v) => {
   clearTimeout(timer);
   timer = setTimeout(() => (term.value = v.trim()), debounceMs);
+  if (v.trim()) search.show();
+  // Emptied before the term caught up: no results or opened page to show.
+  else if (!term.value && !current.value) search.close();
 });
-onBeforeUnmount(() => clearTimeout(timer));
 
 const q = useQuery({
   queryKey: computed(() => ['spotify-search', term.value]),
@@ -126,12 +134,28 @@ function play(uri: string) {
   void playback.playTrack(uri);
 }
 
-// Albums and artists opened from the results, or from a name anywhere on the page, show in place
-// of the results; Back returns to them.
-const { current, back, clear, openAlbum, openArtist } = useSpotifyBrowse();
-// A new term shows its results, not the album or artist opened from the last one.
-watch(term, clear);
-onBeforeUnmount(clear);
+// A new term shows its results, not the album or artist opened from the last one; an empty one
+// shows what plays. Typing showed them already, so a term arriving after the player bar closed
+// them doesn't show them again.
+watch(term, (t) => {
+  clear();
+  if (!t) search.close();
+});
+onBeforeUnmount(() => {
+  clearTimeout(timer);
+  clear();
+  search.reset();
+});
+
+function onFocus() {
+  if (term.value || current.value) search.show();
+}
+function onBack() {
+  back();
+  if (!term.value && !current.value) search.close();
+}
+
+const playingIndex = computed(() => findPlaying(tracks.value, spotify.nowPlaying?.track));
 
 const albumLabels: Record<string, string> = { single: 'Single', compilation: 'Compilation' };
 const albumSubtitle = (a: SpotifyAlbumSummary) =>
@@ -156,12 +180,19 @@ function playAlbum(uri: string) {
         type="search"
         placeholder="Search Spotify"
         autocomplete="off"
+        @focus="onFocus"
         class="w-full rounded-full border border-zinc-300 bg-transparent py-1.5 pr-3 pl-9 text-sm placeholder:text-zinc-400 dark:border-zinc-700"
       />
     </label>
 
-    <SpotifyBrowse v-if="current" :key="current.uri" class="mt-6" :target="current" @back="back" />
-    <div v-else-if="term" class="mt-6 space-y-8">
+    <SpotifyBrowse
+      v-if="open && current"
+      :key="current.uri"
+      class="mt-6"
+      :target="current"
+      @back="onBack"
+    />
+    <div v-else-if="open && term" class="mt-6 space-y-8">
       <LoadingSpinner v-if="pending" />
       <p v-else-if="failure" class="text-sm text-red-500" role="alert">{{ failure }}</p>
       <p v-else-if="nothing" class="text-sm text-zinc-500" data-testid="spotify-search-empty">
@@ -175,7 +206,11 @@ function playAlbum(uri: string) {
               v-for="(t, i) in tracks"
               :key="`${i}-${t.uri}`"
               class="flex items-center gap-3 rounded-lg px-2 py-1.5"
-              :class="{ 'cursor-pointer hover:bg-zinc-500/10': playable }"
+              :class="{
+                'text-accent': i === playingIndex,
+                'cursor-pointer hover:bg-zinc-500/10': playable,
+              }"
+              :aria-current="i === playingIndex ? 'true' : undefined"
               :role="playable ? 'button' : undefined"
               :tabindex="playable ? 0 : undefined"
               :aria-label="playable ? `Play ${t.name}` : undefined"
@@ -183,7 +218,9 @@ function playAlbum(uri: string) {
               @click="play(t.uri)"
               @keydown.enter="play(t.uri)"
             >
-              <div class="h-10 w-10 shrink-0 overflow-hidden rounded bg-zinc-200 dark:bg-zinc-800">
+              <div
+                class="relative h-10 w-10 shrink-0 overflow-hidden rounded bg-zinc-200 dark:bg-zinc-800"
+              >
                 <img
                   v-if="t.coverUrl"
                   :src="t.coverUrl"
@@ -191,6 +228,12 @@ function playAlbum(uri: string) {
                   class="h-full w-full object-cover"
                   referrerpolicy="no-referrer"
                 />
+                <div
+                  v-if="i === playingIndex"
+                  class="absolute inset-0 flex items-center justify-center bg-black/50"
+                >
+                  <AudioLines class="h-4 w-4 text-white" aria-hidden="true" />
+                </div>
               </div>
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm">{{ t.name }}</p>

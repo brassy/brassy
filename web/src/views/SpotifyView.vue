@@ -5,6 +5,8 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyContext from '@/components/spotify/SpotifyContext.vue';
 import SpotifyNowPlaying from '@/components/spotify/SpotifyNowPlaying.vue';
 import SpotifySearch from '@/components/spotify/SpotifySearch.vue';
+import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { useSpotifyStore } from '@/stores/spotify';
 
 // What plays on Spotify. Its devices, the Soloist among them, are outputs: they're on the Devices
@@ -17,6 +19,15 @@ onBeforeUnmount(() => unwatch?.());
 // The page is the context the track plays from, when Spotify reports one the app can show.
 const contextTypes = new Set(['album', 'playlist', 'collection', 'artist']);
 const inContext = computed(() => contextTypes.has(spotify.nowPlaying?.context?.type ?? ''));
+// Search results or an opened album show in its place; the player bar shows what plays. Without
+// an account there is no search, so a name opened from the player bar can't hide it.
+const search = useSpotifySearch();
+const searching = computed(() => search.open.value && !!spotify.account?.connected);
+const browse = useSpotifyBrowse();
+onBeforeUnmount(() => {
+  search.reset();
+  browse.clear();
+});
 </script>
 
 <template>
@@ -28,8 +39,10 @@ const inContext = computed(() => contextTypes.has(spotify.nowPlaying?.context?.t
     <LoadingSpinner v-if="!spotify.state && !spotify.error" />
     <template v-if="spotify.state">
       <SpotifySearch v-if="spotify.account?.connected" />
-      <SpotifyContext v-if="inContext" />
-      <SpotifyNowPlaying v-else />
+      <template v-if="!searching">
+        <SpotifyContext v-if="inContext" />
+        <SpotifyNowPlaying v-else />
+      </template>
       <p v-if="spotify.account?.error" class="text-sm text-red-600 dark:text-red-400">
         {{ spotify.account.error }}
       </p>

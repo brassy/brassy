@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, Disc3, Play, User } from '@lucide/vue';
+import { ArrowLeft, AudioLines, Disc3, Play, User } from '@lucide/vue';
 import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { api } from '@/api/client';
@@ -7,6 +7,7 @@ import type { SpotifyAlbumSummary, SpotifyBrowseTarget } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import { formatDuration } from '@/lib/format';
+import { findPlaying } from '@/lib/spotifyTrack';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
@@ -45,6 +46,7 @@ const albums = useInfiniteQuery({
 const tracks = computed(() =>
   (album.data.value?.tracks ?? []).map((t) => ({ ...t, artists: t.artists ?? [] })),
 );
+const playingIndex = computed(() => findPlaying(tracks.value, spotify.nowPlaying?.track));
 const albumList = computed(() =>
   (albums.data.value?.pages ?? [])
     .flatMap((p) => p.items)
@@ -145,7 +147,11 @@ const albumSubtitle = (a: SpotifyAlbumSummary) =>
             v-for="(t, i) in tracks"
             :key="`${i}-${t.uri}`"
             class="flex items-center gap-3 rounded-lg px-2 py-1.5"
-            :class="{ 'cursor-pointer hover:bg-zinc-500/10': playable }"
+            :class="{
+              'text-accent': i === playingIndex,
+              'cursor-pointer hover:bg-zinc-500/10': playable,
+            }"
+            :aria-current="i === playingIndex ? 'true' : undefined"
             :role="playable ? 'button' : undefined"
             :tabindex="playable ? 0 : undefined"
             :aria-label="playable ? `Play ${t.name}` : undefined"
@@ -153,9 +159,14 @@ const albumSubtitle = (a: SpotifyAlbumSummary) =>
             @click="playRow(t.linkedFrom || t.uri)"
             @keydown.enter="playRow(t.linkedFrom || t.uri)"
           >
-            <span class="w-8 shrink-0 text-right text-sm text-zinc-500 tabular-nums">{{
-              i + 1
-            }}</span>
+            <span class="w-8 shrink-0 text-right text-sm text-zinc-500 tabular-nums">
+              <AudioLines
+                v-if="i === playingIndex"
+                class="ml-auto h-4 w-4 text-accent"
+                aria-hidden="true"
+              />
+              <template v-else>{{ i + 1 }}</template>
+            </span>
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm">{{ t.name }}</p>
               <p class="truncate text-xs text-zinc-500">

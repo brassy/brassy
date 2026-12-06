@@ -187,6 +187,30 @@ describe('SpotifyBrowse', () => {
     ]);
   });
 
+  it('marks the album row that plays', async () => {
+    const { wrapper } = await setup();
+    useSpotifyStore().state = {
+      ...current,
+      player: {
+        device: { id: 'dev-1', name: 'Speaker', type: 'Speaker', volume: 40, restricted: false },
+        playing: true,
+        track: track(3),
+        context: null,
+        positionMs: 0,
+        shuffle: false,
+        repeat: 'off',
+      },
+    };
+    await rows(wrapper, 'spotify-search-album')[0]!.trigger('click');
+    await flushPromises();
+    const tracks = rows(wrapper, 'spotify-browse-track');
+    expect(tracks.map((r) => r.attributes('aria-current'))).toEqual([undefined, undefined, 'true']);
+    expect(tracks[2]!.classes()).toContain('text-accent');
+    // The icon stands in for the number.
+    expect(tracks[2]!.find('svg').exists()).toBe(true);
+    expect(tracks[0]!.find('svg').exists()).toBe(false);
+  });
+
   it('lists an artist’s albums, fetches more, and plays the artist', async () => {
     const { wrapper, urls, posts } = await setup();
     await rows(wrapper, 'spotify-search-artist')[0]!.trigger('click');

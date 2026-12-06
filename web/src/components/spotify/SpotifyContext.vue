@@ -7,6 +7,7 @@ import type { SpotifyTrack } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAllowAccess from '@/components/spotify/SpotifyAllowAccess.vue';
 import { formatDuration, formatLongDuration, headingSize } from '@/lib/format';
+import { findPlaying } from '@/lib/spotifyTrack';
 import { type SpotifyPlayingContext, spotifyUrl, useSpotifyStore } from '@/stores/spotify';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
@@ -84,26 +85,7 @@ const tracks = computed(() =>
     artists: t.artists ?? [],
   })),
 );
-/** How far apart two copies of one recording may run. */
-const sameLengthMs = 2000;
-/**
- * The marked track's row. The player may report another copy of a listed track: one Spotify
- * relinked for the market, which the list links, or another release of the album, which nothing
- * links, so a row with the same name, artists and length stands in for that.
- */
-const marked = computed(() => {
-  const c = current.value;
-  if (!c) return -1;
-  const i = tracks.value.findIndex((t) => t.uri === c.uri || t.linkedFrom === c.uri);
-  if (i >= 0) return i;
-  const artists = c.artists.join('\n');
-  return tracks.value.findIndex(
-    (t) =>
-      t.name === c.name &&
-      t.artists.join('\n') === artists &&
-      Math.abs(t.durationMs - c.durationMs) <= sameLengthMs,
-  );
-});
+const marked = computed(() => findPlaying(tracks.value, current.value));
 // An empty list shows the track alone, as no list does.
 const listed = computed(() => !!data.value?.tracks?.length || queued.value.length > 1);
 const more = computed(() => Math.max(0, (data.value?.total ?? 0) - maxTracks));

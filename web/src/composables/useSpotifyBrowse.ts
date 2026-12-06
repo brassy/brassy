@@ -6,6 +6,7 @@ import type {
   SpotifyBrowseTarget,
   SpotifyTrack,
 } from '@/api/types';
+import { useSpotifySearch } from '@/composables/useSpotifySearch';
 
 // The albums and artists opened on the Spotify page, the last shown; Back pops one. Shared so that
 // a name in a search result, the queue or the now-playing track opens the same page.
@@ -15,8 +16,10 @@ export function useSpotifyBrowse() {
   const current = computed(() => opened.value.at(-1));
   // A name outside the Spotify page, such as the player bar's, shows what it opens there.
   const router = inject(routerKey, null);
+  const search = useSpotifySearch();
   const open = (t: SpotifyBrowseTarget) => {
     opened.value.push(t);
+    search.show();
     if (router && router.currentRoute.value.name !== 'spotify')
       void router.push({ name: 'spotify' });
   };

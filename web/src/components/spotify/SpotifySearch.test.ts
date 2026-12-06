@@ -282,6 +282,35 @@ describe('SpotifySearch', () => {
     expect(pauses()).toHaveLength(2);
   });
 
+  it('marks the song that plays, by the copy Spotify reports', async () => {
+    // Another release of Sine 2: same name, artists and length, another URI.
+    const playing = { ...track(2), uri: `spotify:track:${id(50)}`, artists: ['Test Artist'] };
+    const { wrapper } = await setup(
+      undefined,
+      state({
+        player: {
+          device: { id: 'dev-1', name: 'Speaker', type: 'Speaker', volume: 40, restricted: false },
+          playing: true,
+          track: playing,
+          context: null,
+          positionMs: 0,
+          shuffle: false,
+          repeat: 'off',
+        },
+      }),
+    );
+    await type(wrapper, 'sine');
+    await settle();
+    const rows = wrapper.findAll('[data-testid="spotify-search-track"]');
+    expect(rows.map((r) => r.attributes('aria-current'))).toEqual([
+      undefined,
+      'true',
+      ...Array(8).fill(undefined),
+    ]);
+    expect(rows[1]!.classes()).toContain('text-accent');
+    expect(rows[0]!.classes()).not.toContain('text-accent');
+  });
+
   it('plays nothing with no device to start on', async () => {
     const { wrapper, posts } = await setup(undefined, state({ devices: [] }));
     await type(wrapper, 'sine');
