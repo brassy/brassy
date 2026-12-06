@@ -243,7 +243,7 @@ describe('SpotifyContext', () => {
     expect(posts()).toEqual([]);
   });
 
-  it("plays on the Soloist when it shows the Soloist's paused track, not on another start device", async () => {
+  it("plays on the picked start device while the Soloist's paused track is shown", async () => {
     const dev = (id: string, name: string, soloist = false) => ({
       id,
       name,
@@ -281,10 +281,10 @@ describe('SpotifyContext', () => {
     useSpotifyStore().setStart('dev-tv');
     await rows()[2]!.trigger('click');
     await flushPromises();
-    expect(posts()[0]![1]).toMatchObject({ deviceId: 'dev-mac' });
+    expect(posts()[0]![1]).toMatchObject({ deviceId: 'dev-tv' });
   });
 
-  it("plays nothing while the Soloist's paused track is shown and the account doesn't list the Soloist", async () => {
+  it("plays on the picked start device while the Soloist's paused track is shown and the Soloist isn't listed", async () => {
     const dev = (id: string, name: string, soloist = false) => ({
       id,
       name,
@@ -322,7 +322,7 @@ describe('SpotifyContext', () => {
     useSpotifyStore().setStart('dev-tv');
     await rows()[2]!.trigger('click');
     await flushPromises();
-    expect(posts()).toEqual([]);
+    expect(posts()[0]![1]).toMatchObject({ deviceId: 'dev-tv' });
   });
 
   it('asks a sign-in without the scopes for access to the list', async () => {

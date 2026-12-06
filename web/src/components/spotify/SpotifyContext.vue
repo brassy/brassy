@@ -124,28 +124,21 @@ const failure = computed(() => {
 const pending = computed(() => connected.value && !!ctx.value?.uri && q.isPending.value);
 
 // Spotify plays a track in an album or playlist through the account, on a device that takes
-// commands.
-// The Soloist the playing view shows while the account plays nothing, when it lists a row for it.
-const heldId = computed(() =>
-  spotify.accountIdle && spotify.followSoloist
-    ? spotify.devices.find((d) => d.soloist)?.id
-    : undefined,
-);
-// A click there can only target that row: with the Soloist unlisted there is no device to name.
-const unreachable = computed(() => spotify.accountIdle && spotify.followSoloist && !heldId.value);
+// commands: with no account playback, the start device, which is the Soloist unless another was
+// picked.
 const playable = computed(
   () =>
     connected.value &&
     listed.value &&
     queued.value.length < 2 &&
-    !unreachable.value &&
+    !(spotify.accountIdle && !spotify.startDevice) &&
     !np.value?.restricted,
 );
 
 function play(trackUri: string) {
   if (!playable.value || !ctx.value) return;
   spotify
-    .playInContext(ctx.value.uri, trackUri, heldId.value)
+    .playInContext(ctx.value.uri, trackUri)
     .catch((e) => toasts.push(e instanceof Error ? e.message : String(e), 'error'));
 }
 
