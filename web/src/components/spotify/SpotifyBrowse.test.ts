@@ -11,6 +11,7 @@ import type {
   SpotifyState,
   SpotifyTrack,
 } from '@/api/types';
+import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useSpotifyStore } from '@/stores/spotify';
 import SpotifySearch from './SpotifySearch.vue';
 
@@ -272,5 +273,82 @@ describe('SpotifyBrowse', () => {
     await rows(wrapper, 'spotify-search-album')[0]!.trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('Spotify lists no tracks for this album.');
+  });
+
+  const playlistUri = `spotify:playlist:${id(1)}`;
+  const playlistContext = (uri: string): SpotifyContext => ({
+    ...albumContext(uri),
+    type: 'playlist',
+    name: 'Test Playlist',
+    owner: 'Listener',
+  });
+
+  it('opens a playlist like an album: lists its tracks, plays a row inside it, and Play', async () => {
+    const { wrapper, urls, posts } = await setup(playlistContext);
+    useSpotifyBrowse().openContext(playlistUri, 'playlist', 'Test Playlist', '');
+    await flushPromises();
+    expect(urls('/desktop/spotify/context?')).toEqual([
+      `/desktop/spotify/context?uri=${encodeURIComponent(playlistUri)}`,
+    ]);
+    expect(wrapper.get('h2').text()).toBe('Test Playlist');
+    expect(wrapper.get('header p').text()).toBe('Playlist');
+    expect(rows(wrapper, 'spotify-browse-track')).toHaveLength(3);
+    await rows(wrapper, 'spotify-browse-track')[1]!.trigger('click');
+    await wrapper.get('[data-testid="spotify-browse-play"]').trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([
+      [
+        '/desktop/spotify/player/play',
+        { contextUri: playlistUri, offsetUri: track(2).uri, deviceId: 'dev-mac' },
+      ],
+      ['/desktop/spotify/player/play', { contextUri: playlistUri, deviceId: 'dev-mac' }],
+    ]);
+  });
+
+  it('opens Liked Songs as a collection', async () => {
+    const likedUri = 'spotify:user:test:collection';
+    const { wrapper, urls, posts } = await setup((uri) => ({
+      ...albumContext(uri),
+      type: 'collection',
+    }));
+    useSpotifyBrowse().openContext(likedUri, 'collection', 'Liked Songs', '');
+    await flushPromises();
+    expect(urls('/desktop/spotify/context?')).toEqual([
+      `/desktop/spotify/context?uri=${encodeURIComponent(likedUri)}`,
+    ]);
+    expect(wrapper.get('h2').text()).toBe('Liked Songs');
+    expect(wrapper.get('header p').text()).toBe('Liked Songs');
+    await rows(wrapper, 'spotify-browse-track')[0]!.trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([
+      [
+        '/desktop/spotify/player/play',
+        { contextUri: likedUri, offsetUri: track(1).uri, deviceId: 'dev-mac' },
+      ],
+    ]);
+  });
+
+  it('shows the restricted notice instead of tracks', async () => {
+    const { wrapper } = await setup((uri) => ({
+      ...playlistContext(uri),
+      tracks: null,
+      unavailable: 'restricted',
+    }));
+    useSpotifyBrowse().openContext(playlistUri, 'playlist', 'Test Playlist', '');
+    await flushPromises();
+    expect(wrapper.text()).toContain("Spotify doesn't share this list's tracks with apps.");
+    expect(rows(wrapper, 'spotify-browse-track')).toHaveLength(0);
+  });
+
+  it('asks to allow access again when a scope is missing', async () => {
+    const { wrapper } = await setup((uri) => ({
+      ...playlistContext(uri),
+      tracks: null,
+      unavailable: 'reconnect',
+    }));
+    useSpotifyBrowse().openContext(playlistUri, 'playlist', 'Test Playlist', '');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="spotify-allow-access"]').exists()).toBe(true);
+    expect(rows(wrapper, 'spotify-browse-track')).toHaveLength(0);
   });
 });

@@ -37,6 +37,9 @@ export function useSpotifyBrowse() {
         artists: a.artists ?? [],
         artistUris: a.artistUris ?? [],
       }),
+    /** Opens a playlist or Liked Songs, whose tracks come from the same route as an album's. */
+    openContext: (uri: string, type: 'playlist' | 'collection', name: string, coverUrl: string) =>
+      open({ type, uri, name, coverUrl }),
     openArtist: (a: SpotifyArtistSummary) =>
       open({ type: 'artist', uri: a.uri, name: a.name, coverUrl: a.coverUrl }),
     /** Opens the album a track is on; false when Spotify gave the track no album. */
