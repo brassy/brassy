@@ -16,6 +16,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   covers playlists, artists and recently played too.
 - The player bar's speaker button mutes and unmutes Spotify too, by setting its volume to 0 and
   back to the last level.
+- The Spotify search box lists your recent searches when focused empty; a search is remembered when
+  you press Enter or use one of its results.
 - On the Spotify page, a home button before the search box returns to the home from search results,
   an opened album or artist, or what plays.
 - On the Spotify page, the artist and album names in a song, the queue, the playing context and

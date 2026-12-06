@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ArrowLeft, AudioLines, House, Search, User } from '@lucide/vue';
+import { ArrowLeft, AudioLines, House, Search, User, X } from '@lucide/vue';
 import { useQuery } from '@tanstack/vue-query';
-import { computed, onBeforeUnmount, reactive, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, useId, watch } from 'vue';
 import { api } from '@/api/client';
 import type {
   SpotifyAlbumSummary,
@@ -20,6 +20,7 @@ import { useToastsStore } from '@/stores/toasts';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { useRecentSearches } from '@/composables/useRecentSearches';
 import { useSpotifySearch } from '@/composables/useSpotifySearch';
 
 // Searches Spotify for songs, albums and artists. A song plays alone on the output the page plays
@@ -36,11 +37,33 @@ const search = useSpotifySearch();
 const { text, term, open } = search;
 // Albums and artists opened from the results, or from a name anywhere on the page, show in place
 // of the results; Back returns to them.
-const { current, back, clear, openAlbum, openArtist, reset: resetBrowse } = useSpotifyBrowse();
+const {
+  current,
+  back,
+  clear,
+  openAlbum: showAlbum,
+  openArtist: showArtist,
+  reset: resetBrowse,
+} = useSpotifyBrowse();
+// A term is remembered when Enter runs it or when one of its results is used, never while typing.
+const recent = useRecentSearches();
+const listId = useId();
+const focused = ref(false);
+const dismissed = ref(false);
+// The option under the arrow keys: -1 for none, the terms in order, then "Clear recent searches".
+const active = ref(-1);
+const listOpen = computed(
+  () => focused.value && !dismissed.value && !text.value && recent.items.value.length > 0,
+);
+const optionId = (i: number) => `${listId}-${i}`;
 let timer: ReturnType<typeof setTimeout> | undefined;
 watch(text, (v) => {
   clearTimeout(timer);
   timer = setTimeout(() => (term.value = v.trim()), debounceMs);
+  // Escape closes the list, and the webview then empties a search box that holds text: only
+  // typing opens it again.
+  if (v) dismissed.value = false;
+  active.value = -1;
   if (v.trim()) search.show();
   // Emptied before the term caught up: no results or opened page to show.
   else if (!term.value && !current.value) search.close();
@@ -131,6 +154,7 @@ const playable = computed(
 
 function play(uri: string) {
   if (!playable.value) return;
+  recent.add(term.value);
   void playback.playTrack(uri);
 }
 
@@ -153,7 +177,55 @@ onBeforeUnmount(() => {
 });
 
 function onFocus() {
+  focused.value = true;
+  dismissed.value = false;
+  active.value = -1;
   if (term.value || current.value) search.show();
+}
+function onBlur() {
+  focused.value = false;
+}
+
+function pickTerm(t: string) {
+  clearTimeout(timer);
+  text.value = term.value = t;
+  search.show();
+  recent.add(t);
+  dismissed.value = true;
+}
+function removeRecent(t: string) {
+  recent.remove(t);
+  active.value = -1;
+}
+function clearRecent() {
+  recent.clear();
+  active.value = -1;
+}
+function onEnter() {
+  if (listOpen.value && active.value >= 0) {
+    const t = recent.items.value[active.value];
+    if (t === undefined) clearRecent();
+    else pickTerm(t);
+    return;
+  }
+  const t = text.value.trim();
+  if (!t) return;
+  clearTimeout(timer);
+  term.value = t;
+  recent.add(t);
+}
+function onArrow(step: 1 | -1) {
+  if (!listOpen.value) {
+    dismissed.value = false;
+    active.value = step === 1 ? 0 : recent.items.value.length - 1;
+    return;
+  }
+  const n = recent.items.value.length + 1;
+  active.value = (active.value + step + n) % n;
+}
+function onEscape() {
+  dismissed.value = true;
+  active.value = -1;
 }
 /** The home: no term, no opened album or artist, and what plays hidden again. */
 function goHome() {
@@ -174,7 +246,17 @@ const albumSubtitle = (a: SpotifyAlbumSummary) =>
 
 function playAlbum(uri: string) {
   if (!playable.value) return;
+  recent.add(term.value);
   void playback.playContext(uri);
+}
+
+function openAlbum(a: Parameters<typeof showAlbum>[0]) {
+  recent.add(term.value);
+  showAlbum(a);
+}
+function openArtist(a: Parameters<typeof showArtist>[0]) {
+  recent.add(term.value);
+  showArtist(a);
 }
 </script>
 
@@ -200,21 +282,82 @@ function playAlbum(uri: string) {
       >
         <ArrowLeft class="h-4 w-4" aria-hidden="true" /> Back
       </button>
-      <label class="relative block min-w-0 flex-1">
-        <span class="sr-only">Search Spotify</span>
-        <Search
-          class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-400"
-          aria-hidden="true"
-        />
-        <input
-          v-model="text"
-          type="search"
-          placeholder="Search Spotify"
-          autocomplete="off"
-          @focus="onFocus"
-          class="w-full rounded-full border border-zinc-300 bg-transparent py-1.5 pr-3 pl-9 text-sm placeholder:text-zinc-400 dark:border-zinc-700"
-        />
-      </label>
+      <div class="relative min-w-0 flex-1">
+        <label class="relative block">
+          <span class="sr-only">Search Spotify</span>
+          <Search
+            class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-400"
+            aria-hidden="true"
+          />
+          <input
+            v-model="text"
+            type="search"
+            placeholder="Search Spotify"
+            autocomplete="off"
+            role="combobox"
+            aria-autocomplete="list"
+            :aria-expanded="listOpen"
+            :aria-controls="listId"
+            :aria-activedescendant="listOpen && active >= 0 ? optionId(active) : undefined"
+            data-testid="spotify-search-input"
+            @focus="onFocus"
+            @blur="onBlur"
+            @keydown.enter="onEnter"
+            @keydown.down.prevent="onArrow(1)"
+            @keydown.up.prevent="onArrow(-1)"
+            @keydown.esc="onEscape"
+            class="w-full rounded-full border border-zinc-300 bg-transparent py-1.5 pr-3 pl-9 text-sm placeholder:text-zinc-400 dark:border-zinc-700"
+          />
+        </label>
+        <ul
+          v-show="listOpen"
+          :id="listId"
+          role="listbox"
+          aria-label="Recent searches"
+          class="absolute inset-x-0 top-full z-20 mt-1 max-h-72 overflow-auto rounded-lg border border-zinc-300 bg-white py-1 text-sm shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+          data-testid="spotify-recent-searches"
+        >
+          <li
+            v-for="(t, i) in recent.items.value"
+            :id="optionId(i)"
+            :key="t"
+            role="option"
+            :aria-selected="i === active"
+            class="flex cursor-pointer items-center gap-2 px-3 py-1.5"
+            :class="i === active ? 'bg-zinc-500/15' : 'hover:bg-zinc-500/10'"
+            data-testid="spotify-recent-search"
+            @mousedown.prevent
+            @click="pickTerm(t)"
+          >
+            <span class="min-w-0 flex-1 truncate">{{ t }}</span>
+            <button
+              type="button"
+              tabindex="-1"
+              class="rounded-full p-0.5 text-zinc-400 hover:bg-zinc-500/20 hover:text-zinc-700 dark:hover:text-zinc-200"
+              :aria-label="`Remove ${t}`"
+              data-testid="spotify-recent-remove"
+              @mousedown.prevent
+              @click.stop="removeRecent(t)"
+            >
+              <X class="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </li>
+          <li
+            :id="optionId(recent.items.value.length)"
+            role="option"
+            :aria-selected="active === recent.items.value.length"
+            class="cursor-pointer px-3 py-1.5 text-xs text-zinc-500"
+            :class="
+              active === recent.items.value.length ? 'bg-zinc-500/15' : 'hover:bg-zinc-500/10'
+            "
+            data-testid="spotify-recent-clear"
+            @mousedown.prevent
+            @click="clearRecent"
+          >
+            Clear recent searches
+          </li>
+        </ul>
+      </div>
     </div>
 
     <SpotifyBrowse v-if="open && current" :key="current.uri" class="mt-6" :target="current" />
