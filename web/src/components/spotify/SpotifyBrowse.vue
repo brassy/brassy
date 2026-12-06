@@ -35,10 +35,12 @@ const kindLabels = {
   artist: 'Artist',
 };
 
+// An artist opened from a name carries no image; its context answers with one.
+const needsCover = computed(() => !isList.value && !props.target.coverUrl);
 const list = useQuery({
   queryKey: computed(() => ['spotify-context', props.target.uri]),
   queryFn: () => api.spotifyContext(props.target.uri),
-  enabled: computed(() => isList.value && connected.value),
+  enabled: computed(() => (isList.value || needsCover.value) && connected.value),
   staleTime: 5 * 60_000,
 });
 const artistId = computed(() => props.target.uri.split(':').pop() ?? '');
@@ -61,6 +63,9 @@ const albumList = computed(() =>
     .map((a) => ({ ...a, artists: a.artists ?? [] })),
 );
 const query = computed(() => (isList.value ? list : albums));
+// An artist opened from a name carries a stand-in name; its context has the real one.
+const name = computed(() => (isList.value ? '' : list.data.value?.name) || props.target.name);
+const coverUrl = computed(() => props.target.coverUrl || list.data.value?.coverUrl || '');
 const unavailable = computed(() => list.data.value?.unavailable ?? '');
 const failure = computed(() => {
   // A failed next page keeps the albums already listed and toasts instead.
@@ -104,15 +109,15 @@ const albumSubtitle = (a: SpotifyAlbumSummary) =>
 </script>
 
 <template>
-  <section :aria-label="target.name" data-testid="spotify-browse">
+  <section :aria-label="name" data-testid="spotify-browse">
     <header class="flex items-center gap-4">
       <div
         class="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden bg-zinc-200 text-zinc-400 dark:bg-zinc-800"
         :class="isList ? 'rounded-lg' : 'rounded-full'"
       >
         <img
-          v-if="target.coverUrl"
-          :src="target.coverUrl"
+          v-if="coverUrl"
+          :src="coverUrl"
           alt=""
           class="h-full w-full object-cover"
           referrerpolicy="no-referrer"
@@ -126,7 +131,7 @@ const albumSubtitle = (a: SpotifyAlbumSummary) =>
         <p class="text-xs font-semibold tracking-wider text-zinc-500 uppercase">
           {{ kindLabels[target.type] }}
         </p>
-        <h2 class="truncate text-xl font-bold" :title="target.name">{{ target.name }}</h2>
+        <h2 class="truncate text-xl font-bold" :title="name">{{ name }}</h2>
         <p v-if="target.artists?.length" class="truncate text-sm text-zinc-500">
           <SpotifyArtists :names="target.artists" :uris="target.artistUris" />
         </p>

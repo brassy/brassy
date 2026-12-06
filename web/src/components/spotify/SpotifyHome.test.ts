@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, getActivePinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import type {
+  SpotifyContext,
   SpotifyAlbumSummary,
   SpotifyArtistSummary,
   SpotifyPage,
@@ -88,6 +89,8 @@ type Answers = {
   playlists: (offset: string | null) => SpotifyPage<SpotifyPlaylistSummary> | Failure;
   savedAlbums: (offset: string | null) => SpotifyPage<SpotifyAlbumSummary> | Failure;
   topArtists: SpotifyTopArtists | Failure;
+  /** The context of an artist uri; unset answers 404. */
+  contexts?: (uri: string) => SpotifyContext | Failure;
 };
 
 const answers = (patch: Partial<Answers> = {}): Answers => ({
@@ -155,6 +158,8 @@ async function setup(a: Answers = answers()) {
         return reply(a.savedAlbums(offset));
       case '/desktop/spotify/top-artists':
         return reply(a.topArtists);
+      case '/desktop/spotify/context':
+        return reply(a.contexts?.(u.searchParams.get('uri') ?? '') ?? { status: 404, text: '' });
     }
     return respond(404);
   });
@@ -308,6 +313,30 @@ describe('SpotifyHome', () => {
     expect(browse.current.value).toMatchObject({ type: 'album', name: 'Album 1' });
     await cards(wrapper, 'artists')[0]!.trigger('click');
     expect(browse.current.value).toMatchObject({ type: 'artist', name: 'Artist 1' });
+  });
+
+  it('shows a recent artist with its own image and name from its context', async () => {
+    const artistEntry = entry(9, 'artist');
+    artistEntry.context!.name = 'Track Artist';
+    const { wrapper } = await setup(
+      answers({
+        recent: { unavailable: '', entries: [artistEntry] },
+        contexts: (u) => ({
+          uri: u,
+          type: 'artist',
+          name: 'Black Sabbath',
+          owner: '',
+          coverUrl: 'https://img.test/artist.jpg',
+          url: '',
+          total: 0,
+          tracks: [],
+          unavailable: 'restricted',
+        }),
+      }),
+    );
+    const card = cards(wrapper, 'recent')[0]!;
+    expect(card.find('img').attributes('src')).toBe('https://img.test/artist.jpg');
+    expect(card.text()).toContain('Black Sabbath');
   });
 
   it('opens a recent artist and Liked Songs, without the track album as their cover', async () => {

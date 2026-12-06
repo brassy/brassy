@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
+import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { api } from '@/api/client';
 import type { SpotifyRecentEntry } from '@/api/types';
@@ -53,6 +53,29 @@ const topArtists = useQuery({
   enabled: connected,
   staleTime,
 });
+
+// A recently played artist comes with no image or name of its own (the context's cover is the
+// track's album), so each one's context is fetched, under the key the opened page uses.
+const artistUris = computed(() => [
+  ...new Set(
+    (recent.data.value?.entries ?? [])
+      .filter((e) => e.context?.type === 'artist')
+      .map((e) => e.context!.uri),
+  ),
+]);
+const artistContexts = useQueries({
+  queries: computed(() =>
+    artistUris.value.map((uri) => ({
+      queryKey: ['spotify-context', uri],
+      queryFn: () => api.spotifyContext(uri),
+      enabled: connected.value,
+      staleTime,
+    })),
+  ),
+});
+const artistInfo = computed(
+  () => new Map(artistUris.value.map((uri, i) => [uri, artistContexts.value[i]?.data] as const)),
+);
 
 // Plays through the account, on a device that takes commands: with no account playback, the
 // start device, which is the Soloist unless another was picked.
@@ -134,14 +157,16 @@ const kindLabels = {
 };
 const names = (e: SpotifyRecentEntry) => e.track.artists?.join(', ') ?? '';
 // A context Spotify didn't name shows as its kind; a track from none shows as itself.
-const recentCard = (e: SpotifyRecentEntry) =>
-  e.context
-    ? {
-        name: e.context.name || kindLabels[e.context.type],
-        // The cover of an artist context is the track's album, which isn't the artist's.
-        coverUrl: e.context.type === 'artist' ? '' : e.context.coverUrl || e.track.coverUrl,
-      }
-    : { name: e.track.name, coverUrl: e.track.coverUrl };
+const recentCard = (e: SpotifyRecentEntry) => {
+  const c = e.context;
+  if (!c) return { name: e.track.name, coverUrl: e.track.coverUrl };
+  // The cover of an artist context is the track's album, which isn't the artist's.
+  if (c.type === 'artist') {
+    const info = artistInfo.value.get(c.uri);
+    return { name: info?.name || c.name || kindLabels.artist, coverUrl: info?.coverUrl ?? '' };
+  }
+  return { name: c.name || kindLabels[c.type], coverUrl: c.coverUrl || e.track.coverUrl };
+};
 
 function openRecent(e: SpotifyRecentEntry) {
   const c = e.context;

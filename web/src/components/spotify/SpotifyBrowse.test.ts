@@ -45,7 +45,7 @@ function album(n: number): SpotifyAlbumSummary {
 const artistItem: SpotifyArtistSummary = {
   uri: `spotify:artist:${id(1)}`,
   name: 'Artist 1',
-  coverUrl: '',
+  coverUrl: 'https://img.example/search-artist.jpg',
   url: '',
 };
 
@@ -213,6 +213,26 @@ describe('SpotifyBrowse', () => {
     // The icon stands in for the number.
     expect(tracks[2]!.find('svg').exists()).toBe(true);
     expect(tracks[0]!.find('svg').exists()).toBe(false);
+  });
+
+  it('takes an artist’s image from its context when it was opened from a name', async () => {
+    const uri = `spotify:artist:${id(1)}`;
+    const { wrapper, urls } = await setup((u) => ({
+      ...albumContext(u),
+      type: 'artist',
+      name: 'Black Sabbath',
+      coverUrl: 'https://img.example/artist.jpg',
+      tracks: [],
+    }));
+    useSpotifyBrowse().openArtistByUri(uri, 'Artist');
+    await flushPromises();
+    expect(urls('/desktop/spotify/context?')).toEqual([
+      `/desktop/spotify/context?uri=${encodeURIComponent(uri)}`,
+    ]);
+    expect(wrapper.get('[data-testid="spotify-browse"] img').attributes('src')).toBe(
+      'https://img.example/artist.jpg',
+    );
+    expect(wrapper.get('h2').text()).toBe('Black Sabbath');
   });
 
   it('lists an artist’s albums, fetches more, and plays the artist', async () => {
