@@ -387,6 +387,10 @@ func TestContextRestrictedOrReconnect(t *testing.T) {
 		{"user-read-playback-state", "spotify:user:user-1:collection", UnavailableReconnect},
 		{strings.Join(scopes, " "), "spotify:user:user-1:collection", UnavailableRestricted},
 		{"user-read-playback-state", "spotify:artist:0000000000000000000005", UnavailableRestricted},
+		// A sign-in lacking only the newer scopes still holds what a list needs.
+		{"playlist-read-private playlist-read-collaborative user-library-read", "spotify:playlist:0000000000000000000002", UnavailableRestricted},
+		{"playlist-read-private playlist-read-collaborative user-library-read", "spotify:user:user-1:collection", UnavailableRestricted},
+		{"playlist-read-private", "spotify:playlist:0000000000000000000002", UnavailableReconnect},
 		// Spotify refuses even the header of a private playlist without the scopes.
 		{"user-read-playback-state", "spotify:playlist:0000000000000000000006", UnavailableReconnect},
 		{strings.Join(scopes, " "), "spotify:playlist:0000000000000000000006", UnavailableRestricted},

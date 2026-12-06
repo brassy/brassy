@@ -506,6 +506,17 @@ func (c contextRef) name() string {
 	return "the " + c.kind
 }
 
+// scopes are the ones listing the context needs: an album or an artist needs none.
+func (c contextRef) scopes() []string {
+	switch c.kind {
+	case "playlist":
+		return []string{"playlist-read-private", "playlist-read-collaborative"}
+	case "collection":
+		return []string{"user-library-read"}
+	}
+	return nil
+}
+
 // parseContextURI reads spotify:album:<id>, spotify:playlist:<id>, spotify:artist:<id> and Liked
 // Songs as spotify:user:<id>:collection; ids are base62.
 func parseContextURI(uri string) (contextRef, bool) {
@@ -544,7 +555,7 @@ func (s *Service) serveContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	reconnect := !hasScopes(s.settings.Account.Scopes)
+	reconnect := !hasAllOf(s.settings.Account.Scopes, ref.scopes()...)
 	s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
 	defer cancel()
@@ -573,7 +584,7 @@ func (s *Service) serveContext(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if pc.Unavailable == UnavailableRestricted && reconnect && ref.kind != "artist" {
+	if pc.Unavailable == UnavailableRestricted && reconnect {
 		pc.Unavailable = UnavailableReconnect
 	}
 	writeJSON(w, http.StatusOK, pc)

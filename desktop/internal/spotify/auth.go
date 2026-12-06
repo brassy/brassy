@@ -360,3 +360,14 @@ func hasScopes(granted string) bool {
 	}
 	return true
 }
+
+// hasAllOf reports whether the granted scopes, space-separated, include every one of want.
+func hasAllOf(granted string, want ...string) bool {
+	have := strings.Fields(granted)
+	for _, w := range want {
+		if !slices.Contains(have, w) {
+			return false
+		}
+	}
+	return true
+}

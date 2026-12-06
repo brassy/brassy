@@ -314,7 +314,8 @@ type StreamItem struct {
   10 pages of 50; other URIs answer 400. Spotify lists a playlist's items only for playlists the
   user owns or collaborates on: when it refuses a playlist, its items or Liked Songs with a 403 or
   404, the answer has `tracks: null` and `unavailable` `restricted`, or `reconnect` while the
-  sign-in lacks a scope. An artist's tracks are always `restricted`, since Spotify no longer lists
+  sign-in lacks a scope that kind of list needs (the playlist scopes for a playlist,
+  `user-library-read` for Liked Songs; an album or an artist never). An artist's tracks are always `restricted`, since Spotify no longer lists
   them for a developer app; the web page lists an artist's popular tracks from the Soloist
   instead (its `queue_changed` frames' `source: context` entries, collected as the playback
   advances; the list URI shape `spotify:list:<segment>:artist_<id>`, mapped to the artist, was
