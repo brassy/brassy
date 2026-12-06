@@ -92,8 +92,22 @@ const playedAt = computed(() => {
   return Number.isNaN(at) ? '' : formatPlayedAt(at / 1000);
 });
 
+// An artist's popular tracks, which Spotify doesn't list for apps: the store's collection of what
+// the Soloist reported.
+const queued = computed<SpotifyTrack[]>(() => {
+  if (last.value || type.value !== 'artist' || data.value?.tracks?.length) return [];
+  if (spotify.collected.uri !== ctx.value?.uri) return [];
+  return spotify.collected.tracks.map((t) => ({
+    ...t,
+    artists: t.artists ?? [],
+    url: spotifyUrl(t.uri),
+  }));
+});
 const tracks = computed(() =>
-  (data.value?.tracks ?? []).map((t) => ({ ...t, artists: t.artists ?? [] })),
+  (queued.value.length > 1 ? queued.value : (data.value?.tracks ?? [])).map((t) => ({
+    ...t,
+    artists: t.artists ?? [],
+  })),
 );
 /** How far apart two copies of one recording may run. */
 const sameLengthMs = 2000;
@@ -116,11 +130,13 @@ const marked = computed(() => {
   );
 });
 // An empty list shows the track alone, as no list does.
-const listed = computed(() => !!data.value?.tracks?.length);
+const listed = computed(() => !!data.value?.tracks?.length || queued.value.length > 1);
 const more = computed(() => Math.max(0, (data.value?.total ?? 0) - maxTracks));
 /** The list's running time, only when every track is listed: past the cap it would fall short. */
 const runtime = computed(() => {
-  if (!listed.value || tracks.value.length < (data.value?.total ?? 0)) return '';
+  if (queued.value.length > 1 || !listed.value || tracks.value.length < (data.value?.total ?? 0)) {
+    return '';
+  }
   const ms = tracks.value.reduce((sum, t) => sum + (t.durationMs || 0), 0);
   return ms > 0 ? formatLongDuration(ms) : '';
 });
@@ -149,6 +165,7 @@ const playable = computed(
   () =>
     connected.value &&
     listed.value &&
+    queued.value.length < 2 &&
     !unreachable.value &&
     (props.playable !== undefined ? props.playable : !np.value?.restricted),
 );

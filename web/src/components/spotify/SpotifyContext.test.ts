@@ -395,6 +395,69 @@ describe('SpotifyContext', () => {
     expect(rows()[0]!.text()).toContain('Sine 2');
   });
 
+  it("lists an artist's popular tracks from the Soloist's queue, without clicks", async () => {
+    const st = state();
+    st.player!.context = { uri: 'spotify:artist:0000000000000000000007', type: 'artist' };
+    st.soloist.snapshot = {
+      loggedIn: true,
+      active: true,
+      deviceName: 'Test Mac',
+      playing: true,
+      track: track(2),
+      context: {
+        uri: 'spotify:list:popular-release-segments-main-roles:artist_0000000000000000000007',
+        name: '',
+        coverUrl: '',
+      },
+      positionMs: 0,
+      volume: 50,
+      shuffle: false,
+      repeatContext: false,
+      repeatTrack: false,
+      upcoming: [
+        { ...track(3), source: 'context' },
+        { ...track(4), source: 'queue' },
+        { ...track(5), source: 'autoplay' },
+      ],
+    };
+    const { rows, posts } = await setup(
+      st,
+      album({
+        type: 'artist',
+        name: 'Test Artist',
+        owner: '',
+        total: 0,
+        tracks: null,
+        unavailable: 'restricted',
+      }),
+    );
+    expect(rows().map((r) => r.text())).toEqual([
+      expect.stringContaining('Sine 2'),
+      expect.stringContaining('Sine 3'),
+    ]);
+    await rows()[1]!.trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([]);
+
+    // The playback advances: the list keeps the track that played, and adds what comes next.
+    const snap = st.soloist.snapshot!;
+    const store = useSpotifyStore();
+    store.state = {
+      ...st,
+      player: { ...st.player!, track: track(3) },
+      soloist: {
+        ...st.soloist,
+        snapshot: { ...snap, track: track(3), upcoming: [{ ...track(6), source: 'context' }] },
+      },
+    };
+    await flushPromises();
+    expect(rows().map((r) => r.text())).toEqual([
+      expect.stringContaining('Sine 2'),
+      expect.stringContaining('Sine 3'),
+      expect.stringContaining('Sine 6'),
+    ]);
+  });
+
   it.each([
     [
       { status: 429, text: 'Spotify is busy; try again in 30 s' },

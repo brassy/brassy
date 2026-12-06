@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { SpotifyState } from '@/api/types';
-import { contextType, spotifyUrl, useSpotifyStore } from './spotify';
+import { contextType, mergeTracks, spotifyUrl, useSpotifyStore } from './spotify';
 
 const account = {
   configured: true,
@@ -655,6 +655,103 @@ describe('spotify store sources', () => {
     expect(s.nowPlaying?.context).toBeNull();
   });
 
+  it("takes an artist's popular-tracks list from the Soloist when the account reports no context", async () => {
+    inApp();
+    const solo = soloistState();
+    const p = state().player!;
+    const snap = solo.soloist.snapshot!;
+    current = {
+      ...solo,
+      account,
+      player: { ...p, track: { ...p.track!, uri: snap.track!.uri } },
+      soloist: {
+        ...solo.soloist,
+        snapshot: {
+          ...snap,
+          active: false,
+          context: {
+            uri: 'spotify:list:popular-release-segments-main-roles:artist_0000000000000000000007',
+            name: '',
+            coverUrl: '',
+          },
+        },
+      },
+    };
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.followSoloist).toBe(false);
+    expect(s.nowPlaying?.context).toMatchObject({
+      uri: 'spotify:artist:0000000000000000000007',
+      type: 'artist',
+    });
+  });
+
+  it("keeps the Soloist's context while the account still reports the previous track", async () => {
+    inApp();
+    const solo = soloistState();
+    const p = state().player!;
+    const snap = solo.soloist.snapshot!;
+    current = {
+      ...solo,
+      account,
+      player: { ...p, track: { ...p.track!, uri: 'spotify:track:0000000000000000000009' } },
+      soloist: {
+        ...solo.soloist,
+        snapshot: {
+          ...snap,
+          active: true,
+          deviceName: 'Another name',
+          context: { uri: 'spotify:list:x:artist_0000000000000000000007', name: '', coverUrl: '' },
+        },
+      },
+    };
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.nowPlaying?.context).toMatchObject({ uri: 'spotify:artist:0000000000000000000007' });
+  });
+
+  it("keeps the Soloist's context while the account is a track ahead of or behind it", async () => {
+    inApp();
+    const solo = soloistState();
+    const p = state().player!;
+    const snap = solo.soloist.snapshot!;
+    const ahead = { ...snap.track!, uri: 'spotify:track:0000000000000000000008' };
+    const behind = { ...snap.track!, uri: 'spotify:track:0000000000000000000009' };
+    const soloist = {
+      ...solo.soloist,
+      snapshot: {
+        ...snap,
+        active: false,
+        upcoming: [ahead],
+        previous: [behind],
+        context: { uri: 'spotify:list:x:artist_0000000000000000000007', name: '', coverUrl: '' },
+      },
+    };
+    const s = useSpotifyStore();
+    watch(s);
+    for (const track of [ahead, behind]) {
+      current = {
+        ...solo,
+        account,
+        player: { ...p, track: { ...p.track!, uri: track.uri } },
+        soloist,
+      };
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(s.nowPlaying?.context).toMatchObject({ uri: 'spotify:artist:0000000000000000000007' });
+    }
+    // Another track says nothing about the Soloist's playback.
+    current = {
+      ...solo,
+      account,
+      player: { ...p, track: { ...p.track!, uri: 'spotify:track:0000000000000000000005' } },
+      soloist,
+    };
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(s.nowPlaying?.context).toBeNull();
+  });
+
   it("follows the Soloist's paused track while the account plays nothing, and controls Soloist", async () => {
     inApp();
     const solo = soloistState();
@@ -721,6 +818,29 @@ describe('spotify store sources', () => {
       'spotify:track:0000000000000000000003',
     );
     expect(posts()[0]![1]).toMatchObject({ deviceId: 'dev-mac' });
+  });
+});
+
+describe('mergeTracks', () => {
+  const t = (n: number) => ({ uri: `t${n}` });
+  const uris = (l: { uri: string }[]) => l.map((x) => x.uri).join(',');
+
+  it('adds new tracks after the ones before them in the list', () => {
+    const l = [t(3), t(4)];
+    mergeTracks(l, [t(4), t(5), t(6)]);
+    expect(uris(l)).toBe('t3,t4,t5,t6');
+  });
+
+  it('puts tracks that precede known ones before them', () => {
+    const l = [t(3), t(4), t(5)];
+    mergeTracks(l, [t(1), t(2), t(3), t(4)]);
+    expect(uris(l)).toBe('t1,t2,t3,t4,t5');
+  });
+
+  it('appends a sequence that meets none of the known tracks', () => {
+    const l = [t(3)];
+    mergeTracks(l, [t(8), t(9)]);
+    expect(uris(l)).toBe('t3,t8,t9');
   });
 });
 

@@ -36,6 +36,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   button.
 - In the desktop app, the Spotify page shows the album, playlist or Liked Songs that plays, with
   its running time and its tracks, the playing one marked; click a track to play it there.
+- In the desktop app, the Spotify page lists an artist's popular tracks while Soloist plays them,
+  from the tracks Soloist reports as played and queued (to verify); Spotify gives apps no such
+  list. The rows only show; they don't play.
 - In the desktop app, when nothing plays on Spotify, the Spotify page shows the album or playlist
   that played last, with the other recent ones below; click a track to play it where Spotify
   starts, Soloist unless you picked another device.

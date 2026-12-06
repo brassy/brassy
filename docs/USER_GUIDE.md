@@ -168,13 +168,16 @@ Soloist (to verify).
 
 While a track plays from an album, a playlist, Liked Songs or an artist, the page shows that
 album or list: its cover, name and track count, then its tracks, with the playing one marked.
-Click a track, or press Enter on it, to play it there, on whatever device plays; on a device that
+Click a track, or press Enter on it, to play it there, on whatever device plays (not in an artist's list); on a device that
 takes no commands from other apps, the list is only shown. Without a connected account, the page
 for Soloist shows the playing track under the album or playlist's name, when Soloist sends it.
 The page lists up to 500 tracks and says how many more are in Spotify. Spotify gives apps the
 tracks of albums, of your own and collaborative playlists and of Liked Songs. For other people's
-playlists, Spotify's own (such as Discover Weekly) and artists, the page shows only the playing
-track. Anything else, such as a podcast, shows the playing track on its own.
+playlists and Spotify's own (such as Discover Weekly), the page shows only the playing track.
+For an artist's popular tracks, played from the artist's page on Soloist, it lists the tracks
+Soloist has played and queued from them, in the list's order; they only show,
+since Spotify can't start an artist's list at a track (to verify), and tracks from before you
+opened the page are missing. Played from another device, an artist shows only the playing track. Anything else, such as a podcast, shows the playing track on its own.
 
 When nothing plays on your account, such as after Spotify ends an idle session, and Soloist holds no
 track, the page shows what played last: the album, playlist, Liked Songs or artist of the last

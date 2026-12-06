@@ -306,7 +306,11 @@ type StreamItem struct {
   user owns or collaborates on: when it refuses a playlist, its items or Liked Songs with a 403 or
   404, the answer has `tracks: null` and `unavailable` `restricted`, or `reconnect` while the
   sign-in lacks a scope. An artist's tracks are always `restricted`, since Spotify no longer lists
-  them for a developer app. Liked Songs' owner is the account's name, fetched then if the poller
+  them for a developer app; the web page lists an artist's popular tracks from the Soloist
+  instead (its `queue_changed` frames' `source: context` entries, collected as the playback
+  advances; the list URI shape `spotify:list:<segment>:artist_<id>`, mapped to the artist, was
+  seen on a real Soloist, the `previous` entries are to verify). Soloist's snapshot drops its
+  queue when the context changes. Liked Songs' owner is the account's name, fetched then if the poller
   hasn't yet. `GET /desktop/spotify/recent` answers what played last, for the page when nothing
   plays, also fetched on each request and never by the poller: Spotify's last 50 played tracks
   (`/me/player/recently-played`), kept as the newest track of each album, playlist, artist or

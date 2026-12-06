@@ -89,6 +89,8 @@ export type SoloistSnapshot = {
     album: string;
     coverUrl: string;
     durationMs: number;
+    /** Where a queued track comes from: context, queue or autoplay. */
+    source?: string;
   } | null;
   /** The album or playlist the playback plays from; name and coverUrl are empty without decorations. */
   context?: { uri: string; name: string; coverUrl: string } | null;
@@ -99,6 +101,8 @@ export type SoloistSnapshot = {
   repeatTrack: boolean;
   /** The tracks queued after the current one, the next first; absent or null when none. */
   upcoming?: NonNullable<SoloistSnapshot['track']>[] | null;
+  /** The tracks played before the current one, the latest first; absent or null when none. */
+  previous?: NonNullable<SoloistSnapshot['track']>[] | null;
   /** The stream Soloist last opened, read from its log; absent or null when unknown. */
   format?: SoloistFormat | null;
 };

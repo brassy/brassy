@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch as watchRef } from 'vue';
 import { api } from '@/api/client';
 import type {
   SoloistFormat,
@@ -67,6 +67,58 @@ export function contextType(uri: string): string {
   return parts.length === 3 && parts[2] ? parts[1]! : '';
 }
 
+/**
+ * The context URI the app can list: Soloist names the "Popular" tracks of an artist page by a
+ * list URI ("spotify:list:<segment>:artist_<id>"), which stands for the artist. Any other URI is
+ * kept.
+ */
+export function contextUri(uri: string): string {
+  const m = /^spotify:list:[^:]+:artist_([0-9A-Za-z]+)$/.exec(uri);
+  return m ? `spotify:artist:${m[1]}` : uri;
+}
+
+/**
+ * Adds the tracks of seq that the list lacks. Seq is in the list's order, so a track goes before
+ * the next track of seq the list already holds, or after the one before it: a list started from
+ * its beginning gets its first tracks at the top, not the bottom.
+ */
+export function mergeTracks<T extends { uri: string }>(list: T[], seq: T[]) {
+  const at = (t: T) => list.findIndex((x) => x.uri === t.uri);
+  let pos: number | null = null;
+  seq.forEach((t, i) => {
+    const found = at(t);
+    if (found >= 0) {
+      pos = found + 1;
+      return;
+    }
+    if (pos === null) {
+      const later = seq.slice(i).find((x) => at(x) >= 0);
+      pos = later ? at(later) : list.length;
+    }
+    list.splice(pos, 0, t);
+    pos++;
+  });
+}
+
+/**
+ * Whether the Soloist is the account's active device, or plays the track the account reports. A
+ * skip reaches the account and the Soloist at different times, one track apart, so any track the
+ * Soloist has played or queued counts as the same playback.
+ */
+function soloistPlaysAccount(snap: SoloistSnapshot | null, uri: string | undefined) {
+  if (!snap?.track) return false;
+  if (snap.active) return true;
+  return [snap.track, ...(snap.upcoming ?? []), ...(snap.previous ?? [])].some(
+    (t) => t.uri === uri,
+  );
+}
+
+function soloistContext(s: SoloistSnapshot): SpotifyNowPlaying['context'] {
+  const uri = s.context?.uri;
+  if (!uri) return null;
+  return { ...s.context!, uri: contextUri(uri), type: contextType(contextUri(uri)) };
+}
+
 function fromSoloist(s: SoloistSnapshot, deviceName: string): SpotifyNowPlaying {
   const t = s.track;
   return {
@@ -80,7 +132,7 @@ function fromSoloist(s: SoloistSnapshot, deviceName: string): SpotifyNowPlaying 
     repeat: s.repeatTrack ? 'track' : s.repeatContext ? 'context' : 'off',
     restricted: false,
     format: s.format ?? null,
-    context: s.context?.uri ? { ...s.context, type: contextType(s.context.uri) } : null,
+    context: soloistContext(s),
   };
 }
 
@@ -180,6 +232,32 @@ export const useSpotifyStore = defineStore('spotify', () => {
     return !on || on === snap.deviceName;
   });
 
+  /**
+   * An artist's popular tracks, which Spotify doesn't list for apps: those the Soloist playing
+   * them has reported. It only reports the tracks ahead, so they are collected as the playback
+   * advances, in the order seen, kept here so no page switch loses them, and start over with
+   * another artist.
+   */
+  const collected = ref<{ uri: string; tracks: NonNullable<SoloistSnapshot['track']>[] }>({
+    uri: '',
+    tracks: [],
+  });
+  watchRef(
+    state,
+    (s) => {
+      const snap = s?.soloist.snapshot;
+      if (!snap?.track || !snap.context?.uri) return;
+      const uri = contextUri(snap.context.uri);
+      if (contextType(uri) !== 'artist') return;
+      if (collected.value.uri !== uri) collected.value = { uri, tracks: [] };
+      const next = (snap.upcoming ?? []).filter((t) => t.source === 'context');
+      // Previous is the latest first; the list's order runs the other way.
+      const before = (snap.previous ?? []).filter((t) => t.source === 'context').reverse();
+      mergeTracks(collected.value.tracks, [...before, snap.track, ...next]);
+    },
+    { immediate: true },
+  );
+
   const nowPlaying = computed<SpotifyNowPlaying | null>(() => {
     const s = state.value;
     if (!s) return null;
@@ -204,7 +282,14 @@ export const useSpotifyStore = defineStore('spotify', () => {
         repeat: p.repeat,
         // A transfer only goes to a device that takes commands.
         restricted: !t && !!p.device?.restricted,
-        context: p.context?.uri ? { ...p.context, name: '', coverUrl: '' } : null,
+        // Spotify's player reports no context for some playbacks, such as an artist's popular
+        // tracks; the Soloist names it, while it is the active device or plays the same track: the two
+        // report a skip at different times, and the page mustn't drop the context between them.
+        context: p.context?.uri
+          ? { ...p.context, name: '', coverUrl: '' }
+          : soloistPlaysAccount(s.soloist.snapshot, p.track?.uri)
+            ? soloistContext(s.soloist.snapshot!)
+            : null,
       };
     }
     const snap = s.soloist.snapshot;
@@ -450,6 +535,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
 
   return {
     state,
+    collected,
     error,
     now,
     soloist,
