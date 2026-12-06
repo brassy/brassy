@@ -3,7 +3,14 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import type { SpotifyContext as Context, SpotifyState, SpotifyTrack } from '@/api/types';
+import type {
+  SpotifyAlbumSummary,
+  SpotifyBrowseTarget,
+  SpotifyContext as Context,
+  SpotifyPage,
+  SpotifyState,
+  SpotifyTrack,
+} from '@/api/types';
 import { useSpotifyStore } from '@/stores/spotify';
 import SpotifyContext from './SpotifyContext.vue';
 
@@ -63,6 +70,29 @@ function album(patch: Partial<Context> = {}): Context {
   };
 }
 
+function summary(n: number): SpotifyAlbumSummary {
+  return {
+    uri: `spotify:album:00000000000000000000${String(n).padStart(2, '0')}`,
+    name: `Album ${n}`,
+    artists: ['Test Artist'],
+    coverUrl: '',
+    year: '2020',
+    type: 'album',
+    url: '',
+  };
+}
+
+const albumsPage = (
+  from: number,
+  to: number,
+  hasMore: boolean,
+): SpotifyPage<SpotifyAlbumSummary> => ({
+  items: Array.from({ length: to - from + 1 }, (_, i) => summary(from + i)),
+  total: 12,
+  hasMore,
+  next: to,
+});
+
 let wrapper: VueWrapper | undefined;
 type Scroll = (o?: unknown) => void;
 let scroll: ReturnType<typeof vi.fn<Scroll>>;
@@ -97,6 +127,10 @@ async function setup(
         return Promise.resolve(new Response(context.text, { status: context.status }));
       }
       return respond(200, context);
+    }
+    if (url.startsWith('/desktop/spotify/artist-albums?')) {
+      const offset = new URL(url, 'http://localhost').searchParams.get('offset');
+      return respond(200, offset === '10' ? albumsPage(11, 12, false) : albumsPage(1, 10, true));
     }
     return respond(404);
   });
@@ -483,5 +517,261 @@ describe('SpotifyContext', () => {
     // Only 3 of the 520 tracks are listed, so their sum would understate the list's length.
     expect(header).not.toContain('min');
     expect(wrapper.text()).toContain('and 20 more in Spotify');
+  });
+});
+
+describe('SpotifyContext with a target', () => {
+  const mac = {
+    id: 'dev-mac',
+    name: 'Test Mac',
+    type: 'Computer',
+    active: false,
+    volume: 50,
+    restricted: false,
+    soloist: true,
+  };
+  /** An account with nothing playing, on a start device that takes commands. */
+  const idle = () => state({ player: null, devices: [mac] });
+  const target = (patch: Partial<SpotifyBrowseTarget> = {}): SpotifyBrowseTarget => ({
+    type: 'album',
+    uri: albumUri,
+    name: 'Test Album',
+    coverUrl: '',
+    ...patch,
+  });
+  const artistUri = 'spotify:artist:0000000000000000000007';
+  const artistContext = (patch: Partial<Context> = {}) =>
+    album({
+      uri: artistUri,
+      type: 'artist',
+      name: 'Test Artist',
+      owner: '',
+      total: 0,
+      tracks: null,
+      unavailable: 'restricted',
+      ...patch,
+    });
+  const cards = (w: VueWrapper) => w.findAll('[data-testid="spotify-context-album"]');
+  const playUri = 'spotify:playlist:0000000000000000000009';
+
+  it('lists the tracks of an opened album and names the section after it', async () => {
+    const { wrapper, fetchMock, rows } = await setup(idle(), album({ name: 'Opened Album' }), {
+      target: target({ name: 'Opened Album' }),
+    });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
+      `/desktop/spotify/context?uri=${encodeURIComponent(albumUri)}`,
+    );
+    expect(wrapper.get('section').attributes('aria-label')).toBe('Opened Album');
+    expect(wrapper.get('h2').text()).toBe('Opened Album');
+    expect(rows().map((r) => r.text())).toEqual([
+      expect.stringContaining('Sine 1'),
+      expect.stringContaining('Sine 2'),
+      expect.stringContaining('Sine 3'),
+    ]);
+  });
+
+  it('plays a clicked row inside the opened album, and Play from its start', async () => {
+    const { wrapper, rows, posts } = await setup(idle(), album(), { target: target() });
+    await rows()[1]!.trigger('click');
+    await wrapper.get('[data-testid="spotify-context-play"]').trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([
+      [
+        '/desktop/spotify/player/play',
+        { contextUri: albumUri, offsetUri: track(2).uri, deviceId: 'dev-mac' },
+      ],
+      ['/desktop/spotify/player/play', { contextUri: albumUri, deviceId: 'dev-mac' }],
+    ]);
+  });
+
+  it('opens Liked Songs as a collection', async () => {
+    const likedUri = 'spotify:user:test:collection';
+    const { wrapper, rows, posts } = await setup(
+      idle(),
+      album({ uri: likedUri, type: 'collection', name: 'Liked Songs', owner: 'Listener' }),
+      { target: target({ type: 'collection', uri: likedUri, name: 'Liked Songs' }) },
+    );
+    expect(wrapper.get('h2').text()).toBe('Liked Songs');
+    expect(wrapper.get('header p').text()).toBe('Liked Songs');
+    await rows()[0]!.trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([
+      [
+        '/desktop/spotify/player/play',
+        { contextUri: likedUri, offsetUri: track(1).uri, deviceId: 'dev-mac' },
+      ],
+    ]);
+  });
+
+  it('opens a playlist like an album', async () => {
+    const { wrapper, rows, posts } = await setup(
+      idle(),
+      album({ uri: playUri, type: 'playlist', name: 'Test Playlist', owner: 'Listener' }),
+      { target: target({ type: 'playlist', uri: playUri, name: 'Test Playlist' }) },
+    );
+    expect(wrapper.get('h2').text()).toBe('Test Playlist');
+    expect(wrapper.get('header p').text()).toBe('Playlist');
+    expect(rows()).toHaveLength(3);
+    await rows()[1]!.trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([
+      [
+        '/desktop/spotify/player/play',
+        { contextUri: playUri, offsetUri: track(2).uri, deviceId: 'dev-mac' },
+      ],
+    ]);
+  });
+
+  it('marks the playing track of an opened album that is not the playing context', async () => {
+    const st = state();
+    st.player!.context = { uri: 'spotify:playlist:0000000000000000000009', type: 'playlist' };
+    const { rows } = await setup(st, album(), { target: target() });
+    expect(rows().map((r) => r.attributes('aria-current'))).toEqual([undefined, 'true', undefined]);
+  });
+
+  it('says nothing of playing, and does not scroll, for an item that is not what plays', async () => {
+    const st = state();
+    st.player!.context = { uri: playUri, type: 'playlist' };
+    const { wrapper } = await setup(st, album(), { target: target() });
+    expect(wrapper.text()).not.toContain('Playing on Spotify');
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it('says it is playing, and scrolls to the track, when the item is what plays', async () => {
+    const { wrapper } = await setup(state(), album(), { target: target() });
+    expect(wrapper.get('header').text()).toContain('Playing on Spotify · Living room');
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not show the playing track alone for an opened item with no list', async () => {
+    const st = state();
+    st.player!.context = { uri: playUri, type: 'playlist' };
+    const { wrapper, rows } = await setup(st, album({ tracks: [], total: 0 }), {
+      target: target(),
+    });
+    expect(wrapper.text()).toContain('Spotify lists no tracks for this album.');
+    expect(rows()).toHaveLength(0);
+  });
+
+  it('shows no Play button and no row buttons on a restricted device', async () => {
+    const st = state();
+    const p = st.player!;
+    p.device!.restricted = true;
+    p.context = null;
+    const { wrapper, rows, posts } = await setup(st, album(), { target: target() });
+    expect(wrapper.find('[data-testid="spotify-context-play"]').exists()).toBe(false);
+    await rows()[0]!.trigger('click');
+    expect(posts()).toEqual([]);
+  });
+
+  it('asks to allow access again when a scope is missing', async () => {
+    const { wrapper, rows } = await setup(
+      idle(),
+      album({ tracks: null, unavailable: 'reconnect' }),
+      { target: target() },
+    );
+    expect(wrapper.find('[data-testid="spotify-allow-access"]').exists()).toBe(true);
+    expect(rows()).toHaveLength(0);
+  });
+
+  it("says Spotify keeps the list's tracks when restricted", async () => {
+    const { wrapper, rows } = await setup(
+      idle(),
+      album({ tracks: null, unavailable: 'restricted' }),
+      { target: target() },
+    );
+    expect(wrapper.text()).toContain("Spotify doesn't share this list's tracks with apps.");
+    expect(rows()).toHaveLength(0);
+  });
+
+  it("lists an artist's albums, fetches more, and plays the artist", async () => {
+    const { wrapper, fetchMock, posts } = await setup(idle(), artistContext(), {
+      target: target({ type: 'artist', uri: artistUri, name: 'Test Artist' }),
+    });
+    const urls = () =>
+      fetchMock.mock.calls
+        .map(([u]) => u)
+        .filter((u) => u.startsWith('/desktop/spotify/artist-albums?'));
+    expect(urls()).toEqual([`/desktop/spotify/artist-albums?id=0000000000000000000007`]);
+    expect(cards(wrapper)).toHaveLength(10);
+    await wrapper.get('[data-testid="spotify-context-more"]').trigger('click');
+    await flushPromises();
+    expect(urls()[1]).toBe(`/desktop/spotify/artist-albums?id=0000000000000000000007&offset=10`);
+    expect(cards(wrapper)).toHaveLength(12);
+    expect(wrapper.find('[data-testid="spotify-context-more"]').exists()).toBe(false);
+
+    await wrapper.get('[data-testid="spotify-context-play"]').trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([
+      ['/desktop/spotify/player/play', { contextUri: artistUri, deviceId: 'dev-mac' }],
+    ]);
+  });
+
+  it("takes an artist's image and name from its context when opened from a name", async () => {
+    const { wrapper } = await setup(
+      idle(),
+      artistContext({ name: 'Black Sabbath', coverUrl: 'https://img.example/artist.jpg' }),
+      { target: target({ type: 'artist', uri: artistUri, name: 'Artist' }) },
+    );
+    expect(wrapper.get('[data-testid="spotify-cover"] img').attributes('src')).toBe(
+      'https://img.example/artist.jpg',
+    );
+    expect(wrapper.get('h2').text()).toBe('Black Sabbath');
+  });
+
+  it('offers no albums of an artist without an account', async () => {
+    const { wrapper, fetchMock } = await setup(
+      state({ account: { ...account, connected: false }, player: null }),
+      artistContext(),
+      { target: target({ type: 'artist', uri: artistUri, name: 'Test Artist' }) },
+    );
+    expect(wrapper.find('[data-testid="spotify-context-albums"]').exists()).toBe(false);
+    expect(fetchMock.mock.calls.map(([u]) => u)).not.toContainEqual(
+      expect.stringContaining('artist-albums'),
+    );
+  });
+
+  it('shows no track list for an artist that does not play', async () => {
+    const { rows, wrapper } = await setup(idle(), artistContext(), {
+      target: target({ type: 'artist', uri: artistUri, name: 'Test Artist' }),
+    });
+    expect(rows()).toHaveLength(0);
+    expect(wrapper.text()).not.toContain('Playing on Spotify');
+    expect(cards(wrapper)).toHaveLength(10);
+  });
+
+  it("shows the Soloist's popular tracks above the albums of an artist that plays", async () => {
+    const st = state();
+    st.player!.context = { uri: artistUri, type: 'artist' };
+    st.soloist.snapshot = {
+      loggedIn: true,
+      active: true,
+      deviceName: 'Test Mac',
+      playing: true,
+      track: track(2),
+      context: {
+        uri: 'spotify:list:popular-release-segments-main-roles:artist_0000000000000000000007',
+        name: '',
+        coverUrl: '',
+      },
+      positionMs: 0,
+      volume: 50,
+      shuffle: false,
+      repeatContext: false,
+      repeatTrack: false,
+      upcoming: [{ ...track(3), source: 'context' }],
+    };
+    const { wrapper, rows } = await setup(st, artistContext(), {
+      target: target({ type: 'artist', uri: artistUri, name: 'Test Artist' }),
+    });
+    expect(rows().map((r) => r.text())).toEqual([
+      expect.stringContaining('Sine 2'),
+      expect.stringContaining('Sine 3'),
+    ]);
+    expect(cards(wrapper)).toHaveLength(10);
+    const order = wrapper.html();
+    expect(order.indexOf('spotify-context-tracks')).toBeLessThan(
+      order.indexOf('spotify-context-albums'),
+    );
   });
 });

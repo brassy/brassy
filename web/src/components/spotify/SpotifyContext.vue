@@ -1,25 +1,43 @@
 <script setup lang="ts">
-import { AudioLines, Disc3, ExternalLink } from '@lucide/vue';
-import { useQuery } from '@tanstack/vue-query';
+import { AudioLines, Disc3, ExternalLink, Play } from '@lucide/vue';
+import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
 import { computed, nextTick, ref, watch } from 'vue';
 import { api } from '@/api/client';
-import type { SpotifyTrack } from '@/api/types';
+import type { SpotifyAlbumSummary, SpotifyBrowseTarget, SpotifyTrack } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
+import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import SpotifyAllowAccess from '@/components/spotify/SpotifyAllowAccess.vue';
 import { formatDuration, formatLongDuration, headingSize } from '@/lib/format';
 import { findPlaying } from '@/lib/spotifyTrack';
-import { type SpotifyPlayingContext, spotifyUrl, useSpotifyStore } from '@/stores/spotify';
+import {
+  contextUri,
+  type SpotifyPlayingContext,
+  spotifyUrl,
+  useSpotifyStore,
+} from '@/stores/spotify';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
+import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { useToastsStore } from '@/stores/toasts';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 
-// The album, playlist, Liked Songs or artist the track plays from, with its tracks. The controls
-// live in the player bar.
+// The album, playlist, Liked Songs or artist the track plays from, or the one opened from a search
+// result or a card (target), with its tracks; an artist also has its albums. The playback controls
+// live in the player bar. The Back button is in the search row above.
+const props = defineProps<{ target?: SpotifyBrowseTarget }>();
 const spotify = useSpotifyStore();
+const toasts = useToastsStore();
 const playback = useSpotifyPlayback();
+const { openAlbum } = useSpotifyBrowse();
 const np = computed(() => spotify.nowPlaying);
 const ctx = computed<(SpotifyPlayingContext & { url?: string }) | null>(
-  () => np.value?.context ?? null,
+  () => props.target ?? np.value?.context ?? null,
 );
+/** Whether the shown item is what Spotify plays; always so without a target. */
+const isPlaying = computed(() => {
+  if (!props.target) return true;
+  const playing = np.value?.context?.uri;
+  return !!playing && contextUri(playing) === contextUri(props.target.uri);
+});
 const current = computed(() => {
   const t = np.value?.track ?? null;
   return t ? { ...t, artists: t.artists ?? [] } : null;
@@ -51,14 +69,14 @@ const name = computed(
     data.value?.name ||
     ctx.value?.name ||
     (type.value === 'collection' ? 'Liked Songs' : '') ||
-    (type.value === 'album' ? current.value?.album : '') ||
+    (type.value === 'album' && isPlaying.value ? current.value?.album : '') ||
     label.value,
 );
 const cover = computed(
   () =>
     data.value?.coverUrl ||
     ctx.value?.coverUrl ||
-    (type.value === 'album' ? current.value?.coverUrl : '') ||
+    (type.value === 'album' && isPlaying.value ? current.value?.coverUrl : '') ||
     '',
 );
 const url = computed(
@@ -71,7 +89,7 @@ const url = computed(
 // An artist's popular tracks, which Spotify doesn't list for apps: the store's collection of what
 // the Soloist reported.
 const queued = computed<SpotifyTrack[]>(() => {
-  if (type.value !== 'artist' || data.value?.tracks?.length) return [];
+  if (type.value !== 'artist' || data.value?.tracks?.length || !isPlaying.value) return [];
   if (spotify.collected.uri !== ctx.value?.uri) return [];
   return spotify.collected.tracks.map((t) => ({
     ...t,
@@ -85,6 +103,7 @@ const tracks = computed(() =>
     artists: t.artists ?? [],
   })),
 );
+// An opened album is marked by the playing track whatever plays from.
 const marked = computed(() => findPlaying(tracks.value, current.value));
 // An empty list shows the track alone, as no list does.
 const listed = computed(() => !!data.value?.tracks?.length || queued.value.length > 1);
@@ -106,28 +125,65 @@ const failure = computed(() => {
 // A query with no context is disabled and stays pending.
 const pending = computed(() => connected.value && !!ctx.value?.uri && q.isPending.value);
 
-// Spotify plays a track in an album or playlist through the account, on a device that takes
-// commands: with no account playback, the start device, which is the Soloist unless another was
-// picked.
-const playable = computed(
-  () =>
-    connected.value &&
-    listed.value &&
-    queued.value.length < 2 &&
-    !(spotify.accountIdle && !spotify.startDevice) &&
-    !np.value?.restricted,
+// Spotify plays through the account, on a device that takes commands: with no account playback,
+// the start device, which is the Soloist unless another was picked.
+const canPlay = computed(
+  () => connected.value && !(spotify.accountIdle && !spotify.startDevice) && !np.value?.restricted,
 );
+// A track plays inside its list when the list is listed and not the Soloist's queued artist list.
+const rowsPlayable = computed(() => canPlay.value && listed.value && queued.value.length < 2);
 
 function play(trackUri: string) {
-  if (!playable.value || !ctx.value) return;
+  if (!rowsPlayable.value || !ctx.value) return;
   void playback.playInContext(ctx.value.uri, trackUri);
 }
+function playContext(uri: string) {
+  if (!canPlay.value) return;
+  void playback.playContext(uri);
+}
+
+const fail = (e: unknown) => toasts.push(e instanceof Error ? e.message : String(e), 'error');
+const isArtist = computed(() => type.value === 'artist');
+const artistId = computed(
+  () =>
+    contextUri(ctx.value?.uri ?? '')
+      .split(':')
+      .pop() ?? '',
+);
+const albums = useInfiniteQuery({
+  queryKey: computed(() => ['spotify-artist-albums', contextUri(ctx.value?.uri ?? '')]),
+  queryFn: ({ pageParam }) => api.spotifyArtistAlbums(artistId.value, pageParam),
+  initialPageParam: 0,
+  getNextPageParam: (last) => (last.hasMore ? last.next : undefined),
+  enabled: computed(() => isArtist.value && !!artistId.value && connected.value),
+  staleTime: 5 * 60_000,
+});
+const albumList = computed(() =>
+  (albums.data.value?.pages ?? [])
+    .flatMap((p) => p.items)
+    .map((a) => ({ ...a, artists: a.artists ?? [] })),
+);
+const albumsPending = computed(() => connected.value && albums.isPending.value);
+const albumsFailure = computed(() => {
+  // A failed next page keeps the albums already listed and toasts instead.
+  const e = connected.value && !albumList.value.length ? albums.error.value : null;
+  return e ? e.message || "Spotify didn't send the albums." : '';
+});
+
+async function showMore() {
+  const r = await albums.fetchNextPage();
+  if (r.isError) fail(r.error);
+}
+
+const albumLabels: Record<string, string> = { single: 'Single', compilation: 'Compilation' };
+const albumSubtitle = (a: SpotifyAlbumSummary) =>
+  [a.year, albumLabels[a.type]].filter(Boolean).join(' · ');
 
 const list = ref<HTMLElement | null>(null);
 watch(
-  () => [current.value?.uri, tracks.value.length] as const,
-  async ([uri], prev) => {
-    if (!uri || (prev && prev[0] === uri && prev[1] > 0)) return;
+  () => [current.value?.uri, tracks.value.length, isPlaying.value] as const,
+  async ([uri, , playing], prev) => {
+    if (!playing || !uri || (prev && prev[2] && prev[0] === uri && prev[1] > 0)) return;
     await nextTick();
     list.value?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
   },
@@ -136,7 +192,7 @@ watch(
 </script>
 
 <template>
-  <section aria-label="Playing on Spotify" data-testid="spotify-context">
+  <section :aria-label="target ? name : 'Playing on Spotify'" data-testid="spotify-context">
     <header class="flex flex-col gap-6 sm:flex-row sm:items-start">
       <component
         :is="url ? 'a' : 'div'"
@@ -177,7 +233,7 @@ watch(
           </template>
           <template v-if="runtime"> · {{ runtime }}</template>
         </p>
-        <p class="mt-2 text-xs text-zinc-500">
+        <p v-if="isPlaying" class="mt-2 text-xs text-zinc-500">
           Playing on Spotify<template v-if="np?.deviceName"> · {{ np.deviceName }}</template>
           <template v-if="np?.source === 'soloist'"> · Soloist</template
           ><template v-if="np && !np.playing"> · Paused</template>
@@ -191,6 +247,15 @@ watch(
         >
           <ExternalLink class="h-3 w-3" aria-hidden="true" /> Open in Spotify
         </a>
+        <button
+          v-if="canPlay && ctx"
+          type="button"
+          class="btn mt-3"
+          data-testid="spotify-context-play"
+          @click="playContext(ctx.uri)"
+        >
+          <Play class="h-4 w-4" aria-hidden="true" /> Play
+        </button>
       </div>
     </header>
 
@@ -206,6 +271,12 @@ watch(
         >
           Spotify doesn't share this list's tracks with apps.
         </p>
+        <p
+          v-else-if="data && !listed && !isPlaying && !isArtist"
+          class="mb-3 text-sm text-zinc-500"
+        >
+          Spotify lists no tracks for this {{ type === 'album' ? 'album' : 'list' }}.
+        </p>
         <ol ref="list" data-testid="spotify-context-tracks">
           <template v-if="listed">
             <li
@@ -214,12 +285,12 @@ watch(
               class="flex items-center gap-3 rounded-lg px-2 py-1.5"
               :class="{
                 'text-accent': i === marked,
-                'cursor-pointer hover:bg-zinc-500/10': playable,
+                'cursor-pointer hover:bg-zinc-500/10': rowsPlayable,
               }"
               :aria-current="i === marked ? 'true' : undefined"
-              :role="playable ? 'button' : undefined"
-              :tabindex="playable ? 0 : undefined"
-              :aria-label="playable ? `Play ${t.name}` : undefined"
+              :role="rowsPlayable ? 'button' : undefined"
+              :tabindex="rowsPlayable ? 0 : undefined"
+              :aria-label="rowsPlayable ? `Play ${t.name}` : undefined"
               data-testid="spotify-context-row"
               @click="play(t.linkedFrom || t.uri)"
               @keydown.enter="play(t.linkedFrom || t.uri)"
@@ -244,7 +315,7 @@ watch(
             </li>
           </template>
           <li
-            v-else-if="current"
+            v-else-if="current && isPlaying"
             class="flex items-center gap-3 rounded-lg px-2 py-1.5 text-accent"
             aria-current="true"
             data-testid="spotify-context-row"
@@ -269,5 +340,47 @@ watch(
         </p>
       </template>
     </div>
+
+    <div v-if="isArtist && connected" class="mt-8" data-testid="spotify-context-albums">
+      <LoadingSpinner v-if="albumsPending" />
+      <p v-else-if="albumsFailure" class="text-sm text-red-500" role="alert">
+        {{ albumsFailure }}
+      </p>
+      <p v-else-if="!albumList.length" class="text-sm text-zinc-500">
+        Spotify lists no albums for this artist.
+      </p>
+      <template v-else>
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4">
+          <SpotifyAlbumCard
+            v-for="(a, i) in albumList"
+            :key="`${i}-${a.uri}`"
+            :album="a"
+            :subtitle="albumSubtitle(a)"
+            :playable="canPlay"
+            :uri="a.uri"
+            data-testid="spotify-context-album"
+            @open="openAlbum(a)"
+            @play="playContext(a.uri)"
+          />
+        </div>
+        <button
+          v-if="albums.hasNextPage.value"
+          type="button"
+          class="btn mt-3"
+          data-testid="spotify-context-more"
+          :disabled="albums.isFetchingNextPage.value"
+          @click="showMore"
+        >
+          Show more albums
+        </button>
+      </template>
+    </div>
   </section>
 </template>
+
+<style scoped>
+@reference '../../styles/main.css';
+.btn {
+  @apply inline-flex items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-1.5 text-sm hover:bg-zinc-500/10 disabled:opacity-50 dark:border-zinc-700;
+}
+</style>
