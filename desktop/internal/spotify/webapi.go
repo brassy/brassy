@@ -683,17 +683,34 @@ func (a *webAPI) Transfer(ctx context.Context, id string, play bool) error {
 // Play resumes the playback.
 func (a *webAPI) Play(ctx context.Context) error { return a.command(ctx, http.MethodPut, "play", nil) }
 
-// PlayContext starts the track or episode offsetURI inside contextURI: an album, a playlist or
-// Liked Songs (the last to verify against the real service). A deviceID makes it start on that
-// device, which works with no playback session; "" plays on the active device.
+// PlayContext starts contextURI (an album, a playlist, an artist or Liked Songs, the last to
+// verify against the real service): the track or episode offsetURI inside it, or, when offsetURI
+// is "", the context from its start. A deviceID makes it start on that device, which works with
+// no playback session; "" plays on the active device.
 func (a *webAPI) PlayContext(ctx context.Context, contextURI, offsetURI, deviceID string) error {
+	type offset struct {
+		URI string `json:"uri"`
+	}
 	body := struct {
-		ContextURI string `json:"context_uri"`
-		Offset     struct {
-			URI string `json:"uri"`
-		} `json:"offset"`
+		ContextURI string  `json:"context_uri"`
+		Offset     *offset `json:"offset,omitempty"`
 	}{ContextURI: contextURI}
-	body.Offset.URI = offsetURI
+	if offsetURI != "" {
+		body.Offset = &offset{URI: offsetURI}
+	}
+	return a.play(ctx, body, deviceID)
+}
+
+// PlayTrack plays the track trackURI alone, with no context, on deviceID or, when it is "", on
+// the active device.
+func (a *webAPI) PlayTrack(ctx context.Context, trackURI, deviceID string) error {
+	body := struct {
+		URIs []string `json:"uris"`
+	}{URIs: []string{trackURI}}
+	return a.play(ctx, body, deviceID)
+}
+
+func (a *webAPI) play(ctx context.Context, body any, deviceID string) error {
 	var q url.Values
 	if deviceID != "" {
 		q = url.Values{"device_id": {deviceID}}

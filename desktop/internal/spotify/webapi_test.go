@@ -476,8 +476,11 @@ func TestPlayInContext(t *testing.T) {
 
 	before = len(api.seen())
 	for _, body := range []string{
-		`{"contextUri":"` + album + `"}`,
 		`{"offsetUri":"` + track + `"}`,
+		`{"trackUri":"` + track + `","contextUri":"` + album + `"}`,
+		`{"trackUri":"` + track + `","offsetUri":"` + track + `"}`,
+		`{"trackUri":"spotify:album:0000000000000000000001"}`,
+		`{"trackUri":"spotify:track:"}`,
 		`{"contextUri":"http://example.com","offsetUri":"` + track + `"}`,
 		`{"contextUri":"spotify:","offsetUri":"` + track + `"}`,
 		`{"contextUri":"` + album + `","offsetUri":"spotify:album:0000000000000000000001"}`,
@@ -489,6 +492,38 @@ func TestPlayInContext(t *testing.T) {
 	}
 	if n := len(api.seen()) - before; n != 0 {
 		t.Errorf("%d requests for refused plays, want none", n)
+	}
+}
+
+func TestPlayTrackAndBareContext(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusNoContent, ""))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	const track = "spotify:track:0000000000000000000002"
+	const artist = "spotify:artist:0000000000000000000003"
+	for i, tc := range []struct{ body, query, want, target string }{
+		{`{"trackUri":"` + track + `"}`, "", `{"uris":["` + track + `"]}`, ""},
+		{`{"trackUri":"` + track + `","deviceId":" dev 1 "}`, "device_id=dev+1", `{"uris":["` + track + `"]}`, "dev 1"},
+		{`{"contextUri":"` + artist + `"}`, "", `{"context_uri":"` + artist + `"}`, ""},
+		{`{"contextUri":"` + artist + `","deviceId":"dev-2"}`, "device_id=dev-2", `{"context_uri":"` + artist + `"}`, "dev-2"},
+	} {
+		if r := call(t, s, http.MethodPost, "/desktop/spotify/player/play", tc.body); r.status != http.StatusNoContent {
+			t.Fatalf("%s: status %d: %s", tc.body, r.status, r.body)
+		}
+		got := api.seen()
+		if len(got) != i+1 {
+			t.Fatalf("%s: %d requests, want %d", tc.body, len(got), i+1)
+		}
+		g := got[i]
+		if g.method != http.MethodPut || g.path != "/v1/me/player/play" || g.query != tc.query || g.body != tc.want {
+			t.Errorf("%s: request %+v, want PUT /v1/me/player/play ?%s with %s", tc.body, g, tc.query, tc.want)
+		}
+		// The poller waits for the device a play starts on.
+		s.poll.mu.Lock()
+		target := s.poll.settle.target
+		s.poll.mu.Unlock()
+		if target != tc.target {
+			t.Errorf("%s: poller target %q, want %q", tc.body, target, tc.target)
+		}
 	}
 }
 

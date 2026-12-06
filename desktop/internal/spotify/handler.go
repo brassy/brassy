@@ -311,11 +311,14 @@ type playerRequest struct {
 	Volume     *int   `json:"volume"`
 	Enabled    *bool  `json:"enabled"`
 	Mode       string `json:"mode"`
-	// ContextURI and OffsetURI make play start OffsetURI inside the context ContextURI.
+	// ContextURI and OffsetURI make play start OffsetURI inside the context ContextURI; a
+	// ContextURI alone plays the context from its start.
 	ContextURI string `json:"contextUri"`
 	OffsetURI  string `json:"offsetUri"`
-	// DeviceID makes a play in a context start on that Spotify Connect device, even when the
-	// account has no playback session. A plain play can't take it.
+	// TrackURI makes play start that track alone, with no context.
+	TrackURI string `json:"trackUri"`
+	// DeviceID makes a play of a context or a track start on that Spotify Connect device, even
+	// when the account has no playback session. A plain play can't take it.
 	DeviceID string `json:"deviceId"`
 }
 
@@ -324,16 +327,26 @@ type playerRequest struct {
 func (req playerRequest) action(name string) (func(context.Context, *webAPI) error, error) {
 	switch name {
 	case "play":
+		if req.TrackURI != "" {
+			if req.ContextURI != "" || req.OffsetURI != "" {
+				return nil, errors.New("play of a track takes neither contextUri nor offsetUri")
+			}
+			if !strings.HasPrefix(req.TrackURI, "spotify:track:") || len(req.TrackURI) == len("spotify:track:") {
+				return nil, errors.New("play of a track needs trackUri, a spotify:track: URI")
+			}
+			trackURI, deviceID := req.TrackURI, strings.TrimSpace(req.DeviceID)
+			return func(ctx context.Context, a *webAPI) error { return a.PlayTrack(ctx, trackURI, deviceID) }, nil
+		}
 		if req.ContextURI == "" && req.OffsetURI == "" {
 			if strings.TrimSpace(req.DeviceID) != "" {
-				return nil, errors.New("play on a device needs contextUri and offsetUri")
+				return nil, errors.New("play on a device needs contextUri or trackUri")
 			}
 			return func(ctx context.Context, a *webAPI) error { return a.Play(ctx) }, nil
 		}
 		if !strings.HasPrefix(req.ContextURI, "spotify:") || len(req.ContextURI) == len("spotify:") {
 			return nil, errors.New("play in a context needs contextUri, a spotify: URI")
 		}
-		if !strings.HasPrefix(req.OffsetURI, "spotify:track:") && !strings.HasPrefix(req.OffsetURI, "spotify:episode:") {
+		if req.OffsetURI != "" && !strings.HasPrefix(req.OffsetURI, "spotify:track:") && !strings.HasPrefix(req.OffsetURI, "spotify:episode:") {
 			return nil, errors.New("play in a context needs offsetUri, a spotify:track: or spotify:episode: URI")
 		}
 		contextURI, offsetURI, deviceID := req.ContextURI, req.OffsetURI, strings.TrimSpace(req.DeviceID)
