@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
@@ -729,5 +730,83 @@ func TestArtistIsHeaderOnly(t *testing.T) {
 	}
 	if n := len(api.seen()); n != 1 {
 		t.Errorf("%d requests, want 1", n)
+	}
+}
+
+func TestSearchAsksForTenOfEachTypeAndMapsThem(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{
+		"tracks": {"total": 25, "items": [null, `+trackJSON(1, 1)+`]},
+		"albums": {"total": 2, "items": [null, {"uri": "spotify:album:0000000000000000000001", "name": "Album",
+			"album_type": "single", "release_date": "1999-05", "images": [{"url": "https://i.scdn.co/image/big"}],
+			"external_urls": {"spotify": "https://open.spotify.com/album/0000000000000000000001"},
+			"artists": [{"name": "A"}, {"name": "B"}]}]},
+		"artists": {"total": 1, "items": [{"uri": "spotify:artist:0000000000000000000002", "name": "Artist",
+			"images": [{"url": "https://i.scdn.co/image/artist"}], "external_urls": {"spotify": "https://example.com/x"}}]}}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	got, err := mustAPI(t, s).Search(context.Background(), "a b", []string{"track", "album", "artist"}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := api.seen()[len(api.seen())-1]
+	q, _ := url.ParseQuery(req.query)
+	if req.path != "/v1/search" || q.Get("q") != "a b" || q.Get("type") != "track,album,artist" ||
+		q.Get("limit") != "10" || q.Get("offset") != "10" || q.Get("market") != "from_token" {
+		t.Errorf("request %s?%s", req.path, req.query)
+	}
+	if got.Tracks == nil || len(got.Tracks.Items) != 1 || got.Tracks.Total != 25 || !got.Tracks.HasMore {
+		t.Errorf("tracks %+v, want 1 item skipping the null, total 25 and more", got.Tracks)
+	}
+	if got.Albums == nil || len(got.Albums.Items) != 1 || got.Albums.HasMore {
+		t.Fatalf("albums %+v, want 1 item and no more", got.Albums)
+	}
+	if al := got.Albums.Items[0]; al.Name != "Album" || al.Year != "1999" || al.Type != "single" ||
+		strings.Join(al.Artists, ",") != "A,B" || al.CoverURL != "https://i.scdn.co/image/big" ||
+		al.URL != "https://open.spotify.com/album/0000000000000000000001" {
+		t.Errorf("album %+v", al)
+	}
+	if got.Artists == nil || len(got.Artists.Items) != 1 {
+		t.Fatalf("artists %+v, want 1", got.Artists)
+	}
+	if ar := got.Artists.Items[0]; ar.Name != "Artist" || ar.CoverURL != "https://i.scdn.co/image/artist" || ar.URL != "" {
+		t.Errorf("artist %+v, want its cover and no link outside open.spotify.com", ar)
+	}
+}
+
+func TestSearchLeavesOutTypesNotAskedFor(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"albums": {"total": 0, "items": []}}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	got, err := mustAPI(t, s).Search(context.Background(), "x", []string{"album"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Tracks != nil || got.Artists != nil || got.Albums == nil || got.Albums.Items == nil {
+		t.Errorf("result %+v, want only an empty albums page", got)
+	}
+}
+
+func TestSearchRateLimit(t *testing.T) {
+	api := newFakeSpotify(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "3")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	s, _, _ := newConnectedService(t, validToken(), api)
+	var rl *RateLimitError
+	if _, err := mustAPI(t, s).Search(context.Background(), "x", []string{"track"}, 0); !errors.As(err, &rl) || rl.RetryAfter != 3*time.Second {
+		t.Errorf("search: %v, want a RateLimitError of 3s", err)
+	}
+}
+
+// Spotify takes offsets up to 1000, so a page whose next offset is past it has no more.
+func TestSearchHasNoMoreBeyondTheOffsetCap(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"tracks": {"total": 5000, "items": [`+trackJSON(1, 10)+`]}}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	for offset, want := range map[int]bool{990: true, 1000: false} {
+		got, err := mustAPI(t, s).Search(context.Background(), "x", []string{"track"}, offset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Tracks.HasMore != want {
+			t.Errorf("offset %d: hasMore %v, want %v", offset, got.Tracks.HasMore, want)
+		}
 	}
 }

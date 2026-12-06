@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -109,6 +110,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("POST /desktop/spotify/transfer", s.serveTransfer)
 	s.mux.HandleFunc("GET /desktop/spotify/queue", s.serveQueue)
 	s.mux.HandleFunc("GET /desktop/spotify/context", s.serveContext)
+	s.mux.HandleFunc("GET /desktop/spotify/search", s.serveSearch)
 	s.mu.Lock()
 	s.restartLocked()
 	s.mu.Unlock()
@@ -547,6 +549,71 @@ func (s *Service) serveContext(w http.ResponseWriter, r *http.Request) {
 		pc.Unavailable = UnavailableReconnect
 	}
 	writeJSON(w, http.StatusOK, pc)
+}
+
+// maxSearchQuery caps a search term, in bytes; maxSearchOffset is the largest offset Spotify takes.
+const (
+	maxSearchQuery  = 200
+	maxSearchOffset = 1000
+)
+
+// searchTypes are the types ?type= may list, in the order Spotify is asked.
+var searchTypes = []string{"track", "album", "artist"}
+
+// parseSearchTypes reads a comma list of searchTypes, all of them when empty. It reports false for
+// another type or a repeat.
+func parseSearchTypes(list string) ([]string, bool) {
+	if list == "" {
+		return searchTypes, true
+	}
+	var out []string
+	for _, t := range searchTypes {
+		if slices.Contains(strings.Split(list, ","), t) {
+			out = append(out, t)
+		}
+	}
+	return out, len(out) == len(strings.Split(list, ","))
+}
+
+// serveSearch answers ?q= with a page of ?type= (a comma list of track, album and artist; all by
+// default) results from ?offset= (0 to 1000), fetched from the Web API on each request, with
+// runWebAPI's errors and 400 for an empty or over-long term, another type or a bad offset.
+func (s *Service) serveSearch(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	term := strings.TrimSpace(q.Get("q"))
+	if term == "" || len(term) > maxSearchQuery {
+		http.Error(w, "q must be 1 to 200 bytes", http.StatusBadRequest)
+		return
+	}
+	types, ok := parseSearchTypes(q.Get("type"))
+	if !ok {
+		http.Error(w, "type must list track, album or artist", http.StatusBadRequest)
+		return
+	}
+	offset := 0
+	if v := q.Get("offset"); v != "" {
+		var err error
+		if offset, err = strconv.Atoi(v); err != nil || offset < 0 || offset > maxSearchOffset {
+			http.Error(w, "offset must be 0 to 1000", http.StatusBadRequest)
+			return
+		}
+	}
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
+	defer cancel()
+	api, _, err := s.webAPI()
+	var res *SearchResult
+	if err == nil {
+		res, err = api.Search(ctx, term, types, offset)
+	}
+	if err != nil {
+		s.webAPIError(w, r, err, "Spotify didn't send the search results")
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // userName is the account's name the poller fetched, or, before its first fetch of it, the

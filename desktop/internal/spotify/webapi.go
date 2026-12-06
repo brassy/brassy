@@ -108,6 +108,44 @@ type Track struct {
 	LinkedFrom string `json:"linkedFrom,omitempty"`
 }
 
+// AlbumSummary is an album a search or an artist's album list found.
+type AlbumSummary struct {
+	URI      string   `json:"uri"`
+	Name     string   `json:"name"`
+	Artists  []string `json:"artists"`
+	CoverURL string   `json:"coverUrl"`
+	// Year is the year of the release date, or empty when Spotify sent none.
+	Year string `json:"year"`
+	// Type is album, single or compilation.
+	Type string `json:"type"`
+	// URL opens the album on open.spotify.com.
+	URL string `json:"url"`
+}
+
+// ArtistSummary is an artist a search found.
+type ArtistSummary struct {
+	URI      string `json:"uri"`
+	Name     string `json:"name"`
+	CoverURL string `json:"coverUrl"`
+	// URL opens the artist on open.spotify.com.
+	URL string `json:"url"`
+}
+
+// Page is one page of a search's results of one type.
+type Page[T any] struct {
+	Items []T `json:"items"`
+	Total int `json:"total"`
+	// HasMore is true when Spotify has results after this page that a later offset can reach.
+	HasMore bool `json:"hasMore"`
+}
+
+// SearchResult is a search's answer: a page for each type asked for, nil for the others.
+type SearchResult struct {
+	Tracks  *Page[Track]         `json:"tracks"`
+	Albums  *Page[AlbumSummary]  `json:"albums"`
+	Artists *Page[ArtistSummary] `json:"artists"`
+}
+
 // Device is a Spotify Connect device of the account. Soloist is set by the handler.
 type Device struct {
 	ID         string `json:"id"`
@@ -499,6 +537,100 @@ func openURL(u string) string {
 		return u
 	}
 	return ""
+}
+
+// searchLimit is the most items Spotify returns per type for a search request.
+const searchLimit = 10
+
+// Search looks q up among the types (track, album, artist), searchLimit items of each from
+// offset. Items Spotify sends as null are skipped.
+func (a *webAPI) Search(ctx context.Context, q string, types []string, offset int) (*SearchResult, error) {
+	query := marketQuery()
+	query.Set("q", q)
+	query.Set("type", strings.Join(types, ","))
+	query.Set("limit", strconv.Itoa(searchLimit))
+	query.Set("offset", strconv.Itoa(offset))
+	var body struct {
+		Tracks  *apiPage[*apiItem]   `json:"tracks"`
+		Albums  *apiPage[*apiAlbum]  `json:"albums"`
+		Artists *apiPage[*apiArtist] `json:"artists"`
+	}
+	if _, err := a.do(ctx, http.MethodGet, "/search", query, nil, &body); err != nil {
+		return nil, err
+	}
+	out := &SearchResult{}
+	for _, t := range types {
+		switch t {
+		case "track":
+			out.Tracks = searchPage(body.Tracks, offset, (*apiItem).track)
+		case "album":
+			out.Albums = searchPage(body.Albums, offset, (*apiAlbum).summary)
+		case "artist":
+			out.Artists = searchPage(body.Artists, offset, (*apiArtist).summary)
+		}
+	}
+	return out, nil
+}
+
+// searchPage maps a page's items, skipping null ones and those summary gives nothing for. A type
+// Spotify left out of its answer is an empty page.
+func searchPage[A, T any](p *apiPage[*A], offset int, summary func(*A) *T) *Page[T] {
+	out := &Page[T]{Items: []T{}}
+	if p == nil {
+		return out
+	}
+	for _, it := range p.Items {
+		if it == nil {
+			continue
+		}
+		if v := summary(it); v != nil {
+			out.Items = append(out.Items, *v)
+		}
+	}
+	out.Total = p.Total
+	next := offset + len(p.Items)
+	out.HasMore = next < p.Total && next <= maxSearchOffset
+	return out
+}
+
+type apiAlbum struct {
+	URI          string            `json:"uri"`
+	Name         string            `json:"name"`
+	AlbumType    string            `json:"album_type"`
+	ReleaseDate  string            `json:"release_date"`
+	ExternalURLs map[string]string `json:"external_urls"`
+	Images       []apiImage        `json:"images"`
+	Artists      []struct {
+		Name string `json:"name"`
+	} `json:"artists"`
+}
+
+func (al *apiAlbum) summary() *AlbumSummary {
+	out := &AlbumSummary{
+		URI: al.URI, Name: al.Name, Artists: []string{}, CoverURL: widest(al.Images),
+		Type: al.AlbumType, URL: openURL(al.ExternalURLs["spotify"]),
+	}
+	// The release date is YYYY, YYYY-MM or YYYY-MM-DD.
+	if y, _, _ := strings.Cut(al.ReleaseDate, "-"); len(y) == 4 {
+		out.Year = y
+	}
+	for _, ar := range al.Artists {
+		out.Artists = append(out.Artists, ar.Name)
+	}
+	return out
+}
+
+type apiArtist struct {
+	URI          string            `json:"uri"`
+	Name         string            `json:"name"`
+	ExternalURLs map[string]string `json:"external_urls"`
+	Images       []apiImage        `json:"images"`
+}
+
+func (ar *apiArtist) summary() *ArtistSummary {
+	return &ArtistSummary{
+		URI: ar.URI, Name: ar.Name, CoverURL: widest(ar.Images), URL: openURL(ar.ExternalURLs["spotify"]),
+	}
 }
 
 // Devices returns the account's Spotify Connect devices. One without an id can't be

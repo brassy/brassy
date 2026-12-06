@@ -297,7 +297,11 @@ type StreamItem struct {
   /desktop/spotify/player/{action}` (play, which with `contextUri` and `offsetUri` starts that track inside the album, playlist or Liked Songs (the last to verify), and with `deviceId` on that Spotify Connect device even when no session exists, pause, next, previous, seek, volume, shuffle, repeat)
   and `POST /desktop/spotify/transfer` (one device id; Spotify takes exactly one), and `GET
   /desktop/spotify/queue` answers what is queued after the playing track, fetched from Spotify on
-  each request and never by the poller. `GET /desktop/spotify/context?uri=` answers the album,
+  each request and never by the poller. `GET /desktop/spotify/search?q=&type=&offset=` answers a
+  page of up to 10 tracks, albums and artists matching `q` (`type` is a comma list of `track`,
+  `album` and `artist`, all three by default; `offset` 0 to 1000), fetched the same way for the
+  account's market (`from_token`); an empty or over-long (200 bytes) `q`, another type or a bad
+  offset answer 400. `GET /desktop/spotify/context?uri=` answers the album,
   playlist, artist or Liked Songs (`spotify:user:<id>:collection`; the form Spotify sends is to
   verify) a playback plays from, also fetched on each request and never by the poller: its name,
   owner, cover, link, the track count Spotify reports and its first 500 tracks in order, at most
