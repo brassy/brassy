@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Disc3, Search, User } from '@lucide/vue';
+import { Search, User } from '@lucide/vue';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { api } from '@/api/client';
@@ -11,6 +11,7 @@ import type {
   SpotifyTrack,
 } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
+import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import SpotifyBrowse from '@/components/spotify/SpotifyBrowse.vue';
 import { formatDuration } from '@/lib/format';
 import { useSpotifyStore } from '@/stores/spotify';
@@ -135,6 +136,15 @@ const openArtist = (a: SpotifyArtistSummary) =>
 watch(term, () => (opened.value = []));
 
 const albumLabels: Record<string, string> = { single: 'Single', compilation: 'Compilation' };
+const albumSubtitle = (a: SpotifyAlbumSummary) =>
+  [(a.artists ?? []).join(', '), a.year, albumLabels[a.type]].filter(Boolean).join(' · ');
+
+function playAlbum(uri: string) {
+  if (!playable.value) return;
+  spotify
+    .playContext(uri)
+    .catch((e) => toasts.push(e instanceof Error ? e.message : String(e), 'error'));
+}
 </script>
 
 <template>
@@ -217,37 +227,18 @@ const albumLabels: Record<string, string> = { single: 'Single', compilation: 'Co
 
         <section v-if="albums.length" aria-labelledby="spotify-search-albums">
           <h2 id="spotify-search-albums" class="mb-3 text-lg font-semibold">Albums</h2>
-          <ul class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4">
-            <li
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4">
+            <SpotifyAlbumCard
               v-for="(a, i) in albums"
               :key="`${i}-${a.uri}`"
-              class="cursor-pointer"
-              role="button"
-              tabindex="0"
-              :aria-label="`Open ${a.name}`"
+              :album="a"
+              :subtitle="albumSubtitle(a)"
+              :playable="playable"
               data-testid="spotify-search-album"
-              @click="openAlbum(a)"
-              @keydown.enter="openAlbum(a)"
-            >
-              <div class="aspect-square overflow-hidden rounded-lg bg-zinc-200 dark:bg-zinc-800">
-                <img
-                  v-if="a.coverUrl"
-                  :src="a.coverUrl"
-                  alt=""
-                  class="h-full w-full object-cover"
-                  referrerpolicy="no-referrer"
-                />
-                <div v-else class="flex h-full w-full items-center justify-center text-zinc-400">
-                  <Disc3 class="h-1/3 w-1/3" aria-hidden="true" />
-                </div>
-              </div>
-              <p class="mt-2 truncate text-sm font-medium" :title="a.name">{{ a.name }}</p>
-              <p class="truncate text-xs text-zinc-500">
-                {{ a.artists.join(', ') }}<template v-if="a.year"> · {{ a.year }}</template
-                ><template v-if="albumLabels[a.type]"> · {{ albumLabels[a.type] }}</template>
-              </p>
-            </li>
-          </ul>
+              @open="openAlbum(a)"
+              @play="playAlbum(a.uri)"
+            />
+          </div>
           <button
             v-if="hasMore('albums')"
             type="button"

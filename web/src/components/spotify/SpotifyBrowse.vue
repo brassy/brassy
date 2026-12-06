@@ -5,6 +5,7 @@ import { computed } from 'vue';
 import { api } from '@/api/client';
 import type { SpotifyAlbumSummary, SpotifyBrowseTarget } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
+import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import { formatDuration } from '@/lib/format';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
@@ -70,10 +71,11 @@ function playRow(trackUri: string) {
   if (!playable.value) return;
   spotify.playInContext(props.target.uri, trackUri).catch(fail);
 }
-function playAll() {
+function playContext(uri: string) {
   if (!playable.value) return;
-  spotify.playContext(props.target.uri).catch(fail);
+  spotify.playContext(uri).catch(fail);
 }
+const playAll = () => playContext(props.target.uri);
 
 function openAlbum(a: SpotifyAlbumSummary) {
   emit('open', {
@@ -91,6 +93,8 @@ async function showMore() {
 }
 
 const albumLabels: Record<string, string> = { single: 'Single', compilation: 'Compilation' };
+const albumSubtitle = (a: SpotifyAlbumSummary) =>
+  [a.year, albumLabels[a.type]].filter(Boolean).join(' · ');
 </script>
 
 <template>
@@ -171,39 +175,18 @@ const albumLabels: Record<string, string> = { single: 'Single', compilation: 'Co
         <p v-if="!albumList.length" class="text-sm text-zinc-500">
           Spotify lists no albums for this artist.
         </p>
-        <ul v-else class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4">
-          <li
+        <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4">
+          <SpotifyAlbumCard
             v-for="(a, i) in albumList"
             :key="`${i}-${a.uri}`"
-            class="cursor-pointer"
-            role="button"
-            tabindex="0"
-            :aria-label="`Open ${a.name}`"
+            :album="a"
+            :subtitle="albumSubtitle(a)"
+            :playable="playable"
             data-testid="spotify-browse-album"
-            @click="openAlbum(a)"
-            @keydown.enter="openAlbum(a)"
-          >
-            <div class="aspect-square overflow-hidden rounded-lg bg-zinc-200 dark:bg-zinc-800">
-              <img
-                v-if="a.coverUrl"
-                :src="a.coverUrl"
-                alt=""
-                class="h-full w-full object-cover"
-                referrerpolicy="no-referrer"
-              />
-              <div v-else class="flex h-full w-full items-center justify-center text-zinc-400">
-                <Disc3 class="h-1/3 w-1/3" aria-hidden="true" />
-              </div>
-            </div>
-            <p class="mt-2 truncate text-sm font-medium" :title="a.name">{{ a.name }}</p>
-            <p class="truncate text-xs text-zinc-500">
-              {{ a.year
-              }}<template v-if="albumLabels[a.type]"
-                ><template v-if="a.year"> · </template>{{ albumLabels[a.type] }}</template
-              >
-            </p>
-          </li>
-        </ul>
+            @open="openAlbum(a)"
+            @play="playContext(a.uri)"
+          />
+        </div>
         <button
           v-if="albums.hasNextPage.value"
           type="button"
