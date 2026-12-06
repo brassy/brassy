@@ -186,6 +186,11 @@ or press Enter on it, to play it on its own: where your account plays, or, with 
 on the device marked "Starts here". With no device to start on, or while your account plays on a
 device that takes no commands from other apps, songs are only shown.
 
+Click an album to see its tracks: click a track to play it within the album, or **Play** to play
+the album from its start. Click an artist to see its albums, and click one to open it; **Play**
+plays the artist, and Spotify picks what it starts with. An artist shows albums, not tracks,
+because Spotify no longer lets apps list an artist's tracks. **Back** returns to the results.
+
 Spotify's devices are outputs, like musicd's players: the **Devices** page lists them under
 **Spotify Connect**, below musicd's **Players**, and so does the output picker. **Use** on a
 Spotify device moves the playback there, playing or paused as it was, and shows Spotify in the

@@ -1,0 +1,252 @@
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import type {
+  SpotifyAlbumSummary,
+  SpotifyArtistSummary,
+  SpotifyContext,
+  SpotifyPage,
+  SpotifySearchResult,
+  SpotifyState,
+  SpotifyTrack,
+} from '@/api/types';
+import { useSpotifyStore } from '@/stores/spotify';
+import SpotifySearch from './SpotifySearch.vue';
+
+const id = (n: number) => String(n).padStart(22, '0');
+
+function track(n: number): SpotifyTrack {
+  return {
+    uri: `spotify:track:${id(n)}`,
+    name: `Sine ${n}`,
+    artists: ['Test Artist'],
+    album: 'Test Album',
+    coverUrl: '',
+    durationMs: 180_000,
+    url: '',
+  };
+}
+
+function album(n: number): SpotifyAlbumSummary {
+  return {
+    uri: `spotify:album:${id(n)}`,
+    name: `Album ${n}`,
+    artists: ['Test Artist'],
+    coverUrl: '',
+    year: '2020',
+    type: 'album',
+    url: '',
+  };
+}
+
+const artistItem: SpotifyArtistSummary = {
+  uri: `spotify:artist:${id(1)}`,
+  name: 'Artist 1',
+  coverUrl: '',
+  url: '',
+};
+
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+const account = {
+  configured: true,
+  connected: true,
+  user: 'Listener',
+  error: '',
+  redirectUri: 'http://127.0.0.1:8321/desktop/spotify/callback',
+  reconnect: false,
+};
+
+const mac = {
+  id: 'dev-mac',
+  name: 'Test Mac',
+  type: 'Computer',
+  active: false,
+  volume: 50,
+  restricted: false,
+  soloist: true,
+};
+
+const current: SpotifyState = {
+  soloist: { mode: 'off', state: 'off', deviceName: 'Test Mac', remote: false, snapshot: null },
+  account,
+  player: null,
+  devices: [mac],
+};
+
+const results: SpotifySearchResult = {
+  tracks: { items: [track(1)], total: 1, hasMore: false, next: 1 },
+  albums: { items: [album(1), album(2)], total: 2, hasMore: false, next: 2 },
+  artists: { items: [artistItem], total: 1, hasMore: false, next: 1 },
+};
+
+function albumContext(uri: string): SpotifyContext {
+  return {
+    uri,
+    type: 'album',
+    name: 'Album',
+    owner: '',
+    coverUrl: '',
+    url: '',
+    total: 3,
+    tracks: range(1, 3).map(track),
+    unavailable: '',
+  };
+}
+
+const page = (from: number, to: number, hasMore: boolean): SpotifyPage<SpotifyAlbumSummary> => ({
+  items: range(from, to).map(album),
+  total: 12,
+  hasMore,
+  next: to,
+});
+
+let wrapper: VueWrapper | undefined;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+});
+
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = undefined;
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+async function setup(context: (uri: string) => SpotifyContext = albumContext) {
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    const respond = (status: number, body?: unknown) =>
+      Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status }));
+    if (init?.method === 'POST') return respond(204);
+    if (url.startsWith('/desktop/spotify/state')) return respond(200, current);
+    if (url.startsWith('/desktop/spotify/search?')) return respond(200, results);
+    if (url.startsWith('/desktop/spotify/context?')) {
+      return respond(200, context(new URL(url, 'http://localhost').searchParams.get('uri')!));
+    }
+    if (url.startsWith('/desktop/spotify/artist-albums?')) {
+      const offset = new URL(url, 'http://localhost').searchParams.get('offset');
+      return respond(200, offset === '10' ? page(11, 12, false) : page(1, 10, true));
+    }
+    return respond(404);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  useSpotifyStore().state = current;
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  wrapper = mount(SpotifySearch, {
+    global: { plugins: [pinia, [VueQueryPlugin, { queryClient }]] },
+  });
+  const urls = (prefix: string) =>
+    fetchMock.mock.calls.map(([u]) => u).filter((u) => u.startsWith(prefix));
+  const posts = () =>
+    fetchMock.mock.calls
+      .filter(([, init]) => init?.method === 'POST')
+      .map(([url, init]) => [url, JSON.parse(init!.body as string)]);
+  await wrapper.get('input[type="search"]').setValue('sine');
+  await vi.advanceTimersByTimeAsync(300);
+  await flushPromises();
+  return { wrapper, urls, posts };
+}
+
+const rows = (w: VueWrapper, testid: string) => w.findAll(`[data-testid="${testid}"]`);
+
+describe('SpotifyBrowse', () => {
+  it('opens an album from the results and lists its tracks', async () => {
+    const { wrapper, urls } = await setup();
+    await rows(wrapper, 'spotify-search-album')[1]!.trigger('click');
+    await flushPromises();
+    expect(urls('/desktop/spotify/context?')).toEqual([
+      `/desktop/spotify/context?uri=${encodeURIComponent(album(2).uri)}`,
+    ]);
+    expect(wrapper.find('[data-testid="spotify-search-track"]').exists()).toBe(false);
+    expect(wrapper.get('h2').text()).toBe('Album 2');
+    expect(rows(wrapper, 'spotify-browse-track').map((r) => r.text())).toEqual([
+      expect.stringContaining('Sine 1'),
+      expect.stringContaining('Sine 2'),
+      expect.stringContaining('Sine 3'),
+    ]);
+  });
+
+  it('plays a clicked album row inside the album, and Play from its start', async () => {
+    const { wrapper, posts } = await setup();
+    await rows(wrapper, 'spotify-search-album')[0]!.trigger('click');
+    await flushPromises();
+    await rows(wrapper, 'spotify-browse-track')[1]!.trigger('click');
+    await wrapper.get('[data-testid="spotify-browse-play"]').trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([
+      [
+        '/desktop/spotify/player/play',
+        { contextUri: album(1).uri, offsetUri: track(2).uri, deviceId: 'dev-mac' },
+      ],
+      ['/desktop/spotify/player/play', { contextUri: album(1).uri, deviceId: 'dev-mac' }],
+    ]);
+  });
+
+  it('lists an artist’s albums, fetches more, and plays the artist', async () => {
+    const { wrapper, urls, posts } = await setup();
+    await rows(wrapper, 'spotify-search-artist')[0]!.trigger('click');
+    await flushPromises();
+    expect(urls('/desktop/spotify/artist-albums?')).toEqual([
+      `/desktop/spotify/artist-albums?id=${id(1)}`,
+    ]);
+    expect(rows(wrapper, 'spotify-browse-album')).toHaveLength(10);
+    await wrapper.get('button.btn:not([data-testid])').trigger('click');
+    await flushPromises();
+    expect(urls('/desktop/spotify/artist-albums?')[1]).toBe(
+      `/desktop/spotify/artist-albums?id=${id(1)}&offset=10`,
+    );
+    expect(rows(wrapper, 'spotify-browse-album')).toHaveLength(12);
+    expect(wrapper.find('button.btn:not([data-testid])').exists()).toBe(false);
+
+    await wrapper.get('[data-testid="spotify-browse-play"]').trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([
+      ['/desktop/spotify/player/play', { contextUri: artistItem.uri, deviceId: 'dev-mac' }],
+    ]);
+  });
+
+  it('opens an album from an artist, and Back steps back one view at a time', async () => {
+    const { wrapper, urls } = await setup();
+    await rows(wrapper, 'spotify-search-artist')[0]!.trigger('click');
+    await flushPromises();
+    await rows(wrapper, 'spotify-browse-album')[2]!.trigger('click');
+    await flushPromises();
+    expect(urls('/desktop/spotify/context?')).toEqual([
+      `/desktop/spotify/context?uri=${encodeURIComponent(album(3).uri)}`,
+    ]);
+    expect(wrapper.get('h2').text()).toBe('Album 3');
+
+    await wrapper.get('[data-testid="spotify-browse-back"]').trigger('click');
+    expect(wrapper.get('h2').text()).toBe('Artist 1');
+    await wrapper.get('[data-testid="spotify-browse-back"]').trigger('click');
+    expect(rows(wrapper, 'spotify-search-album')).toHaveLength(2);
+  });
+
+  it('returns from Back to the results with the term kept', async () => {
+    const { wrapper, urls } = await setup();
+    await rows(wrapper, 'spotify-search-album')[0]!.trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-testid="spotify-browse-back"]').trigger('click');
+    await flushPromises();
+    expect((wrapper.get('input').element as HTMLInputElement).value).toBe('sine');
+    expect(rows(wrapper, 'spotify-search-track')).toHaveLength(1);
+    // The results come from the cache, not another search.
+    expect(urls('/desktop/spotify/search?')).toHaveLength(1);
+  });
+
+  it('says so when an album has no tracks', async () => {
+    const { wrapper } = await setup((uri) => ({
+      ...albumContext(uri),
+      tracks: [],
+      total: 0,
+    }));
+    await rows(wrapper, 'spotify-search-album')[0]!.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Spotify lists no tracks for this album.');
+  });
+});

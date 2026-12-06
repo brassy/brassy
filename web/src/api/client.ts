@@ -24,8 +24,10 @@ import type {
   Root,
   Settings,
   SpotifyAccountState,
+  SpotifyAlbumSummary,
   SpotifyContext,
   SoloistCommand,
+  SpotifyPage,
   SpotifyPlayerAction,
   SpotifyQueue,
   SpotifySearchResult,
@@ -263,6 +265,12 @@ export const api = {
       `/search?q=${enc(q)}` +
         (types?.length ? `&type=${types.join(',')}` : '') +
         (offset ? `&offset=${offset}` : ''),
+    ),
+  /** An artist's albums and singles, 10 from offset (default 0); id is the artist's base62 id. */
+  spotifyArtistAlbums: (id: string, offset?: number) =>
+    desktopRequest<SpotifyPage<SpotifyAlbumSummary>>(
+      'GET',
+      `/artist-albums?id=${enc(id)}` + (offset ? `&offset=${offset}` : ''),
     ),
   spotifyTransfer: (deviceId: string, play: boolean) =>
     desktopRequest<void>('POST', '/transfer', { deviceId, play }),

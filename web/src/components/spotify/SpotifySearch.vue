@@ -5,17 +5,20 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { api } from '@/api/client';
 import type {
   SpotifyAlbumSummary,
+  SpotifyBrowseTarget,
   SpotifyArtistSummary,
   SpotifySearchType,
   SpotifyTrack,
 } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
+import SpotifyBrowse from '@/components/spotify/SpotifyBrowse.vue';
 import { formatDuration } from '@/lib/format';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 
 // Searches Spotify for songs, albums and artists. A song plays alone on the output the page plays
-// on; each section fetches its next page on its own.
+// on; each section fetches its next page on its own; an album or artist opens in place of the
+// results, and Back returns to them.
 const spotify = useSpotifyStore();
 const toasts = useToastsStore();
 const connected = computed(() => !!spotify.account?.connected);
@@ -120,6 +123,17 @@ function play(uri: string) {
     .catch((e) => toasts.push(e instanceof Error ? e.message : String(e), 'error'));
 }
 
+/** The albums and artists opened from the results, the last shown; Back pops one. */
+const opened = ref<SpotifyBrowseTarget[]>([]);
+const current = computed(() => opened.value.at(-1));
+const open = (t: SpotifyBrowseTarget) => opened.value.push(t);
+const openAlbum = (a: SpotifyAlbumSummary) =>
+  open({ type: 'album', uri: a.uri, name: a.name, coverUrl: a.coverUrl, artists: a.artists ?? [] });
+const openArtist = (a: SpotifyArtistSummary) =>
+  open({ type: 'artist', uri: a.uri, name: a.name, coverUrl: a.coverUrl });
+// A new term shows its results, not the album or artist opened from the last one.
+watch(term, () => (opened.value = []));
+
 const albumLabels: Record<string, string> = { single: 'Single', compilation: 'Compilation' };
 </script>
 
@@ -140,7 +154,15 @@ const albumLabels: Record<string, string> = { single: 'Single', compilation: 'Co
       />
     </label>
 
-    <div v-if="term" class="mt-6 space-y-8">
+    <SpotifyBrowse
+      v-if="current && term"
+      :key="current.uri"
+      class="mt-6"
+      :target="current"
+      @back="opened.pop()"
+      @open="open"
+    />
+    <div v-else-if="term" class="mt-6 space-y-8">
       <LoadingSpinner v-if="pending" />
       <p v-else-if="failure" class="text-sm text-red-500" role="alert">{{ failure }}</p>
       <p v-else-if="nothing" class="text-sm text-zinc-500" data-testid="spotify-search-empty">
@@ -196,7 +218,17 @@ const albumLabels: Record<string, string> = { single: 'Single', compilation: 'Co
         <section v-if="albums.length" aria-labelledby="spotify-search-albums">
           <h2 id="spotify-search-albums" class="mb-3 text-lg font-semibold">Albums</h2>
           <ul class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4">
-            <li v-for="(a, i) in albums" :key="`${i}-${a.uri}`" data-testid="spotify-search-album">
+            <li
+              v-for="(a, i) in albums"
+              :key="`${i}-${a.uri}`"
+              class="cursor-pointer"
+              role="button"
+              tabindex="0"
+              :aria-label="`Open ${a.name}`"
+              data-testid="spotify-search-album"
+              @click="openAlbum(a)"
+              @keydown.enter="openAlbum(a)"
+            >
               <div class="aspect-square overflow-hidden rounded-lg bg-zinc-200 dark:bg-zinc-800">
                 <img
                   v-if="a.coverUrl"
@@ -233,8 +265,13 @@ const albumLabels: Record<string, string> = { single: 'Single', compilation: 'Co
             <li
               v-for="(a, i) in artists"
               :key="`${i}-${a.uri}`"
-              class="flex items-center gap-3 rounded-lg px-2 py-1.5"
+              class="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-zinc-500/10"
+              role="button"
+              tabindex="0"
+              :aria-label="`Open ${a.name}`"
               data-testid="spotify-search-artist"
+              @click="openArtist(a)"
+              @keydown.enter="openArtist(a)"
             >
               <div
                 class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-200 text-zinc-400 dark:bg-zinc-800"

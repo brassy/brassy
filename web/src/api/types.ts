@@ -173,6 +173,16 @@ export type SpotifySearchResult = {
   artists: SpotifyPage<SpotifyArtistSummary> | null;
 };
 
+/** What the Spotify search page opens: an album's tracks or an artist's albums. */
+export type SpotifyBrowseTarget = {
+  type: 'album' | 'artist';
+  uri: string;
+  name: string;
+  coverUrl: string;
+  /** An album's artists, for its header. */
+  artists?: string[];
+};
+
 /** A result type of GET /desktop/spotify/search. */
 export type SpotifySearchType = 'track' | 'album' | 'artist';
 
