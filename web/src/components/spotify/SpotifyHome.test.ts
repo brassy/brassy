@@ -81,11 +81,13 @@ const page = <T>(items: T[], hasMore = false, next = items.length): SpotifyPage<
   next,
 });
 
+type Failure = { status: number; text: string };
+
 type Answers = {
-  recent: SpotifyRecent | { status: number; text: string };
-  playlists: (offset: string | null) => SpotifyPage<SpotifyPlaylistSummary>;
-  savedAlbums: (offset: string | null) => SpotifyPage<SpotifyAlbumSummary>;
-  topArtists: SpotifyTopArtists | { status: number; text: string };
+  recent: SpotifyRecent | Failure;
+  playlists: (offset: string | null) => SpotifyPage<SpotifyPlaylistSummary> | Failure;
+  savedAlbums: (offset: string | null) => SpotifyPage<SpotifyAlbumSummary> | Failure;
+  topArtists: SpotifyTopArtists | Failure;
 };
 
 const answers = (patch: Partial<Answers> = {}): Answers => ({
@@ -148,9 +150,9 @@ async function setup(a: Answers = answers()) {
       case '/desktop/spotify/recent':
         return reply(a.recent);
       case '/desktop/spotify/playlists':
-        return respond(200, a.playlists(offset));
+        return reply(a.playlists(offset));
       case '/desktop/spotify/saved-albums':
-        return respond(200, a.savedAlbums(offset));
+        return reply(a.savedAlbums(offset));
       case '/desktop/spotify/top-artists':
         return reply(a.topArtists);
     }
@@ -256,6 +258,25 @@ describe('SpotifyHome', () => {
     expect(cards(wrapper, 'albums')).toHaveLength(1);
   });
 
+  it('shows a failed playlists or saved-albums row with its error alone', async () => {
+    const failure = { status: 502, text: 'Spotify said no' };
+    const { wrapper } = await setup(answers({ playlists: () => failure }));
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1);
+    expect(wrapper.get('[data-testid="spotify-home-playlists"]').text()).toContain(
+      'Spotify said no',
+    );
+    expect(cards(wrapper, 'playlists')).toHaveLength(0);
+    expect(cards(wrapper, 'albums')).toHaveLength(1);
+    wrapper.unmount();
+    const second = await setup(answers({ savedAlbums: () => failure }));
+    expect(second.wrapper.findAll('[role="alert"]')).toHaveLength(1);
+    expect(second.wrapper.get('[data-testid="spotify-home-albums"]').text()).toContain(
+      'Spotify said no',
+    );
+    expect(cards(second.wrapper, 'albums')).toHaveLength(0);
+    expect(cards(second.wrapper, 'playlists')).toHaveLength(2);
+  });
+
   it('keeps the cards of a row when a refetch fails', async () => {
     const a = answers();
     const { wrapper, queryClient } = await setup(a);
@@ -351,6 +372,14 @@ describe('SpotifyHome', () => {
       ],
     ]);
     expect(useSpotifyBrowse().current.value).toBeUndefined();
+  });
+
+  it('offers no Play when the account cannot be played on', async () => {
+    const { wrapper } = await setup();
+    expect(wrapper.findAll('[data-testid="spotify-album-play"]').length).toBeGreaterThan(0);
+    useSpotifyStore().state = { ...current, devices: [] };
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid="spotify-album-play"]')).toHaveLength(0);
   });
 
   it('asks for the next 20 with Show more, and adds them to the row', async () => {
