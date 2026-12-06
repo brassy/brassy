@@ -3,9 +3,11 @@ import { AudioLines, Disc3, ExternalLink } from '@lucide/vue';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, nextTick, ref, watch } from 'vue';
 import { api } from '@/api/client';
+import type { SpotifyTrack } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
+import SpotifyAllowAccess from '@/components/spotify/SpotifyAllowAccess.vue';
 import { formatDuration, formatLongDuration, headingSize } from '@/lib/format';
-import { spotifyUrl, useSpotifyStore } from '@/stores/spotify';
+import { type SpotifyPlayingContext, spotifyUrl, useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 
 // The album, playlist, Liked Songs or artist the track plays from, with its tracks. The controls
@@ -13,8 +15,13 @@ import { useToastsStore } from '@/stores/toasts';
 const spotify = useSpotifyStore();
 const toasts = useToastsStore();
 const np = computed(() => spotify.nowPlaying);
-const ctx = computed(() => np.value?.context ?? null);
-const current = computed(() => np.value?.track ?? null);
+const ctx = computed<(SpotifyPlayingContext & { url?: string }) | null>(
+  () => np.value?.context ?? null,
+);
+const current = computed(() => {
+  const t = np.value?.track ?? null;
+  return t ? { ...t, artists: t.artists ?? [] } : null;
+});
 const connected = computed(() => !!spotify.account?.connected);
 
 /** The most tracks the app lists of a context; the header gives the full count. */
@@ -55,17 +62,55 @@ const cover = computed(
 const url = computed(
   () =>
     data.value?.url ||
+    ctx.value?.url ||
     (type.value === 'collection' ? likedSongsUrl : spotifyUrl(ctx.value?.uri ?? '')),
 );
 
+// An artist's popular tracks, which Spotify doesn't list for apps: the store's collection of what
+// the Soloist reported.
+const queued = computed<SpotifyTrack[]>(() => {
+  if (type.value !== 'artist' || data.value?.tracks?.length) return [];
+  if (spotify.collected.uri !== ctx.value?.uri) return [];
+  return spotify.collected.tracks.map((t) => ({
+    ...t,
+    artists: t.artists ?? [],
+    url: spotifyUrl(t.uri),
+  }));
+});
 const tracks = computed(() =>
-  (data.value?.tracks ?? []).map((t) => ({ ...t, artists: t.artists ?? [] })),
+  (queued.value.length > 1 ? queued.value : (data.value?.tracks ?? [])).map((t) => ({
+    ...t,
+    artists: t.artists ?? [],
+  })),
 );
-const listed = computed(() => !!data.value?.tracks);
+/** How far apart two copies of one recording may run. */
+const sameLengthMs = 2000;
+/**
+ * The marked track's row. The player may report another copy of a listed track: one Spotify
+ * relinked for the market, which the list links, or another release of the album, which nothing
+ * links, so a row with the same name, artists and length stands in for that.
+ */
+const marked = computed(() => {
+  const c = current.value;
+  if (!c) return -1;
+  const i = tracks.value.findIndex((t) => t.uri === c.uri || t.linkedFrom === c.uri);
+  if (i >= 0) return i;
+  const artists = c.artists.join('\n');
+  return tracks.value.findIndex(
+    (t) =>
+      t.name === c.name &&
+      t.artists.join('\n') === artists &&
+      Math.abs(t.durationMs - c.durationMs) <= sameLengthMs,
+  );
+});
+// An empty list shows the track alone, as no list does.
+const listed = computed(() => !!data.value?.tracks?.length || queued.value.length > 1);
 const more = computed(() => Math.max(0, (data.value?.total ?? 0) - maxTracks));
 /** The list's running time, only when every track is listed: past the cap it would fall short. */
 const runtime = computed(() => {
-  if (!listed.value || tracks.value.length < (data.value?.total ?? 0)) return '';
+  if (queued.value.length > 1 || !listed.value || tracks.value.length < (data.value?.total ?? 0)) {
+    return '';
+  }
   const ms = tracks.value.reduce((sum, t) => sum + (t.durationMs || 0), 0);
   return ms > 0 ? formatLongDuration(ms) : '';
 });
@@ -75,11 +120,20 @@ const failure = computed(() => {
   const e = connected.value ? q.error.value : null;
   return e ? e.message || "The app didn't send this list's tracks." : '';
 });
-const pending = computed(() => connected.value && q.isPending.value);
+// A query with no context is disabled and stays pending.
+const pending = computed(() => connected.value && !!ctx.value?.uri && q.isPending.value);
 
 // Spotify plays a track in an album or playlist through the account, on a device that takes
-// commands.
-const playable = computed(() => connected.value && !np.value?.restricted && listed.value);
+// commands: with no account playback, the start device, which is the Soloist unless another was
+// picked.
+const playable = computed(
+  () =>
+    connected.value &&
+    listed.value &&
+    queued.value.length < 2 &&
+    !(spotify.accountIdle && !spotify.startDevice) &&
+    !np.value?.restricted,
+);
 
 function play(trackUri: string) {
   if (!playable.value || !ctx.value) return;
@@ -163,12 +217,7 @@ watch(
       <LoadingSpinner v-if="pending" />
       <template v-else>
         <p v-if="failure" class="mb-3 text-sm text-red-500" role="alert">{{ failure }}</p>
-        <p v-else-if="unavailable === 'reconnect'" class="mb-3 text-sm text-zinc-500">
-          <RouterLink :to="{ name: 'settings', hash: '#spotify' }" class="underline"
-            >Reconnect Spotify in Settings</RouterLink
-          >
-          to see {{ type === 'collection' ? 'your Liked Songs' : "this playlist's tracks" }}.
-        </p>
+        <SpotifyAllowAccess v-else-if="unavailable === 'reconnect'" class="mb-3" />
         <!-- An artist has no track list to keep: its page is the header and the playing track. -->
         <p
           v-else-if="unavailable === 'restricted' && type !== 'artist'"
@@ -183,20 +232,20 @@ watch(
               :key="`${i}-${t.uri}`"
               class="flex items-center gap-3 rounded-lg px-2 py-1.5"
               :class="{
-                'text-accent': t.uri === current?.uri,
+                'text-accent': i === marked,
                 'cursor-pointer hover:bg-zinc-500/10': playable,
               }"
-              :aria-current="t.uri === current?.uri ? 'true' : undefined"
+              :aria-current="i === marked ? 'true' : undefined"
               :role="playable ? 'button' : undefined"
               :tabindex="playable ? 0 : undefined"
               :aria-label="playable ? `Play ${t.name}` : undefined"
               data-testid="spotify-context-row"
-              @click="play(t.uri)"
-              @keydown.enter="play(t.uri)"
+              @click="play(t.linkedFrom || t.uri)"
+              @keydown.enter="play(t.linkedFrom || t.uri)"
             >
               <span class="w-8 shrink-0 text-right text-sm text-zinc-500 tabular-nums">
                 <AudioLines
-                  v-if="t.uri === current?.uri"
+                  v-if="i === marked"
                   class="ml-auto h-4 w-4 text-accent"
                   aria-hidden="true"
                 />

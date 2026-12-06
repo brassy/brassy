@@ -149,8 +149,8 @@ with a Spotify developer app of your own, since Spotify gives no shared one to a
 
 Signing in asks Spotify to let the app see and control your playback, and to read your playlists
 and Liked Songs, so the Spotify page can list their tracks. A sign-in made before the app asked
-for the last two stays connected, and Spotify settings add "Reconnect to see playlist and Liked
-Songs tracks" with a **Connect** button: choose it to allow them.
+for the last two stays connected. Until you allow them, Spotify settings and the Spotify page say "Spotify needs your permission" with an
+**Allow access** button, which opens Spotify's consent page and comes back to Settings.
 
 A developer app starts in Development Mode: at most 5 Spotify users, each added to its allowlist
 in the dashboard, can sign in with it, and its owner needs Spotify Premium. Spotify ends a
@@ -160,24 +160,35 @@ the API key is: on another Mac, choose **Connect** again.
 
 The app's **Spotify** page, in the sidebar (under **More** on a narrow window), shows what plays
 on your account, on any device such as the WiiM, with a link to open it in Spotify; the controls
-are in the player bar. Without a connected account, the page shows what plays on Soloist.
+are in the player bar. Without a connected account, the page shows what plays on Soloist. When
+nothing plays on your account and Soloist still holds a paused track, the page shows that track;
+pick Soloist in the output picker to show it in the player bar, whose **Play** resumes it on
+Soloist (to verify).
 
 While a track plays from an album, a playlist, Liked Songs or an artist, the page shows that
 album or list: its cover, name and track count, then its tracks, with the playing one marked.
-Click a track, or press Enter on it, to play it there, on whatever device plays; on a device that
+Click a track, or press Enter on it, to play it there, on whatever device plays (not in an artist's list); on a device that
 takes no commands from other apps, the list is only shown. Without a connected account, the page
 for Soloist shows the playing track under the album or playlist's name, when Soloist sends it.
 The page lists up to 500 tracks and says how many more are in Spotify. Spotify gives apps the
 tracks of albums, of your own and collaborative playlists and of Liked Songs. For other people's
-playlists, Spotify's own (such as Discover Weekly) and artists, the page shows only the playing
-track. Anything else, such as a podcast, shows the playing track on its own.
+playlists and Spotify's own (such as Discover Weekly), the page shows only the playing track.
+For an artist's popular tracks, played from the artist's page on Soloist, it lists the tracks
+Soloist has played and queued from them, in the list's order; they only show,
+since Spotify can't start an artist's list at a track (to verify), and tracks from before you
+opened the page are missing. Played from another device, an artist shows only the playing track. Anything else, such as a podcast, shows the playing track on its own.
+
+When nothing plays on your account and Soloist holds no track, the page shows "Nothing playing".
 
 Spotify's devices are outputs, like musicd's players: the **Devices** page lists them under
 **Spotify Connect**, below musicd's **Players**, and so does the output picker. **Use** on a
 Spotify device moves the playback there, playing or paused as it was, and shows Spotify in the
-player bar; greyed-out devices don't take commands from other apps. The Soloist's row says what
-it is doing, such as "Ready"; a **Soloist** notice appears there only when something needs doing,
-such as picking it in the Spotify app or downloading a new build.
+player bar; greyed-out devices don't take commands from other apps. With nothing playing on
+Spotify, there is no playback to move: the device Spotify starts on is marked "Starts here",
+Soloist (this computer) by default, and **Use** on another device makes it the one Spotify starts
+on, without playing anything, until the app reloads. The Soloist's row says what it is doing, such
+as "Ready"; a **Soloist** notice appears there only when something needs doing, such as picking it
+in the Spotify app or downloading a new build.
 
 While Spotify plays, the player bar at the bottom of every page shows and controls it instead of
 musicd's player, and so do the keyboard shortcuts; it goes back to musicd once a musicd player

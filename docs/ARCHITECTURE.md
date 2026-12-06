@@ -294,7 +294,7 @@ type StreamItem struct {
   the old one then stops working.
 - With an account connected, the app shows and controls its playback on any Spotify Connect
   device through a small Web API client of its own (`webapi.go`; the playback includes its context, the album or playlist it plays from): `POST
-  /desktop/spotify/player/{action}` (play, which with `contextUri` and `offsetUri` starts that track inside the album, playlist or Liked Songs (the last to verify), pause, next, previous, seek, volume, shuffle, repeat)
+  /desktop/spotify/player/{action}` (play, which with `contextUri` and `offsetUri` starts that track inside the album, playlist or Liked Songs (the last to verify), and with `deviceId` on that Spotify Connect device even when no session exists, pause, next, previous, seek, volume, shuffle, repeat)
   and `POST /desktop/spotify/transfer` (one device id; Spotify takes exactly one), and `GET
   /desktop/spotify/queue` answers what is queued after the playing track, fetched from Spotify on
   each request and never by the poller. `GET /desktop/spotify/context?uri=` answers the album,
@@ -305,7 +305,11 @@ type StreamItem struct {
   user owns or collaborates on: when it refuses a playlist, its items or Liked Songs with a 403 or
   404, the answer has `tracks: null` and `unavailable` `restricted`, or `reconnect` while the
   sign-in lacks a scope. An artist's tracks are always `restricted`, since Spotify no longer lists
-  them for a developer app. Liked Songs' owner is the account's name, fetched then if the poller
+  them for a developer app; the web page lists an artist's popular tracks from the Soloist
+  instead (its `queue_changed` frames' `source: context` entries, collected as the playback
+  advances; the list URI shape `spotify:list:<segment>:artist_<id>`, mapped to the artist, was
+  seen on a real Soloist, the `previous` entries are to verify). Soloist's snapshot drops its
+  queue when the context changes. Liked Songs' owner is the account's name, fetched then if the poller
   hasn't yet. A 401, or a refresh token Spotify refuses, disconnects the account; a 403 means the account lacks Premium or isn't on the developer app's allowlist, unless it names a playback reason such as
   `NO_NEXT_TRACK`, which answers 409 as a 404 `NO_ACTIVE_DEVICE` does; a 429 answers 429 with
   Spotify's `Retry-After`. A poller fetches the playback and the devices only while the app asks:

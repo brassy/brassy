@@ -178,11 +178,15 @@ func TestQueueChangedFillsUpcoming(t *testing.T) {
 			{"uid":"u3","source":"autoplay","item":{"uri":"spotify:episode:0000000000000000000002",
 				"decorations":{"identity":{"name":"Later Episode"}}}}]}`), now)
 	want := []Track{
-		{URI: "spotify:track:0000000000000000000001", Name: "Next Song", Artists: []string{"Artist A"}, DurationMS: 180000},
-		{URI: "spotify:episode:0000000000000000000002", Name: "Later Episode"},
+		{URI: "spotify:track:0000000000000000000001", Name: "Next Song", Artists: []string{"Artist A"}, DurationMS: 180000, Source: "queue"},
+		{URI: "spotify:episode:0000000000000000000002", Name: "Later Episode", Source: "autoplay"},
 	}
 	if got := s.snapshot(now).Upcoming; !reflect.DeepEqual(got, want) {
 		t.Fatalf("upcoming = %+v, want %+v", got, want)
+	}
+	wantPrev := []Track{{URI: "spotify:track:0000000000000000000009", Source: "context"}}
+	if got := s.snapshot(now).Previous; !reflect.DeepEqual(got, wantPrev) {
+		t.Fatalf("previous = %+v, want %+v", got, wantPrev)
 	}
 
 	// A change replaces the list; an empty one, or one without upcoming, empties it.
@@ -511,5 +515,32 @@ func TestPlaybackStateWithNewItemResetsPosition(t *testing.T) {
 		Decorations: Decorations{Playback: Playback{DurationMS: 100_000}}}}, anchor.Add(5*time.Second))
 	if got := s.snapshot(anchor.Add(time.Minute)).PositionMS; got != 0 {
 		t.Errorf("position on the new item = %d, want 0", got)
+	}
+}
+
+func TestContextChangeDropsTheOldQueue(t *testing.T) {
+	now := time.UnixMilli(1_000_000)
+	var s state
+	s.apply(Event{Type: EvAuthState, LoggedIn: new(true)}, now)
+	frame := func(js string) Event {
+		t.Helper()
+		e, err := decodeEvent([]byte(js))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	s.apply(frame(`{"type":"context_changed","context":{"uri":"spotify:album:0000000000000000000001"}}`), now)
+	s.apply(frame(`{"type":"queue_changed",
+		"previous":[{"source":"context","item":{"uri":"spotify:track:0000000000000000000009"}}],
+		"upcoming":[{"source":"context","item":{"uri":"spotify:track:0000000000000000000001"}}]}`), now)
+	// The same context again keeps the queue.
+	s.apply(frame(`{"type":"context_changed","context":{"uri":"spotify:album:0000000000000000000001"}}`), now)
+	if got := s.snapshot(now); len(got.Upcoming) != 1 || len(got.Previous) != 1 {
+		t.Fatalf("queue = %+v / %+v, want kept for the same context", got.Previous, got.Upcoming)
+	}
+	s.apply(frame(`{"type":"context_changed","context":{"uri":"spotify:album:0000000000000000000002"}}`), now)
+	if got := s.snapshot(now); len(got.Upcoming) != 0 || len(got.Previous) != 0 {
+		t.Fatalf("queue = %+v / %+v, want dropped for another context", got.Previous, got.Upcoming)
 	}
 }

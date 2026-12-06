@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { SpotifyState } from '@/api/types';
-import { contextType, spotifyUrl, useSpotifyStore } from './spotify';
+import { contextType, mergeTracks, spotifyUrl, useSpotifyStore } from './spotify';
 
 const account = {
   configured: true,
@@ -107,6 +107,7 @@ const posts = () =>
     .map(([url, init]) => [url, JSON.parse(init.body)]);
 
 beforeEach(() => {
+  localStorage.clear();
   setActivePinia(createPinia());
   vi.useFakeTimers();
   current = state();
@@ -315,6 +316,42 @@ describe('spotify store commands', () => {
     watch(s);
     await vi.advanceTimersByTimeAsync(0);
     expect(s.devices.map((d) => d.active)).toEqual([false, true]);
+  });
+
+  it('starts on the Soloist unless another device was picked, never on a restricted one', async () => {
+    inApp();
+    current = twoDevices();
+    current.devices = [
+      ...current.devices!,
+      {
+        id: 'dev-mac',
+        name: 'Test Mac',
+        type: 'Computer',
+        active: false,
+        volume: 50,
+        restricted: false,
+        soloist: true,
+      },
+      {
+        id: 'dev-tv',
+        name: 'TV',
+        type: 'TV',
+        active: false,
+        volume: null,
+        restricted: true,
+        soloist: false,
+      },
+    ];
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    // The account plays on Living room, but the start device stays the Soloist.
+    expect(s.startDevice?.id).toBe('dev-mac');
+    s.setStart('dev-2');
+    expect(s.startDevice?.id).toBe('dev-2');
+    s.setStart('dev-tv');
+    expect(s.startDevice?.id).toBe('dev-mac');
+    expect(localStorage.length).toBe(0);
   });
 
   it('shows the playback where it was when a transfer fails, or is never confirmed', async () => {
@@ -587,6 +624,29 @@ describe('spotify store sources', () => {
     ]);
   });
 
+  it('sends the device to play on', async () => {
+    inApp();
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    fetchMock.mockClear();
+    await s.playInContext(
+      'spotify:album:0000000000000000000001',
+      'spotify:track:0000000000000000000003',
+      'dev-9',
+    );
+    expect(posts()).toEqual([
+      [
+        '/desktop/spotify/player/play',
+        {
+          contextUri: 'spotify:album:0000000000000000000001',
+          offsetUri: 'spotify:track:0000000000000000000003',
+          deviceId: 'dev-9',
+        },
+      ],
+    ]);
+  });
+
   it('has no context when the playback reports none', async () => {
     inApp();
     const s = useSpotifyStore();
@@ -595,19 +655,192 @@ describe('spotify store sources', () => {
     expect(s.nowPlaying?.context).toBeNull();
   });
 
-  it('shows nothing playing when the account plays nothing', async () => {
+  it("takes an artist's popular-tracks list from the Soloist when the account reports no context", async () => {
     inApp();
     const solo = soloistState();
+    const p = state().player!;
+    const snap = solo.soloist.snapshot!;
     current = {
       ...solo,
       account,
-      player: null,
-      soloist: { ...solo.soloist, snapshot: { ...solo.soloist.snapshot!, active: false } },
+      player: { ...p, track: { ...p.track!, uri: snap.track!.uri } },
+      soloist: {
+        ...solo.soloist,
+        snapshot: {
+          ...snap,
+          active: false,
+          context: {
+            uri: 'spotify:list:popular-release-segments-main-roles:artist_0000000000000000000007',
+            name: '',
+            coverUrl: '',
+          },
+        },
+      },
     };
     const s = useSpotifyStore();
     watch(s);
     await vi.advanceTimersByTimeAsync(0);
+    expect(s.followSoloist).toBe(false);
+    expect(s.nowPlaying?.context).toMatchObject({
+      uri: 'spotify:artist:0000000000000000000007',
+      type: 'artist',
+    });
+  });
+
+  it("keeps the Soloist's context while the account still reports the previous track", async () => {
+    inApp();
+    const solo = soloistState();
+    const p = state().player!;
+    const snap = solo.soloist.snapshot!;
+    current = {
+      ...solo,
+      account,
+      player: { ...p, track: { ...p.track!, uri: 'spotify:track:0000000000000000000009' } },
+      soloist: {
+        ...solo.soloist,
+        snapshot: {
+          ...snap,
+          active: true,
+          deviceName: 'Another name',
+          context: { uri: 'spotify:list:x:artist_0000000000000000000007', name: '', coverUrl: '' },
+        },
+      },
+    };
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.nowPlaying?.context).toMatchObject({ uri: 'spotify:artist:0000000000000000000007' });
+  });
+
+  it("keeps the Soloist's context while the account is a track ahead of or behind it", async () => {
+    inApp();
+    const solo = soloistState();
+    const p = state().player!;
+    const snap = solo.soloist.snapshot!;
+    const ahead = { ...snap.track!, uri: 'spotify:track:0000000000000000000008' };
+    const behind = { ...snap.track!, uri: 'spotify:track:0000000000000000000009' };
+    const soloist = {
+      ...solo.soloist,
+      snapshot: {
+        ...snap,
+        active: false,
+        upcoming: [ahead],
+        previous: [behind],
+        context: { uri: 'spotify:list:x:artist_0000000000000000000007', name: '', coverUrl: '' },
+      },
+    };
+    const s = useSpotifyStore();
+    watch(s);
+    for (const track of [ahead, behind]) {
+      current = {
+        ...solo,
+        account,
+        player: { ...p, track: { ...p.track!, uri: track.uri } },
+        soloist,
+      };
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(s.nowPlaying?.context).toMatchObject({ uri: 'spotify:artist:0000000000000000000007' });
+    }
+    // Another track says nothing about the Soloist's playback.
+    current = {
+      ...solo,
+      account,
+      player: { ...p, track: { ...p.track!, uri: 'spotify:track:0000000000000000000005' } },
+      soloist,
+    };
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(s.nowPlaying?.context).toBeNull();
+  });
+
+  it("follows the Soloist's paused track while the account plays nothing, and controls Soloist", async () => {
+    inApp();
+    const solo = soloistState();
+    const snapshot = { ...solo.soloist.snapshot!, active: false, playing: false };
+    current = { ...solo, account, player: null, soloist: { ...solo.soloist, snapshot } };
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.accountIdle).toBe(true);
+    expect(s.followSoloist).toBe(true);
+    expect(s.nowPlaying).toMatchObject({ source: 'soloist', playing: false });
+    expect(s.nowPlaying?.track?.name).toBe('Square');
+    fetchMock.mockClear();
+    await s.play();
+    expect(posts()).toEqual([['/desktop/spotify/soloist', { command: 'play' }]]);
+  });
+
+  it('shows nothing playing when neither the account nor the Soloist has a track', async () => {
+    inApp();
+    const solo = soloistState();
+    const snapshot = { ...solo.soloist.snapshot!, active: false, track: null };
+    current = { ...solo, account, player: null, soloist: { ...solo.soloist, snapshot } };
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
     expect(s.nowPlaying).toBeNull();
+  });
+
+  it("shows the account's playback elsewhere over the Soloist's paused track", async () => {
+    inApp();
+    const solo = soloistState();
+    const snapshot = { ...solo.soloist.snapshot!, active: false };
+    current = { ...state(), soloist: { ...solo.soloist, snapshot } };
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.followSoloist).toBe(false);
+    expect(s.nowPlaying).toMatchObject({ source: 'account', deviceName: 'Living room' });
+  });
+
+  it('plays in a context on the start device while the account plays nothing', async () => {
+    inApp();
+    current = {
+      ...state(),
+      player: null,
+      devices: [
+        {
+          id: 'dev-mac',
+          name: 'Test Mac',
+          type: 'Computer',
+          active: false,
+          volume: 50,
+          restricted: false,
+          soloist: true,
+        },
+      ],
+    };
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    fetchMock.mockClear();
+    await s.playInContext(
+      'spotify:album:0000000000000000000001',
+      'spotify:track:0000000000000000000003',
+    );
+    expect(posts()[0]![1]).toMatchObject({ deviceId: 'dev-mac' });
+  });
+});
+
+describe('mergeTracks', () => {
+  const t = (n: number) => ({ uri: `t${n}` });
+  const uris = (l: { uri: string }[]) => l.map((x) => x.uri).join(',');
+
+  it('adds new tracks after the ones before them in the list', () => {
+    const l = [t(3), t(4)];
+    mergeTracks(l, [t(4), t(5), t(6)]);
+    expect(uris(l)).toBe('t3,t4,t5,t6');
+  });
+
+  it('puts tracks that precede known ones before them', () => {
+    const l = [t(3), t(4), t(5)];
+    mergeTracks(l, [t(1), t(2), t(3), t(4)]);
+    expect(uris(l)).toBe('t1,t2,t3,t4,t5');
+  });
+
+  it('appends a sequence that meets none of the known tracks', () => {
+    const l = [t(3)];
+    mergeTracks(l, [t(8), t(9)]);
+    expect(uris(l)).toBe('t3,t8,t9');
   });
 });
 

@@ -185,6 +185,9 @@ type Track struct {
 	Album      string   `json:"album"`
 	CoverURL   string   `json:"coverUrl"`
 	DurationMS int64    `json:"durationMs"`
+	// Source is where a queued track comes from: context, queue or autoplay. Empty on the track
+	// that plays.
+	Source string `json:"source,omitempty"`
 }
 
 // Context is what the playback plays from. Name and CoverURL are empty when Soloist's frame has
@@ -212,6 +215,9 @@ type Snapshot struct {
 	RepeatTrack   bool     `json:"repeatTrack"`
 	// Upcoming is the queue after the track, the next first, as far as Soloist reported it.
 	Upcoming []Track `json:"upcoming"`
+	// Previous is the queue before the track, the most recently played first, as far as Soloist
+	// reported it.
+	Previous []Track `json:"previous"`
 	// Format is the stream Soloist last opened, from its log; nil when unknown.
 	Format *Format `json:"format"`
 }
@@ -247,7 +253,7 @@ func (s *state) apply(e Event, now time.Time) {
 	case EvPlaybackState:
 		s.setTrack(trackOf(e.Item), now)
 		if c := contextOf(e.Context); c != nil || s.snap.Track == nil {
-			s.snap.Context = c
+			s.setContext(c)
 		}
 		s.setStatus(e.Status, now)
 		if e.Position != nil {
@@ -267,7 +273,7 @@ func (s *state) apply(e Event, now time.Time) {
 			s.setTrack(t, now)
 		}
 	case EvContextChanged:
-		s.snap.Context = contextOf(e.Context)
+		s.setContext(contextOf(e.Context))
 	case EvPlaybackChanged:
 		s.setStatus(e.Status, now)
 	case EvVolumeChanged:
@@ -283,13 +289,30 @@ func (s *state) apply(e Event, now time.Time) {
 			s.setPosition(*e.Position, now)
 		}
 	case EvQueueChanged:
+		s.snap.Previous = nil
+		for _, q := range e.Previous {
+			if t := trackOf(q.Item); t != nil {
+				t.Source = q.Source
+				s.snap.Previous = append(s.snap.Previous, *t)
+			}
+		}
 		s.snap.Upcoming = nil
 		for _, q := range e.Upcoming {
 			if t := trackOf(q.Item); t != nil {
+				t.Source = q.Source
 				s.snap.Upcoming = append(s.snap.Upcoming, *t)
 			}
 		}
 	}
+}
+
+// setContext sets the context. The queue of another context isn't this one's: it is dropped until
+// Soloist reports the new queue.
+func (s *state) setContext(c *Context) {
+	if prev := s.snap.Context; prev != nil && (c == nil || c.URI != prev.URI) {
+		s.snap.Upcoming, s.snap.Previous = nil, nil
+	}
+	s.snap.Context = c
 }
 
 // setTrack sets the track; nil means nothing is loaded. A new track takes the stream opened for

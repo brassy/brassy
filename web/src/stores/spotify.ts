@@ -1,7 +1,13 @@
 import { defineStore } from 'pinia';
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch as watchRef } from 'vue';
 import { api } from '@/api/client';
-import type { SoloistFormat, SoloistSnapshot, SpotifyRepeat, SpotifyState } from '@/api/types';
+import type {
+  SoloistFormat,
+  SoloistSnapshot,
+  SpotifyDevice,
+  SpotifyRepeat,
+  SpotifyState,
+} from '@/api/types';
 import { desktopPlayerId } from '@/lib/desktop';
 
 /** What the page shows as playing: the account's playback, or else the Soloist's. */
@@ -61,6 +67,58 @@ export function contextType(uri: string): string {
   return parts.length === 3 && parts[2] ? parts[1]! : '';
 }
 
+/**
+ * The context URI the app can list: Soloist names the "Popular" tracks of an artist page by a
+ * list URI ("spotify:list:<segment>:artist_<id>"), which stands for the artist. Any other URI is
+ * kept.
+ */
+export function contextUri(uri: string): string {
+  const m = /^spotify:list:[^:]+:artist_([0-9A-Za-z]+)$/.exec(uri);
+  return m ? `spotify:artist:${m[1]}` : uri;
+}
+
+/**
+ * Adds the tracks of seq that the list lacks. Seq is in the list's order, so a track goes before
+ * the next track of seq the list already holds, or after the one before it: a list started from
+ * its beginning gets its first tracks at the top, not the bottom.
+ */
+export function mergeTracks<T extends { uri: string }>(list: T[], seq: T[]) {
+  const at = (t: T) => list.findIndex((x) => x.uri === t.uri);
+  let pos: number | null = null;
+  seq.forEach((t, i) => {
+    const found = at(t);
+    if (found >= 0) {
+      pos = found + 1;
+      return;
+    }
+    if (pos === null) {
+      const later = seq.slice(i).find((x) => at(x) >= 0);
+      pos = later ? at(later) : list.length;
+    }
+    list.splice(pos, 0, t);
+    pos++;
+  });
+}
+
+/**
+ * Whether the Soloist is the account's active device, or plays the track the account reports. A
+ * skip reaches the account and the Soloist at different times, one track apart, so any track the
+ * Soloist has played or queued counts as the same playback.
+ */
+function soloistPlaysAccount(snap: SoloistSnapshot | null, uri: string | undefined) {
+  if (!snap?.track) return false;
+  if (snap.active) return true;
+  return [snap.track, ...(snap.upcoming ?? []), ...(snap.previous ?? [])].some(
+    (t) => t.uri === uri,
+  );
+}
+
+function soloistContext(s: SoloistSnapshot): SpotifyNowPlaying['context'] {
+  const uri = s.context?.uri;
+  if (!uri) return null;
+  return { ...s.context!, uri: contextUri(uri), type: contextType(contextUri(uri)) };
+}
+
 function fromSoloist(s: SoloistSnapshot, deviceName: string): SpotifyNowPlaying {
   const t = s.track;
   return {
@@ -74,7 +132,7 @@ function fromSoloist(s: SoloistSnapshot, deviceName: string): SpotifyNowPlaying 
     repeat: s.repeatTrack ? 'track' : s.repeatContext ? 'context' : 'off',
     restricted: false,
     format: s.format ?? null,
-    context: s.context?.uri ? { ...s.context, type: contextType(s.context.uri) } : null,
+    context: soloistContext(s),
   };
 }
 
@@ -127,28 +185,78 @@ export const useSpotifyStore = defineStore('spotify', () => {
     return on ? list.map((d) => ({ ...d, active: d.id === on })) : list;
   });
 
+  /**
+   * The device picked for a play to start on while the account has no playback, which can't be
+   * moved; '' for the Soloist. Held until the app reloads.
+   */
+  const startId = ref('');
+  function setStart(id: string) {
+    startId.value = id;
+  }
+  /**
+   * Where a play starts with no account playback: the picked device while it is listed and takes
+   * commands, else the Soloist, this computer; null when neither can.
+   */
+  const startDevice = computed(() => {
+    const list = state.value?.devices ?? [];
+    const usable = (d: SpotifyDevice | undefined) => (d && !d.restricted ? d : null);
+    return usable(list.find((d) => d.id === startId.value)) ?? usable(list.find((d) => d.soloist));
+  });
+
   /** Whether the connected account's device list hasn't been fetched yet. */
   const devicesLoading = computed(
     () => !!state.value?.account.connected && state.value.devices === null,
   );
 
+  /** Whether the account has no playback to show, control or move. */
+  const accountIdle = computed(() => !state.value?.player?.track);
+
   /**
    * Whether the page follows the Soloist rather than the account's playback: without an
-   * account, or while the account plays on the Soloist. Soloist pushes its changes as they
-   * happen, while the account's playback is only as fresh as the app's last Web API poll.
+   * account, while the account plays on the Soloist, or while the account has no playback and
+   * the Soloist still holds a track. Soloist pushes its changes as they happen, while the
+   * account's playback is only as fresh as the app's last Web API poll.
    */
   const followSoloist = computed(() => {
     const s = state.value;
     if (!s) return false;
     if (!s.account.connected) return true;
     const snap = s.soloist.snapshot;
-    if (!snap?.active || !snap.track) return false;
+    if (!snap?.track) return false;
+    // This computer is where Spotify starts: its paused track stands for the idle account.
+    if (!snap.active) return accountIdle.value && !pending.value;
     // Moving away from the Soloist: it stays active until Spotify takes the playback away.
     if (pending.value && !pending.value.soloist) return false;
     // Right after a transfer to the Soloist the Web API may not say so yet.
     const on = s.player?.device?.name;
     return !on || on === snap.deviceName;
   });
+
+  /**
+   * An artist's popular tracks, which Spotify doesn't list for apps: those the Soloist playing
+   * them has reported. It only reports the tracks ahead, so they are collected as the playback
+   * advances, in the order seen, kept here so no page switch loses them, and start over with
+   * another artist.
+   */
+  const collected = ref<{ uri: string; tracks: NonNullable<SoloistSnapshot['track']>[] }>({
+    uri: '',
+    tracks: [],
+  });
+  watchRef(
+    state,
+    (s) => {
+      const snap = s?.soloist.snapshot;
+      if (!snap?.track || !snap.context?.uri) return;
+      const uri = contextUri(snap.context.uri);
+      if (contextType(uri) !== 'artist') return;
+      if (collected.value.uri !== uri) collected.value = { uri, tracks: [] };
+      const next = (snap.upcoming ?? []).filter((t) => t.source === 'context');
+      // Previous is the latest first; the list's order runs the other way.
+      const before = (snap.previous ?? []).filter((t) => t.source === 'context').reverse();
+      mergeTracks(collected.value.tracks, [...before, snap.track, ...next]);
+    },
+    { immediate: true },
+  );
 
   const nowPlaying = computed<SpotifyNowPlaying | null>(() => {
     const s = state.value;
@@ -174,7 +282,14 @@ export const useSpotifyStore = defineStore('spotify', () => {
         repeat: p.repeat,
         // A transfer only goes to a device that takes commands.
         restricted: !t && !!p.device?.restricted,
-        context: p.context?.uri ? { ...p.context, name: '', coverUrl: '' } : null,
+        // Spotify's player reports no context for some playbacks, such as an artist's popular
+        // tracks; the Soloist names it, while it is the active device or plays the same track: the two
+        // report a skip at different times, and the page mustn't drop the context between them.
+        context: p.context?.uri
+          ? { ...p.context, name: '', coverUrl: '' }
+          : soloistPlaysAccount(s.soloist.snapshot, p.track?.uri)
+            ? soloistContext(s.soloist.snapshot!)
+            : null,
       };
     }
     const snap = s.soloist.snapshot;
@@ -380,10 +495,19 @@ export const useSpotifyStore = defineStore('spotify', () => {
     });
   /**
    * Plays a track of an album or playlist there, through the account on whatever device plays,
-   * the Soloist included, since it is one of the account's Connect devices.
+   * the Soloist included, since it is one of the account's Connect devices. With deviceId it
+   * plays there; with no account playback, on the start device.
    */
-  const playInContext = (contextUri: string, trackUri: string) =>
-    send(() => api.spotifyPlayer({ action: 'play', contextUri, offsetUri: trackUri }));
+  const playInContext = (contextUri: string, trackUri: string, deviceId?: string) =>
+    send(() => {
+      const on = deviceId || (accountIdle.value ? startDevice.value?.id : '');
+      return api.spotifyPlayer({
+        action: 'play',
+        contextUri,
+        offsetUri: trackUri,
+        ...(on ? { deviceId: on } : {}),
+      });
+    });
   /**
    * Moves the account's playback to a device, playing there with play; without, Spotify keeps
    * its state, which in practice pauses a moved playback. The page shows it there at once, until
@@ -411,6 +535,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
 
   return {
     state,
+    collected,
     error,
     now,
     soloist,
@@ -418,6 +543,9 @@ export const useSpotifyStore = defineStore('spotify', () => {
     player,
     devices,
     devicesLoading,
+    startDevice,
+    setStart,
+    accountIdle,
     nowPlaying,
     followSoloist,
     upcoming,

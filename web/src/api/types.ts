@@ -89,6 +89,8 @@ export type SoloistSnapshot = {
     album: string;
     coverUrl: string;
     durationMs: number;
+    /** Where a queued track comes from: context, queue or autoplay. */
+    source?: string;
   } | null;
   /** The album or playlist the playback plays from; name and coverUrl are empty without decorations. */
   context?: { uri: string; name: string; coverUrl: string } | null;
@@ -99,6 +101,8 @@ export type SoloistSnapshot = {
   repeatTrack: boolean;
   /** The tracks queued after the current one, the next first; absent or null when none. */
   upcoming?: NonNullable<SoloistSnapshot['track']>[] | null;
+  /** The tracks played before the current one, the latest first; absent or null when none. */
+  previous?: NonNullable<SoloistSnapshot['track']>[] | null;
   /** The stream Soloist last opened, read from its log; absent or null when unknown. */
   format?: SoloistFormat | null;
 };
@@ -138,6 +142,8 @@ export type SpotifyTrack = {
   coverUrl: string;
   durationMs: number;
   url: string;
+  /** In an album or playlist, the URI it lists when Spotify plays another copy, under uri. */
+  linkedFrom?: string;
 };
 
 /** GET /desktop/spotify/queue: the account's upcoming tracks, the next first. */
@@ -201,7 +207,7 @@ export type SpotifyState = {
 /** An action of POST /desktop/spotify/player/{action} and its argument. */
 export type SpotifyPlayerAction =
   | { action: 'pause' | 'next' | 'previous' }
-  | { action: 'play'; contextUri?: string; offsetUri?: string }
+  | { action: 'play'; contextUri?: string; offsetUri?: string; deviceId?: string }
   | { action: 'seek'; positionMs: number }
   | { action: 'volume'; volume: number }
   | { action: 'shuffle'; enabled: boolean }

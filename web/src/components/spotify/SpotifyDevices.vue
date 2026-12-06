@@ -24,7 +24,7 @@ const stop = watch(section, (el) => {
   el.scrollIntoView({ block: 'start' });
   stop();
 });
-const { show, rows, chosen, offered, note, pick, pickable, label } = useSpotifyOutputs();
+const { show, rows, selected, offered, note, pick, pickable, label } = useSpotifyOutputs();
 </script>
 
 <template>
@@ -57,7 +57,7 @@ const { show, rows, chosen, offered, note, pick, pickable, label } = useSpotifyO
           v-for="d in rows"
           :key="d.id"
           class="flex items-center gap-4 rounded-xl bg-zinc-500/5 p-4"
-          :class="{ 'ring-2 ring-accent': chosen(d), 'opacity-60': !pickable(d) }"
+          :class="{ 'ring-2 ring-accent': selected(d), 'opacity-60': !pickable(d) }"
           :data-device="d.id"
         >
           <component :is="spotifyDeviceIcon(d.type)" class="h-6 w-6 shrink-0" aria-hidden="true" />

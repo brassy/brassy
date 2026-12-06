@@ -85,6 +85,7 @@ afterEach(() => {
 async function setup(
   current: SpotifyState,
   context: Context | { status: number; text: string } = album(),
+  props: Record<string, unknown> = {},
 ) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const respond = (status: number, body?: unknown) =>
@@ -114,6 +115,7 @@ async function setup(
   await router.push('/spotify');
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   wrapper = mount(SpotifyContext, {
+    props,
     global: { plugins: [pinia, router, [VueQueryPlugin, { queryClient }]] },
   });
   await flushPromises();
@@ -136,6 +138,7 @@ describe('SpotifyContext', () => {
     expect(header).toContain('Test Album');
     expect(header).toContain('Test Artist · 3 tracks · 9 min');
     expect(header).toContain('Playing on Spotify · Living room');
+    expect(wrapper.get('section').attributes('aria-label')).toBe('Playing on Spotify');
     expect(rows().map((r) => r.text())).toEqual([
       expect.stringContaining('Sine 1'),
       expect.stringContaining('Sine 2'),
@@ -158,6 +161,37 @@ describe('SpotifyContext', () => {
       ['/desktop/spotify/player/play', body(3)],
       ['/desktop/spotify/player/play', body(1)],
     ]);
+  });
+
+  it('marks a track Spotify relinked, and plays it by the URI the list holds', async () => {
+    const relinked = { ...track(9), linkedFrom: track(2).uri };
+    const st = state();
+    st.player!.track = { ...track(9) };
+    const { rows, posts } = await setup(st, album({ tracks: [track(1), relinked, track(3)] }));
+    const marked = rows().filter((r) => r.attributes('aria-current') === 'true');
+    expect(marked).toHaveLength(1);
+    expect(marked[0]!.text()).toContain('Sine 9');
+    await marked[0]!.trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([
+      ['/desktop/spotify/player/play', { contextUri: albumUri, offsetUri: track(2).uri }],
+    ]);
+  });
+
+  it('marks the listed copy of a track from another release of its album', async () => {
+    const st = state();
+    st.player!.track = { ...track(2), uri: track(9).uri };
+    const { rows } = await setup(st);
+    const marked = rows().filter((r) => r.attributes('aria-current') === 'true');
+    expect(marked).toHaveLength(1);
+    expect(marked[0]!.text()).toContain('Sine 2');
+  });
+
+  it('marks no row for a track of the same name but another length', async () => {
+    const st = state();
+    st.player!.track = { ...track(2), uri: track(9).uri, durationMs: 240_000 };
+    const { rows } = await setup(st);
+    expect(rows().filter((r) => r.attributes('aria-current') === 'true')).toHaveLength(0);
   });
 
   it('plays nothing on a restricted device', async () => {
@@ -209,7 +243,89 @@ describe('SpotifyContext', () => {
     expect(posts()).toEqual([]);
   });
 
-  it('sends a sign-in without the scopes to Settings to reconnect', async () => {
+  it("plays on the picked start device while the Soloist's paused track is shown", async () => {
+    const dev = (id: string, name: string, soloist = false) => ({
+      id,
+      name,
+      type: 'Computer',
+      active: false,
+      volume: 50,
+      restricted: false,
+      soloist,
+    });
+    const { rows, posts } = await setup(
+      state({
+        player: null,
+        devices: [dev('dev-tv', 'TV'), dev('dev-mac', 'Test Mac', true)],
+        soloist: {
+          mode: 'launch',
+          state: 'ready',
+          deviceName: 'Test Mac',
+          remote: false,
+          snapshot: {
+            loggedIn: true,
+            active: false,
+            deviceName: 'Test Mac',
+            playing: false,
+            track: track(2),
+            context: { uri: albumUri, name: 'Test Album', coverUrl: '' },
+            positionMs: 0,
+            volume: 70,
+            shuffle: false,
+            repeatContext: false,
+            repeatTrack: false,
+          },
+        },
+      }),
+    );
+    useSpotifyStore().setStart('dev-tv');
+    await rows()[2]!.trigger('click');
+    await flushPromises();
+    expect(posts()[0]![1]).toMatchObject({ deviceId: 'dev-tv' });
+  });
+
+  it("plays on the picked start device while the Soloist's paused track is shown and the Soloist isn't listed", async () => {
+    const dev = (id: string, name: string, soloist = false) => ({
+      id,
+      name,
+      type: 'Computer',
+      active: false,
+      volume: 50,
+      restricted: false,
+      soloist,
+    });
+    const { rows, posts } = await setup(
+      state({
+        player: null,
+        devices: [dev('dev-tv', 'TV')],
+        soloist: {
+          mode: 'launch',
+          state: 'ready',
+          deviceName: 'Test Mac',
+          remote: false,
+          snapshot: {
+            loggedIn: true,
+            active: false,
+            deviceName: 'Test Mac',
+            playing: false,
+            track: track(2),
+            context: { uri: albumUri, name: 'Test Album', coverUrl: '' },
+            positionMs: 0,
+            volume: 70,
+            shuffle: false,
+            repeatContext: false,
+            repeatTrack: false,
+          },
+        },
+      }),
+    );
+    useSpotifyStore().setStart('dev-tv');
+    await rows()[2]!.trigger('click');
+    await flushPromises();
+    expect(posts()[0]![1]).toMatchObject({ deviceId: 'dev-tv' });
+  });
+
+  it('asks a sign-in without the scopes for access to the list', async () => {
     const playlist = 'spotify:playlist:0000000000000000000005';
     const st = state();
     st.player!.context = { uri: playlist, type: 'playlist' };
@@ -217,9 +333,9 @@ describe('SpotifyContext', () => {
       st,
       album({ uri: playlist, type: 'playlist', tracks: null, unavailable: 'reconnect' }),
     );
-    expect(wrapper.text()).toContain("Reconnect Spotify in Settings to see this playlist's tracks");
-    const link = wrapper.findAll('a').find((a) => a.text() === 'Reconnect Spotify in Settings')!;
-    expect(link.attributes('href')).toBe('/settings#spotify');
+    const allow = wrapper.get('[data-testid="spotify-allow-access"]');
+    expect(allow.text()).toContain('Spotify needs your permission');
+    expect(allow.get('button').text()).toBe('Allow access');
     expect(rows()).toHaveLength(1);
   });
 
@@ -277,6 +393,69 @@ describe('SpotifyContext', () => {
     expect(wrapper.text()).not.toContain("doesn't share");
     expect(rows()).toHaveLength(1);
     expect(rows()[0]!.text()).toContain('Sine 2');
+  });
+
+  it("lists an artist's popular tracks from the Soloist's queue, without clicks", async () => {
+    const st = state();
+    st.player!.context = { uri: 'spotify:artist:0000000000000000000007', type: 'artist' };
+    st.soloist.snapshot = {
+      loggedIn: true,
+      active: true,
+      deviceName: 'Test Mac',
+      playing: true,
+      track: track(2),
+      context: {
+        uri: 'spotify:list:popular-release-segments-main-roles:artist_0000000000000000000007',
+        name: '',
+        coverUrl: '',
+      },
+      positionMs: 0,
+      volume: 50,
+      shuffle: false,
+      repeatContext: false,
+      repeatTrack: false,
+      upcoming: [
+        { ...track(3), source: 'context' },
+        { ...track(4), source: 'queue' },
+        { ...track(5), source: 'autoplay' },
+      ],
+    };
+    const { rows, posts } = await setup(
+      st,
+      album({
+        type: 'artist',
+        name: 'Test Artist',
+        owner: '',
+        total: 0,
+        tracks: null,
+        unavailable: 'restricted',
+      }),
+    );
+    expect(rows().map((r) => r.text())).toEqual([
+      expect.stringContaining('Sine 2'),
+      expect.stringContaining('Sine 3'),
+    ]);
+    await rows()[1]!.trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([]);
+
+    // The playback advances: the list keeps the track that played, and adds what comes next.
+    const snap = st.soloist.snapshot!;
+    const store = useSpotifyStore();
+    store.state = {
+      ...st,
+      player: { ...st.player!, track: track(3) },
+      soloist: {
+        ...st.soloist,
+        snapshot: { ...snap, track: track(3), upcoming: [{ ...track(6), source: 'context' }] },
+      },
+    };
+    await flushPromises();
+    expect(rows().map((r) => r.text())).toEqual([
+      expect.stringContaining('Sine 2'),
+      expect.stringContaining('Sine 3'),
+      expect.stringContaining('Sine 6'),
+    ]);
   });
 
   it.each([

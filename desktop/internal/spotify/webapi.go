@@ -103,6 +103,9 @@ type Track struct {
 	DurationMS int64    `json:"durationMs"`
 	// URL opens the item on open.spotify.com.
 	URL string `json:"url"`
+	// LinkedFrom is the URI an album or playlist lists when Spotify plays another copy of the
+	// track in the account's market, under URI: the player reports that one.
+	LinkedFrom string `json:"linkedFrom,omitempty"`
 }
 
 // Device is a Spotify Connect device of the account. Soloist is set by the handler.
@@ -161,6 +164,10 @@ type apiItem struct {
 		Name string `json:"name"`
 	} `json:"show"`
 	Images []apiImage `json:"images"`
+	// LinkedFrom is set on a track relinked for the market the request names.
+	LinkedFrom *struct {
+		URI string `json:"uri"`
+	} `json:"linked_from"`
 }
 
 type apiPlayer struct {
@@ -252,6 +259,14 @@ type PlayingContext struct {
 	Unavailable string  `json:"unavailable"`
 }
 
+// fromToken asks Spotify to relink a list's tracks for the account's market, as playback does,
+// so that the player's track URI is one the list holds. Albums are relinked for the account's
+// market without it: the token's country takes priority there, and the endpoint documents only
+// country codes.
+const fromToken = "from_token"
+
+func marketQuery() url.Values { return url.Values{"market": {fromToken}} }
+
 // apiPage is a page of a Web API list.
 type apiPage[T any] struct {
 	Items []T     `json:"items"`
@@ -334,7 +349,7 @@ func (a *webAPI) Playlist(ctx context.Context, id string) (*PlayingContext, erro
 			out.Owner = o.ID
 		}
 	}
-	tracks, err := pageTracks(ctx, a, path+"/items", url.Values{"additional_types": {"track,episode"}}, 0, []Track{}, &out.Total,
+	tracks, err := pageTracks(ctx, a, path+"/items", url.Values{"additional_types": {"track,episode"}, "market": {fromToken}}, 0, []Track{}, &out.Total,
 		func(e struct {
 			Item *apiItem `json:"item"`
 		}) *Track {
@@ -353,7 +368,7 @@ func (a *webAPI) Playlist(ctx context.Context, id string) (*PlayingContext, erro
 // the account's name.
 func (a *webAPI) SavedTracks(ctx context.Context) (*PlayingContext, error) {
 	out := &PlayingContext{Type: "collection", Name: "Liked Songs", URL: likedSongsURL}
-	tracks, err := pageTracks(ctx, a, "/me/tracks", nil, 0, []Track{}, &out.Total,
+	tracks, err := pageTracks(ctx, a, "/me/tracks", marketQuery(), 0, []Track{}, &out.Total,
 		func(e struct {
 			Track *apiItem `json:"track"`
 		}) *Track {
@@ -454,6 +469,9 @@ func widest(images []apiImage) string {
 
 func (it *apiItem) track() *Track {
 	t := &Track{URI: it.URI, Name: it.Name, DurationMS: it.DurationMS, URL: openURL(it.ExternalURLs["spotify"])}
+	if l := it.LinkedFrom; l != nil && l.URI != it.URI {
+		t.LinkedFrom = l.URI
+	}
 	for _, a := range it.Artists {
 		t.Artists = append(t.Artists, a.Name)
 	}
@@ -534,8 +552,9 @@ func (a *webAPI) Transfer(ctx context.Context, id string, play bool) error {
 func (a *webAPI) Play(ctx context.Context) error { return a.command(ctx, http.MethodPut, "play", nil) }
 
 // PlayContext starts the track or episode offsetURI inside contextURI: an album, a playlist or
-// Liked Songs (the last to verify against the real service).
-func (a *webAPI) PlayContext(ctx context.Context, contextURI, offsetURI string) error {
+// Liked Songs (the last to verify against the real service). A deviceID makes it start on that
+// device, which works with no playback session; "" plays on the active device.
+func (a *webAPI) PlayContext(ctx context.Context, contextURI, offsetURI, deviceID string) error {
 	body := struct {
 		ContextURI string `json:"context_uri"`
 		Offset     struct {
@@ -543,7 +562,11 @@ func (a *webAPI) PlayContext(ctx context.Context, contextURI, offsetURI string) 
 		} `json:"offset"`
 	}{ContextURI: contextURI}
 	body.Offset.URI = offsetURI
-	_, err := a.do(ctx, http.MethodPut, "/me/player/play", nil, body, nil)
+	var q url.Values
+	if deviceID != "" {
+		q = url.Values{"device_id": {deviceID}}
+	}
+	_, err := a.do(ctx, http.MethodPut, "/me/player/play", q, body, nil)
 	return err
 }
 

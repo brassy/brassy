@@ -397,7 +397,7 @@ describe('SettingsView Spotify', () => {
     }
   });
 
-  it('offers to reconnect a sign-in that lacks a scope, until it has them', async () => {
+  it('asks a sign-in that lacks a scope for access, until it has them', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     try {
       const reads = [
@@ -411,13 +411,14 @@ describe('SettingsView Spotify', () => {
           : undefined,
       );
       await flushPromises();
-      expect(wrapper.text()).toContain('Reconnect to see playlist and Liked Songs tracks');
-      expect(wrapper.find('[aria-label="Reconnect Spotify account"]').exists()).toBe(true);
+      const allow = () => wrapper.findAll('button').filter((b) => b.text() === 'Allow access');
+      expect(wrapper.text()).toContain('Spotify needs your permission');
+      expect(allow()).toHaveLength(1);
 
       vi.advanceTimersByTime(5000);
       await flushPromises();
-      expect(wrapper.text()).not.toContain('Reconnect to see');
-      expect(wrapper.find('[aria-label="Reconnect Spotify account"]').exists()).toBe(false);
+      expect(wrapper.text()).not.toContain('Spotify needs your permission');
+      expect(allow()).toHaveLength(0);
     } finally {
       vi.useRealTimers();
     }
