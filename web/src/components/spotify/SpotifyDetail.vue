@@ -238,24 +238,30 @@ watch(
           <template v-if="np?.source === 'soloist'"> · Soloist</template
           ><template v-if="np && !np.playing"> · Paused</template>
         </p>
-        <a
-          v-if="url"
-          :href="url"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="mt-1 inline-flex items-center gap-1 text-xs text-zinc-500 hover:underline"
+        <div
+          v-if="url || (canPlay && ctx && !isPlaying)"
+          class="mt-2 flex flex-wrap items-center gap-3"
         >
-          <ExternalLink class="h-3 w-3" aria-hidden="true" /> Open in Spotify
-        </a>
-        <button
-          v-if="canPlay && ctx"
-          type="button"
-          class="btn mt-3"
-          data-testid="spotify-detail-play"
-          @click="playContext(ctx.uri)"
-        >
-          <Play class="h-4 w-4" aria-hidden="true" /> Play
-        </button>
+          <a
+            v-if="url"
+            :href="url"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1 text-xs text-zinc-500 hover:underline"
+          >
+            <ExternalLink class="h-3 w-3" aria-hidden="true" /> Open in Spotify
+          </a>
+          <!-- What already plays resumes from the player bar. -->
+          <button
+            v-if="canPlay && ctx && !isPlaying"
+            type="button"
+            class="btn"
+            data-testid="spotify-detail-play"
+            @click="playContext(ctx.uri)"
+          >
+            <Play class="h-4 w-4" aria-hidden="true" /> Play
+          </button>
+        </div>
       </div>
     </header>
 
@@ -264,7 +270,7 @@ watch(
       <template v-else>
         <p v-if="failure" class="mb-3 text-sm text-red-500" role="alert">{{ failure }}</p>
         <SpotifyAllowAccess v-else-if="unavailable === 'reconnect'" class="mb-3" />
-        <!-- An artist has no track list to keep: its page is the header and the playing track. -->
+        <!-- An artist has no track list to keep: its page is the header, the playing track and its albums. -->
         <p
           v-else-if="unavailable === 'restricted' && type !== 'artist'"
           class="mb-3 text-sm text-zinc-500"

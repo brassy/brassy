@@ -429,6 +429,34 @@ describe('SpotifyDetail', () => {
     expect(rows()[0]!.text()).toContain('Sine 2');
   });
 
+  it('lists the albums of the artist that plays, with no Play button', async () => {
+    const st = state();
+    st.player!.context = { uri: 'spotify:artist:0000000000000000000007', type: 'artist' };
+    const { wrapper } = await setup(
+      st,
+      album({
+        uri: 'spotify:artist:0000000000000000000007',
+        type: 'artist',
+        name: 'Test Artist',
+        owner: '',
+        total: 0,
+        tracks: null,
+        unavailable: 'restricted',
+      }),
+    );
+    expect(wrapper.find('[data-testid="spotify-detail-albums"]').exists()).toBe(true);
+    expect(wrapper.findAll('[data-testid="spotify-detail-album"]')).toHaveLength(10);
+    expect(wrapper.find('[data-testid="spotify-detail-play"]').exists()).toBe(false);
+  });
+
+  it('shows no Play button for what plays, which the player bar resumes', async () => {
+    const st = state();
+    st.player!.playing = false;
+    const { wrapper } = await setup(st);
+    expect(wrapper.get('header').text()).toContain('Paused');
+    expect(wrapper.find('[data-testid="spotify-detail-play"]').exists()).toBe(false);
+  });
+
   it("lists an artist's popular tracks from the Soloist's queue, without clicks", async () => {
     const st = state();
     st.player!.context = { uri: 'spotify:artist:0000000000000000000007', type: 'artist' };
@@ -553,6 +581,27 @@ describe('SpotifyDetail with a target', () => {
     });
   const cards = (w: VueWrapper) => w.findAll('[data-testid="spotify-detail-album"]');
   const playUri = 'spotify:playlist:0000000000000000000009';
+  const play = (w: VueWrapper) => w.find('[data-testid="spotify-detail-play"]');
+
+  it.each([false, true])(
+    'shows no Play button on an opened item that is the playing context (paused: %s)',
+    async (paused) => {
+      const st = state();
+      st.player!.playing = !paused;
+      const { wrapper } = await setup(st, album(), { target: target() });
+      expect(wrapper.get('header').text()).toContain('Playing on Spotify');
+      expect(play(wrapper).exists()).toBe(false);
+    },
+  );
+
+  it('plays an opened item that is not the playing context from its Play button', async () => {
+    const st = state();
+    st.player!.context = { uri: playUri, type: 'playlist' };
+    const { wrapper, posts } = await setup(st, album(), { target: target() });
+    await play(wrapper).trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([['/desktop/spotify/player/play', { contextUri: albumUri }]]);
+  });
 
   it('lists the tracks of an opened album and names the section after it', async () => {
     const { wrapper, fetchMock, rows } = await setup(idle(), album({ name: 'Opened Album' }), {
