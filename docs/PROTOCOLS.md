@@ -49,7 +49,7 @@ the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
 | Browse and play from musicd's MediaServer in the WiiM Home app | Lists UPnP media servers and plays from them | Open the app's media server list, browse, play | WiiM Pro Plus with the iOS app: yes; the server is listed once it has content, browsing and art work, and the WiiM streams from musicd |
 | Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 | WiiM Pro Plus: yes, a squeezelite 1.9.9 build; connects, plays gaplessly, pauses and resumes, and applies `audg` gain; it ignores a `strm s` sent right after connecting (see [Slimproto](#observed-on-a-wiim-pro-plus-firmware-48827634)) |
 | LinkPlay HTTP API | `https://<ip>/httpapi.asp?command=getStatusEx` | `curl -k` | The driver calls it; what a WiiM answers: to verify |
-| LinkPlay `getPlayerStatus` `mode` values | 31 = Spotify Connect, 40 = line in, 43 = optical (community docs) | Switch inputs and compare | WiiM Pro Plus: 31 while Spotify Connect plays and while it is paused, 34 while its Squeezelite client plays musicd; the others to verify |
+| LinkPlay `getPlayerStatus` `mode` values | 31 = Spotify Connect, 40 = line in, 43 = optical (community docs) | Switch inputs and compare | WiiM Pro Plus: 31 while Spotify Connect plays and while it is paused, 34 while its Squeezelite client plays musicd; 40 and 43 still to verify |
 
 ### Observed WiiM Pro Plus behaviour
 
@@ -150,7 +150,7 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
   web UI shows what is really playing. Position updates are sent when the state changes or the
   report strays more than 2 s from the running estimate; clients interpolate in between. Volume
   changes are still shown. Pressing play again in musicd reclaims the renderer. For LinkPlay devices,
-  `getPlayerStatus` reporting a non-network input mode also detaches (mode values to verify). That
+  `getPlayerStatus` reporting a non-network input mode also detaches (mode values 40 and 43 still to verify). That
   mode is polled less often and lags behind: after musicd takes a WiiM Pro Plus back from Spotify,
   it can still report Spotify while our stream plays. So it is ignored while a load is in progress
   or when the renderer reports one of our stream URIs, and a new load clears it.
