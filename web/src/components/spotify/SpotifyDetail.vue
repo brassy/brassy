@@ -141,6 +141,13 @@ function playContext(uri: string) {
   if (!canPlay.value) return;
   void playback.playContext(uri);
 }
+// The item that plays, paused: Resume continues it where it stopped.
+const canResume = computed(
+  () => isPlaying.value && !!np.value && !np.value.playing && canPlay.value,
+);
+function resume() {
+  spotify.play().catch(fail);
+}
 
 const fail = (e: unknown) => toasts.push(e instanceof Error ? e.message : String(e), 'error');
 const isArtist = computed(() => type.value === 'artist');
@@ -255,8 +262,8 @@ watch(
           ><template v-if="np && !np.playing"> · Paused</template>
         </p>
         <div
-          v-if="url || (canPlay && ctx && !isPlaying)"
-          class="mt-2 flex flex-wrap items-center gap-3"
+          v-if="url || canResume || (canPlay && ctx && !isPlaying)"
+          class="mt-2 flex min-h-[34px] flex-wrap items-center gap-3"
         >
           <a
             v-if="url"
@@ -267,7 +274,15 @@ watch(
           >
             <ExternalLink class="h-3 w-3" aria-hidden="true" /> Open in Spotify
           </a>
-          <!-- What already plays resumes from the player bar. -->
+          <button
+            v-if="canResume"
+            type="button"
+            class="btn"
+            data-testid="spotify-detail-resume"
+            @click="resume"
+          >
+            <Play class="h-4 w-4" aria-hidden="true" /> Resume
+          </button>
           <button
             v-if="canPlay && ctx && !isPlaying"
             type="button"

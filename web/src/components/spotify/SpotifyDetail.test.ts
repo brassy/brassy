@@ -450,12 +450,21 @@ describe('SpotifyDetail', () => {
     expect(wrapper.find('[data-testid="spotify-detail-play"]').exists()).toBe(false);
   });
 
-  it('shows no Play button for what plays, which the player bar resumes', async () => {
+  it('offers Resume, not Play, for what plays while it is paused', async () => {
     const st = state();
     st.player!.playing = false;
-    const { wrapper } = await setup(st);
+    const { wrapper, posts } = await setup(st);
     expect(wrapper.get('header').text()).toContain('Paused');
     expect(wrapper.find('[data-testid="spotify-detail-play"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="spotify-detail-resume"]').trigger('click');
+    await flushPromises();
+    expect(posts().some(([path]) => String(path).includes('player'))).toBe(true);
+    expect(posts().some(([, body]) => body && 'contextUri' in (body as object))).toBe(false);
+  });
+
+  it('offers no Resume while what plays is playing', async () => {
+    const { wrapper } = await setup(state());
+    expect(wrapper.find('[data-testid="spotify-detail-resume"]').exists()).toBe(false);
   });
 
   it("lists an artist's popular tracks from the Soloist's queue, without clicks", async () => {
@@ -594,6 +603,7 @@ describe('SpotifyDetail with a target', () => {
       const { wrapper } = await setup(st, album(), { target: target() });
       expect(wrapper.get('header').text()).toContain('Playing on Spotify');
       expect(play(wrapper).exists()).toBe(false);
+      expect(wrapper.find('[data-testid="spotify-detail-resume"]').exists()).toBe(paused);
     },
   );
 

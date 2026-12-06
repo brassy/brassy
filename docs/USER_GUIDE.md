@@ -201,7 +201,8 @@ Click an album to see its tracks: click a track to play it within the album, or 
 the album from its start. Click an artist to see its albums, and click one to open it; **Play**
 plays the artist, and Spotify picks what it starts with. An artist shows albums, not tracks,
 because Spotify no longer lets apps list an artist's tracks. An album or artist that already plays
-has no **Play**: the player bar pauses and resumes it. **Back** returns to the results.
+has no **Play**: while paused it shows **Resume**, which continues it where it stopped, and the
+player bar pauses it. **Back** returns to the results.
 
 While the results or an opened album show, they take the place of what plays; the song that
 plays is marked in them. Click the track in the player bar to see what plays again: your search

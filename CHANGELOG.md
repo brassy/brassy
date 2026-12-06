@@ -89,7 +89,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   the playing song is marked in the list, and the player bar's track opens the playing context.
 - An album, playlist, Liked Songs or artist opened on the Spotify page now looks like the one that
   plays: the same header with its owner, track count and running time, plus a Play button when it
-  isn't what plays; with a connected account, an artist that plays also lists its albums.
+  isn't what plays and a Resume button when it plays but is paused; with a connected account, an
+  artist that plays also lists its albums.
 - Album cards highlight on mouse hover, like artist, folder and track rows.
 - Players and Spotify Connect devices show an icon for their kind (computer, phone, speaker,
   streamer and so on) in the Devices page and the output picker. For musicd's own players the
