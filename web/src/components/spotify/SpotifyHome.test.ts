@@ -59,7 +59,10 @@ function artist(n: number): SpotifyArtistSummary {
   return { uri: `spotify:artist:${id(n)}`, name: `Artist ${n}`, coverUrl: '', url: '' };
 }
 
-const entry = (n: number, type: 'playlist' | 'album' = 'playlist'): SpotifyRecentEntry => ({
+const entry = (
+  n: number,
+  type: 'playlist' | 'album' | 'artist' | 'collection' = 'playlist',
+): SpotifyRecentEntry => ({
   track,
   playedAt: '2026-01-01T00:00:00Z',
   context: {
@@ -284,6 +287,38 @@ describe('SpotifyHome', () => {
     expect(browse.current.value).toMatchObject({ type: 'album', name: 'Album 1' });
     await cards(wrapper, 'artists')[0]!.trigger('click');
     expect(browse.current.value).toMatchObject({ type: 'artist', name: 'Artist 1' });
+  });
+
+  it('opens a recent artist and Liked Songs, without the track album as their cover', async () => {
+    const withCover = { ...track, coverUrl: 'https://img.test/album.jpg' };
+    const artistEntry = entry(9, 'artist');
+    artistEntry.track = withCover;
+    artistEntry.context!.coverUrl = 'https://img.test/album.jpg';
+    artistEntry.context!.name = '';
+    const likedEntry = entry(10, 'collection');
+    likedEntry.track = withCover;
+    likedEntry.context!.name = '';
+    const { wrapper } = await setup(
+      answers({ recent: { unavailable: '', entries: [artistEntry, likedEntry] } }),
+    );
+    const browse = useSpotifyBrowse();
+    const recent = cards(wrapper, 'recent');
+    expect(recent[0]!.find('img').exists()).toBe(false);
+    expect(recent[0]!.text()).toContain('Artist');
+    await recent[0]!.trigger('click');
+    expect(browse.current.value).toMatchObject({
+      type: 'artist',
+      uri: `spotify:artist:${id(9)}`,
+      name: 'Artist',
+      coverUrl: '',
+    });
+    await recent[1]!.trigger('click');
+    expect(browse.current.value).toMatchObject({
+      type: 'collection',
+      uri: `spotify:collection:${id(10)}`,
+      name: 'Liked Songs',
+      coverUrl: 'https://img.test/album.jpg',
+    });
   });
 
   it('opens nothing for a track played from no context, and plays that track', async () => {

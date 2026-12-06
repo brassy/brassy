@@ -138,7 +138,8 @@ const recentCard = (e: SpotifyRecentEntry) =>
   e.context
     ? {
         name: e.context.name || kindLabels[e.context.type],
-        coverUrl: e.context.coverUrl || e.track.coverUrl,
+        // The cover of an artist context is the track's album, which isn't the artist's.
+        coverUrl: e.context.type === 'artist' ? '' : e.context.coverUrl || e.track.coverUrl,
       }
     : { name: e.track.name, coverUrl: e.track.coverUrl };
 
