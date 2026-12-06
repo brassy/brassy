@@ -111,6 +111,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("GET /desktop/spotify/queue", s.serveQueue)
 	s.mux.HandleFunc("GET /desktop/spotify/context", s.serveContext)
 	s.mux.HandleFunc("GET /desktop/spotify/search", s.serveSearch)
+	s.mux.HandleFunc("GET /desktop/spotify/artist-albums", s.serveArtistAlbums)
 	s.mu.Lock()
 	s.restartLocked()
 	s.mu.Unlock()
@@ -624,6 +625,42 @@ func (s *Service) serveSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.webAPIError(w, r, err, "Spotify didn't send the search results")
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// serveArtistAlbums answers the page of the albums and singles of the artist ?id= (base62) from
+// ?offset= (0 to 1000), fetched from the Web API on each request, with runWebAPI's errors and 400
+// for a bad id or offset.
+func (s *Service) serveArtistAlbums(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	id := q.Get("id")
+	if !base62(id) {
+		http.Error(w, "id must be a Spotify id", http.StatusBadRequest)
+		return
+	}
+	offset := 0
+	if v := q.Get("offset"); v != "" {
+		var err error
+		if offset, err = strconv.Atoi(v); err != nil || offset < 0 || offset > maxSearchOffset {
+			http.Error(w, "offset must be 0 to 1000", http.StatusBadRequest)
+			return
+		}
+	}
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
+	defer cancel()
+	api, _, err := s.webAPI()
+	var res *Page[AlbumSummary]
+	if err == nil {
+		res, err = api.ArtistAlbums(ctx, id, offset)
+	}
+	if err != nil {
+		s.webAPIError(w, r, err, "Spotify didn't send the artist's albums")
 		return
 	}
 	writeJSON(w, http.StatusOK, res)

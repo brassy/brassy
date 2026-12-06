@@ -301,7 +301,9 @@ type StreamItem struct {
   page of up to 10 tracks, albums and artists matching `q` (`type` is a comma list of `track`,
   `album` and `artist`, all three by default; `offset` 0 to 1000), fetched the same way for the
   account's market (`from_token`); an empty or over-long (200 bytes) `q`, another type or a bad
-  offset answer 400. `GET /desktop/spotify/context?uri=` answers the album,
+  offset answer 400. `GET /desktop/spotify/artist-albums?id=&offset=` answers a page of up to 10
+  albums and singles of that artist (`id` base62, else 400; `offset` as for the search), fetched
+  the same way (to verify with a Development Mode token). `GET /desktop/spotify/context?uri=` answers the album,
   playlist, artist or Liked Songs (`spotify:user:<id>:collection`; the form Spotify sends is to
   verify) a playback plays from, also fetched on each request and never by the poller: its name,
   owner, cover, link, the track count Spotify reports and its first 500 tracks in order, at most

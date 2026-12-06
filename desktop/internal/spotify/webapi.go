@@ -572,6 +572,20 @@ func (a *webAPI) Search(ctx context.Context, q string, types []string, offset in
 	return out, nil
 }
 
+// ArtistAlbums lists the albums and singles of the artist id, searchLimit of them from offset.
+// Compilations and appearances are left out. Items Spotify sends as null are skipped.
+func (a *webAPI) ArtistAlbums(ctx context.Context, id string, offset int) (*Page[AlbumSummary], error) {
+	query := marketQuery()
+	query.Set("include_groups", "album,single")
+	query.Set("limit", strconv.Itoa(searchLimit))
+	query.Set("offset", strconv.Itoa(offset))
+	var body apiPage[*apiAlbum]
+	if _, err := a.do(ctx, http.MethodGet, "/artists/"+id+"/albums", query, nil, &body); err != nil {
+		return nil, err
+	}
+	return searchPage(&body, offset, (*apiAlbum).summary), nil
+}
+
 // searchPage maps a page's items, skipping null ones and those summary gives nothing for. A type
 // Spotify left out of its answer is an empty page.
 func searchPage[A, T any](p *apiPage[*A], offset int, summary func(*A) *T) *Page[T] {

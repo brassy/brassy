@@ -569,3 +569,67 @@ func TestSearchRateLimitHoldsOff(t *testing.T) {
 		t.Errorf("%d requests while waiting, want none", n)
 	}
 }
+
+func TestArtistAlbumsRoute(t *testing.T) {
+	const path = "/desktop/spotify/artist-albums"
+	const id = "0000000000000000000005"
+	s, _ := newService(t, Settings{})
+	if r := call(t, s, http.MethodGet, path+"?id="+id, ""); r.status != http.StatusConflict {
+		t.Errorf("without an account: status %d, want 409", r.status)
+	}
+
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"total": 1, "items": [
+		{"uri": "spotify:album:0000000000000000000001", "name": "Album", "album_type": "album", "release_date": "2020"}]}`))
+	s, _, _ = newConnectedService(t, validToken(), api)
+	before := len(api.seen())
+	for _, tc := range []struct{ name, query string }{
+		{"no id", ""},
+		{"empty id", "?id="},
+		{"id with a slash", "?id=a/b"},
+		{"id with a dot", "?id=a.b"},
+		{"text offset", "?id=" + id + "&offset=x"},
+		{"negative offset", "?id=" + id + "&offset=-1"},
+		{"offset past the cap", "?id=" + id + "&offset=1001"},
+	} {
+		if r := call(t, s, http.MethodGet, path+tc.query, ""); r.status != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", tc.name, r.status)
+		}
+	}
+	if n := len(api.seen()) - before; n != 0 {
+		t.Errorf("%d requests for bad input, want none", n)
+	}
+
+	r := call(t, s, http.MethodGet, path+"?id="+id+"&offset=20", "")
+	if r.status != http.StatusOK || r.header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("artist albums: status %d, Cache-Control %q; want 200 and no-store", r.status, r.header.Get("Cache-Control"))
+	}
+	var got Page[AlbumSummary]
+	decode(t, r, &got)
+	if len(got.Items) != 1 || got.Items[0].Name != "Album" || got.Items[0].Year != "2020" {
+		t.Errorf("page %+v, want the one album", got)
+	}
+	req := api.seen()[len(api.seen())-1]
+	if q, _ := url.ParseQuery(req.query); req.path != "/v1/artists/"+id+"/albums" || q.Get("offset") != "20" {
+		t.Errorf("Spotify got %s?%s", req.path, req.query)
+	}
+}
+
+func TestArtistAlbumsRateLimitHoldsOff(t *testing.T) {
+	api := newFakeSpotify(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "3")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	s, _, _ := newConnectedService(t, validToken(), api)
+	const path = "/desktop/spotify/artist-albums?id=0000000000000000000005"
+	r := call(t, s, http.MethodGet, path, "")
+	if r.status != http.StatusTooManyRequests || r.header.Get("Retry-After") != "3" {
+		t.Errorf("GET: status %d, Retry-After %q; want 429 and 3", r.status, r.header.Get("Retry-After"))
+	}
+	before := len(api.seen())
+	if r = call(t, s, http.MethodGet, path, ""); r.status != http.StatusTooManyRequests {
+		t.Errorf("GET while waiting: status %d, want 429", r.status)
+	}
+	if n := len(api.seen()) - before; n != 0 {
+		t.Errorf("%d requests while waiting, want none", n)
+	}
+}
