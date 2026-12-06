@@ -173,6 +173,20 @@ describe('SpotifySearch', () => {
     expect(wrapper.get('input').attributes('placeholder')).toBe('Search Spotify');
   });
 
+  it('clears the term, the results and what the player bar opened when the home button is clicked', async () => {
+    const { wrapper, searches } = await setup();
+    await type(wrapper, 'sine');
+    await settle();
+    expect(useSpotifySearch().open.value).toBe(true);
+    await wrapper.get('[data-testid="spotify-home-button"]').trigger('click');
+    await settle();
+    expect(useSpotifySearch().open.value).toBe(false);
+    expect(useSpotifySearch().term.value).toBe('');
+    expect((wrapper.get('input').element as HTMLInputElement).value).toBe('');
+    expect(useSpotifyBrowse().showPlaying.value).toBe(false);
+    expect(searches()).toEqual([{ q: 'sine' }]);
+  });
+
   it('sends nothing for an empty or blank term', async () => {
     const { wrapper, searches } = await setup();
     await type(wrapper, '   ');

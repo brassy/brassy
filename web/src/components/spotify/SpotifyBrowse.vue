@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, AudioLines, Disc3, Heart, ListMusic, Play, User } from '@lucide/vue';
+import { AudioLines, Disc3, Heart, ListMusic, Play, User } from '@lucide/vue';
 import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { api } from '@/api/client';
@@ -17,9 +17,9 @@ import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 
 // The tracks of an album, playlist or Liked Songs, or an artist's albums, opened from a Spotify
 // search result or the home. A track row plays inside its list; Play starts the list or the artist
-// from its start. Spotify lists no tracks of an artist, so an artist shows its albums.
+// from its start. Spotify lists no tracks of an artist, so an artist shows its albums. The Back
+// button is in the search row above.
 const props = defineProps<{ target: SpotifyBrowseTarget }>();
-const emit = defineEmits<{ back: [] }>();
 const { openAlbum } = useSpotifyBrowse();
 
 const spotify = useSpotifyStore();
@@ -105,11 +105,7 @@ const albumSubtitle = (a: SpotifyAlbumSummary) =>
 
 <template>
   <section :aria-label="target.name" data-testid="spotify-browse">
-    <button type="button" class="btn" data-testid="spotify-browse-back" @click="emit('back')">
-      <ArrowLeft class="h-4 w-4" aria-hidden="true" /> Back
-    </button>
-
-    <header class="mt-4 flex items-center gap-4">
+    <header class="flex items-center gap-4">
       <div
         class="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden bg-zinc-200 text-zinc-400 dark:bg-zinc-800"
         :class="isList ? 'rounded-lg' : 'rounded-full'"

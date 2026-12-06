@@ -11,6 +11,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Added
 
+- On the Spotify page, a home button before the search box returns to the home from search results,
+  an opened album or artist, or what plays.
 - On the Spotify page, the artist and album names in a song, the queue, the playing context and
   the now-playing track open that artist or album.
 - A user guide (`docs/USER_GUIDE.md`) and a troubleshooting page (`docs/TROUBLESHOOTING.md`).

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AudioLines, Search, User } from '@lucide/vue';
+import { ArrowLeft, AudioLines, House, Search, User } from '@lucide/vue';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, onBeforeUnmount, reactive, watch } from 'vue';
 import { api } from '@/api/client';
@@ -36,7 +36,7 @@ const search = useSpotifySearch();
 const { text, term, open } = search;
 // Albums and artists opened from the results, or from a name anywhere on the page, show in place
 // of the results; Back returns to them.
-const { current, back, clear, openAlbum, openArtist } = useSpotifyBrowse();
+const { current, back, clear, openAlbum, openArtist, reset: resetBrowse } = useSpotifyBrowse();
 let timer: ReturnType<typeof setTimeout> | undefined;
 watch(text, (v) => {
   clearTimeout(timer);
@@ -148,6 +148,12 @@ onBeforeUnmount(() => clearTimeout(timer));
 function onFocus() {
   if (term.value || current.value) search.show();
 }
+/** The home: no term, no opened album or artist, and what plays hidden again. */
+function goHome() {
+  clearTimeout(timer);
+  search.reset();
+  resetBrowse();
+}
 function onBack() {
   back();
   if (!term.value && !current.value) search.close();
@@ -167,29 +173,44 @@ function playAlbum(uri: string) {
 
 <template>
   <section aria-label="Search Spotify" data-testid="spotify-search">
-    <label class="relative block max-w-md">
-      <span class="sr-only">Search Spotify</span>
-      <Search
-        class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-400"
-        aria-hidden="true"
-      />
-      <input
-        v-model="text"
-        type="search"
-        placeholder="Search Spotify"
-        autocomplete="off"
-        @focus="onFocus"
-        class="w-full rounded-full border border-zinc-300 bg-transparent py-1.5 pr-3 pl-9 text-sm placeholder:text-zinc-400 dark:border-zinc-700"
-      />
-    </label>
+    <div class="flex max-w-md items-center gap-2">
+      <button
+        type="button"
+        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-zinc-300 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+        aria-label="Spotify home"
+        title="Home"
+        data-testid="spotify-home-button"
+        @click="goHome"
+      >
+        <House class="h-4 w-4" aria-hidden="true" />
+      </button>
+      <button
+        v-if="open && current"
+        type="button"
+        class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-1.5 text-sm whitespace-nowrap hover:bg-zinc-500/10 dark:border-zinc-700"
+        data-testid="spotify-browse-back"
+        @click="onBack"
+      >
+        <ArrowLeft class="h-4 w-4" aria-hidden="true" /> Back
+      </button>
+      <label class="relative block min-w-0 flex-1">
+        <span class="sr-only">Search Spotify</span>
+        <Search
+          class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-400"
+          aria-hidden="true"
+        />
+        <input
+          v-model="text"
+          type="search"
+          placeholder="Search Spotify"
+          autocomplete="off"
+          @focus="onFocus"
+          class="w-full rounded-full border border-zinc-300 bg-transparent py-1.5 pr-3 pl-9 text-sm placeholder:text-zinc-400 dark:border-zinc-700"
+        />
+      </label>
+    </div>
 
-    <SpotifyBrowse
-      v-if="open && current"
-      :key="current.uri"
-      class="mt-6"
-      :target="current"
-      @back="onBack"
-    />
+    <SpotifyBrowse v-if="open && current" :key="current.uri" class="mt-6" :target="current" />
     <div v-else-if="open && term" class="mt-6 space-y-8">
       <LoadingSpinner v-if="pending" />
       <p v-else-if="failure" class="text-sm text-red-500" role="alert">{{ failure }}</p>
