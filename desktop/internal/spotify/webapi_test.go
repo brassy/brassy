@@ -874,7 +874,7 @@ func TestSearchHasNoMoreBeyondTheOffsetCap(t *testing.T) {
 	}
 }
 
-func TestArtistAlbumsAsksForAlbumsAndSinglesAndMapsThem(t *testing.T) {
+func TestArtistAlbumsAsksForAlbumsAndSinglesWithNoMarketAndMapsThem(t *testing.T) {
 	album := func(n int, date string) string {
 		return fmt.Sprintf(`{"uri": "spotify:album:000000000000000000000%d", "name": "Album %d",
 			"album_type": "album", "release_date": %q, "artists": [{"name": "A"}]}`, n, n, date)
@@ -889,8 +889,8 @@ func TestArtistAlbumsAsksForAlbumsAndSinglesAndMapsThem(t *testing.T) {
 	req := api.seen()[len(api.seen())-1]
 	q, _ := url.ParseQuery(req.query)
 	if req.path != "/v1/artists/0000000000000000000005/albums" || q.Get("include_groups") != "album,single" ||
-		q.Get("limit") != "10" || q.Get("offset") != "10" || q.Get("market") != "from_token" {
-		t.Errorf("request %s?%s", req.path, req.query)
+		q.Get("limit") != "10" || q.Get("offset") != "10" || q.Has("market") {
+		t.Errorf("request %s?%s, want albums and singles from 10 with no market", req.path, req.query)
 	}
 	if len(got.Items) != 4 || got.Total != 25 || !got.HasMore || got.Next != 15 {
 		t.Fatalf("page %+v, want 4 items skipping the null, total 25, more and next 15", got)

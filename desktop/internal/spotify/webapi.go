@@ -301,9 +301,9 @@ type PlayingContext struct {
 }
 
 // fromToken asks Spotify to relink a list's tracks for the account's market, as playback does,
-// so that the player's track URI is one the list holds. Albums are relinked for the account's
-// market without it: the token's country takes priority there, and the endpoint documents only
-// country codes.
+// so that the player's track URI is one the list holds. Albums and an artist's albums are fetched
+// for the account's market without it: the token's country takes priority there, and those
+// endpoints document only country codes.
 const fromToken = "from_token"
 
 func marketQuery() url.Values { return url.Values{"market": {fromToken}} }
@@ -578,10 +578,8 @@ func (a *webAPI) Search(ctx context.Context, q string, types []string, offset in
 // ArtistAlbums lists the albums and singles of the artist id, searchLimit of them from offset.
 // Compilations and appearances are left out. Items Spotify sends as null are skipped.
 func (a *webAPI) ArtistAlbums(ctx context.Context, id string, offset int) (*Page[AlbumSummary], error) {
-	query := marketQuery()
-	query.Set("include_groups", "album,single")
-	query.Set("limit", strconv.Itoa(searchLimit))
-	query.Set("offset", strconv.Itoa(offset))
+	query := url.Values{"include_groups": {"album,single"}, "limit": {strconv.Itoa(searchLimit)},
+		"offset": {strconv.Itoa(offset)}}
 	var body apiPage[*apiAlbum]
 	if _, err := a.do(ctx, http.MethodGet, "/artists/"+id+"/albums", query, nil, &body); err != nil {
 		return nil, err
