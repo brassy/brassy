@@ -90,6 +90,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- The accent colour taken from the artwork no longer comes out nearly white on the dark theme or
+  nearly black on the light one, and a colourless cover uses the default accent.
 - On the Spotify page, an artist opened from a name, or listed in Recently played, shows its
   own image and name instead of a blank placeholder.
 - Leaving the Spotify page right after typing a search no longer brings back the new text over

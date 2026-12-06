@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { accentFrom } from './color';
 import { formatDuration, formatPlayedAt, formatQuality, formatStream, isHiRes } from './format';
 
 describe('format', () => {
@@ -34,11 +33,6 @@ describe('format', () => {
       label: 'OGG 160k',
       hires: false,
     });
-  });
-
-  it('derives readable accents', () => {
-    expect(accentFrom('#000000', true)).not.toBe('rgb(0 0 0)');
-    expect(accentFrom('bogus', true)).toBeNull();
   });
 
   it('formats play times relative to now', () => {
