@@ -48,7 +48,7 @@ the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
 | Now-playing metadata and art in the WiiM Home app | From the DIDL-Lite sent with each URI | Check the app while musicd plays | WiiM Pro Plus: yes, track info and album art shown correctly |
 | Browse and play from musicd's MediaServer in the WiiM Home app | Lists UPnP media servers and plays from them | Open the app's media server list, browse, play | WiiM Pro Plus with the iOS app: yes; the server is listed once it has content, browsing and art work, and the WiiM streams from musicd |
 | Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 | WiiM Pro Plus: yes, a squeezelite 1.9.9 build; connects, plays gaplessly, pauses and resumes, and applies `audg` gain; it ignores a `strm s` sent right after connecting (see [Slimproto](#observed-on-a-wiim-pro-plus-firmware-48827634)) |
-| LinkPlay HTTP API | `https://<ip>/httpapi.asp?command=getStatusEx` | `curl -k` | to verify |
+| LinkPlay HTTP API | `https://<ip>/httpapi.asp?command=getStatusEx` | `curl -k` | The driver calls it; what a WiiM answers: to verify |
 | LinkPlay `getPlayerStatus` `mode` values | 31 = Spotify Connect, 40 = line in, 43 = optical (community docs) | Switch inputs and compare | WiiM Pro Plus: 31 while Spotify Connect plays and while it is paused, 34 while its Squeezelite client plays musicd; the others to verify |
 
 ### Observed WiiM Pro Plus behaviour

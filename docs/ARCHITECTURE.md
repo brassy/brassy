@@ -201,8 +201,8 @@ type StreamItem struct {
 - **web**: the embedded SPA, with a fallback to `index.html` for client-side routes.
 
 ### Event bus (`internal/events`)
-- An in-process pub/sub with typed events (`player.state`, `queue.changed`, `device.online`,
-  `scan.progress`, `library.changed`).
+- An in-process pub/sub with typed events (for example `player.state`, `queue.changed`,
+  `device.online`, `scan.progress`, `library.changed`; the full list is in [API.md](API.md)).
 - Subscribers have bounded buffers. Slow WebSocket clients lose old events but always receive the
   latest state snapshot (coalescing).
 

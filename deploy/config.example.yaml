@@ -3,6 +3,7 @@
 server_name: "Home Music"
 music_dirs:
   - /path/to/music
+# Linux default; on macOS: ~/Library/Application Support/musicd
 data_dir: ~/.local/share/musicd
 http:
   listen: ":8080"

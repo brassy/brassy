@@ -53,7 +53,7 @@ A breaking change triggers a **major** bump. While the version is `0.x`, it bump
 
 Scopes follow the package layout (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)):
 
-`config`, `scanner`, `library`, `store`, `stream`, `transcode`, `artwork`, `playback`,
+`config`, `scanner`, `library`, `store`, `stream`, `transcode` (planned), `artwork`, `playback`,
 `devices` (the device registry), `server` (HTTP server and shutdown), `upnp` (control point and
 MediaServer), `slimproto`, `linkplay`, `subsonic`, `api`, `events`, `web`, `deps`, `release`,
 `docs`, `protocols`, `ci`, `auth` (accounts and logins), `listenbrainz` (scrobbling),

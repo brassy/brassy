@@ -43,7 +43,8 @@ container. Your music folders are only ever read: tags, artwork and playlists ar
 - **Adding folders:** pass `--music` once per folder, list them under `music_dirs` in the config
   file, or add them on the **Settings** page (admins only, when logins are on). Folders added in
   Settings are remembered in the database.
-- **What is scanned:** FLAC, MP3, AAC/ALAC (M4A), Ogg, Opus, WAV and AIFF files, their tags and
+- **What is scanned:** FLAC, MP3, AAC/ALAC (`.m4a`, `.m4b`, `.mp4`), Ogg (`.ogg`, `.oga`), Opus, WAV and AIFF
+  (`.aiff`, `.aif`, `.aifc`) files, their tags and
   embedded or folder artwork (`cover.jpg`, `folder.png` and the like). Zip archives, such as
   Bandcamp downloads, are scanned like folders and played straight from the archive. `.m3u` and
   `.m3u8` files become read-only playlists.
@@ -80,12 +81,12 @@ library, music-client, is private for now, so building the app needs access to t
 (see [DEVELOPMENT.md](DEVELOPMENT.md#prerequisites)).
 
 On first start, the app finds musicd on the network by itself. If it finds none, or the saved
-server doesn't answer, the window says so and tries again, after 10 seconds at first and every 30
-seconds later. You can also type the server's address there (`<server-ip>`, or
+server doesn't answer, the window says so and tries again, after 10, then 20, then 30 seconds
+(and every 30 seconds after that). You can also type the server's address there (`<server-ip>`, or
 `http://<server-ip>:8080` if the server doesn't answer discovery) or search the network again. The
 app remembers the server it connects to. You can also name it at start with
 `open "bin/musicd Desktop.app" --args -server <server-ip>`, adding `-http http://<server-ip>:8080`
-as above. Its player is listed as **This computer** in the device menu and is the one selected. musicd sends it
+as above. `-name` sets the player's name and `-debug` logs at debug level. Its player is listed as **This computer** in the device menu and is the one selected. musicd sends it
 audio over Slimproto, so the app needs the server's port 3483 and works within your network only.
 Settings are kept in `~/Library/Application Support/musicd-desktop/config.json`. Only one copy of
 the app runs at a time: a second one says in its window that the app is already running. The

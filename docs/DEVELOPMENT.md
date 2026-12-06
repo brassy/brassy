@@ -53,7 +53,9 @@ music-server/
 │   └── netutil/             # advertise address detection, LAN guard
 ├── web/                     # Vue 3 + Vite + Tailwind app (see WEB_UI.md), embed.go
 ├── desktop/                 # macOS desktop app, its own Go module with cgo (see ARCHITECTURE.md)
-│   └── internal/            # config: saved settings, server discovery; proxy: loopback UI proxy
+│   └── internal/            # config: saved settings, server discovery; connect: the window's page;
+│                            # proxy: loopback UI proxy; secrets: the keychain; soloist: the Soloist
+│                            # client; spotify: the Spotify account and its page's endpoints
 ├── api/openapi.yaml         # source of web/src/api/schema.d.ts: after editing, run pnpm -C web gen:api (CI checks)
 ├── deploy/                  # Containerfiles, compose.yaml, launchd plist, systemd unit, sample config.yaml
 ├── testdata/                # generated fixtures (gitignored) + fixture generator script
@@ -74,16 +76,18 @@ Dependency direction is `cmd → server/* → playback, library → store`. Driv
 |---|---|
 | `make dev` | Runs `vp dev` (port 5173, with a proxy) and `go run ./cmd/musicd`. Pass server flags with `ARGS="--music /path/to/music"` |
 | `make web` | `pnpm -C web build` (`vp build`), which produces `web/dist/app` |
-| `make build` | `make web`, then `go build -o bin/musicd ./cmd/musicd` |
+| `make build` | `make web`, then a `CGO_ENABLED=0` `go build -trimpath` of `./cmd/musicd` into `bin/musicd`, with the version in the ldflags, and a `musicd` symlink to it |
 | `make run` | `make build`, then runs `bin/musicd`, which serves the built UI on port 8080. Pass server flags with `ARGS="--music /path/to/music"` |
-| `make test` | `go test -race ./...` and `pnpm -C web test` (`vp test`) |
+| `make test` | `make test-go` (`go test -race ./...`) and `make test-web` (`pnpm -C web test`, `vp test`) |
 | `make lint` | `go vet`, `golangci-lint run`, `vp check` (Oxfmt + Oxlint) and `vue-tsc` |
-| `make licenses` | `go-licenses check` and the web license checker |
+| `make licenses` | `make licenses-go` (`go-licenses check`) and `make licenses-web` (the web license checker) |
 | `make check` | lint, test and licenses (the same checks CI runs) |
 | `make desktop` | `make web`, then builds the desktop app with cgo into `bin/musicd-desktop` |
 | `make desktop-app` | `make desktop`, then wraps it as `bin/musicd Desktop.app` with its icon |
 | `make desktop-icon` | Redraws the app icon (`desktop/build/AppIcon.icns` and `appicon.png`) from `desktop/build/icon.svg`. Needs `rsvg-convert` (`brew install librsvg`); the outputs are committed, so other targets don't |
 | `make desktop-check` | `go vet`, `golangci-lint run`, `go test -race` and `go-licenses check` inside `desktop/`. CI doesn't run it, since it needs macOS and music-client |
+| `make web-deps` | Installs the web dependencies |
+| `make clean` | Removes the build output |
 | `make fixtures` | Generates short sine-wave test files in every format and rate with ffmpeg, then tags them |
 | `make changelog-draft` | `git cliff --unreleased`. Paste the edited output into CHANGELOG.md |
 | `make release-snapshot` | `goreleaser release --snapshot --clean` |
@@ -148,7 +152,7 @@ Release archives include the files below, and each one has install steps in its 
 
 - **Linux:** `deploy/musicd.service` is a systemd unit that runs musicd as the system user `musicd`,
   reads `/etc/musicd/config.yaml` and keeps its data in `/var/lib/musicd`. It needs no
-  capabilities or root, because every port used (8080, 1900, 3483) is above 1024.
+  capabilities or root, because every port used (8080, 1900, 3483, and 9090 when the CLI is on) is above 1024.
 - **macOS:** `deploy/io.github.tallica.musicd.plist` is a launchd agent for `~/Library/LaunchAgents`.
   It runs as your user, so allow "Local Network" access when macOS asks.
 - **Containers:** `deploy/compose.yaml` runs the `ghcr.io/tallica/musicd` image with Docker Compose
