@@ -3,6 +3,7 @@ package spotify
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -492,5 +493,295 @@ func TestContextWithoutAccount(t *testing.T) {
 	s, _ := newService(t, Settings{})
 	if r := call(t, s, http.MethodGet, "/desktop/spotify/context?uri=spotify:album:0000000000000000000001", ""); r.status != http.StatusConflict {
 		t.Errorf("status %d, want 409", r.status)
+	}
+}
+
+// newRecentService starts a service signed in with every scope, calling the Web API at api.
+func newRecentService(t *testing.T, api *fakeSpotify) *Service {
+	t.Helper()
+	f := newFakeAccounts(t)
+	s, _, _ := newAccountService(t, f, AccountSettings{ClientID: testClientID, Token: validToken(), Scopes: strings.Join(scopes, " ")})
+	s.mu.Lock()
+	s.apiBase = api.srv.URL + "/v1"
+	s.mu.Unlock()
+	return s
+}
+
+// playedJSON is a recently played item of the track n, from contextURI or from no context.
+func playedJSON(n int, contextURI string) string {
+	c := "null"
+	if contextURI != "" {
+		c = fmt.Sprintf(`{"type": "album", "uri": %q}`, contextURI)
+	}
+	return fmt.Sprintf(`{"track": {"uri": "spotify:track:%022d", "name": "Track %d"}, "played_at": "2026-12-05T10:00:%02d.000Z", "context": %s}`,
+		n, n, 59-n, c)
+}
+
+func recentJSON(items ...string) string {
+	return `{"items": [` + strings.Join(items, ",") + `], "next": null}`
+}
+
+func getRecent(t *testing.T, s *Service) recentView {
+	t.Helper()
+	r := call(t, s, http.MethodGet, "/desktop/spotify/recent", "")
+	if r.status != http.StatusOK || r.header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("recent: status %d, Cache-Control %q: %s", r.status, r.header.Get("Cache-Control"), r.body)
+	}
+	var v recentView
+	decode(t, r, &v)
+	return v
+}
+
+func albumURI(n int) string { return fmt.Sprintf("spotify:album:%022d", n) }
+
+func TestRecentKeepsTheNewestOfEachContext(t *testing.T) {
+	var items []string
+	// Albums 1 to 12, newest first, each played twice; the older play comes later.
+	for i := 1; i <= 12; i++ {
+		items = append(items, playedJSON(i, albumURI(i)))
+	}
+	for i := 1; i <= 12; i++ {
+		items = append(items, playedJSON(20+i, albumURI(i)))
+	}
+	api := newFakeSpotify(t, answer(http.StatusOK, recentJSON(items...)))
+	s := newRecentService(t, api)
+	v := getRecent(t, s)
+	if v.Unavailable != "" || len(v.Entries) != maxRecent {
+		t.Fatalf("%d entries, unavailable %q; want %d", len(v.Entries), v.Unavailable, maxRecent)
+	}
+	for i, e := range v.Entries {
+		n := i + 1
+		if e.Context == nil || e.Context.URI != albumURI(n) || e.Track.URI != fmt.Sprintf("spotify:track:%022d", n) {
+			t.Errorf("entry %d: %+v, want album %d's newest play", i, e, n)
+		}
+	}
+	if v.Entries[0].PlayedAt != "2026-12-05T10:00:58.000Z" {
+		t.Errorf("playedAt %q", v.Entries[0].PlayedAt)
+	}
+	if n := len(api.seen()); n != 1 {
+		t.Errorf("%d requests for albums, want 1", n)
+	}
+}
+
+func TestRecentKeepsALastTrackWithoutContext(t *testing.T) {
+	for _, newest := range []string{"", "spotify:show:0000000000000000000009"} {
+		api := newFakeSpotify(t, answer(http.StatusOK, recentJSON(
+			playedJSON(1, newest),
+			playedJSON(2, albumURI(1)),
+			playedJSON(3, ""),
+			playedJSON(4, "spotify:show:0000000000000000000009"),
+			playedJSON(5, "spotify:user:user-1:playlist:0000000000000000000002"),
+			playedJSON(6, albumURI(2)),
+		)))
+		s := newRecentService(t, api)
+		v := getRecent(t, s)
+		var got []string
+		for _, e := range v.Entries {
+			uri := "none"
+			if e.Context != nil {
+				uri = e.Context.URI
+			}
+			got = append(got, e.Track.URI+" "+uri)
+		}
+		want := []string{
+			"spotify:track:0000000000000000000001 none",
+			"spotify:track:0000000000000000000002 " + albumURI(1),
+			"spotify:track:0000000000000000000006 " + albumURI(2),
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("newest from %q: entries %q, want %q", newest, got, want)
+		}
+	}
+}
+
+func TestRecentNamesAlbumsArtistsAndLikedSongsWithoutCalls(t *testing.T) {
+	track := func(n int, contextURI string) string {
+		return fmt.Sprintf(`{"track": {"uri": "spotify:track:%022d", "name": "Song",
+			"artists": [{"uri": "spotify:artist:0000000000000000000005", "name": "A"},
+				{"uri": "spotify:artist:0000000000000000000006", "name": "B"}],
+			"album": {"uri": "spotify:album:0000000000000000000001", "name": "Album",
+				"external_urls": {"spotify": "https://open.spotify.com/album/0000000000000000000001"},
+				"images": [{"url": "https://i.scdn.co/image/big"}]}},
+			"played_at": "2026-12-05T10:00:00.000Z", "context": {"type": "x", "uri": %q}}`, n, contextURI)
+	}
+	api := newFakeSpotify(t, answer(http.StatusOK, recentJSON(
+		track(1, "spotify:album:0000000000000000000001"),
+		track(2, "spotify:artist:0000000000000000000006"),
+		track(3, "spotify:artist:0000000000000000000007"),
+		track(4, "spotify:user:user-1:collection"),
+		// A relinked track's album differs from the album it played from: no link from it.
+		track(5, "spotify:album:0000000000000000000008"),
+	)))
+	s := newRecentService(t, api)
+	var got []recentContext
+	for _, e := range getRecent(t, s).Entries {
+		got = append(got, *e.Context)
+	}
+	want := []recentContext{
+		{URI: "spotify:album:0000000000000000000001", Type: "album", Name: "Album", CoverURL: "https://i.scdn.co/image/big",
+			URL: "https://open.spotify.com/album/0000000000000000000001"},
+		{URI: "spotify:artist:0000000000000000000006", Type: "artist", Name: "B", CoverURL: "https://i.scdn.co/image/big",
+			URL: "https://open.spotify.com/artist/0000000000000000000006"},
+		{URI: "spotify:artist:0000000000000000000007", Type: "artist", Name: "A", CoverURL: "https://i.scdn.co/image/big",
+			URL: "https://open.spotify.com/artist/0000000000000000000007"},
+		{URI: "spotify:user:user-1:collection", Type: "collection", Name: "Liked Songs", URL: "https://open.spotify.com/collection/tracks"},
+		{URI: "spotify:album:0000000000000000000008", Type: "album", Name: "Album", CoverURL: "https://i.scdn.co/image/big",
+			URL: "https://open.spotify.com/album/0000000000000000000008"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("contexts %+v\nwant %+v", got, want)
+	}
+	if n := len(api.seen()); n != 1 {
+		t.Errorf("%d requests, want 1", n)
+	}
+}
+
+func TestRecentLooksUpEachPlaylistOnce(t *testing.T) {
+	const mine, theirs, failing = "spotify:playlist:0000000000000000000002", "spotify:playlist:0000000000000000000003",
+		"spotify:playlist:0000000000000000000004"
+	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/me/player/recently-played":
+			answer(http.StatusOK, recentJSON(playedJSON(1, mine), playedJSON(2, theirs), playedJSON(3, failing)))(w, r)
+		case "/v1/playlists/0000000000000000000004":
+			answer(http.StatusInternalServerError, `{"error":{"status":500,"message":"Server error"}}`)(w, r)
+		case "/v1/playlists/0000000000000000000002":
+			answer(http.StatusOK, `{"name": "Mix", "images": [{"url": "https://i.scdn.co/image/mosaic"}],
+				"external_urls": {"spotify": "https://open.spotify.com/playlist/0000000000000000000002"}}`)(w, r)
+		default:
+			answer(http.StatusNotFound, `{"error":{"status":404,"message":"Not found."}}`)(w, r)
+		}
+	})
+	s := newRecentService(t, api)
+	want := []recentContext{
+		{URI: mine, Type: "playlist", Name: "Mix", CoverURL: "https://i.scdn.co/image/mosaic",
+			URL: "https://open.spotify.com/playlist/0000000000000000000002"},
+		{URI: theirs, Type: "playlist", URL: "https://open.spotify.com/playlist/0000000000000000000003"},
+		{URI: failing, Type: "playlist", URL: "https://open.spotify.com/playlist/0000000000000000000004"},
+	}
+	for round := range 2 {
+		before := len(api.seen())
+		var got []recentContext
+		for _, e := range getRecent(t, s).Entries {
+			got = append(got, *e.Context)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("round %d: contexts %+v\nwant %+v", round, got, want)
+		}
+		var looked []string
+		for _, req := range api.seen()[before:] {
+			if strings.HasPrefix(req.path, "/v1/playlists/") {
+				looked = append(looked, req.path)
+			}
+		}
+		// The refused one is kept unnamed; the one that failed is asked for again.
+		wantLooked := []string{"/v1/playlists/0000000000000000000004"}
+		if round == 0 {
+			wantLooked = []string{"/v1/playlists/0000000000000000000002", "/v1/playlists/0000000000000000000003",
+				"/v1/playlists/0000000000000000000004"}
+		}
+		if !slices.Equal(looked, wantLooked) {
+			t.Errorf("round %d: looked up %q, want %q", round, looked, wantLooked)
+		}
+	}
+}
+
+func TestPlaylistHeadersAreKeptPerSignIn(t *testing.T) {
+	s, _ := newService(t, Settings{})
+	const uri = "spotify:playlist:0000000000000000000002"
+	s.keepPlaylistHeader(1, uri, PlaylistHeader{Name: "Mix"})
+	if h, ok := s.playlistHeader(1, uri); !ok || h.Name != "Mix" {
+		t.Errorf("kept header %+v, %v", h, ok)
+	}
+	if _, ok := s.playlistHeader(2, uri); ok {
+		t.Error("a new sign-in got the header of the old one")
+	}
+	s.keepPlaylistHeader(2, uri, PlaylistHeader{Name: "Mine"})
+	// A request of the old sign-in, still under way, neither replaces nor drops the new one's.
+	s.keepPlaylistHeader(1, uri, PlaylistHeader{Name: "Mix"})
+	if h, ok := s.playlistHeader(2, uri); !ok || h.Name != "Mine" {
+		t.Errorf("after an old sign-in's header: %+v, %v; want the new sign-in's", h, ok)
+	}
+	for i := range maxPlaylistHeaders + 1 {
+		s.keepPlaylistHeader(2, fmt.Sprintf("spotify:playlist:%022d", i), PlaylistHeader{})
+	}
+	s.mu.Lock()
+	n := len(s.playlists)
+	s.mu.Unlock()
+	if n != maxPlaylistHeaders {
+		t.Errorf("%d headers kept, want %d", n, maxPlaylistHeaders)
+	}
+}
+
+func TestRecentAsksToReconnectWithoutTheScope(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, recentJSON(playedJSON(1, albumURI(1)))))
+	f := newFakeAccounts(t)
+	granted := strings.Join(slices.DeleteFunc(slices.Clone(scopes), func(s string) bool { return s == "user-read-recently-played" }), " ")
+	s, _, _ := newAccountService(t, f, AccountSettings{ClientID: testClientID, Token: validToken(), Scopes: granted})
+	s.mu.Lock()
+	s.apiBase = api.srv.URL + "/v1"
+	s.mu.Unlock()
+	r := call(t, s, http.MethodGet, "/desktop/spotify/recent", "")
+	if r.status != http.StatusOK || r.body != "{\"unavailable\":\"reconnect\",\"entries\":[]}\n" {
+		t.Errorf("recent without the scope: status %d, %q", r.status, r.body)
+	}
+	if n := len(api.seen()); n != 0 {
+		t.Errorf("%d requests without the scope, want none", n)
+	}
+}
+
+func TestRecentRateLimitHoldsOff(t *testing.T) {
+	api := newFakeSpotify(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "3")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	s := newRecentService(t, api)
+	r := call(t, s, http.MethodGet, "/desktop/spotify/recent", "")
+	if r.status != http.StatusTooManyRequests || r.header.Get("Retry-After") != "3" {
+		t.Errorf("GET recent: status %d, Retry-After %q; want 429 and 3", r.status, r.header.Get("Retry-After"))
+	}
+	before := len(api.seen())
+	if r = call(t, s, http.MethodGet, "/desktop/spotify/recent", ""); r.status != http.StatusTooManyRequests {
+		t.Errorf("GET recent while waiting: status %d, want 429", r.status)
+	}
+	if n := len(api.seen()) - before; n != 0 {
+		t.Errorf("%d requests while waiting, want none", n)
+	}
+}
+
+// A 429 on a playlist's header leaves it and the playlists after it unnamed, and holds off.
+func TestRecentPlaylistRateLimitLeavesThemUnnamed(t *testing.T) {
+	const first, second = "spotify:playlist:0000000000000000000002", "spotify:playlist:0000000000000000000003"
+	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/me/player/recently-played" {
+			answer(http.StatusOK, recentJSON(playedJSON(1, first), playedJSON(2, second)))(w, r)
+			return
+		}
+		w.Header().Set("Retry-After", "3")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	s := newRecentService(t, api)
+	v := getRecent(t, s)
+	if len(v.Entries) != 2 || v.Entries[0].Context.Name != "" || v.Entries[1].Context.Name != "" {
+		t.Errorf("entries %+v, want both unnamed", v.Entries)
+	}
+	if n := len(api.seen()); n != 2 {
+		t.Errorf("%d requests, want the history and one header", n)
+	}
+	if r := call(t, s, http.MethodGet, "/desktop/spotify/recent", ""); r.status != http.StatusTooManyRequests {
+		t.Errorf("GET recent while waiting: status %d, want 429", r.status)
+	}
+}
+
+func TestRecentFailures(t *testing.T) {
+	s, _ := newService(t, Settings{})
+	if r := call(t, s, http.MethodGet, "/desktop/spotify/recent", ""); r.status != http.StatusConflict {
+		t.Errorf("without an account: status %d, want 409", r.status)
+	}
+	api := newFakeSpotify(t, answer(http.StatusInternalServerError, `{"error":{"status":500,"message":"Server error"}}`))
+	s = newRecentService(t, api)
+	r := call(t, s, http.MethodGet, "/desktop/spotify/recent", "")
+	if r.status != http.StatusBadGateway || strings.TrimSpace(r.body) != "Spotify didn't send what played last" {
+		t.Errorf("failed history: status %d, body %q", r.status, r.body)
 	}
 }

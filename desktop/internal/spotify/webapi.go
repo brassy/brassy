@@ -153,11 +153,14 @@ type apiItem struct {
 	DurationMS   int64             `json:"duration_ms"`
 	ExternalURLs map[string]string `json:"external_urls"`
 	Artists      []struct {
+		URI  string `json:"uri"`
 		Name string `json:"name"`
 	} `json:"artists"`
 	Album *struct {
-		Name   string     `json:"name"`
-		Images []apiImage `json:"images"`
+		URI          string            `json:"uri"`
+		Name         string            `json:"name"`
+		ExternalURLs map[string]string `json:"external_urls"`
+		Images       []apiImage        `json:"images"`
 	} `json:"album"`
 	// An episode has its show and its own images.
 	Show *struct {
@@ -362,6 +365,87 @@ func (a *webAPI) Playlist(ctx context.Context, id string) (*PlayingContext, erro
 		out.Total = pl.Items.Total
 	}
 	return out, out.setTracks(tracks, err)
+}
+
+// PlaylistHeader is a playlist's name, cover and link, without its items.
+type PlaylistHeader struct {
+	Name     string
+	CoverURL string
+	URL      string
+}
+
+// PlaylistHeader returns the playlist id's name, cover and link in one call.
+func (a *webAPI) PlaylistHeader(ctx context.Context, id string) (PlaylistHeader, error) {
+	var pl struct {
+		Name         string            `json:"name"`
+		ExternalURLs map[string]string `json:"external_urls"`
+		Images       []apiImage        `json:"images"`
+	}
+	q := url.Values{"fields": {"name,images,external_urls"}}
+	if _, err := a.do(ctx, http.MethodGet, "/playlists/"+url.PathEscape(id), q, nil, &pl); err != nil {
+		return PlaylistHeader{}, err
+	}
+	return PlaylistHeader{Name: pl.Name, CoverURL: widest(pl.Images), URL: openURL(pl.ExternalURLs["spotify"])}, nil
+}
+
+// Played is a track from the account's listening history, and what it played from: Context is
+// nil when Spotify names none.
+type Played struct {
+	Track    Track
+	PlayedAt string
+	Context  *PlayerContext
+	// album and artists are what the track says of its album and artists, which name an album or
+	// artist context without another call.
+	album   *playedAlbum
+	artists []playedArtist
+}
+
+type playedAlbum struct {
+	uri, name, coverURL, url string
+}
+
+type playedArtist struct {
+	uri, name string
+}
+
+// maxRecentlyPlayed is the most tracks Spotify lists from the listening history in one call.
+const maxRecentlyPlayed = 50
+
+// RecentlyPlayed returns the account's last played tracks, the newest first. Spotify lists
+// tracks only, never episodes.
+func (a *webAPI) RecentlyPlayed(ctx context.Context) ([]Played, error) {
+	var body struct {
+		Items []struct {
+			Track    *apiItem `json:"track"`
+			PlayedAt string   `json:"played_at"`
+			Context  *struct {
+				URI  string `json:"uri"`
+				Type string `json:"type"`
+			} `json:"context"`
+		} `json:"items"`
+	}
+	q := url.Values{"limit": {strconv.Itoa(maxRecentlyPlayed)}}
+	if _, err := a.do(ctx, http.MethodGet, "/me/player/recently-played", q, nil, &body); err != nil {
+		return nil, err
+	}
+	out := make([]Played, 0, len(body.Items))
+	for _, it := range body.Items {
+		if it.Track == nil {
+			continue
+		}
+		p := Played{Track: *it.Track.track(), PlayedAt: it.PlayedAt}
+		if c := it.Context; c != nil && c.URI != "" {
+			p.Context = &PlayerContext{URI: c.URI, Type: c.Type}
+		}
+		if al := it.Track.Album; al != nil {
+			p.album = &playedAlbum{uri: al.URI, name: al.Name, coverURL: widest(al.Images), url: openURL(al.ExternalURLs["spotify"])}
+		}
+		for _, ar := range it.Track.Artists {
+			p.artists = append(p.artists, playedArtist{uri: ar.URI, name: ar.Name})
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // SavedTracks returns Liked Songs, the newest first. Owner is left for the caller, which knows
