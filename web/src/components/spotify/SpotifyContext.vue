@@ -8,12 +8,12 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAllowAccess from '@/components/spotify/SpotifyAllowAccess.vue';
 import { formatDuration, formatLongDuration, headingSize } from '@/lib/format';
 import { type SpotifyPlayingContext, spotifyUrl, useSpotifyStore } from '@/stores/spotify';
-import { useToastsStore } from '@/stores/toasts';
+import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 
 // The album, playlist, Liked Songs or artist the track plays from, with its tracks. The controls
 // live in the player bar.
 const spotify = useSpotifyStore();
-const toasts = useToastsStore();
+const playback = useSpotifyPlayback();
 const np = computed(() => spotify.nowPlaying);
 const ctx = computed<(SpotifyPlayingContext & { url?: string }) | null>(
   () => np.value?.context ?? null,
@@ -137,9 +137,7 @@ const playable = computed(
 
 function play(trackUri: string) {
   if (!playable.value || !ctx.value) return;
-  spotify
-    .playInContext(ctx.value.uri, trackUri)
-    .catch((e) => toasts.push(e instanceof Error ? e.message : String(e), 'error'));
+  void playback.playInContext(ctx.value.uri, trackUri);
 }
 
 const list = ref<HTMLElement | null>(null);

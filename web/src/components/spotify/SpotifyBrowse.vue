@@ -8,6 +8,7 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import { formatDuration } from '@/lib/format';
 import { useSpotifyStore } from '@/stores/spotify';
+import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { useToastsStore } from '@/stores/toasts';
 
 // An album's tracks or an artist's albums, opened from a Spotify search result. An album's row
@@ -18,6 +19,7 @@ const emit = defineEmits<{ back: []; open: [target: SpotifyBrowseTarget] }>();
 
 const spotify = useSpotifyStore();
 const toasts = useToastsStore();
+const playback = useSpotifyPlayback();
 const connected = computed(() => !!spotify.account?.connected);
 const isAlbum = computed(() => props.target.type === 'album');
 
@@ -69,11 +71,11 @@ const playable = computed(
 const fail = (e: unknown) => toasts.push(e instanceof Error ? e.message : String(e), 'error');
 function playRow(trackUri: string) {
   if (!playable.value) return;
-  spotify.playInContext(props.target.uri, trackUri).catch(fail);
+  void playback.playInContext(props.target.uri, trackUri);
 }
 function playContext(uri: string) {
   if (!playable.value) return;
-  spotify.playContext(uri).catch(fail);
+  void playback.playContext(uri);
 }
 const playAll = () => playContext(props.target.uri);
 

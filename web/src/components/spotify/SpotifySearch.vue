@@ -13,6 +13,7 @@ import type {
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import SpotifyBrowse from '@/components/spotify/SpotifyBrowse.vue';
+import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { formatDuration } from '@/lib/format';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
@@ -22,6 +23,7 @@ import { useToastsStore } from '@/stores/toasts';
 // results, and Back returns to them.
 const spotify = useSpotifyStore();
 const toasts = useToastsStore();
+const playback = useSpotifyPlayback();
 const connected = computed(() => !!spotify.account?.connected);
 
 const debounceMs = 300;
@@ -119,9 +121,7 @@ const playable = computed(
 
 function play(uri: string) {
   if (!playable.value) return;
-  spotify
-    .playTrack(uri)
-    .catch((e) => toasts.push(e instanceof Error ? e.message : String(e), 'error'));
+  void playback.playTrack(uri);
 }
 
 /** The albums and artists opened from the results, the last shown; Back pops one. */
@@ -141,9 +141,7 @@ const albumSubtitle = (a: SpotifyAlbumSummary) =>
 
 function playAlbum(uri: string) {
   if (!playable.value) return;
-  spotify
-    .playContext(uri)
-    .catch((e) => toasts.push(e instanceof Error ? e.message : String(e), 'error'));
+  void playback.playContext(uri);
 }
 </script>
 

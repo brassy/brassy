@@ -9,6 +9,8 @@ import type {
   SpotifyState,
   SpotifyTrack,
 } from '@/api/types';
+import { useDevicesStore } from '@/stores/devices';
+import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 import SpotifySearch from './SpotifySearch.vue';
@@ -132,7 +134,7 @@ async function setup(
     fetchMock.mock.calls
       .filter(([, init]) => init?.method === 'POST')
       .map(([url, init]) => [url, JSON.parse(init!.body as string)]);
-  return { wrapper, searches, posts };
+  return { wrapper, searches, posts, fetchMock };
 }
 
 /** Lets the debounce run out and the answers arrive. */
@@ -257,6 +259,22 @@ describe('SpotifySearch', () => {
       ['/desktop/spotify/player/play', { trackUri: track(3).uri, deviceId: 'dev-mac' }],
       ['/desktop/spotify/player/play', { trackUri: track(1).uri, deviceId: 'dev-mac' }],
     ]);
+  });
+
+  it('pauses a musicd player that plays when a song or an album starts', async () => {
+    const { wrapper, fetchMock } = await setup();
+    const devices = useDevicesStore();
+    devices.activeId = 'dev-1';
+    usePlayerStore().sessions = {
+      'dev-1': { state: 'playing', detached: false },
+    } as unknown as ReturnType<typeof usePlayerStore>['sessions'];
+    await type(wrapper, 'sine');
+    await settle();
+    await wrapper.get('[data-testid="spotify-search-track"]').trigger('click');
+    await flushPromises();
+    const pauses = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/sessions/dev-1/pause'));
+    expect(pauses()).toHaveLength(1);
   });
 
   it('plays nothing with no device to start on', async () => {
