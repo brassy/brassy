@@ -12,7 +12,7 @@ import type {
   SpotifyTrack,
 } from '@/api/types';
 import { useSpotifyStore } from '@/stores/spotify';
-import SpotifyContext from './SpotifyContext.vue';
+import SpotifyDetail from './SpotifyDetail.vue';
 
 const albumUri = 'spotify:album:0000000000000000000001';
 
@@ -148,12 +148,12 @@ async function setup(
   });
   await router.push('/spotify');
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  wrapper = mount(SpotifyContext, {
+  wrapper = mount(SpotifyDetail, {
     props,
     global: { plugins: [pinia, router, [VueQueryPlugin, { queryClient }]] },
   });
   await flushPromises();
-  const rows = () => wrapper!.findAll('[data-testid="spotify-context-row"]');
+  const rows = () => wrapper!.findAll('[data-testid="spotify-detail-row"]');
   const posts = () =>
     fetchMock.mock.calls
       .filter(([, init]) => init?.method === 'POST')
@@ -161,7 +161,7 @@ async function setup(
   return { wrapper, fetchMock, rows, posts, queryClient };
 }
 
-describe('SpotifyContext', () => {
+describe('SpotifyDetail', () => {
   it('shows the album with its tracks, the playing one marked and scrolled to', async () => {
     const { wrapper, fetchMock, rows } = await setup(state());
     expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
@@ -520,7 +520,7 @@ describe('SpotifyContext', () => {
   });
 });
 
-describe('SpotifyContext with a target', () => {
+describe('SpotifyDetail with a target', () => {
   const mac = {
     id: 'dev-mac',
     name: 'Test Mac',
@@ -551,7 +551,7 @@ describe('SpotifyContext with a target', () => {
       unavailable: 'restricted',
       ...patch,
     });
-  const cards = (w: VueWrapper) => w.findAll('[data-testid="spotify-context-album"]');
+  const cards = (w: VueWrapper) => w.findAll('[data-testid="spotify-detail-album"]');
   const playUri = 'spotify:playlist:0000000000000000000009';
 
   it('lists the tracks of an opened album and names the section after it', async () => {
@@ -573,7 +573,7 @@ describe('SpotifyContext with a target', () => {
   it('plays a clicked row inside the opened album, and Play from its start', async () => {
     const { wrapper, rows, posts } = await setup(idle(), album(), { target: target() });
     await rows()[1]!.trigger('click');
-    await wrapper.get('[data-testid="spotify-context-play"]').trigger('click');
+    await wrapper.get('[data-testid="spotify-detail-play"]').trigger('click');
     await flushPromises();
     expect(posts()).toEqual([
       [
@@ -659,7 +659,7 @@ describe('SpotifyContext with a target', () => {
     p.device!.restricted = true;
     p.context = null;
     const { wrapper, rows, posts } = await setup(st, album(), { target: target() });
-    expect(wrapper.find('[data-testid="spotify-context-play"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="spotify-detail-play"]').exists()).toBe(false);
     await rows()[0]!.trigger('click');
     expect(posts()).toEqual([]);
   });
@@ -694,13 +694,13 @@ describe('SpotifyContext with a target', () => {
         .filter((u) => u.startsWith('/desktop/spotify/artist-albums?'));
     expect(urls()).toEqual([`/desktop/spotify/artist-albums?id=0000000000000000000007`]);
     expect(cards(wrapper)).toHaveLength(10);
-    await wrapper.get('[data-testid="spotify-context-more"]').trigger('click');
+    await wrapper.get('[data-testid="spotify-detail-more"]').trigger('click');
     await flushPromises();
     expect(urls()[1]).toBe(`/desktop/spotify/artist-albums?id=0000000000000000000007&offset=10`);
     expect(cards(wrapper)).toHaveLength(12);
-    expect(wrapper.find('[data-testid="spotify-context-more"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="spotify-detail-more"]').exists()).toBe(false);
 
-    await wrapper.get('[data-testid="spotify-context-play"]').trigger('click');
+    await wrapper.get('[data-testid="spotify-detail-play"]').trigger('click');
     await flushPromises();
     expect(posts()).toEqual([
       ['/desktop/spotify/player/play', { contextUri: artistUri, deviceId: 'dev-mac' }],
@@ -725,7 +725,7 @@ describe('SpotifyContext with a target', () => {
       artistContext(),
       { target: target({ type: 'artist', uri: artistUri, name: 'Test Artist' }) },
     );
-    expect(wrapper.find('[data-testid="spotify-context-albums"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="spotify-detail-albums"]').exists()).toBe(false);
     expect(fetchMock.mock.calls.map(([u]) => u)).not.toContainEqual(
       expect.stringContaining('artist-albums'),
     );
@@ -770,8 +770,8 @@ describe('SpotifyContext with a target', () => {
     ]);
     expect(cards(wrapper)).toHaveLength(10);
     const order = wrapper.html();
-    expect(order.indexOf('spotify-context-tracks')).toBeLessThan(
-      order.indexOf('spotify-context-albums'),
+    expect(order.indexOf('spotify-detail-tracks')).toBeLessThan(
+      order.indexOf('spotify-detail-albums'),
     );
   });
 });

@@ -404,13 +404,13 @@ describe('SpotifySearch', () => {
     const row = wrapper.get('[data-testid="spotify-search-track"]');
     await row.get('[data-testid="spotify-artist-link"]').trigger('click');
     await settle();
-    expect(wrapper.get('[data-testid="spotify-context"]').attributes('aria-label')).toBe(
+    expect(wrapper.get('[data-testid="spotify-detail"]').attributes('aria-label')).toBe(
       'Test Artist',
     );
-    await wrapper.get('[data-testid="spotify-context-back"]').trigger('click');
+    await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
     await row.get('[data-testid="spotify-album-link"]').trigger('click');
     await settle();
-    expect(wrapper.get('[data-testid="spotify-context"]').attributes('aria-label')).toBe(
+    expect(wrapper.get('[data-testid="spotify-detail"]').attributes('aria-label')).toBe(
       'Test Album',
     );
     expect(posts()).toEqual([]);
@@ -422,16 +422,14 @@ describe('SpotifySearch', () => {
     await settle();
     await wrapper.get('[data-testid="spotify-search-artist"]').trigger('click');
     await settle();
-    await wrapper.findAll('[data-testid="spotify-context-album"]')[2]!.trigger('click');
+    await wrapper.findAll('[data-testid="spotify-detail-album"]')[2]!.trigger('click');
     await settle();
-    expect(wrapper.get('[data-testid="spotify-context"]').attributes('aria-label')).toBe('Album 3');
+    expect(wrapper.get('[data-testid="spotify-detail"]').attributes('aria-label')).toBe('Album 3');
 
-    await wrapper.get('[data-testid="spotify-context-back"]').trigger('click');
-    expect(wrapper.get('[data-testid="spotify-context"]').attributes('aria-label')).toBe(
-      'Artist 1',
-    );
-    await wrapper.get('[data-testid="spotify-context-back"]').trigger('click');
-    expect(wrapper.find('[data-testid="spotify-context"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
+    expect(wrapper.get('[data-testid="spotify-detail"]').attributes('aria-label')).toBe('Artist 1');
+    await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
+    expect(wrapper.find('[data-testid="spotify-detail"]').exists()).toBe(false);
     expect(names(wrapper, 'spotify-search-album')).toHaveLength(2);
   });
 
@@ -441,7 +439,7 @@ describe('SpotifySearch', () => {
     await settle();
     await wrapper.get('[data-testid="spotify-search-album"]').trigger('click');
     await settle();
-    await wrapper.get('[data-testid="spotify-context-back"]').trigger('click');
+    await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
     await settle();
     expect((wrapper.get('input').element as HTMLInputElement).value).toBe('sine');
     expect(names(wrapper, 'spotify-search-track')).toHaveLength(10);
@@ -501,7 +499,7 @@ describe('SpotifySearch', () => {
       await row.get('[data-testid="spotify-artist-link"]').trigger('click');
       expect(recent()).toEqual(['sine']);
       useRecentSearches().clear();
-      await wrapper.get('[data-testid="spotify-context-back"]').trigger('click');
+      await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
       await row.get('[data-testid="spotify-album-link"]').trigger('click');
       expect(recent()).toEqual(['sine']);
     });

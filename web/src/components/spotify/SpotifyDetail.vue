@@ -192,7 +192,7 @@ watch(
 </script>
 
 <template>
-  <section :aria-label="target ? name : 'Playing on Spotify'" data-testid="spotify-context">
+  <section :aria-label="target ? name : 'Playing on Spotify'" data-testid="spotify-detail">
     <header class="flex flex-col gap-6 sm:flex-row sm:items-start">
       <component
         :is="url ? 'a' : 'div'"
@@ -251,7 +251,7 @@ watch(
           v-if="canPlay && ctx"
           type="button"
           class="btn mt-3"
-          data-testid="spotify-context-play"
+          data-testid="spotify-detail-play"
           @click="playContext(ctx.uri)"
         >
           <Play class="h-4 w-4" aria-hidden="true" /> Play
@@ -277,7 +277,7 @@ watch(
         >
           Spotify lists no tracks for this {{ type === 'album' ? 'album' : 'list' }}.
         </p>
-        <ol ref="list" data-testid="spotify-context-tracks">
+        <ol ref="list" data-testid="spotify-detail-tracks">
           <template v-if="listed">
             <li
               v-for="(t, i) in tracks"
@@ -291,7 +291,7 @@ watch(
               :role="rowsPlayable ? 'button' : undefined"
               :tabindex="rowsPlayable ? 0 : undefined"
               :aria-label="rowsPlayable ? `Play ${t.name}` : undefined"
-              data-testid="spotify-context-row"
+              data-testid="spotify-detail-row"
               @click="play(t.linkedFrom || t.uri)"
               @keydown.enter="play(t.linkedFrom || t.uri)"
             >
@@ -318,7 +318,7 @@ watch(
             v-else-if="current && isPlaying"
             class="flex items-center gap-3 rounded-lg px-2 py-1.5 text-accent"
             aria-current="true"
-            data-testid="spotify-context-row"
+            data-testid="spotify-detail-row"
           >
             <span class="w-8 shrink-0">
               <AudioLines class="ml-auto h-4 w-4 text-accent" aria-hidden="true" />
@@ -341,7 +341,7 @@ watch(
       </template>
     </div>
 
-    <div v-if="isArtist && connected" class="mt-8" data-testid="spotify-context-albums">
+    <div v-if="isArtist && connected" class="mt-8" data-testid="spotify-detail-albums">
       <LoadingSpinner v-if="albumsPending" />
       <p v-else-if="albumsFailure" class="text-sm text-red-500" role="alert">
         {{ albumsFailure }}
@@ -358,7 +358,7 @@ watch(
             :subtitle="albumSubtitle(a)"
             :playable="canPlay"
             :uri="a.uri"
-            data-testid="spotify-context-album"
+            data-testid="spotify-detail-album"
             @open="openAlbum(a)"
             @play="playContext(a.uri)"
           />
@@ -367,7 +367,7 @@ watch(
           v-if="albums.hasNextPage.value"
           type="button"
           class="btn mt-3"
-          data-testid="spotify-context-more"
+          data-testid="spotify-detail-more"
           :disabled="albums.isFetchingNextPage.value"
           @click="showMore"
         >
