@@ -26,8 +26,9 @@ const (
 	callbackPath = "/desktop/spotify/callback"
 )
 
-// scopes are what the remote needs: read and control playback on the account's devices, and read
-// the playlists and Liked Songs that the Spotify page lists tracks from.
+// scopes are what the remote needs: read and control playback on the account's devices, read
+// the playlists and Liked Songs that the Spotify page lists tracks from, and read what played
+// last, which the page shows when nothing plays.
 var scopes = []string{
 	"user-read-playback-state",
 	"user-modify-playback-state",
@@ -35,6 +36,7 @@ var scopes = []string{
 	"playlist-read-private",
 	"playlist-read-collaborative",
 	"user-library-read",
+	"user-read-recently-played",
 }
 
 // spotifyEndpoint is Spotify's accounts service. A PKCE client has no secret, so the client ID goes
