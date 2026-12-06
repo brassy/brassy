@@ -31,5 +31,7 @@ export function useSpotifyPlayback() {
     /** Plays a track within its album or playlist. */
     playInContext: (contextUri: string, trackUri: string) =>
       start(() => spotify.playInContext(contextUri, trackUri)),
+    /** Resumes what Spotify has paused. */
+    resume: () => start(() => spotify.play()),
   };
 }

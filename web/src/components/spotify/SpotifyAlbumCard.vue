@@ -1,20 +1,45 @@
 <script setup lang="ts">
-import { Disc3, Play } from '@lucide/vue';
+import { Disc3 } from '@lucide/vue';
+import { computed } from 'vue';
+import CardPlayButton from '@/components/common/CardPlayButton.vue';
+import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
+import { contextUri, useSpotifyStore } from '@/stores/spotify';
+import { useToastsStore } from '@/stores/toasts';
 
 // An album, playlist or artist in a Spotify grid, laid out like AlbumCard in the library: the
 // cover opens it and a Play button shows on hover. Play is offered only when the account can take
-// commands. An artist's cover is round; with openable false the cover opens nothing.
-withDefaults(
+// commands. An artist's cover is round; with openable false the cover opens nothing. With uri set,
+// the card whose uri is what Spotify plays shows Pause, or Resume while paused, in place of Play.
+const props = withDefaults(
   defineProps<{
     album: { name: string; coverUrl: string };
     subtitle: string;
     playable: boolean;
     round?: boolean;
     openable?: boolean;
+    uri?: string;
   }>(),
   { round: false, openable: true },
 );
 const emit = defineEmits<{ open: []; play: [] }>();
+
+const spotify = useSpotifyStore();
+const toasts = useToastsStore();
+const { resume } = useSpotifyPlayback();
+
+const state = computed<'idle' | 'playing' | 'paused'>(() => {
+  const np = spotify.nowPlaying;
+  if (!props.uri || !props.playable || !np?.context) return 'idle';
+  if (contextUri(np.context.uri) !== contextUri(props.uri)) return 'idle';
+  return np.playing ? 'playing' : 'paused';
+});
+
+function onPlay() {
+  if (state.value === 'playing') {
+    spotify.pause().catch((e) => toasts.push(e instanceof Error ? e.message : String(e), 'error'));
+  } else if (state.value === 'paused') void resume();
+  else emit('play');
+}
 </script>
 
 <template>
@@ -50,16 +75,14 @@ const emit = defineEmits<{ open: []; play: [] }>();
         </div>
       </div>
     </button>
-    <button
+    <CardPlayButton
       v-if="playable"
-      type="button"
-      class="absolute right-2 bottom-[3.25rem] flex h-10 w-10 translate-y-1 items-center justify-center rounded-full bg-accent text-zinc-950 opacity-0 shadow-lg transition group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100"
-      :aria-label="`Play ${album.name}`"
+      class="right-2 bottom-[3.25rem]"
+      :name="album.name"
+      :state="state"
       data-testid="spotify-album-play"
-      @click.stop="emit('play')"
-    >
-      <Play class="h-5 w-5 fill-current" aria-hidden="true" />
-    </button>
+      @click.stop="onPlay"
+    />
     <div class="mt-2 min-w-0">
       <p class="truncate text-sm font-medium" :title="album.name">
         {{ album.name }}

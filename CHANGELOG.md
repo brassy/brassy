@@ -11,6 +11,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Added
 
+- An album card's Play button turns into Pause while that album plays, and stays visible while it
+  plays or is paused, so it can be paused and resumed from the card; on the Spotify page this
+  covers playlists, artists and recently played too.
 - The player bar's speaker button mutes and unmutes Spotify too, by setting its volume to 0 and
   back to the last level.
 - On the Spotify page, a home button before the search box returns to the home from search results,

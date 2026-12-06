@@ -206,6 +206,7 @@ const albumSubtitle = (a: SpotifyAlbumSummary) =>
             :album="a"
             :subtitle="albumSubtitle(a)"
             :playable="playable"
+            :uri="a.uri"
             data-testid="spotify-browse-album"
             @open="openAlbum(a)"
             @play="playContext(a.uri)"

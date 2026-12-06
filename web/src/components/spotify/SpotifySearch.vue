@@ -296,6 +296,7 @@ function playAlbum(uri: string) {
               :album="a"
               :subtitle="albumSubtitle(a)"
               :playable="playable"
+              :uri="a.uri"
               data-testid="spotify-search-album"
               @open="openAlbum(a)"
               @play="playAlbum(a.uri)"
