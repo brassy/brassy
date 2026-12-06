@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watchEffect } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRoute } from 'vue-router';
 import AppSidebar from '@/components/layout/AppSidebar.vue';
 import MobileNav from '@/components/layout/MobileNav.vue';
@@ -7,6 +7,8 @@ import NowPlayingBar from '@/components/layout/NowPlayingBar.vue';
 import ToastHost from '@/components/layout/ToastHost.vue';
 import TopBar from '@/components/layout/TopBar.vue';
 import { useKeyboard } from '@/composables/useKeyboard';
+import { useNowPlayingSource } from '@/composables/useNowPlayingSource';
+import { coverColor } from '@/lib/coverColor';
 import { accentFrom } from '@/lib/color';
 import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
@@ -18,7 +20,26 @@ onMounted(() => (unwatch = spotify.watch('background')));
 onBeforeUnmount(() => unwatch?.());
 const route = useRoute();
 const player = usePlayerStore();
-const color = computed(() => player.track?.artwork?.color);
+const source = useNowPlayingSource();
+// On Spotify the accent is sampled from the cover in the browser; musicd's comes with its artwork.
+const spotifyColor = ref<string | undefined>();
+const coverUrl = computed(() =>
+  source.state.value.kind === 'spotify' ? source.state.value.coverUrl : '',
+);
+watch(
+  coverUrl,
+  async (url) => {
+    // Between two Spotify covers the previous accent stays until the new one is read. Coming from
+    // musicd the default shows briefly, as there is no Spotify colour yet.
+    if (!url) return void (spotifyColor.value = undefined);
+    const c = await coverColor(url);
+    if (url === coverUrl.value) spotifyColor.value = c ?? undefined;
+  },
+  { immediate: true },
+);
+const color = computed(() =>
+  source.state.value.kind === 'spotify' ? spotifyColor.value : player.track?.artwork?.color,
+);
 
 watchEffect(() => {
   const dark = document.documentElement.classList.contains('dark');

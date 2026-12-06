@@ -97,6 +97,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- The accent colour follows the album artwork while the player bar shows Spotify.
 - The accent colour taken from the artwork no longer comes out nearly white on the dark theme or
   nearly black on the light one, and a colourless cover uses the default accent.
 - On the Spotify page, an artist opened from a name, or listed in Recently played, shows its

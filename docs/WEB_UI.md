@@ -144,7 +144,7 @@ expands into a full-screen player.
 ## Design notes
 
 - The visual direction is dark and artwork-forward. Accent color comes from the album art: a
-  dominant color is extracted on the server and returned with the album as `artwork.color`. The web UI clamps its
+  dominant color is extracted on the server and returned with the album as `artwork.color`. For Spotify, which has only a cover URL, the browser samples the cover itself (null, so the default accent, when the image host sends no CORS headers). The web UI clamps its
   brightness into a band per theme so it stays readable, and a colourless cover (grey, white or
   black) keeps the default accent.
 - Keyboard shortcuts: `space` play/pause, `←`/`→` seek 10 s, `shift+←`/`shift+→` previous and next
