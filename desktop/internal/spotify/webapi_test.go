@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
@@ -125,7 +126,7 @@ func TestPlayerIsNormalised(t *testing.T) {
 		Device:  &PlayerDevice{ID: "dev-1", Name: "Kitchen", Type: "Speaker", Volume: &vol},
 		Playing: true, PositionMS: 1234, Shuffle: true, Repeat: "context",
 		Track: &Track{
-			URI: "spotify:track:t1", Name: "Song", Artists: []string{"A", "B"}, Album: "Album",
+			URI: "spotify:track:t1", Name: "Song", Artists: []string{"A", "B"}, ArtistURIs: []string{"", ""}, Album: "Album",
 			CoverURL: "https://i.scdn.co/image/big", DurationMS: 200000, URL: "https://open.spotify.com/track/t1",
 		},
 	}
@@ -186,7 +187,7 @@ func TestQueueDecodesTracksAndEpisodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Track{
-		{URI: "spotify:track:0000000000000000000001", Name: "Next", Artists: []string{"A"}, Album: "Album",
+		{URI: "spotify:track:0000000000000000000001", Name: "Next", Artists: []string{"A"}, ArtistURIs: []string{""}, Album: "Album",
 			CoverURL: "https://i.scdn.co/image/big", DurationMS: 200000, URL: "https://open.spotify.com/track/0000000000000000000001"},
 		{URI: "spotify:episode:0000000000000000000002", Name: "Episode", Artists: []string{"Show"}, Album: "Show",
 			CoverURL: "https://i.scdn.co/image/ep", DurationMS: 60000},
@@ -475,8 +476,11 @@ func TestPlayInContext(t *testing.T) {
 
 	before = len(api.seen())
 	for _, body := range []string{
-		`{"contextUri":"` + album + `"}`,
 		`{"offsetUri":"` + track + `"}`,
+		`{"trackUri":"` + track + `","contextUri":"` + album + `"}`,
+		`{"trackUri":"` + track + `","offsetUri":"` + track + `"}`,
+		`{"trackUri":"spotify:album:0000000000000000000001"}`,
+		`{"trackUri":"spotify:track:"}`,
 		`{"contextUri":"http://example.com","offsetUri":"` + track + `"}`,
 		`{"contextUri":"spotify:","offsetUri":"` + track + `"}`,
 		`{"contextUri":"` + album + `","offsetUri":"spotify:album:0000000000000000000001"}`,
@@ -488,6 +492,38 @@ func TestPlayInContext(t *testing.T) {
 	}
 	if n := len(api.seen()) - before; n != 0 {
 		t.Errorf("%d requests for refused plays, want none", n)
+	}
+}
+
+func TestPlayTrackAndBareContext(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusNoContent, ""))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	const track = "spotify:track:0000000000000000000002"
+	const artist = "spotify:artist:0000000000000000000003"
+	for i, tc := range []struct{ body, query, want, target string }{
+		{`{"trackUri":"` + track + `"}`, "", `{"uris":["` + track + `"]}`, ""},
+		{`{"trackUri":"` + track + `","deviceId":" dev 1 "}`, "device_id=dev+1", `{"uris":["` + track + `"]}`, "dev 1"},
+		{`{"contextUri":"` + artist + `"}`, "", `{"context_uri":"` + artist + `"}`, ""},
+		{`{"contextUri":"` + artist + `","deviceId":"dev-2"}`, "device_id=dev-2", `{"context_uri":"` + artist + `"}`, "dev-2"},
+	} {
+		if r := call(t, s, http.MethodPost, "/desktop/spotify/player/play", tc.body); r.status != http.StatusNoContent {
+			t.Fatalf("%s: status %d: %s", tc.body, r.status, r.body)
+		}
+		got := api.seen()
+		if len(got) != i+1 {
+			t.Fatalf("%s: %d requests, want %d", tc.body, len(got), i+1)
+		}
+		g := got[i]
+		if g.method != http.MethodPut || g.path != "/v1/me/player/play" || g.query != tc.query || g.body != tc.want {
+			t.Errorf("%s: request %+v, want PUT /v1/me/player/play ?%s with %s", tc.body, g, tc.query, tc.want)
+		}
+		// The poller waits for the device a play starts on.
+		s.poll.mu.Lock()
+		target := s.poll.settle.target
+		s.poll.mu.Unlock()
+		if target != tc.target {
+			t.Errorf("%s: poller target %q, want %q", tc.body, target, tc.target)
+		}
 	}
 }
 
@@ -620,7 +656,8 @@ func TestPlaylistReadsItems(t *testing.T) {
 			answer(http.StatusOK, `{"items": [
 				{"item": {"uri": "spotify:track:0000000000000000000003", "name": "Song", "duration_ms": 200000,
 					"linked_from": {"uri": "spotify:track:0000000000000000000005"},
-					"artists": [{"name": "A"}], "album": {"name": "Album", "images": [{"url": "https://i.scdn.co/image/big"}]}}},
+					"artists": [{"uri": "spotify:artist:0000000000000000000006", "name": "A"}],
+					"album": {"uri": "spotify:album:0000000000000000000007", "name": "Album", "images": [{"url": "https://i.scdn.co/image/big"}]}}},
 				{"item": null},
 				{"item": {"uri": "spotify:episode:0000000000000000000004", "name": "Episode", "duration_ms": 60000,
 					"show": {"name": "Show"}, "images": [{"url": "https://i.scdn.co/image/ep"}]}}
@@ -639,6 +676,7 @@ func TestPlaylistReadsItems(t *testing.T) {
 		CoverURL: "https://i.scdn.co/image/mosaic", URL: "https://open.spotify.com/playlist/0000000000000000000002", Total: 3,
 		Tracks: []Track{
 			{URI: "spotify:track:0000000000000000000003", Name: "Song", Artists: []string{"A"}, Album: "Album",
+				ArtistURIs: []string{"spotify:artist:0000000000000000000006"}, AlbumURI: "spotify:album:0000000000000000000007",
 				CoverURL: "https://i.scdn.co/image/big", DurationMS: 200000, LinkedFrom: "spotify:track:0000000000000000000005"},
 			{URI: "spotify:episode:0000000000000000000004", Name: "Episode", Artists: []string{"Show"}, Album: "Show",
 				CoverURL: "https://i.scdn.co/image/ep", DurationMS: 60000},
@@ -729,5 +767,172 @@ func TestArtistIsHeaderOnly(t *testing.T) {
 	}
 	if n := len(api.seen()); n != 1 {
 		t.Errorf("%d requests, want 1", n)
+	}
+}
+
+func TestSearchAsksForTenOfEachTypeAndMapsThem(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{
+		"tracks": {"total": 25, "items": [null, `+trackJSON(1, 1)+`]},
+		"albums": {"total": 2, "items": [null, {"uri": "spotify:album:0000000000000000000001", "name": "Album",
+			"album_type": "single", "release_date": "1999-05", "images": [{"url": "https://i.scdn.co/image/big"}],
+			"external_urls": {"spotify": "https://open.spotify.com/album/0000000000000000000001"},
+			"artists": [{"name": "A"}, {"name": "B"}]}]},
+		"artists": {"total": 1, "items": [{"uri": "spotify:artist:0000000000000000000002", "name": "Artist",
+			"images": [{"url": "https://i.scdn.co/image/artist"}], "external_urls": {"spotify": "https://example.com/x"}}]}}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	got, err := mustAPI(t, s).Search(context.Background(), "a b", []string{"track", "album", "artist"}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := api.seen()[len(api.seen())-1]
+	q, _ := url.ParseQuery(req.query)
+	if req.path != "/v1/search" || q.Get("q") != "a b" || q.Get("type") != "track,album,artist" ||
+		q.Get("limit") != "10" || q.Get("offset") != "10" || q.Has("market") {
+		t.Errorf("request %s?%s, want the search from 10 with no market", req.path, req.query)
+	}
+	if got.Tracks == nil || len(got.Tracks.Items) != 1 || got.Tracks.Total != 25 || !got.Tracks.HasMore ||
+		got.Tracks.Next != 12 {
+		t.Errorf("tracks %+v, want 1 item skipping the null, total 25, more and next 12", got.Tracks)
+	}
+	if got.Albums == nil || len(got.Albums.Items) != 1 || got.Albums.HasMore {
+		t.Fatalf("albums %+v, want 1 item and no more", got.Albums)
+	}
+	if al := got.Albums.Items[0]; al.Name != "Album" || al.Year != "1999" || al.Type != "single" ||
+		strings.Join(al.Artists, ",") != "A,B" || al.CoverURL != "https://i.scdn.co/image/big" ||
+		al.URL != "https://open.spotify.com/album/0000000000000000000001" {
+		t.Errorf("album %+v", al)
+	}
+	if got.Artists == nil || len(got.Artists.Items) != 1 {
+		t.Fatalf("artists %+v, want 1", got.Artists)
+	}
+	if ar := got.Artists.Items[0]; ar.Name != "Artist" || ar.CoverURL != "https://i.scdn.co/image/artist" || ar.URL != "" {
+		t.Errorf("artist %+v, want its cover and no link outside open.spotify.com", ar)
+	}
+}
+
+func TestSearchLeavesOutTypesNotAskedFor(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"albums": {"total": 0, "items": []}}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	got, err := mustAPI(t, s).Search(context.Background(), "x", []string{"album"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Tracks != nil || got.Artists != nil || got.Albums == nil || got.Albums.Items == nil {
+		t.Errorf("result %+v, want only an empty albums page", got)
+	}
+}
+
+func TestSearchRateLimit(t *testing.T) {
+	api := newFakeSpotify(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "3")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	s, _, _ := newConnectedService(t, validToken(), api)
+	var rl *RateLimitError
+	if _, err := mustAPI(t, s).Search(context.Background(), "x", []string{"track"}, 0); !errors.As(err, &rl) || rl.RetryAfter != 3*time.Second {
+		t.Errorf("search: %v, want a RateLimitError of 3s", err)
+	}
+}
+
+// A page shorter than asked for, with more after it, says where the next one starts, so a request
+// for the next page skips nothing.
+func TestSearchPageShorterThanAskedForSaysWhereTheNextStarts(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"tracks": {"total": 25, "items": [null, `+trackJSON(1, 2)+`]}}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	got, err := mustAPI(t, s).Search(context.Background(), "x", []string{"track"}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Tracks.Items) != 2 || !got.Tracks.HasMore || got.Tracks.Next != 13 {
+		t.Errorf("tracks %+v, want 2 items, more and next 13", got.Tracks)
+	}
+}
+
+// A type Spotify left out of its answer is an empty page whose next offset is the one asked for.
+func TestSearchMissingTypeStaysAtItsOffset(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	got, err := mustAPI(t, s).Search(context.Background(), "x", []string{"album"}, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Albums == nil || len(got.Albums.Items) != 0 || got.Albums.HasMore || got.Albums.Next != 20 {
+		t.Errorf("albums %+v, want an empty page with no more at next 20", got.Albums)
+	}
+}
+
+// Spotify takes offsets up to 1000, so a page whose next offset is past it has no more.
+func TestSearchHasNoMoreBeyondTheOffsetCap(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"tracks": {"total": 5000, "items": [`+trackJSON(1, 10)+`]}}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	for offset, want := range map[int]bool{990: true, 1000: false} {
+		got, err := mustAPI(t, s).Search(context.Background(), "x", []string{"track"}, offset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Tracks.HasMore != want {
+			t.Errorf("offset %d: hasMore %v, want %v", offset, got.Tracks.HasMore, want)
+		}
+	}
+}
+
+func TestArtistAlbumsAsksForAlbumsAndSinglesWithNoMarketAndMapsThem(t *testing.T) {
+	album := func(n int, date string) string {
+		return fmt.Sprintf(`{"uri": "spotify:album:000000000000000000000%d", "name": "Album %d",
+			"album_type": "album", "release_date": %q, "artists": [{"name": "A"}]}`, n, n, date)
+	}
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"total": 25, "items": [null, `+
+		album(1, "2020")+`,`+album(2, "2020-05")+`,`+album(3, "2020-05-01")+`,`+album(4, "")+`]}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	got, err := mustAPI(t, s).ArtistAlbums(context.Background(), "0000000000000000000005", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := api.seen()[len(api.seen())-1]
+	q, _ := url.ParseQuery(req.query)
+	if req.path != "/v1/artists/0000000000000000000005/albums" || q.Get("include_groups") != "album,single" ||
+		q.Get("limit") != "10" || q.Get("offset") != "10" || q.Has("market") {
+		t.Errorf("request %s?%s, want albums and singles from 10 with no market", req.path, req.query)
+	}
+	if len(got.Items) != 4 || got.Total != 25 || !got.HasMore || got.Next != 15 {
+		t.Fatalf("page %+v, want 4 items skipping the null, total 25, more and next 15", got)
+	}
+	for i, year := range []string{"2020", "2020", "2020", ""} {
+		if got.Items[i].Year != year {
+			t.Errorf("item %d year %q, want %q", i, got.Items[i].Year, year)
+		}
+	}
+}
+
+func TestArtistAlbumsRateLimit(t *testing.T) {
+	api := newFakeSpotify(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "3")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	s, _, _ := newConnectedService(t, validToken(), api)
+	var rl *RateLimitError
+	if _, err := mustAPI(t, s).ArtistAlbums(context.Background(), "0000000000000000000005", 0); !errors.As(err, &rl) || rl.RetryAfter != 3*time.Second {
+		t.Errorf("artist albums: %v, want a RateLimitError of 3s", err)
+	}
+}
+
+func TestTrackCarriesArtistAndAlbumURIs(t *testing.T) {
+	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/tracks/0000000000000000000001" {
+			answer(http.StatusNotFound, "")(w, r)
+			return
+		}
+		answer(http.StatusOK, `{"uri": "spotify:track:0000000000000000000001", "name": "Song", "duration_ms": 1000,
+			"artists": [{"name": "Nameless"}, {"uri": "spotify:artist:0000000000000000000002", "name": "A"}],
+			"album": {"uri": "spotify:album:0000000000000000000003", "name": "Album"}}`)(w, r)
+	})
+	s, _, _ := newConnectedService(t, validToken(), api)
+	got, err := mustAPI(t, s).Track(context.Background(), "0000000000000000000001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.ArtistURIs, []string{"", "spotify:artist:0000000000000000000002"}) ||
+		got.AlbumURI != "spotify:album:0000000000000000000003" || got.Album != "Album" {
+		t.Errorf("track %+v, want its artist URIs aligned with the names, and the album URI", got)
 	}
 }

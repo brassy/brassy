@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -109,6 +110,9 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("POST /desktop/spotify/transfer", s.serveTransfer)
 	s.mux.HandleFunc("GET /desktop/spotify/queue", s.serveQueue)
 	s.mux.HandleFunc("GET /desktop/spotify/context", s.serveContext)
+	s.mux.HandleFunc("GET /desktop/spotify/search", s.serveSearch)
+	s.mux.HandleFunc("GET /desktop/spotify/artist-albums", s.serveArtistAlbums)
+	s.mux.HandleFunc("GET /desktop/spotify/track", s.serveTrack)
 	s.mu.Lock()
 	s.restartLocked()
 	s.mu.Unlock()
@@ -309,11 +313,14 @@ type playerRequest struct {
 	Volume     *int   `json:"volume"`
 	Enabled    *bool  `json:"enabled"`
 	Mode       string `json:"mode"`
-	// ContextURI and OffsetURI make play start OffsetURI inside the context ContextURI.
+	// ContextURI and OffsetURI make play start OffsetURI inside the context ContextURI; a
+	// ContextURI alone plays the context from its start.
 	ContextURI string `json:"contextUri"`
 	OffsetURI  string `json:"offsetUri"`
-	// DeviceID makes a play in a context start on that Spotify Connect device, even when the
-	// account has no playback session. A plain play can't take it.
+	// TrackURI makes play start that track alone, with no context.
+	TrackURI string `json:"trackUri"`
+	// DeviceID makes a play of a context or a track start on that Spotify Connect device, even
+	// when the account has no playback session. A plain play can't take it.
 	DeviceID string `json:"deviceId"`
 }
 
@@ -322,16 +329,26 @@ type playerRequest struct {
 func (req playerRequest) action(name string) (func(context.Context, *webAPI) error, error) {
 	switch name {
 	case "play":
+		if req.TrackURI != "" {
+			if req.ContextURI != "" || req.OffsetURI != "" {
+				return nil, errors.New("play of a track takes neither contextUri nor offsetUri")
+			}
+			if !strings.HasPrefix(req.TrackURI, "spotify:track:") || len(req.TrackURI) == len("spotify:track:") {
+				return nil, errors.New("play of a track needs trackUri, a spotify:track: URI")
+			}
+			trackURI, deviceID := req.TrackURI, strings.TrimSpace(req.DeviceID)
+			return func(ctx context.Context, a *webAPI) error { return a.PlayTrack(ctx, trackURI, deviceID) }, nil
+		}
 		if req.ContextURI == "" && req.OffsetURI == "" {
 			if strings.TrimSpace(req.DeviceID) != "" {
-				return nil, errors.New("play on a device needs contextUri and offsetUri")
+				return nil, errors.New("play on a device needs contextUri or trackUri")
 			}
 			return func(ctx context.Context, a *webAPI) error { return a.Play(ctx) }, nil
 		}
 		if !strings.HasPrefix(req.ContextURI, "spotify:") || len(req.ContextURI) == len("spotify:") {
 			return nil, errors.New("play in a context needs contextUri, a spotify: URI")
 		}
-		if !strings.HasPrefix(req.OffsetURI, "spotify:track:") && !strings.HasPrefix(req.OffsetURI, "spotify:episode:") {
+		if req.OffsetURI != "" && !strings.HasPrefix(req.OffsetURI, "spotify:track:") && !strings.HasPrefix(req.OffsetURI, "spotify:episode:") {
 			return nil, errors.New("play in a context needs offsetUri, a spotify:track: or spotify:episode: URI")
 		}
 		contextURI, offsetURI, deviceID := req.ContextURI, req.OffsetURI, strings.TrimSpace(req.DeviceID)
@@ -547,6 +564,134 @@ func (s *Service) serveContext(w http.ResponseWriter, r *http.Request) {
 		pc.Unavailable = UnavailableReconnect
 	}
 	writeJSON(w, http.StatusOK, pc)
+}
+
+// maxSearchQuery caps a search term, in bytes; maxSearchOffset is the largest offset Spotify takes.
+const (
+	maxSearchQuery  = 200
+	maxSearchOffset = 1000
+)
+
+// searchTypes are the types ?type= may list, in the order Spotify is asked.
+var searchTypes = []string{"track", "album", "artist"}
+
+// parseSearchTypes reads a comma list of searchTypes, all of them when empty. It reports false for
+// another type or a repeat.
+func parseSearchTypes(list string) ([]string, bool) {
+	if list == "" {
+		return searchTypes, true
+	}
+	var out []string
+	for _, t := range searchTypes {
+		if slices.Contains(strings.Split(list, ","), t) {
+			out = append(out, t)
+		}
+	}
+	return out, len(out) == len(strings.Split(list, ","))
+}
+
+// serveSearch answers ?q= with a page of ?type= (a comma list of track, album and artist; all by
+// default) results from ?offset= (0 to 1000), fetched from the Web API on each request, with
+// runWebAPI's errors and 400 for an empty or over-long term, another type or a bad offset.
+func (s *Service) serveSearch(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	term := strings.TrimSpace(q.Get("q"))
+	if term == "" || len(term) > maxSearchQuery {
+		http.Error(w, "q must be 1 to 200 bytes", http.StatusBadRequest)
+		return
+	}
+	types, ok := parseSearchTypes(q.Get("type"))
+	if !ok {
+		http.Error(w, "type must list track, album or artist", http.StatusBadRequest)
+		return
+	}
+	offset := 0
+	if v := q.Get("offset"); v != "" {
+		var err error
+		if offset, err = strconv.Atoi(v); err != nil || offset < 0 || offset > maxSearchOffset {
+			http.Error(w, "offset must be 0 to 1000", http.StatusBadRequest)
+			return
+		}
+	}
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
+	defer cancel()
+	api, _, err := s.webAPI()
+	var res *SearchResult
+	if err == nil {
+		res, err = api.Search(ctx, term, types, offset)
+	}
+	if err != nil {
+		s.webAPIError(w, r, err, "Spotify didn't send the search results")
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// serveTrack answers the track ?id= (base62) as the Web API describes it, so that a track the
+// Soloist reports by name gains the URIs of its artists and album. Errors are runWebAPI's, and 400
+// is for a bad id.
+func (s *Service) serveTrack(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	if !base62(id) {
+		http.Error(w, "id must be a Spotify id", http.StatusBadRequest)
+		return
+	}
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
+	defer cancel()
+	api, _, err := s.webAPI()
+	var res *Track
+	if err == nil {
+		res, err = api.Track(ctx, id)
+	}
+	if err != nil {
+		s.webAPIError(w, r, err, "Spotify didn't send the track")
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// serveArtistAlbums answers the page of the albums and singles of the artist ?id= (base62) from
+// ?offset= (0 to 1000), fetched from the Web API on each request, with runWebAPI's errors and 400
+// for a bad id or offset.
+func (s *Service) serveArtistAlbums(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	id := q.Get("id")
+	if !base62(id) {
+		http.Error(w, "id must be a Spotify id", http.StatusBadRequest)
+		return
+	}
+	offset := 0
+	if v := q.Get("offset"); v != "" {
+		var err error
+		if offset, err = strconv.Atoi(v); err != nil || offset < 0 || offset > maxSearchOffset {
+			http.Error(w, "offset must be 0 to 1000", http.StatusBadRequest)
+			return
+		}
+	}
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
+	defer cancel()
+	api, _, err := s.webAPI()
+	var res *Page[AlbumSummary]
+	if err == nil {
+		res, err = api.ArtistAlbums(ctx, id, offset)
+	}
+	if err != nil {
+		s.webAPIError(w, r, err, "Spotify didn't send the artist's albums")
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // userName is the account's name the poller fetched, or, before its first fetch of it, the

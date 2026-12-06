@@ -819,6 +819,60 @@ describe('spotify store sources', () => {
     );
     expect(posts()[0]![1]).toMatchObject({ deviceId: 'dev-mac' });
   });
+
+  describe('playTrack and playContext', () => {
+    const trackUri = 'spotify:track:0000000000000000000003';
+    const artistUri = 'spotify:artist:0000000000000000000007';
+    const mac = {
+      id: 'dev-mac',
+      name: 'Test Mac',
+      type: 'Computer',
+      active: false,
+      volume: 50,
+      restricted: false,
+      soloist: true,
+    };
+
+    async function store(st: SpotifyState) {
+      inApp();
+      current = st;
+      const s = useSpotifyStore();
+      watch(s);
+      await vi.advanceTimersByTimeAsync(0);
+      fetchMock.mockClear();
+      return s;
+    }
+
+    it('play on the start device while the account plays nothing', async () => {
+      const s = await store({ ...state(), player: null, devices: [mac] });
+      await s.playTrack(trackUri);
+      await s.playContext(artistUri);
+      expect(posts()).toEqual([
+        ['/desktop/spotify/player/play', { trackUri, deviceId: 'dev-mac' }],
+        ['/desktop/spotify/player/play', { contextUri: artistUri, deviceId: 'dev-mac' }],
+      ]);
+    });
+
+    it('play where the account plays, naming no device', async () => {
+      const s = await store({ ...state(), devices: [mac] });
+      await s.playTrack(trackUri);
+      await s.playContext(artistUri);
+      expect(posts()).toEqual([
+        ['/desktop/spotify/player/play', { trackUri }],
+        ['/desktop/spotify/player/play', { contextUri: artistUri }],
+      ]);
+    });
+
+    it('play on the device asked for', async () => {
+      const s = await store({ ...state(), player: null, devices: [mac] });
+      await s.playTrack(trackUri, 'dev-9');
+      await s.playContext(artistUri, 'dev-9');
+      expect(posts()).toEqual([
+        ['/desktop/spotify/player/play', { trackUri, deviceId: 'dev-9' }],
+        ['/desktop/spotify/player/play', { contextUri: artistUri, deviceId: 'dev-9' }],
+      ]);
+    });
+  });
 });
 
 describe('mergeTracks', () => {

@@ -24,10 +24,15 @@ import type {
   Root,
   Settings,
   SpotifyAccountState,
+  SpotifyAlbumSummary,
   SpotifyContext,
   SoloistCommand,
+  SpotifyPage,
+  SpotifyTrack,
   SpotifyPlayerAction,
   SpotifyQueue,
+  SpotifySearchResult,
+  SpotifySearchType,
   SpotifySettings,
   SpotifySettingsUpdate,
   SpotifyState,
@@ -252,8 +257,24 @@ export const api = {
   spotifyPlayer: ({ action, ...args }: SpotifyPlayerAction) =>
     desktopRequest<void>('POST', `/player/${action}`, args),
   spotifyQueue: () => desktopRequest<SpotifyQueue>('GET', '/queue'),
+  /** A track with its artists' and album's URIs; id is the track's base62 id. */
+  spotifyTrack: (id: string) => desktopRequest<SpotifyTrack>('GET', `/track?id=${enc(id)}`),
   spotifyContext: (uri: string) =>
     desktopRequest<SpotifyContext>('GET', `/context?uri=${enc(uri)}`),
+  /** Searches Spotify: types defaults to all three, offset to 0. */
+  spotifySearch: (q: string, types?: SpotifySearchType[], offset?: number) =>
+    desktopRequest<SpotifySearchResult>(
+      'GET',
+      `/search?q=${enc(q)}` +
+        (types?.length ? `&type=${types.join(',')}` : '') +
+        (offset ? `&offset=${offset}` : ''),
+    ),
+  /** An artist's albums and singles, 10 from offset (default 0); id is the artist's base62 id. */
+  spotifyArtistAlbums: (id: string, offset?: number) =>
+    desktopRequest<SpotifyPage<SpotifyAlbumSummary>>(
+      'GET',
+      `/artist-albums?id=${enc(id)}` + (offset ? `&offset=${offset}` : ''),
+    ),
   spotifyTransfer: (deviceId: string, play: boolean) =>
     desktopRequest<void>('POST', '/transfer', { deviceId, play }),
   spotifySoloist: (cmd: SoloistCommand) => desktopRequest<void>('POST', '/soloist', cmd),

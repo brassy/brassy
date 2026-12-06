@@ -11,6 +11,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Added
 
+- On the Spotify page, the artist and album names in a song, the queue, the playing context and
+  the now-playing track open that artist or album.
 - A user guide (`docs/USER_GUIDE.md`) and a troubleshooting page (`docs/TROUBLESHOOTING.md`).
 - A music folder that comes back, such as a drive mounted after musicd started, is scanned and
   watched within about 30 seconds, without a manual rescan.
@@ -38,6 +40,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - In the desktop app, the Spotify page lists an artist's popular tracks while Soloist plays them,
   from the tracks Soloist reports as played and queued (to verify); Spotify gives apps no such
   list. The rows only show; they don't play.
+- Search Spotify for songs, albums and artists on the Spotify page of the desktop app; a song
+  plays on the picked output.
+- Open an album or artist from a Spotify search result and play it: an album lists its tracks, an
+  artist its albums.
+- Spotify albums in search results and in an artist's albums show a Play button on hover, like
+  albums in the library.
 - In the desktop app, the Devices page lists your Spotify Connect devices, such as the WiiM, below
   musicd's players, and moves Spotify's playback between them. The Soloist's state shows on its
   device row. With nothing playing on Spotify, it and the output picker mark the device Spotify

@@ -97,7 +97,9 @@ describe('NowPlayingBar', () => {
           uri: 'spotify:track:0000000000000000000001',
           name: 'Sine',
           artists: ['Test Artist'],
+          artistUris: ['spotify:artist:0000000000000000000002'],
           album: 'Test Album',
+          albumUri: 'spotify:album:0000000000000000000003',
           coverUrl: 'https://example.com/cover.jpg',
           durationMs: 200_000,
           url: '',
@@ -117,11 +119,13 @@ describe('NowPlayingBar', () => {
     });
 
     expect(w.text()).toContain('Sine');
-    expect(w.text()).toContain('Test Artist · on Living room');
+    expect(w.text()).toContain('Test Artist · Test Album · on Living room');
     expect(w.get('a[data-to]').attributes('data-to')).toBe('spotify');
     expect(w.get('img').attributes('src')).toBe('https://example.com/cover.jpg');
     expect(w.find('button[aria-label="Mute"]').exists()).toBe(false);
     expect(w.findComponent(FormatBadge).exists()).toBe(false);
+    expect(w.find('[data-testid="spotify-artist-link"]').text()).toBe('Test Artist');
+    expect(w.find('[data-testid="spotify-album-link"]').text()).toBe('Test Album');
 
     await w.get('button[aria-label="Pause"]').trigger('click');
     expect(pause).toHaveBeenCalledOnce();

@@ -138,13 +138,59 @@ export type SpotifyTrack = {
   uri: string;
   name: string;
   artists: string[] | null;
+  /** The artists' URIs, in the order of artists; absent for an episode. */
+  artistUris?: string[] | null;
   album: string;
+  /** The album's URI; empty when the item has no album. */
+  albumUri?: string;
   coverUrl: string;
   durationMs: number;
   url: string;
   /** In an album or playlist, the URI it lists when Spotify plays another copy, under uri. */
   linkedFrom?: string;
 };
+
+/** An album a Spotify search found; year is empty when Spotify gives no release date. */
+export type SpotifyAlbumSummary = {
+  uri: string;
+  name: string;
+  artists: string[] | null;
+  artistUris?: string[] | null;
+  coverUrl: string;
+  year: string;
+  type: 'album' | 'single' | 'compilation';
+  url: string;
+};
+
+/** An artist a Spotify search found. */
+export type SpotifyArtistSummary = { uri: string; name: string; coverUrl: string; url: string };
+
+/**
+ * One page of results of one type; hasMore says a later offset finds more, and next is the offset
+ * the following page starts at.
+ */
+export type SpotifyPage<T> = { items: T[]; total: number; hasMore: boolean; next: number };
+
+/** GET /desktop/spotify/search: a page of each type asked for, null for the others. */
+export type SpotifySearchResult = {
+  tracks: SpotifyPage<SpotifyTrack> | null;
+  albums: SpotifyPage<SpotifyAlbumSummary> | null;
+  artists: SpotifyPage<SpotifyArtistSummary> | null;
+};
+
+/** What the Spotify search page opens: an album's tracks or an artist's albums. */
+export type SpotifyBrowseTarget = {
+  type: 'album' | 'artist';
+  uri: string;
+  name: string;
+  coverUrl: string;
+  /** An album's artists, for its header. */
+  artists?: string[];
+  artistUris?: string[];
+};
+
+/** A result type of GET /desktop/spotify/search. */
+export type SpotifySearchType = 'track' | 'album' | 'artist';
 
 /** GET /desktop/spotify/queue: the account's upcoming tracks, the next first. */
 export type SpotifyQueue = { tracks: SpotifyTrack[] };
@@ -207,7 +253,14 @@ export type SpotifyState = {
 /** An action of POST /desktop/spotify/player/{action} and its argument. */
 export type SpotifyPlayerAction =
   | { action: 'pause' | 'next' | 'previous' }
-  | { action: 'play'; contextUri?: string; offsetUri?: string; deviceId?: string }
+  | {
+      action: 'play';
+      contextUri?: string;
+      offsetUri?: string;
+      /** Plays this track alone; never with contextUri or offsetUri. */
+      trackUri?: string;
+      deviceId?: string;
+    }
   | { action: 'seek'; positionMs: number }
   | { action: 'volume'; volume: number }
   | { action: 'shuffle'; enabled: boolean }

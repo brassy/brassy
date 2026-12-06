@@ -95,17 +95,65 @@ type PlayerDevice struct {
 
 // Track is what plays: a track, or a podcast episode with its show as the artist and album.
 type Track struct {
-	URI        string   `json:"uri"`
-	Name       string   `json:"name"`
-	Artists    []string `json:"artists"`
+	URI     string   `json:"uri"`
+	Name    string   `json:"name"`
+	Artists []string `json:"artists"`
+	// ArtistURIs are the artists' URIs, one per entry of Artists and in its order, empty where
+	// Spotify sent none; nil for an episode.
+	ArtistURIs []string `json:"artistUris"`
 	Album      string   `json:"album"`
-	CoverURL   string   `json:"coverUrl"`
-	DurationMS int64    `json:"durationMs"`
+	// AlbumURI is the album's URI, or empty when the item has none (an episode, a local file).
+	AlbumURI   string `json:"albumUri"`
+	CoverURL   string `json:"coverUrl"`
+	DurationMS int64  `json:"durationMs"`
 	// URL opens the item on open.spotify.com.
 	URL string `json:"url"`
 	// LinkedFrom is the URI an album or playlist lists when Spotify plays another copy of the
 	// track in the account's market, under URI: the player reports that one.
 	LinkedFrom string `json:"linkedFrom,omitempty"`
+}
+
+// AlbumSummary is an album a search or an artist's album list found.
+type AlbumSummary struct {
+	URI     string   `json:"uri"`
+	Name    string   `json:"name"`
+	Artists []string `json:"artists"`
+	// ArtistURIs are the artists' URIs, in the order of Artists.
+	ArtistURIs []string `json:"artistUris"`
+	CoverURL   string   `json:"coverUrl"`
+	// Year is the year of the release date, or empty when Spotify sent none.
+	Year string `json:"year"`
+	// Type is album, single or compilation.
+	Type string `json:"type"`
+	// URL opens the album on open.spotify.com.
+	URL string `json:"url"`
+}
+
+// ArtistSummary is an artist a search found.
+type ArtistSummary struct {
+	URI      string `json:"uri"`
+	Name     string `json:"name"`
+	CoverURL string `json:"coverUrl"`
+	// URL opens the artist on open.spotify.com.
+	URL string `json:"url"`
+}
+
+// Page is one page of a search's results of one type.
+type Page[T any] struct {
+	Items []T `json:"items"`
+	Total int `json:"total"`
+	// HasMore is true when Spotify has results after this page that a later offset can reach.
+	HasMore bool `json:"hasMore"`
+	// Next is the offset the following page starts at: this page's offset plus the items Spotify
+	// sent, the skipped null ones included, so a page shorter than asked for loses nothing.
+	Next int `json:"next"`
+}
+
+// SearchResult is a search's answer: a page for each type asked for, nil for the others.
+type SearchResult struct {
+	Tracks  *Page[Track]         `json:"tracks"`
+	Albums  *Page[AlbumSummary]  `json:"albums"`
+	Artists *Page[ArtistSummary] `json:"artists"`
 }
 
 // Device is a Spotify Connect device of the account. Soloist is set by the handler.
@@ -153,9 +201,11 @@ type apiItem struct {
 	DurationMS   int64             `json:"duration_ms"`
 	ExternalURLs map[string]string `json:"external_urls"`
 	Artists      []struct {
+		URI  string `json:"uri"`
 		Name string `json:"name"`
 	} `json:"artists"`
 	Album *struct {
+		URI    string     `json:"uri"`
 		Name   string     `json:"name"`
 		Images []apiImage `json:"images"`
 	} `json:"album"`
@@ -260,9 +310,9 @@ type PlayingContext struct {
 }
 
 // fromToken asks Spotify to relink a list's tracks for the account's market, as playback does,
-// so that the player's track URI is one the list holds. Albums are relinked for the account's
-// market without it: the token's country takes priority there, and the endpoint documents only
-// country codes.
+// so that the player's track URI is one the list holds. Albums and an artist's albums are fetched
+// for the account's market without it: the token's country takes priority there, and those
+// endpoints document only country codes.
 const fromToken = "from_token"
 
 func marketQuery() url.Values { return url.Values{"market": {fromToken}} }
@@ -305,7 +355,7 @@ func (a *webAPI) Album(ctx context.Context, id string) (*PlayingContext, error) 
 			return nil
 		}
 		t := it.track()
-		t.Album, t.CoverURL = out.Name, out.CoverURL
+		t.Album, t.AlbumURI, t.CoverURL = out.Name, out.URI, out.CoverURL
 		return t
 	}
 	out.Tracks = appendTracks(make([]Track, 0, len(al.Tracks.Items)), al.Tracks.Items, track)
@@ -474,10 +524,11 @@ func (it *apiItem) track() *Track {
 	}
 	for _, a := range it.Artists {
 		t.Artists = append(t.Artists, a.Name)
+		t.ArtistURIs = append(t.ArtistURIs, a.URI)
 	}
 	images := it.Images
 	if it.Album != nil {
-		t.Album = it.Album.Name
+		t.Album, t.AlbumURI = it.Album.Name, it.Album.URI
 		images = it.Album.Images
 	}
 	if it.Show != nil {
@@ -499,6 +550,120 @@ func openURL(u string) string {
 		return u
 	}
 	return ""
+}
+
+// searchLimit is the most items Spotify returns per type for a search request.
+const searchLimit = 10
+
+// Search looks q up among the types (track, album, artist), searchLimit items of each from
+// offset. Items Spotify sends as null are skipped.
+func (a *webAPI) Search(ctx context.Context, q string, types []string, offset int) (*SearchResult, error) {
+	query := url.Values{"q": {q}, "type": {strings.Join(types, ",")}, "limit": {strconv.Itoa(searchLimit)},
+		"offset": {strconv.Itoa(offset)}}
+	var body struct {
+		Tracks  *apiPage[*apiItem]   `json:"tracks"`
+		Albums  *apiPage[*apiAlbum]  `json:"albums"`
+		Artists *apiPage[*apiArtist] `json:"artists"`
+	}
+	if _, err := a.do(ctx, http.MethodGet, "/search", query, nil, &body); err != nil {
+		return nil, err
+	}
+	out := &SearchResult{}
+	for _, t := range types {
+		switch t {
+		case "track":
+			out.Tracks = searchPage(body.Tracks, offset, (*apiItem).track)
+		case "album":
+			out.Albums = searchPage(body.Albums, offset, (*apiAlbum).summary)
+		case "artist":
+			out.Artists = searchPage(body.Artists, offset, (*apiArtist).summary)
+		}
+	}
+	return out, nil
+}
+
+// ArtistAlbums lists the albums and singles of the artist id, searchLimit of them from offset.
+// Compilations and appearances are left out. Items Spotify sends as null are skipped.
+func (a *webAPI) ArtistAlbums(ctx context.Context, id string, offset int) (*Page[AlbumSummary], error) {
+	query := url.Values{"include_groups": {"album,single"}, "limit": {strconv.Itoa(searchLimit)},
+		"offset": {strconv.Itoa(offset)}}
+	var body apiPage[*apiAlbum]
+	if _, err := a.do(ctx, http.MethodGet, "/artists/"+id+"/albums", query, nil, &body); err != nil {
+		return nil, err
+	}
+	return searchPage(&body, offset, (*apiAlbum).summary), nil
+}
+
+// Track returns the track id as the Web API describes it, with its artists' and album's URIs.
+func (a *webAPI) Track(ctx context.Context, id string) (*Track, error) {
+	var it apiItem
+	if _, err := a.do(ctx, http.MethodGet, "/tracks/"+url.PathEscape(id), nil, nil, &it); err != nil {
+		return nil, err
+	}
+	return it.track(), nil
+}
+
+// searchPage maps a page's items, skipping null ones and those summary gives nothing for. A type
+// Spotify left out of its answer is an empty page.
+func searchPage[A, T any](p *apiPage[*A], offset int, summary func(*A) *T) *Page[T] {
+	out := &Page[T]{Items: []T{}, Next: offset}
+	if p == nil {
+		return out
+	}
+	for _, it := range p.Items {
+		if it == nil {
+			continue
+		}
+		if v := summary(it); v != nil {
+			out.Items = append(out.Items, *v)
+		}
+	}
+	out.Total = p.Total
+	out.Next = offset + len(p.Items)
+	out.HasMore = out.Next < p.Total && out.Next <= maxSearchOffset
+	return out
+}
+
+type apiAlbum struct {
+	URI          string            `json:"uri"`
+	Name         string            `json:"name"`
+	AlbumType    string            `json:"album_type"`
+	ReleaseDate  string            `json:"release_date"`
+	ExternalURLs map[string]string `json:"external_urls"`
+	Images       []apiImage        `json:"images"`
+	Artists      []struct {
+		URI  string `json:"uri"`
+		Name string `json:"name"`
+	} `json:"artists"`
+}
+
+func (al *apiAlbum) summary() *AlbumSummary {
+	out := &AlbumSummary{
+		URI: al.URI, Name: al.Name, Artists: []string{}, ArtistURIs: []string{}, CoverURL: widest(al.Images),
+		Type: al.AlbumType, URL: openURL(al.ExternalURLs["spotify"]),
+	}
+	// The release date is YYYY, YYYY-MM or YYYY-MM-DD.
+	if y, _, _ := strings.Cut(al.ReleaseDate, "-"); len(y) == 4 {
+		out.Year = y
+	}
+	for _, ar := range al.Artists {
+		out.Artists = append(out.Artists, ar.Name)
+		out.ArtistURIs = append(out.ArtistURIs, ar.URI)
+	}
+	return out
+}
+
+type apiArtist struct {
+	URI          string            `json:"uri"`
+	Name         string            `json:"name"`
+	ExternalURLs map[string]string `json:"external_urls"`
+	Images       []apiImage        `json:"images"`
+}
+
+func (ar *apiArtist) summary() *ArtistSummary {
+	return &ArtistSummary{
+		URI: ar.URI, Name: ar.Name, CoverURL: widest(ar.Images), URL: openURL(ar.ExternalURLs["spotify"]),
+	}
 }
 
 // Devices returns the account's Spotify Connect devices. One without an id can't be
@@ -551,17 +716,34 @@ func (a *webAPI) Transfer(ctx context.Context, id string, play bool) error {
 // Play resumes the playback.
 func (a *webAPI) Play(ctx context.Context) error { return a.command(ctx, http.MethodPut, "play", nil) }
 
-// PlayContext starts the track or episode offsetURI inside contextURI: an album, a playlist or
-// Liked Songs (the last to verify against the real service). A deviceID makes it start on that
-// device, which works with no playback session; "" plays on the active device.
+// PlayContext starts contextURI (an album, a playlist, an artist or Liked Songs, the last to
+// verify against the real service): the track or episode offsetURI inside it, or, when offsetURI
+// is "", the context from its start. A deviceID makes it start on that device, which works with
+// no playback session; "" plays on the active device.
 func (a *webAPI) PlayContext(ctx context.Context, contextURI, offsetURI, deviceID string) error {
+	type offset struct {
+		URI string `json:"uri"`
+	}
 	body := struct {
-		ContextURI string `json:"context_uri"`
-		Offset     struct {
-			URI string `json:"uri"`
-		} `json:"offset"`
+		ContextURI string  `json:"context_uri"`
+		Offset     *offset `json:"offset,omitempty"`
 	}{ContextURI: contextURI}
-	body.Offset.URI = offsetURI
+	if offsetURI != "" {
+		body.Offset = &offset{URI: offsetURI}
+	}
+	return a.play(ctx, body, deviceID)
+}
+
+// PlayTrack plays the track trackURI alone, with no context, on deviceID or, when it is "", on
+// the active device.
+func (a *webAPI) PlayTrack(ctx context.Context, trackURI, deviceID string) error {
+	body := struct {
+		URIs []string `json:"uris"`
+	}{URIs: []string{trackURI}}
+	return a.play(ctx, body, deviceID)
+}
+
+func (a *webAPI) play(ctx context.Context, body any, deviceID string) error {
 	var q url.Values
 	if deviceID != "" {
 		q = url.Values{"device_id": {deviceID}}
@@ -680,6 +862,10 @@ func apiError(method, path string, resp *http.Response) error {
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, maxAnswer)).Decode(&body)
 	reason := body.Error.Reason
+	if resp.StatusCode == http.StatusForbidden {
+		log.Warn().Str("method", method).Str("path", path).Str("reason", reason).
+			Str("message", body.Error.Message).Msg("spotify: Web API refused the request")
+	}
 	switch {
 	case resp.StatusCode == http.StatusForbidden && (reason == "" || reason == "PREMIUM_REQUIRED"):
 		return ErrForbidden

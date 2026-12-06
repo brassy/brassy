@@ -1,0 +1,22 @@
+<script setup lang="ts">
+import type { SpotifyTrack } from '@/api/types';
+import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+
+// A track's album name, opening the album when Spotify gave its URI.
+const props = defineProps<{ track: SpotifyTrack }>();
+const { openTrackAlbum } = useSpotifyBrowse();
+</script>
+
+<template>
+  <button
+    v-if="track.albumUri"
+    type="button"
+    class="cursor-pointer hover:text-zinc-900 hover:underline dark:hover:text-zinc-100"
+    data-testid="spotify-album-link"
+    @click.stop="openTrackAlbum(props.track)"
+    @keydown.enter.stop
+  >
+    {{ track.album }}
+  </button>
+  <template v-else>{{ track.album }}</template>
+</template>

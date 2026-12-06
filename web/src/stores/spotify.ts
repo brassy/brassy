@@ -19,7 +19,9 @@ export type SpotifyNowPlaying = {
     uri: string;
     name: string;
     artists: string[];
+    artistUris?: string[] | null;
     album: string;
+    albumUri?: string;
     coverUrl: string;
     durationMs: number;
     /** The item on open.spotify.com, or '' when the URI names none. */
@@ -258,7 +260,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
     { immediate: true },
   );
 
-  const nowPlaying = computed<SpotifyNowPlaying | null>(() => {
+  const playing = computed<SpotifyNowPlaying | null>(() => {
     const s = state.value;
     if (!s) return null;
     if (!followSoloist.value) {
@@ -302,6 +304,39 @@ export const useSpotifyStore = defineStore('spotify', () => {
       np.positionMs = known.positionMs;
     }
     return np;
+  });
+
+  // The Soloist reports a track by names only, so the URIs of its artists and album, which make
+  // the names links, are asked of Spotify once per track.
+  const trackLinks = shallowRef<Record<string, { artistUris: string[]; albumUri: string }>>({});
+  const linksAsked = new Set<string>();
+  watchRef(
+    // The account connecting while the track plays asks again.
+    () => [playing.value?.track?.uri, state.value?.account.connected] as const,
+    ([uri]) => {
+      const t = playing.value?.track;
+      if (!uri || !t || playing.value?.source !== 'soloist') return;
+      if (t.albumUri || t.artistUris?.length) return;
+      if (!uri.startsWith('spotify:track:') || linksAsked.has(uri)) return;
+      if (!state.value?.account.connected) return;
+      linksAsked.add(uri);
+      api
+        .spotifyTrack(uri.slice('spotify:track:'.length))
+        .then((r) => {
+          trackLinks.value = {
+            ...trackLinks.value,
+            [uri]: { artistUris: r.artistUris ?? [], albumUri: r.albumUri ?? '' },
+          };
+        })
+        .catch(() => linksAsked.delete(uri));
+    },
+    { immediate: true },
+  );
+
+  const nowPlaying = computed<SpotifyNowPlaying | null>(() => {
+    const np = playing.value;
+    const l = np?.track && trackLinks.value[np.track.uri];
+    return np && l ? { ...np, track: { ...np.track!, ...l } } : np;
   });
 
   /** The Soloist's queued tracks, when the page follows it; the account's come from the app's API. */
@@ -493,21 +528,26 @@ export const useSpotifyStore = defineStore('spotify', () => {
       await api.spotifySoloist({ command: 'set_repeat_track', enabled: false });
       await api.spotifySoloist({ command: 'set_repeat_context', enabled: mode === 'context' });
     });
+  /** The device a play goes to: deviceId, else the start device with no account playback. */
+  const playOn = (deviceId?: string) => {
+    const on = deviceId || (accountIdle.value ? startDevice.value?.id : '');
+    return on ? { deviceId: on } : {};
+  };
   /**
    * Plays a track of an album or playlist there, through the account on whatever device plays,
    * the Soloist included, since it is one of the account's Connect devices. With deviceId it
    * plays there; with no account playback, on the start device.
    */
   const playInContext = (contextUri: string, trackUri: string, deviceId?: string) =>
-    send(() => {
-      const on = deviceId || (accountIdle.value ? startDevice.value?.id : '');
-      return api.spotifyPlayer({
-        action: 'play',
-        contextUri,
-        offsetUri: trackUri,
-        ...(on ? { deviceId: on } : {}),
-      });
-    });
+    send(() =>
+      api.spotifyPlayer({ action: 'play', contextUri, offsetUri: trackUri, ...playOn(deviceId) }),
+    );
+  /** Plays a track alone, with no context, on the device playInContext would pick. */
+  const playTrack = (trackUri: string, deviceId?: string) =>
+    send(() => api.spotifyPlayer({ action: 'play', trackUri, ...playOn(deviceId) }));
+  /** Plays an album, playlist or artist from its start, on the device playInContext would pick. */
+  const playContext = (contextUri: string, deviceId?: string) =>
+    send(() => api.spotifyPlayer({ action: 'play', contextUri, ...playOn(deviceId) }));
   /**
    * Moves the account's playback to a device, playing there with play; without, Spotify keeps
    * its state, which in practice pauses a moved playback. The page shows it there at once, until
@@ -561,6 +601,8 @@ export const useSpotifyStore = defineStore('spotify', () => {
     setShuffle,
     setRepeat,
     playInContext,
+    playTrack,
+    playContext,
     transfer,
   };
 });

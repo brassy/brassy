@@ -294,10 +294,19 @@ type StreamItem struct {
   the old one then stops working.
 - With an account connected, the app shows and controls its playback on any Spotify Connect
   device through a small Web API client of its own (`webapi.go`; the playback includes its context, the album or playlist it plays from): `POST
-  /desktop/spotify/player/{action}` (play, which with `contextUri` and `offsetUri` starts that track inside the album, playlist or Liked Songs (the last to verify), and with `deviceId` on that Spotify Connect device even when no session exists, pause, next, previous, seek, volume, shuffle, repeat)
+  /desktop/spotify/player/{action}` (play, which with `contextUri` and `offsetUri` starts that track inside the album, playlist or Liked Songs (the last to verify), with `contextUri` alone plays the album or artist from its start (to verify), with `trackUri` alone plays that one track (to verify), and with `deviceId` on that Spotify Connect device even when no session exists, pause, next, previous, seek, volume, shuffle, repeat)
   and `POST /desktop/spotify/transfer` (one device id; Spotify takes exactly one), and `GET
   /desktop/spotify/queue` answers what is queued after the playing track, fetched from Spotify on
-  each request and never by the poller. `GET /desktop/spotify/context?uri=` answers the album,
+  each request and never by the poller. `GET /desktop/spotify/search?q=&type=&offset=` answers a
+  page of up to 10 tracks, albums and artists matching `q` (`type` is a comma list of `track`,
+  `album` and `artist`, all three by default; `offset` 0 to 1000), fetched on each request with no
+  market (`from_token` drew an empty 403 from `/search`; to verify it was the cause); an empty or
+  over-long (200 bytes) `q`, another type or a bad offset answer 400. Each page has `items`, `total`, `hasMore` and `next`, the offset its
+  following page starts at: the page's offset plus the items Spotify sent, the null ones the app
+  skips included. `GET /desktop/spotify/artist-albums?id=&offset=` answers a page of up to 10
+  albums and singles of that artist (`id` base62, else 400; `offset` as for the search), fetched
+  on each request with no market, since Spotify takes the account's country from the token there
+  (to verify with a Development Mode token). `GET /desktop/spotify/track?id=` answers one track (`id` base62, else 400) with the URIs of its artists and album, fetched on each request: the Soloist reports a track by names only, and the web UI asks once per Soloist track so that the names link. `GET /desktop/spotify/context?uri=` answers the album,
   playlist, artist or Liked Songs (`spotify:user:<id>:collection`; the form Spotify sends is to
   verify) a playback plays from, also fetched on each request and never by the poller: its name,
   owner, cover, link, the track count Spotify reports and its first 500 tracks in order, at most
