@@ -477,6 +477,59 @@ describe('SpotifyView with nothing playing', () => {
   });
 });
 
+describe('SpotifyView home', () => {
+  const connected = { ...disconnected, configured: true, connected: true };
+  const track = {
+    uri: 'spotify:track:0000000000000000000001',
+    name: 'Sine 1',
+    artists: ['Test Artist'],
+    album: 'Test Album',
+    coverUrl: '',
+    durationMs: 180_000,
+    url: '',
+  };
+  const home = '[data-testid="spotify-home"]';
+  const playing = state({
+    account: connected,
+    player: {
+      device: { id: 'dev-1', name: 'WiiM', type: 'Speaker', volume: 40, restricted: false },
+      playing: true,
+      track,
+      context: null,
+      positionMs: 0,
+      shuffle: false,
+      repeat: 'off',
+    },
+  });
+
+  it('shows the home when nothing plays and the box is empty', async () => {
+    const { wrapper } = await setup(state({ account: connected }), {}, SpotifyView);
+    expect(wrapper.find(home).exists()).toBe(true);
+  });
+
+  it('shows no home without an account', async () => {
+    const { wrapper } = await setup(state(), {}, SpotifyView);
+    expect(wrapper.find(home).exists()).toBe(false);
+    expect(wrapper.text()).toContain('Nothing playing');
+  });
+
+  it('hides the home while something plays', async () => {
+    const { wrapper } = await setup(playing, {}, SpotifyView);
+    expect(wrapper.find(home).exists()).toBe(false);
+    expect(wrapper.find('[aria-label="Playing on Spotify"]').exists()).toBe(true);
+  });
+
+  it('hides the home while the search shows, and brings it back when the search closes', async () => {
+    const { wrapper } = await setup(state({ account: connected }), {}, SpotifyView);
+    useSpotifySearch().show();
+    await flushPromises();
+    expect(wrapper.find(home).exists()).toBe(false);
+    useSpotifySearch().close();
+    await flushPromises();
+    expect(wrapper.find(home).exists()).toBe(true);
+  });
+});
+
 describe('SpotifyView search', () => {
   it('offers a Spotify search with a connected account', async () => {
     const { wrapper } = await setup(

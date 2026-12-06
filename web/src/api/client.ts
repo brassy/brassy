@@ -28,6 +28,8 @@ import type {
   SpotifyContext,
   SoloistCommand,
   SpotifyPage,
+  SpotifyPlaylistSummary,
+  SpotifyRecent,
   SpotifyTrack,
   SpotifyPlayerAction,
   SpotifyQueue,
@@ -36,6 +38,7 @@ import type {
   SpotifySettings,
   SpotifySettingsUpdate,
   SpotifyState,
+  SpotifyTopArtists,
   Stats,
   SystemInfo,
   Track,
@@ -275,6 +278,22 @@ export const api = {
       'GET',
       `/artist-albums?id=${enc(id)}` + (offset ? `&offset=${offset}` : ''),
     ),
+  /** What played last: the last track and the last of each context before it. */
+  spotifyRecent: () => desktopRequest<SpotifyRecent>('GET', '/recent'),
+  /** The account's playlists, 20 from offset (default 0). */
+  spotifyPlaylists: (offset?: number) =>
+    desktopRequest<SpotifyPage<SpotifyPlaylistSummary>>(
+      'GET',
+      '/playlists' + (offset ? `?offset=${offset}` : ''),
+    ),
+  /** The albums the account saved, 20 from offset (default 0). */
+  spotifySavedAlbums: (offset?: number) =>
+    desktopRequest<SpotifyPage<SpotifyAlbumSummary>>(
+      'GET',
+      '/saved-albums' + (offset ? `?offset=${offset}` : ''),
+    ),
+  /** The account's 20 most played artists. */
+  spotifyTopArtists: () => desktopRequest<SpotifyTopArtists>('GET', '/top-artists'),
   spotifyTransfer: (deviceId: string, play: boolean) =>
     desktopRequest<void>('POST', '/transfer', { deviceId, play }),
   spotifySoloist: (cmd: SoloistCommand) => desktopRequest<void>('POST', '/soloist', cmd),

@@ -3,6 +3,7 @@ import { MonitorSpeaker } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted } from 'vue';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyContext from '@/components/spotify/SpotifyContext.vue';
+import SpotifyHome from '@/components/spotify/SpotifyHome.vue';
 import SpotifyNowPlaying from '@/components/spotify/SpotifyNowPlaying.vue';
 import SpotifySearch from '@/components/spotify/SpotifySearch.vue';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
@@ -41,6 +42,7 @@ onBeforeUnmount(() => {
       <SpotifySearch v-if="spotify.account?.connected" />
       <template v-if="!searching">
         <SpotifyContext v-if="inContext" />
+        <SpotifyHome v-else-if="!spotify.nowPlaying?.track && spotify.account?.connected" />
         <SpotifyNowPlaying v-else />
       </template>
       <p v-if="spotify.account?.error" class="text-sm text-red-600 dark:text-red-400">

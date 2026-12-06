@@ -179,7 +179,15 @@ Soloist has played and queued from them, in the list's order; they only show,
 since Spotify can't start an artist's list at a track (to verify), and tracks from before you
 opened the page are missing. Played from another device, an artist shows only the playing track. Anything else, such as a podcast, shows the playing track on its own.
 
-When nothing plays on your account and Soloist holds no track, the page shows "Nothing playing".
+When nothing plays on your account and Soloist holds no track, the page shows "Nothing playing"
+without a connected account. With one, it shows your home: **Recently played** (the last song,
+then the last song of each album, playlist, artist or Liked Songs before it), **Your playlists**,
+**Saved albums** and **Top artists**. Click a card to open it as you would a search result, or
+hover it and press **Play** to start it; **Show more** adds more playlists and albums. If Spotify
+shares any playlists it owns with apps, **Made for you** lists them; Spotify gives apps no Daily
+Mix or Discover Weekly, so it may not show (to verify). A row that needs a new sign-in shows
+"Spotify needs your permission" with **Allow access**, and one that fails shows its error, while
+the others stay. A section Spotify sends nothing for is left out.
 
 With a connected account, the box at the top of the Spotify page searches Spotify. It shows up
 to 10 songs, albums and artists, and **Show more** under a section adds more of them. Click a song,
