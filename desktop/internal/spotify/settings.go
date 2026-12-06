@@ -54,7 +54,7 @@ type AccountSettings struct {
 }
 
 // SoloistSettings says how the app reaches Soloist. Launch uses Path, APIKey, DeviceName and
-// Volume; connect uses Addr. An empty DeviceName means the computer's name.
+// Volume; connect uses Addr. An empty DeviceName means the default name.
 type SoloistSettings struct {
 	Mode       soloist.Mode `json:"mode"`
 	Path       string       `json:"path,omitempty"`

@@ -45,7 +45,7 @@ type Options struct {
 	// DataDir and CacheDir are a launched Soloist's data and cache dirs.
 	DataDir  string
 	CacheDir string
-	// DefaultDeviceName is the Soloist device name when none is saved: the computer's name.
+	// DefaultDeviceName is the Soloist device name when none is saved.
 	DefaultDeviceName string
 	// Port is the app's proxy port, which the sign-in's redirect URI uses.
 	Port int
@@ -1164,7 +1164,7 @@ func (s *Service) saveSettings(w http.ResponseWriter, r *http.Request) {
 const maxAPIKeyLen = 4096
 
 // soloistSettings makes the Soloist settings from an update. The default device name is kept
-// unsaved, so it follows the computer's name.
+// unsaved, so it follows the default.
 func (s *Service) soloistSettings(req soloistUpdate) (SoloistSettings, error) {
 	next := SoloistSettings{
 		Mode:       req.Mode,

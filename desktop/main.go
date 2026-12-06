@@ -38,6 +38,9 @@ import (
 
 const appName = "musicd"
 
+// soloistDeviceName is the Soloist device name when none is saved.
+const soloistDeviceName = "This computer"
+
 // appIcon is the Dock icon when the app runs outside its bundle, which has AppIcon.icns.
 // make desktop-icon redraws it from build/icon.svg.
 //
@@ -271,7 +274,7 @@ func newSpotify(ctx context.Context, path string, port int) (*spotify.Service, e
 	opts := spotify.Options{
 		SettingsPath:      spotify.SettingsPath(path),
 		DataDir:           filepath.Join(filepath.Dir(path), "soloist"),
-		DefaultDeviceName: defaultName(),
+		DefaultDeviceName: soloistDeviceName,
 		Port:              port,
 	}
 	key, err := secrets.MachineKey(ctx)

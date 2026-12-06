@@ -122,7 +122,7 @@ Soloist 2.0.0.1 or newer: the app gives it the API key with `setup-api-key`, whi
    API key.
 2. In the app's Spotify settings, choose **Run Soloist on this Mac**, with the path of the binary
    and the key, or **Connect to a running Soloist**, with its address as `host:port`. The device
-   name defaults to the computer's name.
+   name defaults to "This computer".
 3. In the Spotify app, pick that device from the list of devices to play on. Soloist remembers the
    account from then on.
 

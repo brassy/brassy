@@ -85,6 +85,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Changed
 
+- In the desktop app, the Soloist the app runs is named "This computer" by default, not the
+  Mac's hostname. A name you saved is kept.
 - On the Spotify page, a search or an opened album no longer shows the playing context under it;
   the playing song is marked in the list, and the player bar's track opens the playing context.
 - An album, playlist, Liked Songs or artist opened on the Spotify page now looks like the one that
