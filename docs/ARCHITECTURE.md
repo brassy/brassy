@@ -309,7 +309,7 @@ type StreamItem struct {
   on each request with no market, since Spotify takes the account's country from the token there
   (to verify with a Development Mode token). `GET /desktop/spotify/track?id=` answers one track (`id` base62, else 400) with the URIs of its artists and album, fetched on each request: the Soloist reports a track by names only, and the web UI asks once per Soloist track so that the names link. `GET /desktop/spotify/context?uri=` answers the album,
   playlist, artist or Liked Songs (`spotify:user:<id>:collection`; the form Spotify sends is to
-  verify) a playback plays from, also fetched on each request and never by the poller: its name,
+  verify; a playlist's legacy `spotify:user:<id>:playlist:<id>` form too) a playback plays from, also fetched on each request and never by the poller: its name,
   owner, cover, link, the track count Spotify reports and its first 500 tracks in order, at most
   10 pages of 50; other URIs answer 400. Spotify lists a playlist's items only for playlists the
   user owns or collaborates on: when it refuses a playlist, its items or Liked Songs with a 403 or
@@ -325,7 +325,8 @@ type StreamItem struct {
   also fetched on each request and never by the poller: Spotify's last 50 played tracks
   (`/me/player/recently-played`), kept as the newest track of each album, playlist, artist or
   Liked Songs played, newest first, up to 9 `entries`, each with its `track`, `playedAt` and
-  `context` (`uri`, `type`, `name`, `coverUrl`, `url`). The first entry has `context: null` when
+  `context` (`uri`, `type`, `name`, `coverUrl`, `url`; a playlist played from the legacy form
+  has the canonical `spotify:playlist:<id>` as its `uri` and counts as one context with it). The first entry has `context: null` when
   the last track came from no such context, and other tracks without one are dropped. Albums and
   artists take their name and cover from the track, so only a playlist costs a call
   (`/playlists/{id}` with `fields`), one each, kept in memory for the sign-in, at most 64; a

@@ -722,6 +722,7 @@ func TestRecentKeepsALastTrackWithoutContext(t *testing.T) {
 			playedJSON(4, "spotify:show:0000000000000000000009"),
 			playedJSON(5, "spotify:user:user-1:playlist:0000000000000000000002"),
 			playedJSON(6, albumURI(2)),
+			playedJSON(7, "spotify:playlist:0000000000000000000002"),
 		)))
 		s := newRecentService(t, api)
 		v := getRecent(t, s)
@@ -736,6 +737,7 @@ func TestRecentKeepsALastTrackWithoutContext(t *testing.T) {
 		want := []string{
 			"spotify:track:0000000000000000000001 none",
 			"spotify:track:0000000000000000000002 " + albumURI(1),
+			"spotify:track:0000000000000000000005 spotify:playlist:0000000000000000000002",
 			"spotify:track:0000000000000000000006 " + albumURI(2),
 		}
 		if !slices.Equal(got, want) {

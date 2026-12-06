@@ -506,6 +506,14 @@ func (c contextRef) name() string {
 	return "the " + c.kind
 }
 
+// key is the URI a card and a repeat are told by: a playlist's legacy URI becomes the canonical one.
+func (c contextRef) key(uri string) string {
+	if c.kind == "playlist" {
+		return "spotify:playlist:" + c.id
+	}
+	return uri
+}
+
 // scopes are the ones listing the context needs: an album or an artist needs none.
 func (c contextRef) scopes() []string {
 	switch c.kind {
@@ -517,8 +525,8 @@ func (c contextRef) scopes() []string {
 	return nil
 }
 
-// parseContextURI reads spotify:album:<id>, spotify:playlist:<id>, spotify:artist:<id> and Liked
-// Songs as spotify:user:<id>:collection; ids are base62.
+// parseContextURI reads spotify:album:<id>, spotify:playlist:<id>, spotify:artist:<id>, the legacy
+// spotify:user:<id>:playlist:<id> and Liked Songs as spotify:user:<id>:collection; ids are base62.
 func parseContextURI(uri string) (contextRef, bool) {
 	parts := strings.Split(uri, ":")
 	if len(parts) < 2 || parts[0] != "spotify" {
@@ -527,6 +535,8 @@ func parseContextURI(uri string) (contextRef, bool) {
 	switch {
 	case len(parts) == 3 && (parts[1] == "album" || parts[1] == "playlist" || parts[1] == "artist") && base62(parts[2]):
 		return contextRef{parts[1], parts[2]}, true
+	case len(parts) == 5 && parts[1] == "user" && parts[2] != "" && parts[3] == "playlist" && base62(parts[4]):
+		return contextRef{"playlist", parts[4]}, true
 	case len(parts) == 4 && parts[1] == "user" && parts[2] != "" && parts[3] == "collection":
 		return contextRef{kind: "collection"}, true
 	}
@@ -886,10 +896,10 @@ func recentEntries(played []Played) []recentEntry {
 		switch {
 		case !ok && i == 0:
 			out = append(out, recentEntry{Track: p.Track, PlayedAt: p.PlayedAt})
-		case !ok || seen[p.Context.URI]:
+		case !ok || seen[ref.key(p.Context.URI)]:
 			continue
 		default:
-			seen[p.Context.URI] = true
+			seen[ref.key(p.Context.URI)] = true
 			out = append(out, recentEntry{Track: p.Track, PlayedAt: p.PlayedAt, Context: p.namedContext(ref)})
 		}
 		if len(out) == maxRecent {
@@ -902,7 +912,7 @@ func recentEntries(played []Played) []recentEntry {
 // namedContext names the context ref of p from what the track says: its album, the artist the
 // context is, or Liked Songs. A playlist gets only its link.
 func (p Played) namedContext(ref contextRef) *recentContext {
-	c := &recentContext{URI: p.Context.URI, Type: ref.kind}
+	c := &recentContext{URI: ref.key(p.Context.URI), Type: ref.kind}
 	switch ref.kind {
 	case "collection":
 		c.Name, c.URL = "Liked Songs", likedSongsURL
