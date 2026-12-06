@@ -286,8 +286,8 @@ type StreamItem struct {
   redirects to `http://localhost:<port>/settings#spotify`, the origin that holds the musicd
   session, adding `spotify_error` when the sign-in failed. The scopes asked for are the playback
   ones (`user-read-playback-state`, `user-modify-playback-state`, `user-read-currently-playing`) and
-  `playlist-read-private`, `playlist-read-collaborative`, `user-library-read` and
-  `user-read-recently-played`. A saved token
+  `playlist-read-private`, `playlist-read-collaborative`, `user-library-read`,
+  `user-read-recently-played` and `user-top-read`. A saved token
   loses its `scope`, so the grant is saved beside it in `spotify.json` (`account.scopes`, no
   secret), and the state's `account.reconnect` is true when a connected sign-in lacks one. `DELETE /desktop/spotify/account`
   forgets the token, and a new client ID drops it too. All Web API calls share one token source,
@@ -331,7 +331,16 @@ type StreamItem struct {
   playlist Spotify refuses stays unnamed for the sign-in, one it fails to send for that request,
   and a 429 leaves the rest unnamed. While
   the sign-in lacks `user-read-recently-played` it answers `unavailable: "reconnect"` and no
-  entries without calling Spotify. A 401, or a refresh token Spotify refuses, disconnects the account; a 403 means the account lacks Premium or isn't on the developer app's allowlist, unless it names a playback reason such as
+  entries without calling Spotify. `GET /desktop/spotify/playlists?offset=` and
+  `GET /desktop/spotify/saved-albums?offset=` answer a page of up to 20 of the account's playlists
+  (`/me/playlists`: `uri`, `name`, `coverUrl`, `owner`, `spotifyOwned`, `total` from `items.total`,
+  `url`) or saved albums (`/me/albums`, no market; the album summary of a search), and
+  `GET /desktop/spotify/top-artists` the account's 20 most played artists of the last six months
+  (`/me/top/artists`), as `{unavailable, page}`, with `unavailable: "reconnect"`, an empty page
+  and no call while the sign-in lacks `user-top-read`. `offset` is 0 to 1000, else 400; the pages
+  are those of the search, each fetched on each request. A 403 or 404 from Spotify for one of
+  them answers an empty page, so that the other sections still show (what Spotify sends for
+  playlists it owns is to verify). A 401, or a refresh token Spotify refuses, disconnects the account; a 403 means the account lacks Premium or isn't on the developer app's allowlist, unless it names a playback reason such as
   `NO_NEXT_TRACK`, which answers 409 as a 404 `NO_ACTIVE_DEVICE` does; a 429 answers 429 with
   Spotify's `Retry-After`. A poller fetches the playback and the devices only while the app asks:
   each `GET /desktop/spotify/state` renews a 10 s lease, the page's, or with `?mode=background`

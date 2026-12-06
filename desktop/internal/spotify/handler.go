@@ -123,6 +123,9 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("GET /desktop/spotify/artist-albums", s.serveArtistAlbums)
 	s.mux.HandleFunc("GET /desktop/spotify/track", s.serveTrack)
 	s.mux.HandleFunc("GET /desktop/spotify/recent", s.serveRecent)
+	s.mux.HandleFunc("GET /desktop/spotify/playlists", s.servePlaylists)
+	s.mux.HandleFunc("GET /desktop/spotify/saved-albums", s.serveSavedAlbums)
+	s.mux.HandleFunc("GET /desktop/spotify/top-artists", s.serveTopArtists)
 	s.mu.Lock()
 	s.restartLocked()
 	s.mu.Unlock()
@@ -702,6 +705,101 @@ func (s *Service) serveArtistAlbums(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// homeOffset reads ?offset= (0 to 1000), writing 400 and returning false when it is bad.
+func homeOffset(w http.ResponseWriter, r *http.Request) (int, bool) {
+	v := r.URL.Query().Get("offset")
+	if v == "" {
+		return 0, true
+	}
+	offset, err := strconv.Atoi(v)
+	if err != nil || offset < 0 || offset > maxSearchOffset {
+		http.Error(w, "offset must be 0 to 1000", http.StatusBadRequest)
+		return 0, false
+	}
+	return offset, true
+}
+
+// serveHomePage answers with what fetch gets from the Web API for a section of the home view,
+// passed through wrap, with runWebAPI's errors. A section Spotify refuses with a 403 or 404
+// answers an empty page, so that the others still show.
+func serveHomePage[T any](s *Service, w http.ResponseWriter, r *http.Request, failed string, offset int,
+	fetch func(context.Context, *webAPI) (*Page[T], error), wrap func(*Page[T]) any) {
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
+	defer cancel()
+	api, _, err := s.webAPI()
+	var res *Page[T]
+	if err == nil {
+		res, err = fetch(ctx, api)
+		if refused(err) {
+			res, err = &Page[T]{Items: []T{}, Next: offset}, nil
+		}
+	}
+	if err != nil {
+		s.webAPIError(w, r, err, failed)
+		return
+	}
+	writeJSON(w, http.StatusOK, wrap(res))
+}
+
+func plainPage[T any](p *Page[T]) any { return p }
+
+// servePlaylists answers the page of the account's playlists from ?offset= (0 to 1000), 20 at a
+// time, fetched on each request, with serveHomePage's answers and 400 for a bad offset.
+func (s *Service) servePlaylists(w http.ResponseWriter, r *http.Request) {
+	offset, ok := homeOffset(w, r)
+	if !ok {
+		return
+	}
+	serveHomePage(s, w, r, "Spotify didn't send your playlists", offset,
+		func(ctx context.Context, api *webAPI) (*Page[PlaylistSummary], error) {
+			return api.Playlists(ctx, offset)
+		},
+		plainPage)
+}
+
+// serveSavedAlbums answers the page of the albums the account saved, as servePlaylists does.
+func (s *Service) serveSavedAlbums(w http.ResponseWriter, r *http.Request) {
+	offset, ok := homeOffset(w, r)
+	if !ok {
+		return
+	}
+	serveHomePage(s, w, r, "Spotify didn't send your saved albums", offset,
+		func(ctx context.Context, api *webAPI) (*Page[AlbumSummary], error) {
+			return api.SavedAlbums(ctx, offset)
+		},
+		plainPage)
+}
+
+// topArtistsView is GET /desktop/spotify/top-artists. Unavailable is "reconnect", with an empty
+// page, while the sign-in lacks a scope.
+type topArtistsView struct {
+	Unavailable string               `json:"unavailable"`
+	Page        *Page[ArtistSummary] `json:"page"`
+}
+
+// serveTopArtists answers the account's 20 most played artists of the last six months, fetched on
+// each request, with serveHomePage's answers.
+func (s *Service) serveTopArtists(w http.ResponseWriter, r *http.Request) {
+	if _, _, err := s.webAPI(); err != nil {
+		s.webAPIError(w, r, err, "Spotify didn't send your top artists")
+		return
+	}
+	s.mu.Lock()
+	reconnect := !hasScopes(s.settings.Account.Scopes)
+	s.mu.Unlock()
+	if reconnect {
+		writeJSON(w, http.StatusOK, topArtistsView{Unavailable: UnavailableReconnect, Page: &Page[ArtistSummary]{Items: []ArtistSummary{}}})
+		return
+	}
+	serveHomePage(s, w, r, "Spotify didn't send your top artists", 0,
+		func(ctx context.Context, api *webAPI) (*Page[ArtistSummary], error) { return api.TopArtists(ctx) },
+		func(p *Page[ArtistSummary]) any { return topArtistsView{Page: p} })
 }
 
 // recentView is GET /desktop/spotify/recent. Unavailable is "reconnect", with no entries, while
