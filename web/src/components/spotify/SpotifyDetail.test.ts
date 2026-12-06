@@ -11,6 +11,7 @@ import type {
   SpotifyState,
   SpotifyTrack,
 } from '@/api/types';
+import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useSpotifyStore } from '@/stores/spotify';
 import SpotifyDetail from './SpotifyDetail.vue';
 
@@ -583,6 +584,8 @@ describe('SpotifyDetail with a target', () => {
   const playUri = 'spotify:playlist:0000000000000000000009';
   const play = (w: VueWrapper) => w.find('[data-testid="spotify-detail-play"]');
 
+  afterEach(() => useSpotifyBrowse().clear());
+
   it.each([false, true])(
     'shows no Play button on an opened item that is the playing context (paused: %s)',
     async (paused) => {
@@ -601,6 +604,39 @@ describe('SpotifyDetail with a target', () => {
     await play(wrapper).trigger('click');
     await flushPromises();
     expect(posts()).toEqual([['/desktop/spotify/player/play', { contextUri: albumUri }]]);
+  });
+
+  it("opens an album's artist from its header", async () => {
+    const { wrapper } = await setup(idle(), album({ owner: 'Owner Name' }), {
+      target: target({ artists: ['Header Artist'], artistUris: [artistUri] }),
+    });
+    const line = wrapper.get('[data-testid="spotify-detail-artists"]');
+    expect(wrapper.get('header').text()).not.toContain('Owner Name');
+    expect(wrapper.get('header').text()).toContain('Header Artist · 3 tracks');
+    await line.get('[data-testid="spotify-artist-link"]').trigger('click');
+    expect(useSpotifyBrowse().current.value).toEqual({
+      type: 'artist',
+      uri: artistUri,
+      name: 'Header Artist',
+      coverUrl: '',
+    });
+  });
+
+  it.each([
+    ['collection', 'spotify:user:test:collection', 'rounded-lg'],
+    ['playlist', playUri, 'rounded-lg'],
+    ['artist', artistUri, 'rounded-full'],
+    ['album', albumUri, 'rounded-lg'],
+  ] as const)('shows an icon for a coverless %s', async (type, uri, shape) => {
+    const { wrapper } = await setup(
+      idle(),
+      album({ uri, type, coverUrl: '', tracks: type === 'artist' ? null : [track(1)] }),
+      { target: target({ type, uri }) },
+    );
+    const cover = wrapper.get('[data-testid="spotify-cover"]');
+    expect(cover.find('img').exists()).toBe(false);
+    expect(cover.find(`[data-testid="spotify-cover-icon-${type}"]`).exists()).toBe(true);
+    expect(cover.classes()).toContain(shape);
   });
 
   it('lists the tracks of an opened album and names the section after it', async () => {

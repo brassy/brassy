@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AudioLines, Disc3, ExternalLink, Play } from '@lucide/vue';
+import { AudioLines, Disc3, ExternalLink, Heart, ListMusic, Play, User } from '@lucide/vue';
 import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
 import { computed, nextTick, ref, watch } from 'vue';
 import { api } from '@/api/client';
@@ -144,6 +144,10 @@ function playContext(uri: string) {
 
 const fail = (e: unknown) => toasts.push(e instanceof Error ? e.message : String(e), 'error');
 const isArtist = computed(() => type.value === 'artist');
+/** The header's icon when the item has no cover. */
+const coverIcon = computed(
+  () => ({ collection: Heart, playlist: ListMusic, artist: User })[type.value] ?? Disc3,
+);
 const artistId = computed(
   () =>
     contextUri(ctx.value?.uri ?? '')
@@ -200,7 +204,8 @@ watch(
         :target="url ? '_blank' : undefined"
         :rel="url ? 'noopener noreferrer' : undefined"
         :aria-label="url ? `Open ${name} in Spotify` : undefined"
-        class="block aspect-square w-40 shrink-0 overflow-hidden rounded-lg bg-zinc-200 shadow-2xl sm:w-48 dark:bg-zinc-800"
+        class="block aspect-square w-40 shrink-0 overflow-hidden bg-zinc-200 shadow-2xl sm:w-48 dark:bg-zinc-800"
+        :class="isArtist ? 'rounded-full' : 'rounded-lg'"
         data-testid="spotify-cover"
       >
         <img
@@ -211,7 +216,12 @@ watch(
           referrerpolicy="no-referrer"
         />
         <div v-else class="flex h-full w-full items-center justify-center text-zinc-400">
-          <Disc3 class="h-1/3 w-1/3" aria-hidden="true" />
+          <component
+            :is="coverIcon"
+            class="h-1/3 w-1/3"
+            aria-hidden="true"
+            :data-testid="`spotify-cover-icon-${type || 'album'}`"
+          />
         </div>
       </component>
       <div class="min-w-0">
@@ -224,11 +234,17 @@ watch(
           {{ name }}
         </h2>
         <p v-if="data" class="mt-2 text-sm text-zinc-500">
-          <span v-if="data.owner" class="font-medium text-zinc-800 dark:text-zinc-200">{{
+          <span
+            v-if="target?.artistUris?.length"
+            class="font-medium text-zinc-800 dark:text-zinc-200"
+            data-testid="spotify-detail-artists"
+            ><SpotifyArtists :names="target.artists ?? []" :uris="target.artistUris"
+          /></span>
+          <span v-else-if="data.owner" class="font-medium text-zinc-800 dark:text-zinc-200">{{
             data.owner
           }}</span>
           <template v-if="data.total > 0">
-            <template v-if="data.owner"> · </template>{{ data.total }}
+            <template v-if="target?.artistUris?.length || data.owner"> · </template>{{ data.total }}
             {{ data.total === 1 ? 'track' : 'tracks' }}
           </template>
           <template v-if="runtime"> · {{ runtime }}</template>
