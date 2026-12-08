@@ -11,6 +11,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Added
 
+- On the Spotify page, playlists, Liked Songs and an artist's popular tracks show each track's
+  album, in its own column where the list is wide enough and under the title otherwise; the album
+  name opens that album.
 - An album card's Play button turns into Pause while that album plays, and stays visible while it
   plays or is paused, so it can be paused and resumed from the card; on the Spotify page this
   covers playlists, artists and recently played too.

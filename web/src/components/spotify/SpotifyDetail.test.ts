@@ -1,5 +1,5 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { type DOMWrapper, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -868,5 +868,156 @@ describe('SpotifyDetail with a target', () => {
     expect(order.indexOf('spotify-detail-tracks')).toBeLessThan(
       order.indexOf('spotify-detail-albums'),
     );
+  });
+  describe('the album of each track', () => {
+    const albumTwo = 'spotify:album:0000000000000000000002';
+    const listOf = (type: 'playlist' | 'collection' | 'album', tracks: SpotifyTrack[]) => {
+      const uri = type === 'collection' ? 'spotify:user:test:collection' : playUri;
+      return {
+        context: album({ uri, type, tracks, total: tracks.length }),
+        props: { target: target({ type, uri, name: 'Mix' }) },
+      };
+    };
+    const mixed = () => [
+      { ...track(1), album: 'First Album', albumUri },
+      { ...track(2), album: 'Second Album', albumUri: albumTwo },
+      { ...track(3), album: 'Plain Album' },
+    ];
+    const cell = (row: Pick<DOMWrapper<Element>, 'find'>) =>
+      row.find('[data-testid="spotify-detail-row-album"]');
+    const inline = (row: Pick<DOMWrapper<Element>, 'find'>) =>
+      row.find('[data-testid="spotify-detail-row-album-inline"]');
+
+    it.each(['playlist', 'collection'] as const)(
+      'shows the album in a column and in the subtitle, under a heading row, in %s',
+      async (type) => {
+        const { context, props } = listOf(type, mixed());
+        const { wrapper, rows } = await setup(idle(), context, props);
+        expect(rows().map((r) => cell(r).text())).toEqual([
+          'First Album',
+          'Second Album',
+          'Plain Album',
+        ]);
+        expect(rows().map((r) => inline(r).text())).toEqual([
+          '· First Album',
+          '· Second Album',
+          '· Plain Album',
+        ]);
+        expect(wrapper.get('[data-testid="spotify-detail-heading"]').text()).toMatch(
+          /#\s*Title\s*Album\s*Duration/,
+        );
+      },
+    );
+
+    it("opens a row's album from its link without playing the row", async () => {
+      const { context, props } = listOf('playlist', mixed());
+      const { rows, posts } = await setup(idle(), context, props);
+      const link = cell(rows()[1]!).get('[data-testid="spotify-album-link"]');
+      await link.trigger('click');
+      await link.trigger('keydown.enter');
+      await flushPromises();
+      expect(useSpotifyBrowse().current.value).toMatchObject({
+        type: 'album',
+        uri: albumTwo,
+        name: 'Second Album',
+      });
+      expect(posts()).toEqual([]);
+    });
+
+    it('shows the full title on hover', async () => {
+      const { context, props } = listOf('playlist', mixed());
+      const { rows } = await setup(idle(), context, props);
+      expect(rows()[0]!.get('p').attributes('title')).toBe('Sine 1');
+    });
+
+    it('shows an album without a URI as text', async () => {
+      const { context, props } = listOf('playlist', mixed());
+      const { rows } = await setup(idle(), context, props);
+      expect(cell(rows()[2]!).text()).toBe('Plain Album');
+      expect(cell(rows()[2]!).find('[data-testid="spotify-album-link"]').exists()).toBe(false);
+      expect(inline(rows()[2]!).find('[data-testid="spotify-album-link"]').exists()).toBe(false);
+    });
+
+    it('leaves no dangling dot for a track with no album or no artists', async () => {
+      const { context, props } = listOf('playlist', [
+        { ...track(1), album: '' },
+        { ...track(2), artists: [] },
+      ]);
+      const { rows } = await setup(idle(), context, props);
+      expect(inline(rows()[0]!).exists()).toBe(false);
+      expect(cell(rows()[0]!).text()).toBe('');
+      expect(rows()[0]!.text()).not.toContain('·');
+      expect(inline(rows()[1]!).text()).toBe('Test Album');
+    });
+
+    it('shows no album for an episode', async () => {
+      const { context, props } = listOf('playlist', [
+        { ...track(1), uri: 'spotify:episode:0000000000000000000001', album: 'The Show' },
+      ]);
+      const { rows } = await setup(idle(), context, props);
+      expect(cell(rows()[0]!).text()).toBe('');
+      expect(inline(rows()[0]!).exists()).toBe(false);
+      expect(rows()[0]!.text()).not.toContain('The Show');
+    });
+
+    it('shows no heading, column or album in the subtitle on an album page', async () => {
+      const { context, props } = listOf('album', mixed());
+      const { wrapper, rows } = await setup(idle(), context, props);
+      expect(wrapper.find('[data-testid="spotify-detail-heading"]').exists()).toBe(false);
+      for (const r of rows()) {
+        expect(cell(r).exists()).toBe(false);
+        expect(inline(r).exists()).toBe(false);
+      }
+    });
+
+    it("shows the album of an artist's popular tracks as text", async () => {
+      const st = state();
+      st.player!.context = { uri: artistUri, type: 'artist' };
+      st.soloist.snapshot = {
+        loggedIn: true,
+        active: true,
+        deviceName: 'Test Mac',
+        playing: true,
+        track: { ...track(2), album: 'Popular Album' },
+        context: {
+          uri: 'spotify:list:popular-release-segments-main-roles:artist_0000000000000000000007',
+          name: '',
+          coverUrl: '',
+        },
+        positionMs: 0,
+        volume: 50,
+        shuffle: false,
+        repeatContext: false,
+        repeatTrack: false,
+        upcoming: [{ ...track(3), album: 'Other Album', source: 'context' }],
+      };
+      const { wrapper, rows } = await setup(st, artistContext());
+      expect(rows().map((r) => cell(r).text())).toEqual(['Popular Album', 'Other Album']);
+      expect(wrapper.find('[data-testid="spotify-detail-heading"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="spotify-album-link"]').exists()).toBe(false);
+    });
+
+    it('shows the album of the lone playing track, without a heading', async () => {
+      const st = state();
+      st.player!.context = { uri: playUri, type: 'playlist' };
+      st.player!.track = { ...track(2), album: 'Lone Album', albumUri };
+      const { wrapper, rows } = await setup(
+        st,
+        album({
+          uri: playUri,
+          type: 'playlist',
+          tracks: null,
+          total: 0,
+          unavailable: 'restricted',
+        }),
+      );
+      expect(rows()).toHaveLength(1);
+      expect(cell(rows()[0]!).text()).toBe('Lone Album');
+      expect(inline(rows()[0]!).text()).toBe('· Lone Album');
+      expect(rows()[0]!.get('p').attributes('title')).toBe('Sine 2');
+      expect(wrapper.find('[data-testid="spotify-detail-heading"]').exists()).toBe(false);
+      await cell(rows()[0]!).get('[data-testid="spotify-album-link"]').trigger('click');
+      expect(useSpotifyBrowse().current.value).toMatchObject({ uri: albumUri });
+    });
   });
 });

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AudioLines, Disc3, ExternalLink, Heart, ListMusic, Play, User } from '@lucide/vue';
+import { AudioLines, Clock, Disc3, ExternalLink, Heart, ListMusic, Play, User } from '@lucide/vue';
 import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
 import { computed, nextTick, ref, watch } from 'vue';
 import { api } from '@/api/client';
@@ -18,6 +18,7 @@ import {
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useToastsStore } from '@/stores/toasts';
+import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 
 // The album, playlist, Liked Songs or artist the track plays from, or the one opened from a search
@@ -63,6 +64,13 @@ const labels: Record<string, string> = {
   artist: 'Artist',
 };
 const type = computed(() => data.value?.type ?? ctx.value?.type ?? '');
+/** Whether each row names its album: not on an album page, where every row is the same one. */
+const showAlbum = computed(() => ['playlist', 'collection', 'artist'].includes(type.value));
+/** The row grid of a list wide enough for the Album column; the heading row shares it. */
+const albumGrid = '@xl:grid @xl:grid-cols-[2rem_minmax(0,3fr)_minmax(0,2fr)_3.5rem]';
+/** Whether a row has an album to show: an episode's "album" is its show. */
+const hasAlbum = (t: { uri: string; album?: string }) =>
+  showAlbum.value && !!t.album && !t.uri.startsWith('spotify:episode:');
 const label = computed(() => labels[type.value] ?? 'Playing from');
 const name = computed(
   () =>
@@ -296,7 +304,7 @@ watch(
       </div>
     </header>
 
-    <div class="mt-8">
+    <div class="@container mt-8">
       <LoadingSpinner v-if="pending" />
       <template v-else>
         <p v-if="failure" class="mb-3 text-sm text-red-500" role="alert">{{ failure }}</p>
@@ -314,16 +322,32 @@ watch(
         >
           Spotify lists no tracks for this {{ type === 'album' ? 'album' : 'list' }}.
         </p>
+        <div
+          v-if="listed && showAlbum"
+          class="hidden gap-3 px-2 pb-1 text-xs text-zinc-500"
+          :class="albumGrid"
+          data-testid="spotify-detail-heading"
+        >
+          <span class="text-right">#</span>
+          <span>Title</span>
+          <span>Album</span>
+          <span class="flex justify-end">
+            <Clock class="h-3.5 w-3.5" aria-hidden="true" /><span class="sr-only">Duration</span>
+          </span>
+        </div>
         <ol ref="list" data-testid="spotify-detail-tracks">
           <template v-if="listed">
             <li
               v-for="(t, i) in tracks"
               :key="`${i}-${t.uri}`"
               class="flex items-center gap-3 rounded-lg px-2 py-1.5"
-              :class="{
-                'text-accent': i === marked,
-                'cursor-pointer hover:bg-zinc-500/10': rowsPlayable,
-              }"
+              :class="[
+                {
+                  'text-accent': i === marked,
+                  'cursor-pointer hover:bg-zinc-500/10': rowsPlayable,
+                },
+                showAlbum && albumGrid,
+              ]"
               :aria-current="i === marked ? 'true' : undefined"
               :role="rowsPlayable ? 'button' : undefined"
               :tabindex="rowsPlayable ? 0 : undefined"
@@ -341,12 +365,26 @@ watch(
                 <template v-else>{{ i + 1 }}</template>
               </span>
               <div class="min-w-0 flex-1">
-                <p class="truncate text-sm">{{ t.name }}</p>
+                <p class="truncate text-sm" :title="t.name">{{ t.name }}</p>
                 <p class="truncate text-xs text-zinc-500">
-                  <SpotifyArtists :names="t.artists" :uris="t.artistUris" />
+                  <SpotifyArtists :names="t.artists" :uris="t.artistUris" /><span
+                    v-if="hasAlbum(t)"
+                    class="@xl:hidden"
+                    data-testid="spotify-detail-row-album-inline"
+                  >
+                    <template v-if="t.artists.length"> · </template><SpotifyAlbumLink :track="t"
+                  /></span>
                 </p>
               </div>
-              <span class="text-sm text-zinc-500 tabular-nums">{{
+              <div
+                v-if="showAlbum"
+                class="hidden min-w-0 text-sm @xl:block"
+                :class="{ 'text-zinc-500': i !== marked }"
+                data-testid="spotify-detail-row-album"
+              >
+                <SpotifyAlbumLink v-if="hasAlbum(t)" :track="t" />
+              </div>
+              <span class="text-sm text-zinc-500 tabular-nums @xl:text-right">{{
                 formatDuration(t.durationMs)
               }}</span>
             </li>
@@ -354,6 +392,7 @@ watch(
           <li
             v-else-if="current && isPlaying"
             class="flex items-center gap-3 rounded-lg px-2 py-1.5 text-accent"
+            :class="{ [albumGrid]: showAlbum }"
             aria-current="true"
             data-testid="spotify-detail-row"
           >
@@ -361,12 +400,26 @@ watch(
               <AudioLines class="ml-auto h-4 w-4 text-accent" aria-hidden="true" />
             </span>
             <div class="min-w-0 flex-1">
-              <p class="truncate text-sm">{{ current.name }}</p>
+              <p class="truncate text-sm" :title="current.name">{{ current.name }}</p>
               <p class="truncate text-xs text-zinc-500">
-                <SpotifyArtists :names="current.artists" :uris="current.artistUris" />
+                <SpotifyArtists :names="current.artists" :uris="current.artistUris" /><span
+                  v-if="hasAlbum(current)"
+                  class="@xl:hidden"
+                  data-testid="spotify-detail-row-album-inline"
+                >
+                  <template v-if="current.artists.length"> · </template
+                  ><SpotifyAlbumLink :track="current"
+                /></span>
               </p>
             </div>
-            <span class="text-sm text-zinc-500 tabular-nums">{{
+            <div
+              v-if="showAlbum"
+              class="hidden min-w-0 text-sm @xl:block"
+              data-testid="spotify-detail-row-album"
+            >
+              <SpotifyAlbumLink v-if="hasAlbum(current)" :track="current" />
+            </div>
+            <span class="text-sm text-zinc-500 tabular-nums @xl:text-right">{{
               formatDuration(current.durationMs)
             }}</span>
           </li>
