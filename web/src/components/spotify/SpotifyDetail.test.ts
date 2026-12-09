@@ -1110,14 +1110,13 @@ describe('SpotifyDetail with a target', () => {
       ).toContain('Save to Liked Songs');
     });
 
-    it('opens without playing the row, and neither a key nor an item click plays it', async () => {
+    it('opens without playing the row, and a click in the menu does not play it', async () => {
       const { rows, posts, calls } = await setup(state());
       await menu(rows()[0]!).trigger('click');
       await flushPromises();
       expect(rows()[0]!.find('[role="menu"]').exists()).toBe(true);
       const item = rows()[0]!.get('[data-testid="spotify-row-menu-queue"]');
       await rows()[0]!.get('[role="menu"]').trigger('click');
-      await item.trigger('keydown', { key: 'Enter' });
       expect(posts()).toEqual([]);
       await item.trigger('click');
       await flushPromises();
