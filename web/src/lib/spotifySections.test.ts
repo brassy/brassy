@@ -14,6 +14,7 @@ describe('spotifySections', () => {
       liked: 'Liked Songs',
       albums: 'Albums',
       artists: 'Artists',
+      podcasts: 'Podcasts',
     });
     expect(spotifySectionRoute('liked')).toEqual({ name: 'spotify', params: { section: 'liked' } });
   });

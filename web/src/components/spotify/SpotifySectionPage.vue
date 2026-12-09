@@ -13,20 +13,21 @@ import {
   useSpotifyPlayable,
   useSpotifyPlaylists,
   useSpotifySavedAlbums,
+  useSpotifySavedShows,
   useSpotifyTopArtists,
 } from '@/composables/useSpotifyRows';
 import type { SpotifySection } from '@/lib/spotifySections';
 import { useSpotifyStore } from '@/stores/spotify';
 
 // A section of the Spotify page other than the home: all the account's playlists, its saved
-// albums, its top and followed artists, or Liked Songs. The grids read the home's queries, so a
+// albums, its top and followed artists, its saved shows, or Liked Songs. The grids read the home's queries, so a
 // page the home already fetched shows at once; the followed artists have a query of their own,
 // which only this page makes. A section is a destination, so an empty list says so rather than
 // leaving the page blank. Only the queries of the shown section are made.
 const props = defineProps<{ section: Exclude<SpotifySection, ''> }>();
 const spotify = useSpotifyStore();
 const playback = useSpotifyPlayback();
-const { openAlbum, openArtist, openContext } = useSpotifyBrowse();
+const { openAlbum, openArtist, openContext, openShow } = useSpotifyBrowse();
 const playable = useSpotifyPlayable();
 const more = useShowMore();
 
@@ -34,6 +35,7 @@ const playlists = props.section === 'playlists' ? useSpotifyPlaylists() : undefi
 const albums = props.section === 'albums' ? useSpotifySavedAlbums() : undefined;
 const artists = props.section === 'artists' ? useSpotifyTopArtists() : undefined;
 const following = props.section === 'artists' ? useSpotifyFollowedArtists() : undefined;
+const shows = props.section === 'podcasts' ? useSpotifySavedShows() : undefined;
 
 const madeForYou = computed(() => (playlists?.items.value ?? []).filter((p) => p.spotifyOwned));
 const yourPlaylists = computed(() => (playlists?.items.value ?? []).filter((p) => !p.spotifyOwned));
@@ -42,7 +44,8 @@ const pending = computed(
     !!(
       playlists?.query.isPending.value ||
       albums?.query.isPending.value ||
-      artists?.query.isPending.value
+      artists?.query.isPending.value ||
+      shows?.query.isPending.value
     ),
 );
 
@@ -128,6 +131,26 @@ function playContext(uri: string) {
         data-testid="spotify-section-card"
         @open="openAlbum(a)"
         @play="playContext(a.uri)"
+      />
+    </SpotifyHomeSection>
+    <SpotifyHomeSection
+      v-else-if="shows"
+      id="section-podcasts"
+      title="Podcasts"
+      :error="shows.error.value"
+      :empty="shows.items.value.length ? '' : 'You have no saved shows.'"
+      :has-more="shows.query.hasNextPage.value"
+      :loading-more="shows.query.isFetchingNextPage.value"
+      @more="more(shows.query)"
+    >
+      <SpotifyAlbumCard
+        v-for="(s, i) in shows.items.value"
+        :key="`${i}-${s.uri}`"
+        :album="s"
+        subtitle="Show"
+        :playable="false"
+        data-testid="spotify-section-card"
+        @open="openShow(s)"
       />
     </SpotifyHomeSection>
     <template v-else-if="artists && following">

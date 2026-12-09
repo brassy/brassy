@@ -167,6 +167,9 @@ export type SpotifyAlbumSummary = {
 /** An artist a Spotify search found. */
 export type SpotifyArtistSummary = { uri: string; name: string; coverUrl: string; url: string };
 
+/** A show (podcast) the account saved; Spotify gives no publisher since February 2026. */
+export type SpotifyShowSummary = { uri: string; name: string; coverUrl: string; url: string };
+
 /** A playlist in GET /desktop/spotify/playlists; spotifyOwned is true for one Spotify owns, such as a mix. */
 export type SpotifyPlaylistSummary = {
   uri: string;
@@ -239,11 +242,11 @@ export type SpotifySearchResult = {
 };
 
 /**
- * What the Spotify page opens: the tracks of an album, playlist or Liked Songs (collection), or an
- * artist's albums.
+ * What the Spotify page opens: the tracks of an album, playlist or Liked Songs (collection), the
+ * episodes of a show, or an artist's albums.
  */
 export type SpotifyBrowseTarget = {
-  type: 'album' | 'artist' | 'playlist' | 'collection';
+  type: 'album' | 'artist' | 'playlist' | 'collection' | 'show';
   uri: string;
   name: string;
   coverUrl: string;
@@ -262,14 +265,15 @@ export type SpotifyQueue = { tracks: SpotifyTrack[] };
 export type SpotifyLibraryContains = { saved: boolean[] };
 
 /**
- * GET /desktop/spotify/context: an album, playlist, artist or Liked Songs (type collection), with up
- * to 500 of its tracks in order. tracks is null when Spotify gives none: unavailable is reconnect
- * when the sign-in lacks a scope, restricted when Spotify refused the list or has none (an artist).
- * total is the count Spotify reports.
+ * GET /desktop/spotify/context: an album, playlist, artist, show (its episodes) or Liked Songs
+ * (type collection), with up to 500 of its tracks in order (a show's episodes, newest first).
+ * tracks is null when Spotify gives none: unavailable is reconnect when the sign-in lacks a scope,
+ * restricted when Spotify refused the list or has none (an artist). total is the count Spotify
+ * reports.
  */
 export type SpotifyContext = {
   uri: string;
-  type: 'album' | 'playlist' | 'artist' | 'collection';
+  type: 'album' | 'playlist' | 'artist' | 'collection' | 'show';
   name: string;
   owner: string;
   /** A playlist's owner's id; empty for the other types. */

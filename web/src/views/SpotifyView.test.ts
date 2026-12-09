@@ -805,6 +805,7 @@ describe('SpotifyView sections', () => {
     ['/spotify/liked', 'spotify-section-liked'],
     ['/spotify/albums', 'spotify-section-albums'],
     ['/spotify/artists', 'spotify-section-artists'],
+    ['/spotify/podcasts', 'spotify-section-podcasts'],
     ['/spotify', 'spotify-home'],
     ['/spotify/unknown', 'spotify-home'],
   ])('renders the page of %s', async (at, testid) => {
@@ -813,7 +814,7 @@ describe('SpotifyView sections', () => {
     const pages = wrapper
       .findAll('[data-testid]')
       .filter((w) =>
-        /^spotify-(home|section-(playlists|liked|albums|artists))$/.test(
+        /^spotify-(home|section-(playlists|liked|albums|artists|podcasts))$/.test(
           w.attributes('data-testid')!,
         ),
       );
@@ -830,6 +831,99 @@ describe('SpotifyView sections', () => {
     expect(empty.wrapper.get('[data-testid="spotify-section-empty"]').text()).toBe(
       'You have no saved albums.',
     );
+  });
+
+  describe('Podcasts', () => {
+    const show = (n: number) => ({
+      uri: `spotify:show:${String(n).padStart(22, '0')}`,
+      name: `Show ${n}`,
+      coverUrl: '',
+      url: '',
+    });
+
+    it('lists the saved shows and pages by offset', async () => {
+      bodies['/desktop/spotify/saved-shows'] = {
+        items: [show(1), show(2)],
+        total: 3,
+        hasMore: true,
+        next: 2,
+      };
+      bodies['/desktop/spotify/saved-shows?offset=2'] = page([show(3)]);
+      const { wrapper, fetchMock } = await routed('/spotify/podcasts');
+      const section = wrapper.get('[data-testid="spotify-section-podcasts"]');
+      expect(section.text()).toContain('Show 1');
+      expect(section.text()).toContain('Show 2');
+      expect(section.text()).not.toContain('Show 3');
+      await section.get('[data-testid="spotify-home-more"]').trigger('click');
+      await flushPromises();
+      expect(fetchMock.mock.calls.map(([u]) => u)).toContain(
+        '/desktop/spotify/saved-shows?offset=2',
+      );
+      expect(section.text()).toContain('Show 3');
+      expect(section.find('[data-testid="spotify-home-more"]').exists()).toBe(false);
+    });
+
+    it('opens a show from its card', async () => {
+      bodies['/desktop/spotify/saved-shows'] = page([show(1)]);
+      contextBody = {
+        uri: show(1).uri,
+        type: 'show',
+        name: 'Show 1',
+        owner: '',
+        coverUrl: '',
+        url: '',
+        total: 0,
+        tracks: [],
+        unavailable: '',
+      };
+      const { wrapper } = await routed('/spotify/podcasts');
+      await wrapper.get('[data-testid="spotify-section-card"] button').trigger('click');
+      await flushPromises();
+      expect(useSpotifyBrowse().current.value).toMatchObject({ type: 'show', uri: show(1).uri });
+      expect(wrapper.get('[data-testid="spotify-detail"] h2').text()).toBe('Show 1');
+    });
+
+    it('fetches the list again when Back returns from a show that was saved', async () => {
+      bodies['/desktop/spotify/saved-shows'] = page([show(1)]);
+      bodies['/desktop/spotify/library'] = {};
+      bodies[`/desktop/spotify/library/contains?uris=${encodeURIComponent(show(2).uri)}`] = {
+        saved: [false],
+      };
+      contextBody = {
+        uri: show(2).uri,
+        type: 'show',
+        name: 'Show 2',
+        owner: '',
+        coverUrl: '',
+        url: '',
+        total: 0,
+        tracks: [],
+        unavailable: '',
+      };
+      const { wrapper, fetchMock } = await routed('/spotify/podcasts');
+      const asked = () =>
+        fetchMock.mock.calls.filter(([u]) => u === '/desktop/spotify/saved-shows').length;
+      expect(asked()).toBe(1);
+      // An opened show replaces the section, which unmounts its list.
+      useSpotifyBrowse().openShow(show(2));
+      await flushPromises();
+      expect(wrapper.find('[data-testid="spotify-section-podcasts"]').exists()).toBe(false);
+      bodies['/desktop/spotify/saved-shows'] = page([show(1), show(2)]);
+      await wrapper.get('[data-testid="spotify-detail-keep"]').trigger('click');
+      await flushPromises();
+      await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
+      await flushPromises();
+      expect(asked()).toBe(2);
+      expect(wrapper.get('[data-testid="spotify-section-podcasts"]').text()).toContain('Show 2');
+    });
+
+    it('says so when there are no saved shows', async () => {
+      bodies['/desktop/spotify/saved-shows'] = page([]);
+      const empty = await routed('/spotify/podcasts');
+      expect(empty.wrapper.get('[data-testid="spotify-section-empty"]').text()).toBe(
+        'You have no saved shows.',
+      );
+    });
   });
 
   describe('Following', () => {
@@ -917,6 +1011,7 @@ describe('SpotifyView sections', () => {
       'Liked Songs',
       'Albums',
       'Artists',
+      'Podcasts',
     ]);
     expect(links.map((a) => a.attributes('href'))).toEqual([
       '/spotify',
@@ -924,6 +1019,7 @@ describe('SpotifyView sections', () => {
       '/spotify/liked',
       '/spotify/albums',
       '/spotify/artists',
+      '/spotify/podcasts',
     ]);
     const current = links.filter((a) => a.attributes('aria-current') === 'page');
     expect(current.map((a) => a.text())).toEqual(['Albums']);

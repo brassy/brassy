@@ -40,6 +40,7 @@ import type {
   SpotifySearchType,
   SpotifySettings,
   SpotifySettingsUpdate,
+  SpotifyShowSummary,
   SpotifyState,
   SpotifyTopArtists,
   Stats,
@@ -340,6 +341,12 @@ export const api = {
     desktopRequest<SpotifyFollowedArtists>(
       'GET',
       '/followed-artists' + (after ? `?after=${enc(after)}` : ''),
+    ),
+  /** The shows the account saved, 20 from offset. */
+  spotifySavedShows: (offset?: number) =>
+    desktopRequest<SpotifyPage<SpotifyShowSummary>>(
+      'GET',
+      '/saved-shows' + (offset ? `?offset=${offset}` : ''),
     ),
   spotifyTransfer: (deviceId: string, play: boolean) =>
     desktopRequest<void>('POST', '/transfer', { deviceId, play }),

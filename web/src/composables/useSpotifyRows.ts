@@ -5,7 +5,8 @@ import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 
 // The account's playlists, saved albums and top artists, which the Spotify home's rows and the
-// sections of the page both list, and the artists it follows, which only the Artists section lists:
+// sections of the page both list, and the artists it follows and the shows it saved, which only
+// the Artists and Podcasts sections list:
 // one query key each, so they share one cache and one invalidation. A refetch that fails keeps the
 // cards a list already has; only an empty list shows the error.
 const staleTime = 5 * 60_000;
@@ -44,6 +45,23 @@ export function useSpotifySavedAlbums() {
   const items = computed(() => (query.data.value?.pages ?? []).flatMap((p) => p.items));
   const error = computed(() =>
     items.value.length ? '' : message(query.error.value, "Spotify didn't send your saved albums."),
+  );
+  return { query, items, error };
+}
+
+/** The shows the account saved, which only the Podcasts section lists. */
+export function useSpotifySavedShows() {
+  const query = useInfiniteQuery({
+    queryKey: ['spotify-saved-shows'],
+    queryFn: ({ pageParam }) => api.spotifySavedShows(pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.hasMore ? last.next : undefined),
+    enabled: useConnected(),
+    staleTime,
+  });
+  const items = computed(() => (query.data.value?.pages ?? []).flatMap((p) => p.items));
+  const error = computed(() =>
+    items.value.length ? '' : message(query.error.value, "Spotify didn't send your saved shows."),
   );
   return { query, items, error };
 }

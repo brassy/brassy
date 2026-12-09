@@ -116,6 +116,7 @@ describe('Spotify entry', () => {
       ['Liked Songs', '/spotify/liked'],
       ['Albums', '/spotify/albums'],
       ['Artists', '/spotify/artists'],
+      ['Podcasts', '/spotify/podcasts'],
     ]);
     await app.router.push('/albums');
     await flushPromises();

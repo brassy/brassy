@@ -4,6 +4,7 @@ import type {
   SpotifyAlbumSummary,
   SpotifyArtistSummary,
   SpotifyBrowseTarget,
+  SpotifyShowSummary,
   SpotifyTrack,
 } from '@/api/types';
 import { useSpotifySearch } from '@/composables/useSpotifySearch';
@@ -66,6 +67,9 @@ export function useSpotifyBrowse() {
     /** Opens a playlist or Liked Songs, whose tracks come from the same route as an album's. */
     openContext: (uri: string, type: 'playlist' | 'collection', name: string, coverUrl: string) =>
       open({ type, uri, name, coverUrl }),
+    /** Opens a saved show, whose episodes come from the same route as an album's tracks. */
+    openShow: (s: SpotifyShowSummary) =>
+      open({ type: 'show', uri: s.uri, name: s.name, coverUrl: s.coverUrl }),
     openArtist: (a: SpotifyArtistSummary) =>
       open({ type: 'artist', uri: a.uri, name: a.name, coverUrl: a.coverUrl }),
     /** Opens the album a track is on; false when Spotify gave the track no album. */

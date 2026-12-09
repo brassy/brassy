@@ -1,4 +1,4 @@
-import { Disc3, Heart, House, Library, Users } from '@lucide/vue';
+import { Disc3, Heart, House, Library, Podcast, Users } from '@lucide/vue';
 import type { RouteLocationRaw } from 'vue-router';
 
 /**
@@ -11,6 +11,7 @@ export const spotifySections = [
   { section: 'liked', label: 'Liked Songs', icon: Heart },
   { section: 'albums', label: 'Albums', icon: Disc3 },
   { section: 'artists', label: 'Artists', icon: Users },
+  { section: 'podcasts', label: 'Podcasts', icon: Podcast },
 ] as const;
 
 export type SpotifySection = (typeof spotifySections)[number]['section'];

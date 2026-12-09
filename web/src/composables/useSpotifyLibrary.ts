@@ -32,6 +32,7 @@ export function useLibraryState(uri: Ref<string>) {
 
 const kept = {
   album: { on: 'Album saved', off: 'Album removed from library' },
+  show: { on: 'Show saved', off: 'Show removed from library' },
   artist: { on: 'Following', off: 'Unfollowed' },
   playlist: { on: 'Following', off: 'Unfollowed' },
 } as const;
@@ -247,7 +248,7 @@ export function useSpotifyLibrary() {
         () => void queryClient.invalidateQueries({ queryKey: ['spotify-queue'] }),
       ),
     /**
-     * Saves or removes an album, follows or unfollows an artist or playlist, shown at once and put
+     * Saves or removes an album or show, follows or unfollows an artist or playlist, shown at once and put
      * back, with the error toasted, when Spotify refuses.
      */
     setItemSaved: async (uri: string, kind: keyof typeof kept, saved: boolean) => {
@@ -259,6 +260,7 @@ export function useSpotifyLibrary() {
         () => {
           const keys = {
             album: ['spotify-saved-albums'],
+            show: ['spotify-saved-shows'],
             artist: ['spotify-followed-artists'],
             playlist: ['spotify-playlists'],
           };

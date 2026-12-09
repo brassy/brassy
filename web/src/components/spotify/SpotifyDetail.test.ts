@@ -1357,6 +1357,104 @@ describe('SpotifyDetail with a target', () => {
     });
   });
 
+  describe('a show', () => {
+    const showUri = 'spotify:show:0000000000000000000005';
+    const episode = (n: number): SpotifyTrack => ({
+      uri: `spotify:episode:00000000000000000000${String(n).padStart(2, '0')}`,
+      name: `Episode ${n}`,
+      artists: ['Test Show'],
+      album: 'Test Show',
+      coverUrl: '',
+      durationMs: 1_800_000,
+      url: '',
+    });
+    const showContext = (patch: Partial<Context> = {}) =>
+      album({
+        uri: showUri,
+        type: 'show',
+        name: 'Test Show',
+        owner: '',
+        total: 2,
+        tracks: [episode(2), episode(1)],
+        ...patch,
+      });
+    const open = () => target({ type: 'show', uri: showUri, name: 'Test Show' });
+    const keepButton = (w: VueWrapper) => w.find('[data-testid="spotify-detail-keep"]');
+
+    it('lists the episodes under a Show header with their count and no owner', async () => {
+      const { wrapper, rows } = await setup(idle(), showContext(), { target: open() });
+      expect(wrapper.get('header p').text()).toBe('Show');
+      expect(wrapper.get('h2').text()).toBe('Test Show');
+      expect(wrapper.get('header').text()).toContain('2 episodes');
+      expect(wrapper.get('header').text()).not.toContain('tracks');
+      expect(rows().map((r) => r.find('button').text())).toEqual(['Episode 2', 'Episode 1']);
+      expect(rows()[0]!.text()).not.toContain('Test Show');
+    });
+
+    it('plays a clicked episode alone, not in the show', async () => {
+      const { rows, posts } = await setup(idle(), showContext(), { target: open() });
+      await rows()[1]!.trigger('click');
+      await flushPromises();
+      expect(posts()).toEqual([
+        ['/desktop/spotify/player/play', { trackUri: episode(1).uri, deviceId: 'dev-mac' }],
+      ]);
+    });
+
+    it('plays the first episode from Play', async () => {
+      const { wrapper, posts } = await setup(idle(), showContext(), { target: open() });
+      await play(wrapper).trigger('click');
+      await flushPromises();
+      expect(posts()).toEqual([
+        ['/desktop/spotify/player/play', { trackUri: episode(2).uri, deviceId: 'dev-mac' }],
+      ]);
+    });
+
+    it('offers no Play for a show with no episodes', async () => {
+      const { wrapper } = await setup(idle(), showContext({ total: 0, tracks: [] }), {
+        target: open(),
+      });
+      expect(play(wrapper).exists()).toBe(false);
+      expect(wrapper.text()).toContain('Spotify lists no episodes for this show.');
+    });
+
+    it('saves a show from a heart, refetching the saved shows, and removes it again', async () => {
+      const { wrapper, calls, queryClient } = await setup(idle(), showContext(), {
+        target: open(),
+      });
+      queryClient.setQueryData(['spotify-saved-shows'], {});
+      const btn = keepButton(wrapper);
+      expect(btn.attributes('aria-label')).toBe('Save show');
+      await btn.trigger('click');
+      await flushPromises();
+      expect(calls('PUT')).toEqual([['/desktop/spotify/library', { uris: [showUri] }]]);
+      expect(btn.attributes('aria-label')).toBe('Remove show from library');
+      expect(queryClient.getQueryState(['spotify-saved-shows'])?.isInvalidated).toBe(true);
+      expect(useToastsStore().toasts.map((t) => t.message)).toEqual(['Show saved']);
+      await btn.trigger('click');
+      await flushPromises();
+      expect(calls('DELETE')).toEqual([['/desktop/spotify/library', { uris: [showUri] }]]);
+      expect(useToastsStore().toasts.map((t) => t.message)).toContain('Show removed from library');
+    });
+
+    it('puts the heart back when Spotify refuses', async () => {
+      const { wrapper, fetchMock, queryClient } = await setup(idle(), showContext(), {
+        target: open(),
+      });
+      queryClient.setQueryData(['spotify-saved-shows'], {});
+      const real = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method && init.method !== 'GET'
+          ? Promise.resolve(new Response('Reconnect Spotify to allow this', { status: 409 }))
+          : real(url, init),
+      );
+      const btn = keepButton(wrapper);
+      await btn.trigger('click');
+      await flushPromises();
+      expect(btn.attributes('aria-pressed')).toBe('false');
+      expect(queryClient.getQueryState(['spotify-saved-shows'])?.isInvalidated).toBe(false);
+    });
+  });
+
   describe('playlist menu', () => {
     const own = (patch: Partial<Context> = {}) =>
       album({
