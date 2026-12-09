@@ -83,6 +83,37 @@ export function useSpotifyLibrary() {
   };
 
   return {
+    /** Changes the name, description or visibility of the owned playlist uri; false, toasted, on failure. */
+    updatePlaylist: (
+      uri: string,
+      changes: { name?: string; description?: string; public?: boolean },
+    ) => {
+      const canonical = libraryUri(uri);
+      return run(
+        () => api.spotifyUpdatePlaylist(canonical.split(':')[2] ?? '', changes),
+        'Playlist updated',
+        () => refreshPlaylist(canonical),
+      );
+    },
+    /** Removes the owned playlist uri from the account's library, which is how Spotify deletes it. */
+    deletePlaylist: (uri: string) => {
+      const canonical = libraryUri(uri);
+      return run(
+        () => api.spotifyLibraryRemove([canonical]),
+        'Playlist deleted',
+        () => {
+          void queryClient.invalidateQueries({ queryKey: ['spotify-playlists'] });
+          void queryClient.invalidateQueries({ queryKey: ['spotify-recent'] });
+          void queryClient.invalidateQueries({ queryKey: ['spotify-library', canonical] });
+          // Dropped, not refetched: the playlist is gone, and a cached copy would reopen it.
+          queryClient.removeQueries({
+            predicate: (q) =>
+              q.queryKey[0] === 'spotify-context' &&
+              libraryUri(String(q.queryKey[1])) === canonical,
+          });
+        },
+      );
+    },
     /** Adds the track or episode uri to the end of the playlist. */
     addToPlaylist,
     /**

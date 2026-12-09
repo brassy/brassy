@@ -303,6 +303,11 @@ export const api = {
   /** Adds 1 to 100 track or episode URIs to the end of the playlist id (its base62 id). */
   spotifyAddToPlaylist: (id: string, uris: string[]) =>
     desktopRequest<void>('POST', `/playlists/${enc(id)}/items`, { uris }),
+  /** Changes a playlist the account owns; send at least one field, name 1 to 100 chars. */
+  spotifyUpdatePlaylist: (
+    id: string,
+    changes: { name?: string; description?: string; public?: boolean },
+  ) => desktopRequest<void>('PUT', `/playlists/${enc(id)}`, changes),
   /** The albums the account saved, 20 from offset (default 0). */
   spotifySavedAlbums: (offset?: number) =>
     desktopRequest<SpotifyPage<SpotifyAlbumSummary>>(

@@ -12,6 +12,7 @@ import type {
   SpotifyTrack,
 } from '@/api/types';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 import SpotifyDetail from './SpotifyDetail.vue';
@@ -1338,6 +1339,117 @@ describe('SpotifyDetail with a target', () => {
         { message: 'Reconnect Spotify to allow this', kind: 'error' },
       ]);
       expect(queryClient.getQueryState(['spotify-saved-albums'])?.isInvalidated).toBe(false);
+    });
+  });
+
+  describe('playlist menu', () => {
+    const own = (patch: Partial<Context> = {}) =>
+      album({
+        uri: playUri,
+        type: 'playlist',
+        name: 'Test Playlist',
+        ownerId: 'listener',
+        description: 'About',
+        public: true,
+        ...patch,
+      });
+    const menu = (w: VueWrapper) => w.find('[data-testid="spotify-playlist-menu"]');
+    const inBody = (testid: string) =>
+      document.body.querySelector<HTMLElement>(`[data-testid="${testid}"]`);
+    const open = () => target({ type: 'playlist', uri: playUri, name: 'Test Playlist' });
+
+    afterEach(() => {
+      document.body.innerHTML = '';
+    });
+
+    it('is on a playlist the account owns only', async () => {
+      const mine = await setup(idle(), own(), { target: open() });
+      expect(menu(mine.wrapper).exists()).toBe(true);
+      const theirs = await setup(idle(), own({ ownerId: 'someone' }), { target: open() });
+      expect(menu(theirs.wrapper).exists()).toBe(false);
+      const liked = await setup(idle(), album({ type: 'collection', name: 'Liked Songs' }), {
+        target: target({ type: 'collection', uri: 'spotify:user:test:collection' }),
+      });
+      expect(menu(liked.wrapper).exists()).toBe(false);
+      const anAlbum = await setup(idle(), album(), { target: target() });
+      expect(menu(anAlbum.wrapper).exists()).toBe(false);
+    });
+
+    it('edits the details from the menu, prefilled from the context', async () => {
+      const { wrapper, calls } = await setup(idle(), own(), { target: open() });
+      await menu(wrapper).trigger('click');
+      await wrapper.get('[data-testid="spotify-playlist-edit"]').trigger('click');
+      await flushPromises();
+      expect(inBody('spotify-playlist-name')).toMatchObject({ value: 'Test Playlist' });
+      expect(inBody('spotify-playlist-description')).toMatchObject({ value: 'About' });
+      expect(inBody('spotify-playlist-public')).toMatchObject({ checked: true });
+      const name = inBody('spotify-playlist-name') as HTMLInputElement;
+      name.value = 'Renamed';
+      name.dispatchEvent(new Event('input'));
+      await flushPromises();
+      inBody('spotify-playlist-save')!.click();
+      await flushPromises();
+      expect(calls('PUT')).toEqual([
+        ['/desktop/spotify/playlists/0000000000000000000009', { name: 'Renamed' }],
+      ]);
+      expect(inBody('spotify-playlist-name')).toBeNull();
+    });
+
+    it('asks before deleting, then removes it from the library and goes back', async () => {
+      useSpotifyBrowse().open(open()); // also shows the search's page, as opening from the home does
+      const { wrapper, calls } = await setup(idle(), own(), { target: open() });
+      await menu(wrapper).trigger('click');
+      await wrapper.get('[data-testid="spotify-playlist-delete"]').trigger('click');
+      await flushPromises();
+      expect(document.body.textContent).toContain('Remove “Test Playlist” from your library?');
+      expect(calls('DELETE')).toEqual([]);
+      inBody('spotify-playlist-delete-confirm')!.click();
+      await flushPromises();
+      expect(calls('DELETE')).toEqual([['/desktop/spotify/library', { uris: [playUri] }]]);
+      expect(useToastsStore().toasts.map((t) => t.message)).toEqual(['Playlist deleted']);
+      expect(useSpotifyBrowse().current.value).toBeUndefined();
+      expect(useSpotifySearch().open.value).toBe(false);
+    });
+
+    it('drops the deleted playlist from the cache, and the recent row', async () => {
+      const { wrapper, queryClient } = await setup(idle(), own(), { target: open() });
+      queryClient.setQueryData(['spotify-recent'], {});
+      const legacy = ['spotify-context', 'spotify:user:someone:playlist:0000000000000000000009'];
+      queryClient.setQueryData(legacy, {});
+      queryClient.setQueryData(['spotify-context', 'spotify:playlist:0000000000000000000008'], {});
+      await menu(wrapper).trigger('click');
+      await wrapper.get('[data-testid="spotify-playlist-delete"]').trigger('click');
+      await flushPromises();
+      inBody('spotify-playlist-delete-confirm')!.click();
+      await flushPromises();
+      expect(queryClient.getQueryData(['spotify-context', playUri])).toBeUndefined();
+      expect(queryClient.getQueryState(['spotify-context', playUri])).toBeUndefined();
+      expect(queryClient.getQueryState(legacy)).toBeUndefined();
+      expect(queryClient.getQueryState(['spotify-recent'])?.isInvalidated).toBe(true);
+      expect(
+        queryClient.getQueryState(['spotify-context', 'spotify:playlist:0000000000000000000008']),
+      ).toBeDefined();
+    });
+
+    it('keeps the confirmation open, and stays on the page, when the delete fails', async () => {
+      useSpotifyBrowse().open(open());
+      const { wrapper, fetchMock } = await setup(idle(), own(), { target: open() });
+      const real = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method === 'DELETE'
+          ? Promise.resolve(new Response('Spotify is down', { status: 502 }))
+          : real(url, init),
+      );
+      await menu(wrapper).trigger('click');
+      await wrapper.get('[data-testid="spotify-playlist-delete"]').trigger('click');
+      await flushPromises();
+      inBody('spotify-playlist-delete-confirm')!.click();
+      await flushPromises();
+      expect(inBody('spotify-playlist-delete-confirm')).not.toBeNull();
+      expect(useSpotifyBrowse().current.value).toBeDefined();
+      expect(useToastsStore().toasts).toMatchObject([
+        { message: 'Spotify is down', kind: 'error' },
+      ]);
     });
   });
 });

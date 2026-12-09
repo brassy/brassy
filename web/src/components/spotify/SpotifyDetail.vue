@@ -18,9 +18,11 @@ import {
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { libraryUri, useLibraryState, useSpotifyLibrary } from '@/composables/useSpotifyLibrary';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { useToastsStore } from '@/stores/toasts';
 import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
+import SpotifyPlaylistMenu from '@/components/spotify/SpotifyPlaylistMenu.vue';
 import SpotifyRowMenu from '@/components/spotify/SpotifyRowMenu.vue';
 
 // The album, playlist, Liked Songs or artist the track plays from, or the one opened from a search
@@ -30,7 +32,9 @@ const props = defineProps<{ target?: SpotifyBrowseTarget }>();
 const spotify = useSpotifyStore();
 const toasts = useToastsStore();
 const playback = useSpotifyPlayback();
-const { openAlbum } = useSpotifyBrowse();
+const browse = useSpotifyBrowse();
+const search = useSpotifySearch();
+const { openAlbum } = browse;
 const np = computed(() => spotify.nowPlaying);
 const ctx = computed<(SpotifyPlayingContext & { url?: string }) | null>(
   () => props.target ?? np.value?.context ?? null,
@@ -183,6 +187,22 @@ const keep = computed(() => {
   if (!spotify.account?.id) return null;
   return data.value.ownerId === spotify.account.id ? null : 'playlist';
 });
+/** Whether the shown playlist is the account's own, so that its details can be edited. */
+const owned = computed(
+  () =>
+    connected.value &&
+    type.value === 'playlist' &&
+    !!data.value &&
+    !!spotify.account?.id &&
+    data.value.ownerId === spotify.account.id,
+);
+/** A deleted playlist is gone: back to the page that opened it, or to the home. */
+function deleted() {
+  if (!props.target) return browse.reset();
+  browse.back();
+  // As the Back button does: with nothing left to show, the page shows what plays again.
+  if (!search.term.value && !browse.current.value) search.close();
+}
 const keepUri = computed(() => (keep.value ? libraryUri(ctx.value!.uri) : ''));
 const kept = useLibraryState(keepUri);
 // A failed first read leaves the button disabled, so it says why; a failed refresh of a known
@@ -308,7 +328,7 @@ watch(
           ><template v-if="np && !np.playing"> · Paused</template>
         </p>
         <div
-          v-if="url || keep || canResume || (canPlay && ctx && !isPlaying)"
+          v-if="url || keep || owned || canResume || (canPlay && ctx && !isPlaying)"
           class="mt-2 flex min-h-[34px] flex-wrap items-center gap-3"
         >
           <a
@@ -366,6 +386,14 @@ watch(
           >
             {{ kept.data.value ? 'Following' : 'Follow' }}
           </button>
+          <SpotifyPlaylistMenu
+            v-if="owned && data && ctx"
+            :uri="ctx.uri"
+            :name="name"
+            :description="data.description ?? ''"
+            :is-public="!!data.public"
+            @deleted="deleted"
+          />
         </div>
       </div>
     </header>

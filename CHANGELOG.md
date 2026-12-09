@@ -11,6 +11,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Added
 
+- On the Spotify page, you can rename a playlist you own, change its description and visibility,
+  and delete it.
 - On the Spotify page, a track can be added to one of your playlists, or to a new one.
 - On the Spotify page, an album's header saves it to your library, and an artist's or playlist's
   header follows it.

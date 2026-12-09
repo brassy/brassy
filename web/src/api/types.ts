@@ -265,6 +265,14 @@ export type SpotifyContext = {
   total: number;
   tracks: SpotifyTrack[] | null;
   unavailable: '' | 'reconnect' | 'restricted';
+  /** A playlist's version of its items, which an edit sends back. */
+  snapshotId?: string;
+  /** A playlist's description and visibility, which the edit form starts from. */
+  description?: string;
+  public?: boolean;
+  collaborative?: boolean;
+  /** Every item of a playlist is listed, none cut off or skipped. */
+  complete?: boolean;
 };
 
 export type SpotifyPlayer = {
