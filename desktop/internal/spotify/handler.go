@@ -849,7 +849,7 @@ func (s *Service) serveTopArtists(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	reconnect := !hasScopes(s.settings.Account.Scopes)
+	reconnect := !hasAllOf(s.settings.Account.Scopes, "user-top-read")
 	s.mu.Unlock()
 	if reconnect {
 		writeJSON(w, http.StatusOK, topArtistsView{Unavailable: UnavailableReconnect, Page: &Page[ArtistSummary]{Items: []ArtistSummary{}}})
@@ -959,7 +959,7 @@ func (s *Service) serveRecent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	reconnect := !hasScopes(s.settings.Account.Scopes)
+	reconnect := !hasAllOf(s.settings.Account.Scopes, "user-read-recently-played")
 	s.mu.Unlock()
 	if reconnect {
 		writeJSON(w, http.StatusOK, recentView{Unavailable: UnavailableReconnect, Entries: []recentEntry{}})

@@ -1158,6 +1158,30 @@ func TestTopArtistsAsksToReconnectWithoutTheScope(t *testing.T) {
 	}
 }
 
+// A scope added for another feature, such as the cover upload, must not hide the rows whose own
+// scope the sign-in has.
+func TestRecentAndTopArtistsNeedOnlyTheirScope(t *testing.T) {
+	for _, tc := range []struct{ route, body string }{
+		{"/desktop/spotify/recent", recentJSON(playedJSON(1, albumURI(1)))},
+		{"/desktop/spotify/top-artists", `{"items": []}`},
+	} {
+		api := newFakeSpotify(t, answer(http.StatusOK, tc.body))
+		f := newFakeAccounts(t)
+		granted := strings.Join(slices.DeleteFunc(slices.Clone(scopes), func(s string) bool { return s == "ugc-image-upload" }), " ")
+		s, _, _ := newAccountService(t, f, AccountSettings{ClientID: testClientID, Token: validToken(), Scopes: granted})
+		s.mu.Lock()
+		s.apiBase = api.srv.URL + "/v1"
+		s.mu.Unlock()
+		r := call(t, s, http.MethodGet, tc.route, "")
+		if r.status != http.StatusOK || strings.Contains(r.body, `"unavailable":"reconnect"`) {
+			t.Errorf("%s without an unrelated scope: status %d, %q", tc.route, r.status, r.body)
+		}
+		if len(api.seen()) == 0 {
+			t.Errorf("%s: no request to Spotify, want the rows fetched", tc.route)
+		}
+	}
+}
+
 func TestFollowedArtistsRoute(t *testing.T) {
 	const route = "/desktop/spotify/followed-artists"
 	api := newFakeSpotify(t, answer(http.StatusOK, `{"artists": {"total": 30, "items": [
