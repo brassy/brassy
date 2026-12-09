@@ -108,14 +108,16 @@ func (s *Service) runWrite(w http.ResponseWriter, r *http.Request, need []string
 		tooMany(w, d)
 		return false
 	}
-	api, _, err := s.webAPI()
+	// The grant is read under the lock that hands out the token source, so both are of one
+	// sign-in even when a reconnect lands meanwhile.
+	s.mu.Lock()
+	api, _, err := s.webAPILocked()
+	granted := hasAllOf(s.settings.Account.Scopes, need...)
+	s.mu.Unlock()
 	if err != nil {
 		s.webAPIError(w, r, err, failed)
 		return false
 	}
-	s.mu.Lock()
-	granted := hasAllOf(s.settings.Account.Scopes, need...)
-	s.mu.Unlock()
 	if !granted {
 		http.Error(w, reconnectMessage, http.StatusConflict)
 		return false

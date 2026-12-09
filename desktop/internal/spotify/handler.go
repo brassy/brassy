@@ -319,6 +319,10 @@ func (s *Service) remote() (remote, uint64, error) {
 func (s *Service) webAPI() (*webAPI, uint64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.webAPILocked()
+}
+
+func (s *Service) webAPILocked() (*webAPI, uint64, error) {
 	ts, err := s.tokenSourceLocked()
 	if err != nil {
 		return nil, s.accountGen, err
