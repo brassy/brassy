@@ -28,6 +28,7 @@ import type {
   SpotifyContext,
   SoloistCommand,
   SpotifyPage,
+  SpotifyPlaylistRef,
   SpotifyPlaylistSummary,
   SpotifyRecent,
   SpotifyTrack,
@@ -296,6 +297,12 @@ export const api = {
       'GET',
       '/playlists' + (offset ? `?offset=${offset}` : ''),
     ),
+  /** Makes an empty playlist of the account, private unless isPublic; name is 1 to 100 chars. */
+  spotifyCreatePlaylist: (name: string, isPublic = false) =>
+    desktopRequest<SpotifyPlaylistRef>('POST', '/playlists', { name, public: isPublic }),
+  /** Adds 1 to 100 track or episode URIs to the end of the playlist id (its base62 id). */
+  spotifyAddToPlaylist: (id: string, uris: string[]) =>
+    desktopRequest<void>('POST', `/playlists/${enc(id)}/items`, { uris }),
   /** The albums the account saved, 20 from offset (default 0). */
   spotifySavedAlbums: (offset?: number) =>
     desktopRequest<SpotifyPage<SpotifyAlbumSummary>>(

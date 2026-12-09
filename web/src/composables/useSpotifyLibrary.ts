@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, type Ref } from 'vue';
 import { api } from '@/api/client';
+import type { SpotifyPlaylistRef } from '@/api/types';
 import { contextType, contextUri, useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 
@@ -36,9 +37,9 @@ const kept = {
 } as const;
 
 /**
- * Changes what the connected Spotify account keeps: its queue and its Liked Songs. Each change
- * toasts its outcome, and on success refreshes the views that show it; a failure toasts the
- * error text and changes nothing.
+ * Changes what the connected Spotify account keeps: its queue, its Liked Songs and its
+ * playlists. Each change toasts its outcome, and on success refreshes the views that show it; a
+ * failure toasts the error text and changes nothing.
  */
 export function useSpotifyLibrary() {
   const queryClient = useQueryClient();
@@ -64,7 +65,54 @@ export function useSpotifyLibrary() {
         q.queryKey[0] === 'spotify-context' && contextType(String(q.queryKey[1])) === 'collection',
     });
 
+  /** Refreshes the list of playlists (its track counts) and the opened playlist uri. */
+  const refreshPlaylist = (uri: string) => {
+    void queryClient.invalidateQueries({ queryKey: ['spotify-playlists'] });
+    void queryClient.invalidateQueries({
+      predicate: (q) =>
+        q.queryKey[0] === 'spotify-context' && libraryUri(String(q.queryKey[1])) === uri,
+    });
+  };
+  const addToPlaylist = (playlist: SpotifyPlaylistRef, uri: string) => {
+    const canonical = libraryUri(playlist.uri);
+    return run(
+      () => api.spotifyAddToPlaylist(canonical.split(':')[2] ?? '', [uri]),
+      `Added to ${playlist.name}`,
+      () => refreshPlaylist(canonical),
+    );
+  };
+
   return {
+    /** Adds the track or episode uri to the end of the playlist. */
+    addToPlaylist,
+    /**
+     * Makes a private playlist named name and adds the track or episode uri to it. made is the
+     * playlist when it was made, also when the add then failed (the toast says so).
+     */
+    createPlaylistWith: async (
+      name: string,
+      uri: string,
+    ): Promise<{ added: boolean; made?: SpotifyPlaylistRef }> => {
+      let made: SpotifyPlaylistRef;
+      try {
+        made = await api.spotifyCreatePlaylist(name);
+      } catch (e) {
+        toasts.push(e instanceof Error ? e.message : String(e), 'error');
+        return { added: false };
+      }
+      let added = true;
+      try {
+        await api.spotifyAddToPlaylist(libraryUri(made.uri).split(':')[2] ?? '', [uri]);
+      } catch (e) {
+        const why = e instanceof Error ? e.message : String(e);
+        toasts.push(`Created ${made.name}, but adding to it failed: ${why}`, 'error');
+        added = false;
+      }
+      // After the add, so the list shows the new playlist with its track.
+      void queryClient.invalidateQueries({ queryKey: ['spotify-playlists'] });
+      if (added) toasts.push(`Added to ${made.name}`);
+      return { added, made };
+    },
     /** Whether the track is in Liked Songs, asked of Spotify now; null, toasted, when it fails. */
     isSaved: (uri: string) =>
       queryClient

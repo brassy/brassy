@@ -1102,7 +1102,7 @@ describe('SpotifyDetail with a target', () => {
         rows()[1]!
           .findAll('[role="menuitem"]')
           .map((i) => i.text()),
-      ).toEqual(['Add to queue']);
+      ).toEqual(['Add to queue', 'Add to playlist…']);
       expect(
         rows()[2]!
           .findAll('[role="menuitem"]')
@@ -1123,6 +1123,20 @@ describe('SpotifyDetail with a target', () => {
       await flushPromises();
       expect(posts()).toEqual([['/desktop/spotify/queue', { uri: track(1).uri }]]);
       expect(calls('PUT')).toEqual([]);
+    });
+
+    it('opens Add to playlist in a dialog whose clicks do not play the row', async () => {
+      const { rows, posts } = await setup(state());
+      await menu(rows()[0]!).trigger('click');
+      await flushPromises();
+      await rows()[0]!.get('[data-testid="spotify-row-menu-playlist"]').trigger('click');
+      await flushPromises();
+      const dialog = document.body.querySelector('dialog')!;
+      expect(dialog.getAttribute('aria-label')).toBe('Add “Sine 1” to a playlist');
+      expect(rows()[0]!.element.contains(dialog)).toBe(false);
+      dialog.querySelector('h2')!.click();
+      await flushPromises();
+      expect(posts()).toEqual([]);
     });
 
     it('acts on the URI a relinked track was listed as', async () => {

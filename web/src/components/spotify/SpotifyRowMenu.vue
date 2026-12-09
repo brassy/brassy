@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { EllipsisVertical, Heart, HeartOff, ListEnd } from '@lucide/vue';
+import { EllipsisVertical, Heart, HeartOff, ListEnd, ListPlus } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import SpotifyAddToPlaylistDialog from '@/components/spotify/SpotifyAddToPlaylistDialog.vue';
 import { useSpotifyLibrary } from '@/composables/useSpotifyLibrary';
 import { useSpotifyStore } from '@/stores/spotify';
 
-// The menu of one track or episode row: Add to queue, and Save to or Remove from Liked Songs.
+// The menu of one track or episode row: Add to queue, Save to or Remove from Liked Songs, and
+// Add to playlist.
 // uri is the one every action uses (a relinked track's original), label names the row.
 const props = defineProps<{ uri: string; label: string }>();
 const spotify = useSpotifyStore();
 const library = useSpotifyLibrary();
 const open = ref(false);
+const picking = ref(false);
 /** Whether the track is saved; null while Spotify is asked, and when it could not say. */
 const saved = ref<boolean | null>(null);
 const asking = ref(false);
@@ -67,6 +70,10 @@ function queue() {
   close();
   void library.addToQueue(props.uri);
 }
+function pickPlaylist() {
+  close();
+  picking.value = true;
+}
 function toggleSaved() {
   const next = !saved.value;
   close();
@@ -113,7 +120,16 @@ function toggleSaved() {
         <component :is="saved ? HeartOff : Heart" class="h-4 w-4" aria-hidden="true" />
         {{ asking ? '…' : saved ? 'Remove from Liked Songs' : 'Save to Liked Songs' }}
       </button>
+      <button
+        role="menuitem"
+        class="menu-item"
+        data-testid="spotify-row-menu-playlist"
+        @click="pickPlaylist"
+      >
+        <ListPlus class="h-4 w-4" aria-hidden="true" /> Add to playlist…
+      </button>
     </div>
+    <SpotifyAddToPlaylistDialog v-if="picking" :uri="uri" :label="label" @close="picking = false" />
   </div>
 </template>
 

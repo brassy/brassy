@@ -173,10 +173,18 @@ export type SpotifyPlaylistSummary = {
   name: string;
   coverUrl: string;
   owner: string;
+  /** The owner's Spotify id, the account's (its state's account id) for a playlist it owns. */
+  ownerId: string;
   spotifyOwned: boolean;
+  collaborative: boolean;
+  /** Tracks may be added: the account owns the playlist or it is collaborative. */
+  writable: boolean;
   total: number;
   url: string;
 };
+
+/** The playlist POST /desktop/spotify/playlists made. */
+export type SpotifyPlaylistRef = { uri: string; name: string };
 
 /**
  * What a track of GET /desktop/spotify/recent played from. name and coverUrl are empty when

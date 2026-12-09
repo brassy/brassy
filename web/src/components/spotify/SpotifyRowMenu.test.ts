@@ -109,7 +109,7 @@ describe('SpotifyRowMenu', () => {
     expect(wrapper.find('[role="menu"]').exists()).toBe(false);
     await open();
     const items = wrapper.findAll('[role="menuitem"]').map((i) => i.text());
-    expect(items).toEqual(['Add to queue', 'Save to Liked Songs']);
+    expect(items).toEqual(['Add to queue', 'Save to Liked Songs', 'Add to playlist…']);
     expect(sent('POST')).toEqual([]);
   });
 
@@ -123,10 +123,13 @@ describe('SpotifyRowMenu', () => {
     expect(setup({ uri: 'spotify:local:a:b:c:1' }).wrapper.find('button').exists()).toBe(false);
   });
 
-  it('offers an episode Add to queue only', async () => {
+  it('offers an episode Add to queue and Add to playlist only', async () => {
     const { wrapper, fetchMock, open } = setup({ uri: episodeUri });
     await open();
-    expect(wrapper.findAll('[role="menuitem"]').map((i) => i.text())).toEqual(['Add to queue']);
+    expect(wrapper.findAll('[role="menuitem"]').map((i) => i.text())).toEqual([
+      'Add to queue',
+      'Add to playlist…',
+    ]);
     expect(fetchMock.mock.calls.map(([u]) => u)).toEqual([]);
   });
 
@@ -233,6 +236,19 @@ describe('SpotifyRowMenu', () => {
     expect(useToastsStore().toasts).toMatchObject([
       { message: 'Reconnect Spotify to allow this', kind: 'error' },
     ]);
+  });
+
+  it('closes and opens the playlist dialog on Add to playlist', async () => {
+    const { wrapper, open } = setup();
+    await open();
+    await wrapper.get('[data-testid="spotify-row-menu-playlist"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[role="menu"]').exists()).toBe(false);
+    const dialog = document.body.querySelector('dialog')!;
+    expect(dialog.getAttribute('aria-label')).toBe('Add “Sine 1” to a playlist');
+    dialog.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+    expect(document.body.querySelector('dialog')).toBeNull();
   });
 
   it('closes on a click outside', async () => {
