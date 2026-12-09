@@ -27,6 +27,7 @@ import type {
   SpotifyAlbumSummary,
   SpotifyContext,
   SoloistCommand,
+  SpotifyFollowedArtists,
   SpotifyPage,
   SpotifyPlaylistRef,
   SpotifyPlaylistSummary,
@@ -334,6 +335,12 @@ export const api = {
     ),
   /** The account's 20 most played artists. */
   spotifyTopArtists: () => desktopRequest<SpotifyTopArtists>('GET', '/top-artists'),
+  /** The artists the account follows, 20 after the artist id after (none for the first page). */
+  spotifyFollowedArtists: (after?: string) =>
+    desktopRequest<SpotifyFollowedArtists>(
+      'GET',
+      '/followed-artists' + (after ? `?after=${enc(after)}` : ''),
+    ),
   spotifyTransfer: (deviceId: string, play: boolean) =>
     desktopRequest<void>('POST', '/transfer', { deviceId, play }),
   spotifySoloist: (cmd: SoloistCommand) => desktopRequest<void>('POST', '/soloist', cmd),

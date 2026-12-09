@@ -13,6 +13,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 - On the Spotify page, the sidebar lists Playlists, Liked Songs, Albums and Artists, each a full
   page; narrow windows show them as tabs.
+- The Spotify page's Artists section lists the artists you follow.
 - On the Spotify page, you can remove tracks from a playlist you own and drag them into a new
   order.
 - On the Spotify page, you can rename a playlist you own, change its description,

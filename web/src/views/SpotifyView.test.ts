@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import type { SoloistStatus, SpotifyAccountState, SpotifyDevice, SpotifyState } from '@/api/types';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { useSpotifyLibrary } from '@/composables/useSpotifyLibrary';
 import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useAuthStore } from '@/stores/auth';
@@ -829,6 +830,82 @@ describe('SpotifyView sections', () => {
     expect(empty.wrapper.get('[data-testid="spotify-section-empty"]').text()).toBe(
       'You have no saved albums.',
     );
+  });
+
+  describe('Following', () => {
+    const artist = (n: number) => ({
+      uri: `spotify:artist:${String(n).padStart(22, '0')}`,
+      name: `Followed ${n}`,
+      coverUrl: '',
+      url: '',
+    });
+    const cursorPage = (items: unknown[], nextCursor = '') => ({
+      unavailable: '',
+      page: { items, total: items.length, hasMore: !!nextCursor, nextCursor },
+    });
+    const following = (w: VueWrapper) => w.get('[data-testid="spotify-home-section-following"]');
+
+    it('lists the followed artists after the top ones, and pages by the cursor', async () => {
+      const after = '0000000000000000000002';
+      bodies['/desktop/spotify/top-artists'] = { unavailable: '', page: page([artist(9)]) };
+      bodies['/desktop/spotify/followed-artists'] = cursorPage([artist(1), artist(2)], after);
+      bodies[`/desktop/spotify/followed-artists?after=${after}`] = cursorPage([artist(3)]);
+      const { wrapper, fetchMock } = await routed('/spotify/artists');
+      const section = wrapper.get('[data-testid="spotify-section-artists"]');
+      expect(section.findAll('h2').map((h) => h.text())).toEqual(['Top artists', 'Following']);
+      expect(following(wrapper).text()).toContain('Followed 1');
+      expect(following(wrapper).text()).toContain('Followed 2');
+      expect(following(wrapper).text()).not.toContain('Followed 3');
+      await following(wrapper).get('[data-testid="spotify-home-more"]').trigger('click');
+      await flushPromises();
+      expect(fetchMock.mock.calls.map(([u]) => u)).toContain(
+        `/desktop/spotify/followed-artists?after=${after}`,
+      );
+      expect(following(wrapper).text()).toContain('Followed 3');
+      expect(following(wrapper).find('[data-testid="spotify-home-more"]').exists()).toBe(false);
+    });
+
+    it('fetches the list again when Back returns from an artist that was unfollowed', async () => {
+      bodies['/desktop/spotify/top-artists'] = { unavailable: '', page: page([artist(9)]) };
+      bodies['/desktop/spotify/followed-artists'] = cursorPage([artist(1), artist(2)]);
+      bodies['/desktop/spotify/library'] = {};
+      contextBody = { ...artist(2), type: 'artist', tracks: [], total: 0 };
+      const { wrapper, fetchMock } = await routed('/spotify/artists');
+      const asked = () =>
+        fetchMock.mock.calls.filter(([u]) => u === '/desktop/spotify/followed-artists').length;
+      expect(asked()).toBe(1);
+      // An opened artist replaces the section, which unmounts its list.
+      useSpotifyBrowse().openArtist(artist(2));
+      await flushPromises();
+      expect(wrapper.find('[data-testid="spotify-section-artists"]').exists()).toBe(false);
+      bodies['/desktop/spotify/followed-artists'] = cursorPage([artist(1)]);
+      const library = wrapper.vm.$.appContext.app.runWithContext(() => useSpotifyLibrary());
+      await library.setItemSaved(artist(2).uri, 'artist', false);
+      await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
+      await flushPromises();
+      expect(asked()).toBe(2);
+      expect(following(wrapper).text()).toContain('Followed 1');
+      expect(following(wrapper).text()).not.toContain('Followed 2');
+    });
+
+    it('says so when the account follows no artists', async () => {
+      bodies['/desktop/spotify/top-artists'] = { unavailable: '', page: page([artist(9)]) };
+      bodies['/desktop/spotify/followed-artists'] = cursorPage([]);
+      const { wrapper } = await routed('/spotify/artists');
+      expect(following(wrapper).get('[data-testid="spotify-section-empty"]').text()).toBe(
+        'You follow no artists.',
+      );
+    });
+
+    it('shows the reconnect notice when the sign-in lacks the scope', async () => {
+      bodies['/desktop/spotify/top-artists'] = { unavailable: '', page: page([artist(9)]) };
+      bodies['/desktop/spotify/followed-artists'] = {
+        unavailable: 'reconnect',
+        page: { items: [], total: 0, hasMore: false, nextCursor: '' },
+      };
+      const { wrapper } = await routed('/spotify/artists');
+      expect(following(wrapper).find('[data-testid="spotify-allow-access"]').exists()).toBe(true);
+    });
   });
 
   it('marks the current section in the tab strip', async () => {

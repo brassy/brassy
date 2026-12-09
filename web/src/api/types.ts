@@ -212,6 +212,20 @@ export type SpotifyRecent = { unavailable: string; entries: SpotifyRecentEntry[]
 export type SpotifyTopArtists = { unavailable: string; page: SpotifyPage<SpotifyArtistSummary> };
 
 /**
+ * GET /desktop/spotify/followed-artists; unavailable is reconnect when the sign-in lacks a scope.
+ * The next page starts after nextCursor, which is empty on the last one.
+ */
+export type SpotifyFollowedArtists = {
+  unavailable: string;
+  page: {
+    items: SpotifyArtistSummary[];
+    total: number;
+    hasMore: boolean;
+    nextCursor: string;
+  };
+};
+
+/**
  * One page of results of one type; hasMore says a later offset finds more, and next is the offset
  * the following page starts at.
  */

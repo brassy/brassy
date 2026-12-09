@@ -257,10 +257,12 @@ export function useSpotifyLibrary() {
         () => (saved ? api.spotifyLibrarySave([uri]) : api.spotifyLibraryRemove([uri])),
         saved ? kept[kind].on : kept[kind].off,
         () => {
-          if (kind === 'artist') return;
-          void queryClient.invalidateQueries({
-            queryKey: kind === 'album' ? ['spotify-saved-albums'] : ['spotify-playlists'],
-          });
+          const keys = {
+            album: ['spotify-saved-albums'],
+            artist: ['spotify-followed-artists'],
+            playlist: ['spotify-playlists'],
+          };
+          void queryClient.invalidateQueries({ queryKey: keys[kind] });
         },
       );
       if (!ok) queryClient.setQueryData(key, !saved);

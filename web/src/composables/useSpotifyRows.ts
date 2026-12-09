@@ -5,9 +5,9 @@ import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 
 // The account's playlists, saved albums and top artists, which the Spotify home's rows and the
-// sections of the page both list: one query key each, so they share one cache and one
-// invalidation. A refetch that fails keeps the cards a list already has; only an empty list shows
-// the error.
+// sections of the page both list, and the artists it follows, which only the Artists section lists:
+// one query key each, so they share one cache and one invalidation. A refetch that fails keeps the
+// cards a list already has; only an empty list shows the error.
 const staleTime = 5 * 60_000;
 const message = (e: Error | null, fallback: string) => (e ? e.message || fallback : '');
 
@@ -60,6 +60,26 @@ export function useSpotifyTopArtists() {
     items.value.length ? '' : message(query.error.value, "Spotify didn't send your top artists."),
   );
   const reconnect = computed(() => query.data.value?.unavailable === 'reconnect');
+  return { query, items, error, reconnect };
+}
+
+/** The artists the account follows, paged by the cursor Spotify answers rather than an offset. */
+export function useSpotifyFollowedArtists() {
+  const query = useInfiniteQuery({
+    queryKey: ['spotify-followed-artists'],
+    queryFn: ({ pageParam }) => api.spotifyFollowedArtists(pageParam),
+    initialPageParam: '',
+    getNextPageParam: (last) => (last.page.hasMore && last.page.nextCursor) || undefined,
+    enabled: useConnected(),
+    staleTime,
+  });
+  const items = computed(() => (query.data.value?.pages ?? []).flatMap((p) => p.page.items));
+  const error = computed(() =>
+    items.value.length
+      ? ''
+      : message(query.error.value, "Spotify didn't send the artists you follow."),
+  );
+  const reconnect = computed(() => query.data.value?.pages[0]?.unavailable === 'reconnect');
   return { query, items, error, reconnect };
 }
 

@@ -9,6 +9,7 @@ import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import {
   useShowMore,
+  useSpotifyFollowedArtists,
   useSpotifyPlayable,
   useSpotifyPlaylists,
   useSpotifySavedAlbums,
@@ -18,8 +19,9 @@ import type { SpotifySection } from '@/lib/spotifySections';
 import { useSpotifyStore } from '@/stores/spotify';
 
 // A section of the Spotify page other than the home: all the account's playlists, its saved
-// albums, its top artists, or Liked Songs. The grids read the home's queries, so a page the home
-// already fetched shows at once; a section is a destination, so an empty list says so rather than
+// albums, its top and followed artists, or Liked Songs. The grids read the home's queries, so a
+// page the home already fetched shows at once; the followed artists have a query of their own,
+// which only this page makes. A section is a destination, so an empty list says so rather than
 // leaving the page blank. Only the queries of the shown section are made.
 const props = defineProps<{ section: Exclude<SpotifySection, ''> }>();
 const spotify = useSpotifyStore();
@@ -31,6 +33,7 @@ const more = useShowMore();
 const playlists = props.section === 'playlists' ? useSpotifyPlaylists() : undefined;
 const albums = props.section === 'albums' ? useSpotifySavedAlbums() : undefined;
 const artists = props.section === 'artists' ? useSpotifyTopArtists() : undefined;
+const following = props.section === 'artists' ? useSpotifyFollowedArtists() : undefined;
 
 const madeForYou = computed(() => (playlists?.items.value ?? []).filter((p) => p.spotifyOwned));
 const yourPlaylists = computed(() => (playlists?.items.value ?? []).filter((p) => !p.spotifyOwned));
@@ -127,26 +130,52 @@ function playContext(uri: string) {
         @play="playContext(a.uri)"
       />
     </SpotifyHomeSection>
-    <SpotifyHomeSection
-      v-else-if="artists"
-      id="section-artists"
-      title="Top artists"
-      :error="artists.error.value"
-      :reconnect="artists.reconnect.value"
-      :empty="artists.items.value.length ? '' : 'Spotify lists no top artists for you yet.'"
-    >
-      <SpotifyAlbumCard
-        v-for="a in artists.items.value"
-        :key="a.uri"
-        :album="a"
-        subtitle="Artist"
-        round
-        :playable="playable"
-        :uri="a.uri"
-        data-testid="spotify-section-card"
-        @open="openArtist(a)"
-        @play="playContext(a.uri)"
-      />
-    </SpotifyHomeSection>
+    <template v-else-if="artists && following">
+      <SpotifyHomeSection
+        id="section-artists"
+        title="Top artists"
+        :error="artists.error.value"
+        :reconnect="artists.reconnect.value"
+        :empty="artists.items.value.length ? '' : 'Spotify lists no top artists for you yet.'"
+      >
+        <SpotifyAlbumCard
+          v-for="a in artists.items.value"
+          :key="a.uri"
+          :album="a"
+          subtitle="Artist"
+          round
+          :playable="playable"
+          :uri="a.uri"
+          data-testid="spotify-section-card"
+          @open="openArtist(a)"
+          @play="playContext(a.uri)"
+        />
+      </SpotifyHomeSection>
+      <LoadingSpinner v-if="following.query.isPending.value" />
+      <SpotifyHomeSection
+        v-else
+        id="section-following"
+        title="Following"
+        :error="following.error.value"
+        :reconnect="following.reconnect.value"
+        :empty="following.items.value.length ? '' : 'You follow no artists.'"
+        :has-more="following.query.hasNextPage.value"
+        :loading-more="following.query.isFetchingNextPage.value"
+        @more="more(following.query)"
+      >
+        <SpotifyAlbumCard
+          v-for="a in following.items.value"
+          :key="a.uri"
+          :album="a"
+          subtitle="Artist"
+          round
+          :playable="playable"
+          :uri="a.uri"
+          data-testid="spotify-section-card"
+          @open="openArtist(a)"
+          @play="playContext(a.uri)"
+        />
+      </SpotifyHomeSection>
+    </template>
   </div>
 </template>

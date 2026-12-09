@@ -1249,14 +1249,22 @@ describe('SpotifyDetail with a target', () => {
         target: target({ type: 'artist', uri: 'spotify:list:abc:artist_0000000000000000000007' }),
       });
       queryClient.setQueryData(['spotify-playlists'], {});
+      queryClient.setQueryData(['spotify-followed-artists'], {});
       const btn = keepButton(wrapper);
       expect(btn.text()).toBe('Follow');
       await btn.trigger('click');
       await flushPromises();
       expect(calls('PUT')).toEqual([['/desktop/spotify/library', { uris: [artistUri] }]]);
+      expect(queryClient.getQueryState(['spotify-followed-artists'])?.isInvalidated).toBe(true);
       expect(btn.text()).toBe('Following');
       expect(useToastsStore().toasts.map((t) => t.message)).toEqual(['Following']);
       expect(queryClient.getQueryState(['spotify-playlists'])?.isInvalidated).toBe(false);
+      queryClient.setQueryData(['spotify-followed-artists'], {});
+      await btn.trigger('click');
+      await flushPromises();
+      expect(calls('DELETE')).toEqual([['/desktop/spotify/library', { uris: [artistUri] }]]);
+      expect(btn.text()).toBe('Follow');
+      expect(queryClient.getQueryState(['spotify-followed-artists'])?.isInvalidated).toBe(true);
     });
 
     it("follows a playlist the account doesn't own, by its canonical URI", async () => {
