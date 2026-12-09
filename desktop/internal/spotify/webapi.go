@@ -217,7 +217,8 @@ type User struct {
 }
 
 type apiImage struct {
-	URL string `json:"url"`
+	URL   string `json:"url"`
+	Width int    `json:"width"`
 }
 
 type apiDevice struct {
@@ -715,12 +716,19 @@ func appendTracks[T any](tracks []Track, items []T, track func(T) *Track) []Trac
 	return tracks
 }
 
-// widest is the first image's URL: Spotify lists the widest first.
+// widest is the URL of the widest image. Spotify does not list every kind of
+// item widest first, and some images carry no width, so the first of equals wins.
 func widest(images []apiImage) string {
-	if len(images) > 0 {
-		return images[0].URL
+	best := -1
+	for i, im := range images {
+		if im.URL != "" && (best < 0 || im.Width > images[best].Width) {
+			best = i
+		}
 	}
-	return ""
+	if best < 0 {
+		return ""
+	}
+	return images[best].URL
 }
 
 func (it *apiItem) track() *Track {
@@ -743,10 +751,7 @@ func (it *apiItem) track() *Track {
 			t.Artists = []string{it.Show.Name}
 		}
 	}
-	// Spotify lists the widest image first.
-	if len(images) > 0 {
-		t.CoverURL = images[0].URL
-	}
+	t.CoverURL = widest(images)
 	return t
 }
 

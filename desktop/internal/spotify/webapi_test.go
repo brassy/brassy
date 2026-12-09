@@ -1298,3 +1298,24 @@ func TestPlaylistDescription(t *testing.T) {
 		}
 	}
 }
+
+func TestWidest(t *testing.T) {
+	tests := []struct {
+		name   string
+		images []apiImage
+		want   string
+	}{
+		{"none", nil, ""},
+		{"widest first", []apiImage{{"big", 640}, {"mid", 300}, {"small", 64}}, "big"},
+		{"widest last", []apiImage{{"small", 64}, {"mid", 300}, {"big", 640}}, "big"},
+		{"no widths keeps the first", []apiImage{{"a", 0}, {"b", 0}}, "a"},
+		{"skips an empty url", []apiImage{{"", 640}, {"b", 300}}, "b"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := widest(tt.images); got != tt.want {
+				t.Errorf("widest = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
