@@ -1680,7 +1680,8 @@ describe('SpotifyDetail with a target', () => {
       );
       await handle(rows()[0]!).trigger('dragstart');
       await rows()[2]!.trigger('dragover');
-      expect(rows()[2]!.classes()).toContain('border-b-2');
+      expect(rows()[2]!.find('[data-testid="spotify-detail-drop-line"]').exists()).toBe(true);
+      expect(rows()[0]!.find('[data-testid="spotify-detail-drop-line"]').exists()).toBe(false);
       await rows()[2]!.trigger('drop');
       await flushPromises();
       expect(names(rows())).toEqual(['Sine 2', 'Sine 3', 'Sine 1']);

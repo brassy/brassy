@@ -260,13 +260,48 @@ function moveRow(from: number, to: number, refocus = false) {
     if (refocus) await focusRow(moved ? to : from);
   });
 }
+/** The page's colour: the first opaque background from the row's ancestors up. */
+function pageColor() {
+  for (let el: HTMLElement | null = list.value ?? null; el; el = el.parentElement) {
+    const c = getComputedStyle(el).backgroundColor;
+    if (c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c)) return c;
+  }
+  // The theme's page colours (zinc-50, zinc-950), when no ancestor paints one.
+  return document.documentElement.classList.contains('dark') ? '#09090b' : '#fafafa';
+}
 // Dragging a row by its handle, with the drop line of the library's playlists.
 const dragFrom = ref<number | null>(null);
 const dragOver = ref<number | null>(null);
+/**
+ * The row the dragged one will land before, shown as a line on that row's top edge; the length
+ * for a drop past the last row, shown on its bottom edge. Null when the drop changes nothing.
+ */
+const dropBefore = computed(() => {
+  if (dragFrom.value === null || dragOver.value === null) return null;
+  if (dragOver.value === dragFrom.value) return null;
+  return dragOver.value > dragFrom.value ? dragOver.value + 1 : dragOver.value;
+});
 function startDrag(e: DragEvent, i: number) {
   dragFrom.value = i;
   if (!e.dataTransfer) return;
   e.dataTransfer.effectAllowed = 'move';
+  // Drag the whole row, not the 16px grip.
+  const row = (e.currentTarget as HTMLElement | null)?.closest('li');
+  if (row) {
+    // The row has no background of its own, so its picture would be see-through: drag a copy on
+    // the page's colour, taken out of the document once the browser has made the picture.
+    const ghost = row.cloneNode(true) as HTMLElement;
+    Object.assign(ghost.style, {
+      position: 'fixed',
+      top: '-1000px',
+      width: `${row.offsetWidth}px`,
+      backgroundColor: pageColor(),
+      borderColor: 'transparent',
+    });
+    document.body.appendChild(ghost);
+    e.dataTransfer.setDragImage(ghost, 16, 16);
+    setTimeout(() => ghost.remove());
+  }
   // Some browsers start no drag without data.
   e.dataTransfer.setData('text/plain', tracks.value[i]?.name ?? '');
 }
@@ -519,13 +554,11 @@ watch(
             <li
               v-for="(t, i) in tracks"
               :key="`${i}-${t.uri}`"
-              class="group flex items-center gap-3 rounded-lg px-2 py-1.5"
+              class="group relative flex items-center gap-3 rounded-lg px-2 py-1.5"
               :class="[
                 {
                   'text-accent': i === marked,
                   'cursor-pointer hover:bg-zinc-500/10': rowsPlayable,
-                  'border-t-2 border-accent': dragOver === i && dragFrom !== null && dragFrom > i,
-                  'border-b-2 border-accent': dragOver === i && dragFrom !== null && dragFrom < i,
                 },
                 showAlbum && albumGrid,
               ]"
@@ -535,12 +568,19 @@ watch(
               @dragover="dragOverRow($event, i)"
               @drop.prevent="drop(i)"
             >
-              <span class="w-8 shrink-0 text-right text-sm text-zinc-500 tabular-nums">
+              <!-- The drop line sits on the gap where the row would land, over no row's edge. -->
+              <span
+                v-if="dropBefore === i || (dropBefore === tracks.length && i === tracks.length - 1)"
+                class="pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-accent"
+                :class="dropBefore === i ? '-top-px' : '-bottom-px'"
+                data-testid="spotify-detail-drop-line"
+              />
+              <span class="relative w-8 shrink-0 text-right text-sm text-zinc-500 tabular-nums">
                 <!-- Keyboard users move a row from its menu instead. -->
                 <span
                   v-if="editable"
                   :draggable="!editing"
-                  class="float-right hidden group-hover:block"
+                  class="absolute inset-0 flex items-center justify-end opacity-0 group-hover:opacity-100"
                   :class="editing ? 'cursor-wait' : 'cursor-grab'"
                   aria-hidden="true"
                   data-row-handle
@@ -550,7 +590,7 @@ watch(
                 >
                   <GripVertical class="h-4 w-4" />
                 </span>
-                <span :class="{ 'group-hover:hidden': editable }">
+                <span :class="{ 'group-hover:invisible': editable }">
                   <AudioLines
                     v-if="i === marked"
                     class="ml-auto h-4 w-4 text-accent"
