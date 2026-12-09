@@ -1111,6 +1111,33 @@ describe('SpotifyView sections', () => {
     expect(wrapper.find('[data-testid="spotify-section-playlists"]').exists()).toBe(true);
   });
 
+  it("shows what plays on the player bar's click from the home, and Home clears it", async () => {
+    contextBody = { ...album, owner: '', total: 0, tracks: [], unavailable: '' };
+    const { wrapper, router } = await setup(playingAlbum(), {}, withBar, '/spotify');
+    const title = wrapper.findAll('a').find((a) => a.text() === 'Sine 1')!;
+    await title.trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe('/spotify');
+    expect(wrapper.find('[data-testid="spotify-detail"]').exists()).toBe(true);
+    await wrapper.get(tabs).findAll('a')[0]!.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="spotify-detail"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="spotify-home"]').exists()).toBe(true);
+  });
+
+  it("clears an opened album on the link to the section it's over", async () => {
+    const { wrapper } = await routed('/spotify/albums');
+    useSpotifySearch().text.value = 'sine';
+    useSpotifyBrowse().openAlbum(album);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="spotify-section-albums"]').exists()).toBe(false);
+    await wrapper.get(tabs).findAll('a')[3]!.trigger('click');
+    await flushPromises();
+    expect(useSpotifyBrowse().current.value).toBeUndefined();
+    expect(useSpotifySearch().text.value).toBe('');
+    expect(wrapper.find('[data-testid="spotify-section-albums"]').exists()).toBe(true);
+  });
+
   it('goes to /spotify with the home button', async () => {
     const { wrapper, router } = await routed('/spotify/artists');
     await wrapper.get('[data-testid="spotify-home-button"]').trigger('click');

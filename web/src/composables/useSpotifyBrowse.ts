@@ -8,7 +8,6 @@ import type {
   SpotifyTrack,
 } from '@/api/types';
 import { useSpotifySearch } from '@/composables/useSpotifySearch';
-import { spotifySection } from '@/lib/spotifySections';
 
 // The albums and artists opened on the Spotify page, the last shown; Back pops one. Shared so that
 // a name in a search result, the queue or the now-playing track opens the same page.
@@ -16,8 +15,8 @@ const opened = ref<SpotifyBrowseTarget[]>([]);
 // Whether the player bar opened what plays: only then does the page show it, otherwise it shows the
 // home, as Spotify keeps reporting the last track and context after a pause.
 const showPlaying = ref(false);
-// Whether the player bar's link, which goes to /spotify, is leaving a section to show what plays:
-// that change of section must not clear what it asked to show.
+// Whether the player bar's link, which goes to /spotify, is leaving a section, or the home again,
+// to show what plays: that navigation must not clear what it asked to show.
 let toPlaying = false;
 
 export function useSpotifyBrowse() {
@@ -42,7 +41,7 @@ export function useSpotifyBrowse() {
       search.close();
       showPlaying.value = true;
       const at = router?.currentRoute.value;
-      toPlaying = at?.name === 'spotify' && !!spotifySection(at.params.section);
+      toPlaying = at?.name === 'spotify';
     },
     /** Whether the navigation that just ended is the player bar's; asking ends it. */
     takeToPlaying: () => {

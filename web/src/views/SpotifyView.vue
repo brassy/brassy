@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { MonitorSpeaker } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyDetail from '@/components/spotify/SpotifyDetail.vue';
 import SpotifyHome from '@/components/spotify/SpotifyHome.vue';
@@ -35,14 +35,17 @@ const browse = useSpotifyBrowse();
 // The section the URL names. A change of section, by a link or the browser's Back or Forward,
 // lands on the section itself: the term, the opened pages and what plays are cleared. The view
 // is remounted on every URL (App.vue keys it by the full path), so the instance leaving the old
-// section clears them, before the new one renders. The player bar's link to what plays goes to
-// /spotify too, and keeps what it opened.
+// section clears them, before the new one renders. A link to the section already shown, which
+// Vue Router ends as a duplicate navigation, clears them too. The player bar's link to what plays
+// goes to /spotify too, and keeps what it opened.
 const route = useRoute();
 const section = computed(() => spotifySection(route.params.section));
 const offNavigation = useRouter().afterEach((to, from, failure) => {
-  if (browse.takeToPlaying() || failure) return;
+  if (browse.takeToPlaying()) return;
   if (to.name !== 'spotify' || from.name !== 'spotify') return;
-  if (spotifySection(to.params.section) === spotifySection(from.params.section)) return;
+  if (failure) {
+    if (!isNavigationFailure(failure, NavigationFailureType.duplicated)) return;
+  } else if (spotifySection(to.params.section) === spotifySection(from.params.section)) return;
   search.reset();
   browse.reset();
 });
