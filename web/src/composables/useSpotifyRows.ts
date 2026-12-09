@@ -1,0 +1,88 @@
+import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
+import { computed } from 'vue';
+import { api } from '@/api/client';
+import { useSpotifyStore } from '@/stores/spotify';
+import { useToastsStore } from '@/stores/toasts';
+
+// The account's playlists, saved albums and top artists, which the Spotify home's rows and the
+// sections of the page both list: one query key each, so they share one cache and one
+// invalidation. A refetch that fails keeps the cards a list already has; only an empty list shows
+// the error.
+const staleTime = 5 * 60_000;
+const message = (e: Error | null, fallback: string) => (e ? e.message || fallback : '');
+
+function useConnected() {
+  const spotify = useSpotifyStore();
+  return computed(() => !!spotify.account?.connected);
+}
+
+export function useSpotifyPlaylists() {
+  const query = useInfiniteQuery({
+    queryKey: ['spotify-playlists'],
+    queryFn: ({ pageParam }) => api.spotifyPlaylists(pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.hasMore ? last.next : undefined),
+    enabled: useConnected(),
+    staleTime,
+  });
+  const items = computed(() => (query.data.value?.pages ?? []).flatMap((p) => p.items));
+  const error = computed(() =>
+    items.value.length ? '' : message(query.error.value, "Spotify didn't send your playlists."),
+  );
+  return { query, items, error };
+}
+
+export function useSpotifySavedAlbums() {
+  const query = useInfiniteQuery({
+    queryKey: ['spotify-saved-albums'],
+    queryFn: ({ pageParam }) => api.spotifySavedAlbums(pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.hasMore ? last.next : undefined),
+    enabled: useConnected(),
+    staleTime,
+  });
+  const items = computed(() => (query.data.value?.pages ?? []).flatMap((p) => p.items));
+  const error = computed(() =>
+    items.value.length ? '' : message(query.error.value, "Spotify didn't send your saved albums."),
+  );
+  return { query, items, error };
+}
+
+export function useSpotifyTopArtists() {
+  const query = useQuery({
+    queryKey: ['spotify-top-artists'],
+    queryFn: () => api.spotifyTopArtists(),
+    enabled: useConnected(),
+    staleTime,
+  });
+  const items = computed(() => query.data.value?.page?.items ?? []);
+  const error = computed(() =>
+    items.value.length ? '' : message(query.error.value, "Spotify didn't send your top artists."),
+  );
+  const reconnect = computed(() => query.data.value?.unavailable === 'reconnect');
+  return { query, items, error, reconnect };
+}
+
+/**
+ * Whether a card's Play can start it: through the account, on a device that takes commands; with
+ * no account playback, the start device, which is the Soloist unless another was picked.
+ */
+export function useSpotifyPlayable() {
+  const spotify = useSpotifyStore();
+  return computed(
+    () =>
+      !!spotify.account?.connected &&
+      !(spotify.accountIdle && !spotify.startDevice) &&
+      !spotify.nowPlaying?.restricted,
+  );
+}
+
+/** Fetches a list's next page; a failure shows as a toast and the cards already shown stay. */
+export function useShowMore() {
+  const toasts = useToastsStore();
+  return async (q: { fetchNextPage: () => Promise<{ isError: boolean; error: unknown }> }) => {
+    const r = await q.fetchNextPage();
+    if (r.isError)
+      toasts.push(r.error instanceof Error ? r.error.message : String(r.error), 'error');
+  };
+}

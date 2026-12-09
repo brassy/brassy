@@ -191,6 +191,12 @@ Mix or Discover Weekly, so it may not show (to verify). A row that needs a new s
 "Spotify needs your permission" with **Allow access**, and one that fails shows its error, while
 the others stay. A section Spotify sends nothing for is left out.
 
+On the Spotify page, the sidebar lists its sections under **Spotify**: **Home**, **Playlists**,
+**Liked Songs**, **Albums** and **Artists** (your top artists). Each is a full page with its own
+address, so Back and reload return to it; on a narrow window the sections are tabs at the top of
+the page. Choosing a section closes the search and anything opened, and the home button beside
+the search box goes back to **Home**.
+
 With a connected account, the box at the top of the Spotify page searches Spotify. It shows up
 to 10 songs, albums and artists, and **Show more** under a section adds more of them. Click a song,
 or press Enter on it, to play it on its own: where your account plays, or, with nothing playing,

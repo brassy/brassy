@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ArrowLeft, AudioLines, House, Search, User, X } from '@lucide/vue';
 import { useQuery } from '@tanstack/vue-query';
-import { computed, onBeforeUnmount, reactive, ref, useId, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, reactive, ref, useId, watch } from 'vue';
+import { routerKey } from 'vue-router';
 import { api } from '@/api/client';
 import type {
   SpotifyAlbumSummary,
@@ -231,11 +232,13 @@ function onEscape() {
   dismissed.value = true;
   active.value = -1;
 }
-/** The home: no term, no opened album or artist, and what plays hidden again. */
+const router = inject(routerKey, null);
+/** The home: no term, no opened album or artist, what plays hidden again, and no section. */
 function goHome() {
   clearTimeout(timer);
   search.reset();
   resetBrowse();
+  void router?.push({ name: 'spotify' });
 }
 function onBack() {
   back();
