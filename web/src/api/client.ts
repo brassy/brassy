@@ -310,6 +310,9 @@ export const api = {
     id: string,
     changes: { name?: string; description?: string; public?: boolean },
   ) => desktopRequest<void>('PUT', `/playlists/${enc(id)}`, changes),
+  /** Replaces the cover of a playlist the account owns with a JPEG, given as base64 (at most 256 KB). */
+  spotifySetPlaylistCover: (id: string, jpegBase64: string) =>
+    desktopRequest<void>('PUT', `/playlists/${enc(id)}/image`, { jpegBase64 }),
   /**
    * Removes the track or episode URIs from a playlist the account owns, at the version
    * snapshotId; answers the playlist's new version.

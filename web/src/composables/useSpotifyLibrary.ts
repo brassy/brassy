@@ -168,17 +168,46 @@ export function useSpotifyLibrary() {
         before,
       );
     },
-    /** Changes the name, description or visibility of the owned playlist uri; false, toasted, on failure. */
-    updatePlaylist: (
+    /**
+     * Changes the name, description or visibility of the owned playlist uri, then its cover (base64
+     * JPEG) when given, with one toast for both. A failed details call is toasted; a failed cover is
+     * not (the caller shows it), and textSaved tells whether the details went through before it.
+     */
+    updatePlaylist: async (
       uri: string,
       changes: { name?: string; description?: string; public?: boolean },
-    ) => {
+      cover?: string,
+    ): Promise<{ ok: boolean; textSaved: boolean; coverError?: string }> => {
       const canonical = libraryUri(uri);
-      return run(
-        () => api.spotifyUpdatePlaylist(canonical.split(':')[2] ?? '', changes),
-        'Playlist updated',
-        () => void refreshPlaylist(canonical),
+      const id = canonical.split(':')[2] ?? '';
+      const hasText = Object.keys(changes).length > 0;
+      if (hasText) {
+        try {
+          await api.spotifyUpdatePlaylist(id, changes);
+        } catch (e) {
+          toasts.push(e instanceof Error ? e.message : String(e), 'error');
+          return { ok: false, textSaved: false };
+        }
+        void refreshPlaylist(canonical);
+      }
+      if (cover) {
+        try {
+          await api.spotifySetPlaylistCover(id, cover);
+        } catch (e) {
+          return {
+            ok: false,
+            textSaved: hasText,
+            coverError: e instanceof Error ? e.message : String(e),
+          };
+        }
+        void refreshPlaylist(canonical);
+      }
+      toasts.push(
+        cover
+          ? 'Playlist updated. Spotify can take a moment to show the cover.'
+          : 'Playlist updated',
       );
+      return { ok: true, textSaved: hasText };
     },
     /** Removes the owned playlist uri from the account's library, which is how Spotify deletes it. */
     deletePlaylist: (uri: string) => {
