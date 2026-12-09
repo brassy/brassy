@@ -434,7 +434,7 @@ func (a *webAPI) Playlist(ctx context.Context, id string) (*PlayingContext, erro
 		return out, out.setTracks(nil, err)
 	}
 	out.Name, out.CoverURL, out.URL = pl.Name, widest(pl.Images), openURL(pl.ExternalURLs["spotify"])
-	out.SnapshotID, out.Description, out.Public, out.Collaborative = pl.SnapshotID, deref(pl.Description), pl.Public != nil && *pl.Public, pl.Collaborative
+	out.SnapshotID, out.Description, out.Public, out.Collaborative = pl.SnapshotID, playlistDescription(pl.Description), pl.Public != nil && *pl.Public, pl.Collaborative
 	if o := pl.Owner; o != nil {
 		out.OwnerID = o.ID
 		if out.Owner = deref(o.DisplayName); out.Owner == "" {
@@ -458,6 +458,16 @@ func (a *webAPI) Playlist(ctx context.Context, id string) (*PlayingContext, erro
 	}
 	out.Complete = out.Tracks != nil && pl.Items != nil && len(out.Tracks) == pl.Items.Total
 	return out, nil
+}
+
+// playlistDescription is a playlist's description as the user wrote it. Spotify answers the
+// text "null", not an empty one, for a playlist made without a description (seen on a playlist
+// made through the API), which the edit dialog would show as a description.
+func playlistDescription(d *string) string {
+	if v := deref(d); v != "null" {
+		return v
+	}
+	return ""
 }
 
 // PlaylistHeader is a playlist's name, cover and link, without its items.

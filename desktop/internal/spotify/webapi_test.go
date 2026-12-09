@@ -1145,3 +1145,21 @@ func TestHomeListsRateLimit(t *testing.T) {
 		t.Errorf("top artists: %v, want a RateLimitError", err)
 	}
 }
+
+func TestPlaylistDescription(t *testing.T) {
+	text, null, empty := "Road songs", "null", ""
+	for _, tc := range []struct {
+		name string
+		in   *string
+		want string
+	}{
+		{"text", &text, "Road songs"},
+		{"absent", nil, ""},
+		{"empty", &empty, ""},
+		{"the text null that Spotify sends for no description", &null, ""},
+	} {
+		if got := playlistDescription(tc.in); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
