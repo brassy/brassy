@@ -291,8 +291,12 @@ export const api = {
       'GET',
       `/artist-albums?id=${enc(id)}` + (offset ? `&offset=${offset}` : ''),
     ),
-  /** What played last: the last track and the last of each context before it. */
-  spotifyRecent: () => desktopRequest<SpotifyRecent>('GET', '/recent'),
+  /**
+   * What played last: the last track and the last of each context before it. before is the cursor
+   * of the previous answer, for the plays older than it.
+   */
+  spotifyRecent: (before?: string) =>
+    desktopRequest<SpotifyRecent>('GET', '/recent' + (before ? `?before=${enc(before)}` : '')),
   /** The account's playlists, 20 from offset (default 0). */
   spotifyPlaylists: (offset?: number) =>
     desktopRequest<SpotifyPage<SpotifyPlaylistSummary>>(

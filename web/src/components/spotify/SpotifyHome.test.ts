@@ -89,6 +89,8 @@ type Failure = { status: number; text: string };
 
 type Answers = {
   recent: SpotifyRecent | Failure;
+  /** What /recent answers to ?before=; unset answers the same as without it. */
+  recentBefore?: (before: string) => SpotifyRecent | Failure;
   playlists: (offset: string | null) => SpotifyPage<SpotifyPlaylistSummary> | Failure;
   savedAlbums: (offset: string | null) => SpotifyPage<SpotifyAlbumSummary> | Failure;
   topArtists: SpotifyTopArtists | Failure;
@@ -154,7 +156,11 @@ async function setup(a: Answers = answers()) {
     const offset = u.searchParams.get('offset');
     switch (u.pathname) {
       case '/desktop/spotify/recent':
-        return reply(a.recent);
+        return reply(
+          u.searchParams.has('before') && a.recentBefore
+            ? a.recentBefore(u.searchParams.get('before') ?? '')
+            : a.recent,
+        );
       case '/desktop/spotify/playlists':
         return reply(a.playlists(offset));
       case '/desktop/spotify/saved-albums':
@@ -453,6 +459,78 @@ describe('SpotifyHome', () => {
       .trigger('click');
     await flushPromises();
     expect(cards(wrapper, 'playlists')).toHaveLength(1);
+  });
+
+  describe('older recently played', () => {
+    const more = (w: VueWrapper) =>
+      w.find('[data-testid="spotify-home-recent"] [data-testid="spotify-home-more"]');
+
+    it('asks for the plays before the cursor with Show more, and adds them to the row', async () => {
+      const { wrapper, urls } = await setup(
+        answers({
+          recent: { unavailable: '', entries: [entry(1)], before: '1700000000000' },
+          recentBefore: () => ({ unavailable: '', entries: [entry(2), entry(3)] }),
+        }),
+      );
+      expect(cards(wrapper, 'recent')).toHaveLength(1);
+      await more(wrapper).trigger('click');
+      await flushPromises();
+      expect(urls()).toContain('/desktop/spotify/recent?before=1700000000000');
+      expect(cards(wrapper, 'recent').map((c) => c.text())).toEqual([
+        expect.stringContaining('Recent 1'),
+        expect.stringContaining('Recent 2'),
+        expect.stringContaining('Recent 3'),
+      ]);
+    });
+
+    it('drops an entry whose context an earlier page shows, but keeps a context-less one', async () => {
+      const lone = { ...entry(9), context: null };
+      const { wrapper } = await setup(
+        answers({
+          recent: { unavailable: '', entries: [entry(1), entry(2)], before: '5' },
+          recentBefore: () => ({ unavailable: '', entries: [entry(2), entry(3), lone] }),
+        }),
+      );
+      await more(wrapper).trigger('click');
+      await flushPromises();
+      expect(cards(wrapper, 'recent')).toHaveLength(4);
+      expect(cards(wrapper, 'recent').filter((c) => c.text().includes('Recent 2'))).toHaveLength(1);
+    });
+
+    it('has no Show more when no cursor comes back, and after the last page', async () => {
+      const { wrapper } = await setup(
+        answers({
+          recent: { unavailable: '', entries: [entry(1)], before: '5' },
+          recentBefore: () => ({ unavailable: '', entries: [entry(2)] }),
+        }),
+      );
+      await more(wrapper).trigger('click');
+      await flushPromises();
+      expect(more(wrapper).exists()).toBe(false);
+    });
+
+    it('refetches only the newest page when the home mounts again', async () => {
+      const a = answers({
+        recent: { unavailable: '', entries: [entry(1)], before: '5' },
+        recentBefore: () => ({ unavailable: '', entries: [entry(2)] }),
+      });
+      const { wrapper, urls, queryClient } = await setup(a);
+      await more(wrapper).trigger('click');
+      await flushPromises();
+      wrapper.unmount();
+      const before = urls().length;
+      const again = mount(SpotifyHome, {
+        global: { plugins: [getActivePinia()!, [VueQueryPlugin, { queryClient }]] },
+      });
+      await flushPromises();
+      expect(urls().slice(before)).toEqual(['/desktop/spotify/recent']);
+      again.unmount();
+    });
+
+    it('has no Show more when the first answer has no cursor', async () => {
+      const { wrapper } = await setup();
+      expect(more(wrapper).exists()).toBe(false);
+    });
   });
 
   it('asks for the next saved albums with Show more', async () => {

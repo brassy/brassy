@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { useQueries, useQuery } from '@tanstack/vue-query';
+import type { InfiniteData } from '@tanstack/vue-query';
+import { useInfiniteQuery, useQueries, useQueryClient } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { api } from '@/api/client';
-import type { SpotifyRecentEntry } from '@/api/types';
+import type { SpotifyRecent, SpotifyRecentEntry } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import SpotifyHomeSection from '@/components/spotify/SpotifyHomeSection.vue';
@@ -28,9 +29,19 @@ const { openAlbum, openArtist, openContext, openArtistByUri } = useSpotifyBrowse
 const connected = computed(() => !!spotify.account?.connected);
 const staleTime = 5 * 60_000;
 
-const recent = useQuery({
+// Coming back to the home refetches what played last, and a refetch of an infinite query reads
+// every loaded page again, so the older pages are dropped first: "Show more" reads them anew.
+const queryClient = useQueryClient();
+queryClient.setQueryData<InfiniteData<SpotifyRecent, string>>(
+  ['spotify-recent'],
+  (d) => d && { pages: d.pages.slice(0, 1), pageParams: d.pageParams.slice(0, 1) },
+);
+// Older plays come by the cursor each answer carries (`before`), empty when Spotify has no more.
+const recent = useInfiniteQuery({
   queryKey: ['spotify-recent'],
-  queryFn: () => api.spotifyRecent(),
+  queryFn: ({ pageParam }) => api.spotifyRecent(pageParam),
+  initialPageParam: '',
+  getNextPageParam: (last) => last.before || undefined,
   enabled: connected,
   staleTime,
   // What played last changes while the home is away, and nothing else tells it.
@@ -45,13 +56,25 @@ const {
   reconnect: artistsReconnect,
 } = useSpotifyTopArtists();
 
+// A page of older plays can repeat a context an earlier page shows, so the later one is dropped.
+// A track played from no context is never dropped.
+const recentEntries = computed(() => {
+  const seen = new Set<string>();
+  return (recent.data.value?.pages ?? [])
+    .flatMap((p) => p.entries)
+    .filter((e) => {
+      if (!e.context) return true;
+      if (seen.has(e.context.uri)) return false;
+      seen.add(e.context.uri);
+      return true;
+    });
+});
+
 // A recently played artist comes with no image or name of its own (the context's cover is the
 // track's album), so each one's context is fetched, under the key the opened page uses.
 const artistUris = computed(() => [
   ...new Set(
-    (recent.data.value?.entries ?? [])
-      .filter((e) => e.context?.type === 'artist')
-      .map((e) => e.context!.uri),
+    recentEntries.value.filter((e) => e.context?.type === 'artist').map((e) => e.context!.uri),
   ),
 ]);
 const artistContexts = useQueries({
@@ -71,7 +94,6 @@ const artistInfo = computed(
 const playable = useSpotifyPlayable();
 
 const message = (e: Error | null, fallback: string) => (e ? e.message || fallback : '');
-const recentEntries = computed(() => recent.data.value?.entries ?? []);
 const madeForYou = computed(() => allPlaylists.value.filter((p) => p.spotifyOwned));
 const yourPlaylists = computed(() => allPlaylists.value.filter((p) => !p.spotifyOwned));
 
@@ -81,7 +103,7 @@ const recentError = computed(() =>
     ? ''
     : message(recent.error.value, "Spotify didn't send what played last."),
 );
-const recentReconnect = computed(() => recent.data.value?.unavailable === 'reconnect');
+const recentReconnect = computed(() => recent.data.value?.pages[0]?.unavailable === 'reconnect');
 
 // A row shows with cards, a failure or the reconnect notice; with none of them it is left out.
 const showRecent = computed(
@@ -171,6 +193,9 @@ const more = useShowMore();
       title="Recently played"
       :error="recentError"
       :reconnect="recentReconnect"
+      :has-more="recent.hasNextPage.value"
+      :loading-more="recent.isFetchingNextPage.value"
+      @more="more(recent)"
     >
       <SpotifyAlbumCard
         v-for="(e, i) in recentEntries"

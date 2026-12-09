@@ -208,8 +208,11 @@ export type SpotifyRecentEntry = {
   context: SpotifyRecentContext | null;
 };
 
-/** GET /desktop/spotify/recent; unavailable is reconnect when the sign-in lacks a scope. */
-export type SpotifyRecent = { unavailable: string; entries: SpotifyRecentEntry[] };
+/**
+ * GET /desktop/spotify/recent; unavailable is reconnect when the sign-in lacks a scope. before is
+ * the ?before= of the next older page, empty or missing when Spotify has no older plays.
+ */
+export type SpotifyRecent = { unavailable: string; entries: SpotifyRecentEntry[]; before?: string };
 
 /** GET /desktop/spotify/top-artists; unavailable is reconnect when the sign-in lacks a scope. */
 export type SpotifyTopArtists = { unavailable: string; page: SpotifyPage<SpotifyArtistSummary> };
