@@ -70,6 +70,8 @@ export type SpotifyAccountState = {
   configured: boolean;
   connected: boolean;
   user: string;
+  /** The account's Spotify id, which a playlist it owns names as its owner; empty until fetched. */
+  id?: string;
   error: string;
   redirectUri: string;
   /** The sign-in lacks a scope the app now asks for; Connect again to allow it. */
@@ -171,10 +173,18 @@ export type SpotifyPlaylistSummary = {
   name: string;
   coverUrl: string;
   owner: string;
+  /** The owner's Spotify id, the account's (its state's account id) for a playlist it owns. */
+  ownerId: string;
   spotifyOwned: boolean;
+  collaborative: boolean;
+  /** Tracks may be added: the account owns the playlist or it is collaborative. */
+  writable: boolean;
   total: number;
   url: string;
 };
+
+/** The playlist POST /desktop/spotify/playlists made. */
+export type SpotifyPlaylistRef = { uri: string; name: string };
 
 /**
  * What a track of GET /desktop/spotify/recent played from. name and coverUrl are empty when
@@ -234,6 +244,9 @@ export type SpotifySearchType = 'track' | 'album' | 'artist';
 /** GET /desktop/spotify/queue: the account's upcoming tracks, the next first. */
 export type SpotifyQueue = { tracks: SpotifyTrack[] };
 
+/** GET /desktop/spotify/library/contains: whether each URI asked is in the library, in order. */
+export type SpotifyLibraryContains = { saved: boolean[] };
+
 /**
  * GET /desktop/spotify/context: an album, playlist, artist or Liked Songs (type collection), with up
  * to 500 of its tracks in order. tracks is null when Spotify gives none: unavailable is reconnect
@@ -245,11 +258,21 @@ export type SpotifyContext = {
   type: 'album' | 'playlist' | 'artist' | 'collection';
   name: string;
   owner: string;
+  /** A playlist's owner's id; empty for the other types. */
+  ownerId?: string;
   coverUrl: string;
   url: string;
   total: number;
   tracks: SpotifyTrack[] | null;
   unavailable: '' | 'reconnect' | 'restricted';
+  /** A playlist's version of its items, which an edit sends back. */
+  snapshotId?: string;
+  /** A playlist's description and visibility, which the edit form starts from. */
+  description?: string;
+  public?: boolean;
+  collaborative?: boolean;
+  /** Every item of a playlist is listed, none cut off or skipped. */
+  complete?: boolean;
 };
 
 export type SpotifyPlayer = {

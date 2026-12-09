@@ -38,7 +38,10 @@ function playlist(n: number, spotifyOwned = false): SpotifyPlaylistSummary {
     name: `Playlist ${n}`,
     coverUrl: '',
     owner: spotifyOwned ? 'Spotify' : 'Listener',
+    ownerId: spotifyOwned ? 'spotify' : 'user-1',
     spotifyOwned,
+    collaborative: false,
+    writable: !spotifyOwned,
     total: 10,
     url: '',
   };

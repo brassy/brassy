@@ -1,5 +1,5 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { type DOMWrapper, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -12,7 +12,9 @@ import type {
   SpotifyTrack,
 } from '@/api/types';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { useSpotifyStore } from '@/stores/spotify';
+import { useToastsStore } from '@/stores/toasts';
 import SpotifyDetail from './SpotifyDetail.vue';
 
 const albumUri = 'spotify:album:0000000000000000000001';
@@ -33,6 +35,7 @@ const account = {
   configured: true,
   connected: true,
   user: 'Listener',
+  id: 'listener',
   error: '',
   redirectUri: 'http://127.0.0.1:8321/desktop/spotify/callback',
   reconnect: false,
@@ -94,6 +97,10 @@ const albumsPage = (
   next: to,
 });
 
+/** What GET /library/contains answers for every URI. */
+let savedAnswer = false;
+/** Whether GET /library/contains fails. */
+let containsFails = false;
 let wrapper: VueWrapper | undefined;
 type Scroll = (o?: unknown) => void;
 let scroll: ReturnType<typeof vi.fn<Scroll>>;
@@ -102,6 +109,8 @@ const original = proto.scrollIntoView;
 
 beforeEach(() => {
   scroll = vi.fn<Scroll>();
+  savedAnswer = false;
+  containsFails = false;
   proto.scrollIntoView = scroll;
 });
 
@@ -117,11 +126,22 @@ async function setup(
   current: SpotifyState,
   context: Context | { status: number; text: string } = album(),
   props: Record<string, unknown> = {},
+  // Attached to the document, for a test of where the focus goes.
+  attach = false,
 ) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const respond = (status: number, body?: unknown) =>
       Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status }));
-    if (init?.method === 'POST') return respond(204);
+    // An edit of a playlist's items answers its new version.
+    if (init?.method === 'PUT' || init?.method === 'DELETE') {
+      if (url.endsWith('/items')) return respond(200, { snapshotId: 'snap-2' });
+    }
+    if (init?.method && init.method !== 'GET') return respond(204);
+    if (url.startsWith('/desktop/spotify/library/contains')) {
+      if (containsFails) return Promise.resolve(new Response('Spotify is down', { status: 502 }));
+      const uris = new URL(url, 'http://localhost').searchParams.get('uris')!.split(',');
+      return respond(200, { saved: uris.map(() => savedAnswer) });
+    }
     if (url.startsWith('/desktop/spotify/state')) return respond(200, current);
     if (url.startsWith('/desktop/spotify/context')) {
       if ('status' in context) {
@@ -151,15 +171,17 @@ async function setup(
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   wrapper = mount(SpotifyDetail, {
     props,
+    attachTo: attach ? document.body : undefined,
     global: { plugins: [pinia, router, [VueQueryPlugin, { queryClient }]] },
   });
   await flushPromises();
   const rows = () => wrapper!.findAll('[data-testid="spotify-detail-row"]');
-  const posts = () =>
+  const calls = (method: string) =>
     fetchMock.mock.calls
-      .filter(([, init]) => init?.method === 'POST')
+      .filter(([, init]) => init?.method === method)
       .map(([url, init]) => [url, JSON.parse(init!.body as string)]);
-  return { wrapper, fetchMock, rows, posts, queryClient };
+  const posts = () => calls('POST');
+  return { wrapper, fetchMock, rows, posts, calls, queryClient };
 }
 
 describe('SpotifyDetail', () => {
@@ -186,10 +208,11 @@ describe('SpotifyDetail', () => {
     expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
   });
 
-  it('plays a clicked track, or one picked with Enter, in the album', async () => {
+  it('plays a clicked row, or the title button a keyboard user presses, in the album', async () => {
     const { rows, posts } = await setup(state());
     await rows()[2]!.trigger('click');
-    await rows()[0]!.trigger('keydown', { key: 'Enter' });
+    expect(rows()[0]!.get('button[aria-label="Play Sine 1"]').text()).toBe('Sine 1');
+    await rows()[0]!.get('[data-testid="spotify-detail-row-play"]').trigger('click');
     await flushPromises();
     const body = (n: number) => ({ contextUri: albumUri, offsetUri: track(n).uri });
     expect(posts()).toEqual([
@@ -868,5 +891,884 @@ describe('SpotifyDetail with a target', () => {
     expect(order.indexOf('spotify-detail-tracks')).toBeLessThan(
       order.indexOf('spotify-detail-albums'),
     );
+  });
+  describe('the album of each track', () => {
+    const albumTwo = 'spotify:album:0000000000000000000002';
+    const listOf = (type: 'playlist' | 'collection' | 'album', tracks: SpotifyTrack[]) => {
+      const uri = type === 'collection' ? 'spotify:user:test:collection' : playUri;
+      return {
+        context: album({ uri, type, tracks, total: tracks.length }),
+        props: { target: target({ type, uri, name: 'Mix' }) },
+      };
+    };
+    const mixed = () => [
+      { ...track(1), album: 'First Album', albumUri },
+      { ...track(2), album: 'Second Album', albumUri: albumTwo },
+      { ...track(3), album: 'Plain Album' },
+    ];
+    const cell = (row: Pick<DOMWrapper<Element>, 'find'>) =>
+      row.find('[data-testid="spotify-detail-row-album"]');
+    const inline = (row: Pick<DOMWrapper<Element>, 'find'>) =>
+      row.find('[data-testid="spotify-detail-row-album-inline"]');
+
+    it.each(['playlist', 'collection'] as const)(
+      'shows the album in a column and in the subtitle, under a heading row, in %s',
+      async (type) => {
+        const { context, props } = listOf(type, mixed());
+        const { wrapper, rows } = await setup(idle(), context, props);
+        expect(rows().map((r) => cell(r).text())).toEqual([
+          'First Album',
+          'Second Album',
+          'Plain Album',
+        ]);
+        expect(rows().map((r) => inline(r).text())).toEqual([
+          '· First Album',
+          '· Second Album',
+          '· Plain Album',
+        ]);
+        expect(wrapper.get('[data-testid="spotify-detail-heading"]').text()).toMatch(
+          /#\s*Title\s*Album\s*Duration/,
+        );
+      },
+    );
+
+    it("opens a row's album from its link without playing the row", async () => {
+      const { context, props } = listOf('playlist', mixed());
+      const { rows, posts } = await setup(idle(), context, props);
+      const link = cell(rows()[1]!).get('[data-testid="spotify-album-link"]');
+      await link.trigger('click');
+      await link.trigger('keydown.enter');
+      await flushPromises();
+      expect(useSpotifyBrowse().current.value).toMatchObject({
+        type: 'album',
+        uri: albumTwo,
+        name: 'Second Album',
+      });
+      expect(posts()).toEqual([]);
+    });
+
+    it('shows the full title on hover', async () => {
+      const { context, props } = listOf('playlist', mixed());
+      const { rows } = await setup(idle(), context, props);
+      expect(rows()[0]!.get('[title]').attributes('title')).toBe('Sine 1');
+    });
+
+    it('shows an album without a URI as text', async () => {
+      const { context, props } = listOf('playlist', mixed());
+      const { rows } = await setup(idle(), context, props);
+      expect(cell(rows()[2]!).text()).toBe('Plain Album');
+      expect(cell(rows()[2]!).find('[data-testid="spotify-album-link"]').exists()).toBe(false);
+      expect(inline(rows()[2]!).find('[data-testid="spotify-album-link"]').exists()).toBe(false);
+    });
+
+    it('leaves no dangling dot for a track with no album or no artists', async () => {
+      const { context, props } = listOf('playlist', [
+        { ...track(1), album: '' },
+        { ...track(2), artists: [] },
+      ]);
+      const { rows } = await setup(idle(), context, props);
+      expect(inline(rows()[0]!).exists()).toBe(false);
+      expect(cell(rows()[0]!).text()).toBe('');
+      expect(rows()[0]!.text()).not.toContain('·');
+      expect(inline(rows()[1]!).text()).toBe('Test Album');
+    });
+
+    it('shows no album for an episode', async () => {
+      const { context, props } = listOf('playlist', [
+        { ...track(1), uri: 'spotify:episode:0000000000000000000001', album: 'The Show' },
+      ]);
+      const { rows } = await setup(idle(), context, props);
+      expect(cell(rows()[0]!).text()).toBe('');
+      expect(inline(rows()[0]!).exists()).toBe(false);
+      expect(rows()[0]!.text()).not.toContain('The Show');
+    });
+
+    it('shows no heading, column or album in the subtitle on an album page', async () => {
+      const { context, props } = listOf('album', mixed());
+      const { wrapper, rows } = await setup(idle(), context, props);
+      expect(wrapper.find('[data-testid="spotify-detail-heading"]').exists()).toBe(false);
+      for (const r of rows()) {
+        expect(cell(r).exists()).toBe(false);
+        expect(inline(r).exists()).toBe(false);
+      }
+    });
+
+    it("shows the album of an artist's popular tracks as text", async () => {
+      const st = state();
+      st.player!.context = { uri: artistUri, type: 'artist' };
+      st.soloist.snapshot = {
+        loggedIn: true,
+        active: true,
+        deviceName: 'Test Mac',
+        playing: true,
+        track: { ...track(2), album: 'Popular Album' },
+        context: {
+          uri: 'spotify:list:popular-release-segments-main-roles:artist_0000000000000000000007',
+          name: '',
+          coverUrl: '',
+        },
+        positionMs: 0,
+        volume: 50,
+        shuffle: false,
+        repeatContext: false,
+        repeatTrack: false,
+        upcoming: [{ ...track(3), album: 'Other Album', source: 'context' }],
+      };
+      const { wrapper, rows } = await setup(st, artistContext());
+      expect(rows().map((r) => cell(r).text())).toEqual(['Popular Album', 'Other Album']);
+      expect(wrapper.find('[data-testid="spotify-detail-heading"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="spotify-album-link"]').exists()).toBe(false);
+    });
+
+    it('shows the album of the lone playing track, without a heading', async () => {
+      const st = state();
+      st.player!.context = { uri: playUri, type: 'playlist' };
+      st.player!.track = { ...track(2), album: 'Lone Album', albumUri };
+      const { wrapper, rows } = await setup(
+        st,
+        album({
+          uri: playUri,
+          type: 'playlist',
+          tracks: null,
+          total: 0,
+          unavailable: 'restricted',
+        }),
+      );
+      expect(rows()).toHaveLength(1);
+      expect(cell(rows()[0]!).text()).toBe('Lone Album');
+      expect(inline(rows()[0]!).text()).toBe('· Lone Album');
+      expect(rows()[0]!.get('p').attributes('title')).toBe('Sine 2');
+      expect(wrapper.find('[data-testid="spotify-detail-heading"]').exists()).toBe(false);
+      await cell(rows()[0]!).get('[data-testid="spotify-album-link"]').trigger('click');
+      expect(useSpotifyBrowse().current.value).toMatchObject({ uri: albumUri });
+    });
+  });
+
+  describe('the track menu', () => {
+    const menu = (r: Pick<DOMWrapper<Element>, 'find'>) =>
+      r.find('[data-testid="spotify-row-menu"]');
+    const playlist = 'spotify:playlist:0000000000000000000005';
+    const inPlaylist = (tracks: SpotifyTrack[]) => {
+      const st = state();
+      st.player!.context = { uri: playlist, type: 'playlist' };
+      return { st, ctx: album({ uri: playlist, type: 'playlist', tracks, total: tracks.length }) };
+    };
+
+    it('puts a button on every row of the list, and on the lone playing row', async () => {
+      const { rows } = await setup(state());
+      expect(rows().map((r) => menu(r).exists())).toEqual([true, true, true]);
+      const st = state();
+      st.player!.context = { uri: playlist, type: 'playlist' };
+      wrapper?.unmount();
+      const lone = await setup(
+        st,
+        album({ type: 'playlist', tracks: null, unavailable: 'restricted' }),
+      );
+      expect(lone.rows().map((r) => menu(r).exists())).toEqual([true]);
+    });
+
+    it('shows no button without an account', async () => {
+      const st = state({
+        account: { ...account, connected: false },
+        soloist: {
+          ...state().soloist,
+          mode: 'launch',
+          state: 'ready',
+          snapshot: {
+            loggedIn: true,
+            active: true,
+            deviceName: 'Test Mac',
+            playing: true,
+            track: track(2),
+            context: { uri: albumUri, name: 'Test Album', coverUrl: '' },
+            positionMs: 0,
+            volume: 50,
+            shuffle: false,
+            repeatContext: false,
+            repeatTrack: false,
+            upcoming: [],
+          },
+        },
+      });
+      const { wrapper } = await setup(st);
+      expect(wrapper.find('[data-testid="spotify-row-menu"]').exists()).toBe(false);
+    });
+
+    it('shows no button on a local file, and no Save on an episode', async () => {
+      const episode = 'spotify:episode:0000000000000000000001';
+      const { st, ctx } = inPlaylist([
+        { ...track(1), uri: 'spotify:local:a:b:c:1' },
+        { ...track(2), uri: episode },
+        track(3),
+      ]);
+      const { rows } = await setup(st, ctx);
+      expect(menu(rows()[0]!).exists()).toBe(false);
+      await menu(rows()[1]!).trigger('click');
+      await menu(rows()[2]!).trigger('click');
+      await flushPromises();
+      expect(
+        rows()[1]!
+          .findAll('[role="menuitem"]')
+          .map((i) => i.text()),
+      ).toEqual(['Add to queue', 'Add to playlist…']);
+      expect(
+        rows()[2]!
+          .findAll('[role="menuitem"]')
+          .map((i) => i.text()),
+      ).toContain('Save to Liked Songs');
+    });
+
+    it('opens without playing the row, and a click in the menu does not play it', async () => {
+      const { rows, posts, calls } = await setup(state());
+      await menu(rows()[0]!).trigger('click');
+      await flushPromises();
+      expect(rows()[0]!.find('[role="menu"]').exists()).toBe(true);
+      const item = rows()[0]!.get('[data-testid="spotify-row-menu-queue"]');
+      await rows()[0]!.get('[role="menu"]').trigger('click');
+      expect(posts()).toEqual([]);
+      await item.trigger('click');
+      await flushPromises();
+      expect(posts()).toEqual([['/desktop/spotify/queue', { uri: track(1).uri }]]);
+      expect(calls('PUT')).toEqual([]);
+    });
+
+    it('opens Add to playlist in a dialog whose clicks do not play the row', async () => {
+      const { rows, posts } = await setup(state());
+      await menu(rows()[0]!).trigger('click');
+      await flushPromises();
+      await rows()[0]!.get('[data-testid="spotify-row-menu-playlist"]').trigger('click');
+      await flushPromises();
+      const dialog = document.body.querySelector('dialog')!;
+      expect(dialog.getAttribute('aria-label')).toBe('Add “Sine 1” to a playlist');
+      expect(rows()[0]!.element.contains(dialog)).toBe(false);
+      dialog.querySelector('h2')!.click();
+      await flushPromises();
+      expect(posts()).toEqual([]);
+    });
+
+    it('acts on the URI a relinked track was listed as', async () => {
+      const relinked = { ...track(9), linkedFrom: track(2).uri };
+      const { rows, posts } = await setup(
+        state(),
+        album({ tracks: [track(1), relinked, track(3)] }),
+      );
+      await menu(rows()[1]!).trigger('click');
+      await flushPromises();
+      await rows()[1]!.get('[data-testid="spotify-row-menu-queue"]').trigger('click');
+      await flushPromises();
+      expect(posts()).toEqual([['/desktop/spotify/queue', { uri: track(2).uri }]]);
+    });
+
+    it('refreshes Liked Songs after a save', async () => {
+      const { rows, queryClient, fetchMock } = await setup(state());
+      queryClient.setQueryData(['spotify-context', 'spotify:user:someone:collection'], {});
+      queryClient.setQueryData(['spotify-context', albumUri + 'x'], {});
+      await menu(rows()[0]!).trigger('click');
+      await flushPromises();
+      await rows()[0]!.get('[data-testid="spotify-row-menu-save"]').trigger('click');
+      await flushPromises();
+      expect(
+        queryClient.getQueryState(['spotify-context', 'spotify:user:someone:collection'])
+          ?.isInvalidated,
+      ).toBe(true);
+      expect(queryClient.getQueryState(['spotify-context', albumUri + 'x'])?.isInvalidated).toBe(
+        false,
+      );
+      expect(fetchMock).toHaveBeenCalled();
+    });
+
+    it('still plays a row clicked, and leaves the album grid five columns wide', async () => {
+      const { st, ctx } = inPlaylist([track(1), track(2)]);
+      const { wrapper, rows, posts } = await setup(st, ctx);
+      await rows()[1]!.trigger('click');
+      await flushPromises();
+      expect(posts()).toEqual([
+        ['/desktop/spotify/player/play', { contextUri: playlist, offsetUri: track(2).uri }],
+      ]);
+      const heading = wrapper.get('[data-testid="spotify-detail-heading"]');
+      expect(heading.element.children).toHaveLength(5);
+      for (const r of rows()) expect(r.element.children).toHaveLength(5);
+      expect(heading.classes().join(' ')).toContain('3.5rem_2rem]');
+    });
+  });
+
+  describe('header button', () => {
+    const likedUri = 'spotify:user:test:collection';
+    const keepButton = (w: VueWrapper) => w.find('[data-testid="spotify-detail-keep"]');
+    const playlistCtx = (patch: Partial<Context> = {}) =>
+      album({
+        uri: playUri,
+        type: 'playlist',
+        name: 'Test Playlist',
+        ownerId: 'someone',
+        ...patch,
+      });
+    const open = (type: 'playlist' | 'collection', uri: string) =>
+      target({ type, uri, name: 'Opened' });
+    const failPuts = (fetchMock: Awaited<ReturnType<typeof setup>>['fetchMock']) => {
+      const real = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method
+          ? Promise.resolve(new Response('Reconnect Spotify to allow this', { status: 409 }))
+          : real(url, init),
+      );
+    };
+
+    it('saves an album from a heart, and removes it again', async () => {
+      const { wrapper, fetchMock, calls, queryClient } = await setup(idle(), album(), {
+        target: target(),
+      });
+      expect(String(fetchMock.mock.calls.map(([u]) => u))).toContain(
+        `/desktop/spotify/library/contains?uris=${encodeURIComponent(albumUri)}`,
+      );
+      const btn = keepButton(wrapper);
+      expect(btn.attributes('aria-label')).toBe('Save album');
+      expect(btn.attributes('aria-pressed')).toBe('false');
+      queryClient.setQueryData(['spotify-saved-albums'], {});
+      await btn.trigger('click');
+      expect(btn.attributes('aria-pressed')).toBe('true');
+      await flushPromises();
+      expect(calls('PUT')).toEqual([['/desktop/spotify/library', { uris: [albumUri] }]]);
+      expect(btn.attributes('aria-label')).toBe('Remove album from library');
+      expect(queryClient.getQueryState(['spotify-saved-albums'])?.isInvalidated).toBe(true);
+      expect(useToastsStore().toasts.map((t) => t.message)).toEqual(['Album saved']);
+      await btn.trigger('click');
+      await flushPromises();
+      expect(calls('DELETE')).toEqual([['/desktop/spotify/library', { uris: [albumUri] }]]);
+      expect(btn.attributes('aria-pressed')).toBe('false');
+    });
+
+    it('shows a saved album as saved', async () => {
+      savedAnswer = true;
+      const { wrapper } = await setup(idle(), album(), { target: target() });
+      expect(keepButton(wrapper).attributes('aria-pressed')).toBe('true');
+    });
+
+    it('follows an artist, by its canonical URI', async () => {
+      const { wrapper, calls, queryClient } = await setup(idle(), artistContext(), {
+        target: target({ type: 'artist', uri: 'spotify:list:abc:artist_0000000000000000000007' }),
+      });
+      queryClient.setQueryData(['spotify-playlists'], {});
+      const btn = keepButton(wrapper);
+      expect(btn.text()).toBe('Follow');
+      await btn.trigger('click');
+      await flushPromises();
+      expect(calls('PUT')).toEqual([['/desktop/spotify/library', { uris: [artistUri] }]]);
+      expect(btn.text()).toBe('Following');
+      expect(useToastsStore().toasts.map((t) => t.message)).toEqual(['Following']);
+      expect(queryClient.getQueryState(['spotify-playlists'])?.isInvalidated).toBe(false);
+    });
+
+    it("follows a playlist the account doesn't own, by its canonical URI", async () => {
+      const { wrapper, calls, queryClient } = await setup(idle(), playlistCtx(), {
+        target: open('playlist', 'spotify:user:someone:playlist:0000000000000000000009'),
+      });
+      queryClient.setQueryData(['spotify-playlists'], {});
+      const btn = keepButton(wrapper);
+      expect(btn.text()).toBe('Follow');
+      await btn.trigger('click');
+      await flushPromises();
+      expect(calls('PUT')).toEqual([['/desktop/spotify/library', { uris: [playUri] }]]);
+      expect(queryClient.getQueryState(['spotify-playlists'])?.isInvalidated).toBe(true);
+      await btn.trigger('click');
+      await flushPromises();
+      expect(calls('DELETE')).toEqual([['/desktop/spotify/library', { uris: [playUri] }]]);
+    });
+
+    it('has no button on Liked Songs or a playlist the account owns', async () => {
+      const liked = await setup(
+        idle(),
+        album({ uri: likedUri, type: 'collection', name: 'Liked Songs' }),
+        { target: open('collection', likedUri) },
+      );
+      expect(keepButton(liked.wrapper).exists()).toBe(false);
+      expect(liked.fetchMock.mock.calls.map(([u]) => String(u)).join()).not.toContain(
+        'library/contains',
+      );
+      const own = await setup(idle(), playlistCtx({ ownerId: 'listener' }), {
+        target: open('playlist', playUri),
+      });
+      expect(keepButton(own.wrapper).exists()).toBe(false);
+      expect(own.fetchMock.mock.calls.map(([u]) => String(u)).join()).not.toContain(
+        'library/contains',
+      );
+    });
+
+    it('waits for the account id before offering to follow a playlist', async () => {
+      const { wrapper } = await setup(
+        state({ player: null, devices: [mac], account: { ...account, id: '' } }),
+        playlistCtx({ ownerId: 'listener' }),
+        { target: open('playlist', playUri) },
+      );
+      expect(keepButton(wrapper).exists()).toBe(false);
+    });
+
+    it('toasts a failed read of the saved state and leaves the button disabled', async () => {
+      containsFails = true;
+      const { wrapper } = await setup(idle(), album(), { target: target() });
+      expect(keepButton(wrapper).attributes('disabled')).toBeDefined();
+      expect(useToastsStore().toasts).toMatchObject([
+        { message: 'Spotify is down', kind: 'error' },
+      ]);
+    });
+
+    it('stays quiet when a refresh of a known saved state fails', async () => {
+      savedAnswer = true;
+      const { wrapper, queryClient } = await setup(idle(), album(), { target: target() });
+      containsFails = true;
+      await queryClient.refetchQueries({ queryKey: ['spotify-library', albumUri] });
+      await flushPromises();
+      expect(useToastsStore().toasts).toEqual([]);
+      expect(keepButton(wrapper).attributes('disabled')).toBeUndefined();
+      expect(keepButton(wrapper).attributes('aria-pressed')).toBe('true');
+    });
+
+    it('has no button without an account', async () => {
+      const { wrapper } = await setup(
+        state({ account: { ...account, connected: false }, player: null }),
+        album(),
+        { target: target() },
+      );
+      expect(keepButton(wrapper).exists()).toBe(false);
+    });
+
+    it('puts the button back and toasts the error when Spotify refuses', async () => {
+      const { wrapper, fetchMock, queryClient } = await setup(idle(), album(), {
+        target: target(),
+      });
+      queryClient.setQueryData(['spotify-saved-albums'], {});
+      failPuts(fetchMock);
+      const btn = keepButton(wrapper);
+      await btn.trigger('click');
+      await flushPromises();
+      expect(btn.attributes('aria-pressed')).toBe('false');
+      expect(useToastsStore().toasts).toMatchObject([
+        { message: 'Reconnect Spotify to allow this', kind: 'error' },
+      ]);
+      expect(queryClient.getQueryState(['spotify-saved-albums'])?.isInvalidated).toBe(false);
+    });
+  });
+
+  describe('playlist menu', () => {
+    const own = (patch: Partial<Context> = {}) =>
+      album({
+        uri: playUri,
+        type: 'playlist',
+        name: 'Test Playlist',
+        ownerId: 'listener',
+        description: 'About',
+        public: true,
+        ...patch,
+      });
+    const menu = (w: VueWrapper) => w.find('[data-testid="spotify-playlist-menu"]');
+    const inBody = (testid: string) =>
+      document.body.querySelector<HTMLElement>(`[data-testid="${testid}"]`);
+    const open = () => target({ type: 'playlist', uri: playUri, name: 'Test Playlist' });
+
+    afterEach(() => {
+      document.body.innerHTML = '';
+    });
+
+    it('is on a playlist the account owns only', async () => {
+      const mine = await setup(idle(), own(), { target: open() });
+      expect(menu(mine.wrapper).exists()).toBe(true);
+      const theirs = await setup(idle(), own({ ownerId: 'someone' }), { target: open() });
+      expect(menu(theirs.wrapper).exists()).toBe(false);
+      const liked = await setup(idle(), album({ type: 'collection', name: 'Liked Songs' }), {
+        target: target({ type: 'collection', uri: 'spotify:user:test:collection' }),
+      });
+      expect(menu(liked.wrapper).exists()).toBe(false);
+      const anAlbum = await setup(idle(), album(), { target: target() });
+      expect(menu(anAlbum.wrapper).exists()).toBe(false);
+    });
+
+    it('edits the details from the menu, prefilled from the context', async () => {
+      const { wrapper, calls } = await setup(idle(), own(), { target: open() });
+      await menu(wrapper).trigger('click');
+      await wrapper.get('[data-testid="spotify-playlist-edit"]').trigger('click');
+      await flushPromises();
+      expect(inBody('spotify-playlist-name')).toMatchObject({ value: 'Test Playlist' });
+      expect(inBody('spotify-playlist-description')).toMatchObject({ value: 'About' });
+      expect(document.body.querySelector('[data-testid="spotify-playlist-public"]')).toBeNull();
+      const name = inBody('spotify-playlist-name') as HTMLInputElement;
+      name.value = 'Renamed';
+      name.dispatchEvent(new Event('input'));
+      await flushPromises();
+      inBody('spotify-playlist-save')!.click();
+      await flushPromises();
+      expect(calls('PUT')).toEqual([
+        ['/desktop/spotify/playlists/0000000000000000000009', { name: 'Renamed' }],
+      ]);
+      expect(inBody('spotify-playlist-name')).toBeNull();
+    });
+
+    it('asks before deleting, then removes it from the library and goes back', async () => {
+      useSpotifyBrowse().open(open()); // also shows the search's page, as opening from the home does
+      const { wrapper, calls } = await setup(idle(), own(), { target: open() });
+      await menu(wrapper).trigger('click');
+      await wrapper.get('[data-testid="spotify-playlist-delete"]').trigger('click');
+      await flushPromises();
+      expect(document.body.textContent).toContain('Remove “Test Playlist” from your library?');
+      expect(calls('DELETE')).toEqual([]);
+      inBody('spotify-playlist-delete-confirm')!.click();
+      await flushPromises();
+      expect(calls('DELETE')).toEqual([['/desktop/spotify/library', { uris: [playUri] }]]);
+      expect(useToastsStore().toasts.map((t) => t.message)).toEqual(['Playlist deleted']);
+      expect(useSpotifyBrowse().current.value).toBeUndefined();
+      expect(useSpotifySearch().open.value).toBe(false);
+    });
+
+    it('drops the deleted playlist from the cache, and the recent row', async () => {
+      const { wrapper, queryClient } = await setup(idle(), own(), { target: open() });
+      queryClient.setQueryData(['spotify-recent'], {});
+      const legacy = ['spotify-context', 'spotify:user:someone:playlist:0000000000000000000009'];
+      queryClient.setQueryData(legacy, {});
+      queryClient.setQueryData(['spotify-context', 'spotify:playlist:0000000000000000000008'], {});
+      await menu(wrapper).trigger('click');
+      await wrapper.get('[data-testid="spotify-playlist-delete"]').trigger('click');
+      await flushPromises();
+      inBody('spotify-playlist-delete-confirm')!.click();
+      await flushPromises();
+      expect(queryClient.getQueryData(['spotify-context', playUri])).toBeUndefined();
+      expect(queryClient.getQueryState(['spotify-context', playUri])).toBeUndefined();
+      expect(queryClient.getQueryState(legacy)).toBeUndefined();
+      expect(queryClient.getQueryState(['spotify-recent'])?.isInvalidated).toBe(true);
+      expect(
+        queryClient.getQueryState(['spotify-context', 'spotify:playlist:0000000000000000000008']),
+      ).toBeDefined();
+    });
+
+    it('keeps the confirmation open, and stays on the page, when the delete fails', async () => {
+      useSpotifyBrowse().open(open());
+      const { wrapper, fetchMock } = await setup(idle(), own(), { target: open() });
+      const real = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method === 'DELETE'
+          ? Promise.resolve(new Response('Spotify is down', { status: 502 }))
+          : real(url, init),
+      );
+      await menu(wrapper).trigger('click');
+      await wrapper.get('[data-testid="spotify-playlist-delete"]').trigger('click');
+      await flushPromises();
+      inBody('spotify-playlist-delete-confirm')!.click();
+      await flushPromises();
+      expect(inBody('spotify-playlist-delete-confirm')).not.toBeNull();
+      expect(useSpotifyBrowse().current.value).toBeDefined();
+      expect(useToastsStore().toasts).toMatchObject([
+        { message: 'Spotify is down', kind: 'error' },
+      ]);
+    });
+  });
+
+  describe('playlist rows', () => {
+    const items = '/desktop/spotify/playlists/0000000000000000000009/items';
+    const own = (patch: Partial<Context> = {}) =>
+      album({
+        uri: playUri,
+        type: 'playlist',
+        name: 'Test Playlist',
+        ownerId: 'listener',
+        snapshotId: 'snap-1',
+        complete: true,
+        ...patch,
+      });
+    const open = () => target({ type: 'playlist', uri: playUri, name: 'Test Playlist' });
+    const handle = (r: DOMWrapper<Element>) => r.find('[data-testid="spotify-detail-row-handle"]');
+    const names = (rows: DOMWrapper<Element>[]) =>
+      rows.map((r) => r.get('[data-testid="spotify-detail-row-play"]').text());
+    const contextFetches = (fetchMock: Awaited<ReturnType<typeof setup>>['fetchMock']) =>
+      fetchMock.mock.calls.filter(([u]) => String(u).startsWith('/desktop/spotify/context')).length;
+    async function openMenu(r: DOMWrapper<Element>) {
+      await r.get('[data-testid="spotify-row-menu"]').trigger('click');
+      await flushPromises();
+    }
+    /** Answers the method's calls with status and text instead. */
+    function refuse(
+      fetchMock: Awaited<ReturnType<typeof setup>>['fetchMock'],
+      method: string,
+      status: number,
+      text: string,
+    ) {
+      const real = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method === method ? Promise.resolve(new Response(text, { status })) : real(url, init),
+      );
+    }
+
+    it('offers remove and move only on an owned playlist listed whole', async () => {
+      const cases: [Context, boolean][] = [
+        [own(), true],
+        [own({ complete: false }), false],
+        [own({ ownerId: 'someone' }), false],
+        [own({ ownerId: 'someone', collaborative: true }), false],
+      ];
+      for (const [ctx, shown] of cases) {
+        wrapper?.unmount();
+        const { rows } = await setup(idle(), ctx, { target: open() });
+        expect(handle(rows()[0]!).exists()).toBe(shown);
+        await openMenu(rows()[0]!);
+        expect(rows()[0]!.find('[data-testid="spotify-row-menu-remove"]').exists()).toBe(shown);
+        expect(rows()[0]!.find('[data-testid="spotify-row-menu-up"]').exists()).toBe(shown);
+      }
+    });
+
+    /** Holds the next fetches of the context until the returned function answers them with next. */
+    function holdContext(fetchMock: Awaited<ReturnType<typeof setup>>['fetchMock'], next: Context) {
+      const real = fetchMock.getMockImplementation()!;
+      const held: (() => void)[] = [];
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        url.startsWith('/desktop/spotify/context')
+          ? new Promise((resolve) => {
+              held.push(() => resolve(new Response(JSON.stringify(next))));
+            })
+          : real(url, init),
+      );
+      return () => held.splice(0).forEach((answer) => answer());
+    }
+    const messages = () => useToastsStore().toasts.map((t) => t.message);
+
+    it('removes a track by its URI at the playlist version, toasting once refetched', async () => {
+      const relinked = { ...track(9), linkedFrom: track(2).uri };
+      const { rows, calls, fetchMock } = await setup(
+        idle(),
+        own({ tracks: [track(1), relinked, track(3)] }),
+        { target: open() },
+      );
+      const answer = holdContext(fetchMock, own({ tracks: [track(1), track(3)], total: 2 }));
+      await openMenu(rows()[1]!);
+      await rows()[1]!.get('[data-testid="spotify-row-menu-remove"]').trigger('click');
+      await flushPromises();
+      expect(calls('DELETE')).toEqual([[items, { uris: [track(2).uri], snapshotId: 'snap-1' }]]);
+      expect(messages()).toEqual([]);
+      answer();
+      await flushPromises();
+      expect(names(rows())).toEqual(['Sine 1', 'Sine 3']);
+      expect(messages()).toEqual(['Removed from Test Playlist']);
+    });
+
+    it.each([
+      [
+        [track(1), track(1), track(2)],
+        [track(1), track(2)],
+        'Removed 1 of 2 copies from Test Playlist',
+      ],
+      [
+        [track(1), track(2)],
+        [track(1), track(2)],
+        'Spotify took the removal, but Test Playlist still lists the track',
+      ],
+    ])('says what the refetched list holds after a remove', async (listed, after, message) => {
+      const { rows, fetchMock } = await setup(
+        idle(),
+        own({ tracks: listed, total: listed.length }),
+        {
+          target: open(),
+        },
+      );
+      const answer = holdContext(fetchMock, own({ tracks: after, total: after.length }));
+      await openMenu(rows()[0]!);
+      await rows()[0]!.get('[data-testid="spotify-row-menu-remove"]').trigger('click');
+      await flushPromises();
+      answer();
+      await flushPromises();
+      expect(messages()).toEqual([message]);
+    });
+
+    it('edits a playlist opened by its legacy URI by its id, at its version', async () => {
+      const { rows, calls } = await setup(idle(), own(), {
+        target: target({
+          type: 'playlist',
+          uri: 'spotify:user:listener:playlist:0000000000000000000009',
+          name: 'Test Playlist',
+        }),
+      });
+      await openMenu(rows()[0]!);
+      await rows()[0]!.get('[data-testid="spotify-row-menu-remove"]').trigger('click');
+      await flushPromises();
+      expect(calls('DELETE')).toEqual([[items, { uris: [track(1).uri], snapshotId: 'snap-1' }]]);
+    });
+
+    it('sends the version Spotify answered when the refetch after an edit fails', async () => {
+      const { rows, calls, fetchMock } = await setup(idle(), own(), { target: open() });
+      const real = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        url.startsWith('/desktop/spotify/context')
+          ? Promise.resolve(new Response('Spotify is down', { status: 502 }))
+          : real(url, init),
+      );
+      await handle(rows()[0]!).trigger('dragstart');
+      await rows()[1]!.trigger('drop');
+      await flushPromises();
+      await handle(rows()[0]!).trigger('dragstart');
+      await rows()[2]!.trigger('drop');
+      await flushPromises();
+      expect(calls('PUT').map(([, body]) => body.snapshotId)).toEqual(['snap-1', 'snap-2']);
+    });
+
+    it.each([
+      ['the row that takes its place', 1, [track(1), track(3)], 'Sine 3'],
+      ['the previous row when the last goes', 2, [track(1), track(2)], 'Sine 2'],
+    ])('focuses %s after a remove', async (_, at, left, focused) => {
+      const { rows, fetchMock } = await setup(idle(), own(), { target: open() }, true);
+      const answer = holdContext(fetchMock, own({ tracks: left, total: left.length }));
+      await openMenu(rows()[at]!);
+      await rows()[at]!.get('[data-testid="spotify-row-menu-remove"]').trigger('click');
+      await flushPromises();
+      answer();
+      await flushPromises();
+      const row = rows().find((r) => r.element.contains(document.activeElement));
+      expect(row?.get('[data-testid="spotify-detail-row-play"]').text()).toBe(focused);
+      expect(document.activeElement?.getAttribute('data-testid')).toBe('spotify-row-menu');
+    });
+
+    it('goes by the answer to a remove when the list does not come back', async () => {
+      const { rows, fetchMock } = await setup(idle(), own(), { target: open() });
+      const real = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        url.startsWith('/desktop/spotify/context')
+          ? Promise.resolve(new Response('Spotify is down', { status: 502 }))
+          : real(url, init),
+      );
+      await openMenu(rows()[0]!);
+      await rows()[0]!.get('[data-testid="spotify-row-menu-remove"]').trigger('click');
+      await flushPromises();
+      expect(messages()).toEqual(['Removed from Test Playlist']);
+    });
+
+    it('keeps the edits disabled after a refused one until the list is back', async () => {
+      const { rows, fetchMock } = await setup(idle(), own(), { target: open() });
+      refuse(fetchMock, 'PUT', 409, 'The playlist changed, reload');
+      const answer = holdContext(fetchMock, own({ snapshotId: 'snap-3' }));
+      await handle(rows()[0]!).trigger('dragstart');
+      await rows()[1]!.trigger('drop');
+      await flushPromises();
+      expect(handle(rows()[0]!).attributes('draggable')).toBe('false');
+      answer();
+      await flushPromises();
+      expect(handle(rows()[0]!).attributes('draggable')).toBe('true');
+    });
+
+    it('disables the edits while one waits for Spotify', async () => {
+      const { rows, calls, fetchMock } = await setup(idle(), own(), { target: open() });
+      holdContext(fetchMock, own());
+      await handle(rows()[0]!).trigger('dragstart');
+      await rows()[1]!.trigger('drop');
+      await flushPromises();
+      expect(handle(rows()[0]!).attributes('draggable')).toBe('false');
+      await openMenu(rows()[2]!);
+      for (const id of ['remove', 'up', 'down']) {
+        expect(
+          rows()[2]!.get(`[data-testid="spotify-row-menu-${id}"]`).attributes('disabled'),
+        ).toBeDefined();
+      }
+      await handle(rows()[2]!).trigger('dragstart');
+      await rows()[1]!.trigger('drop');
+      await flushPromises();
+      expect(calls('PUT')).toHaveLength(1);
+    });
+
+    it('moves a dropped row at once and sends its move', async () => {
+      const { rows, calls, fetchMock } = await setup(idle(), own(), { target: open() });
+      const real = fetchMock.getMockImplementation()!;
+      let answer = () => {};
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method === 'PUT'
+          ? new Promise((resolve) => {
+              answer = () => resolve(new Response(JSON.stringify({ snapshotId: 'snap-2' })));
+            })
+          : real(url, init),
+      );
+      await handle(rows()[0]!).trigger('dragstart');
+      await rows()[2]!.trigger('dragover');
+      expect(rows()[2]!.find('[data-testid="spotify-detail-drop-line"]').exists()).toBe(true);
+      expect(rows()[0]!.find('[data-testid="spotify-detail-drop-line"]').exists()).toBe(false);
+      await rows()[2]!.trigger('drop');
+      await flushPromises();
+      expect(names(rows())).toEqual(['Sine 2', 'Sine 3', 'Sine 1']);
+      expect(calls('PUT')).toEqual([
+        [items, { rangeStart: 0, insertBefore: 3, snapshotId: 'snap-1' }],
+      ]);
+      answer();
+      await flushPromises();
+      expect(useToastsStore().toasts).toEqual([]);
+    });
+
+    it('moves a row up from below as Spotify counts it', async () => {
+      const { rows, calls } = await setup(idle(), own(), { target: open() });
+      await handle(rows()[2]!).trigger('dragstart');
+      await rows()[0]!.trigger('dragover');
+      await rows()[0]!.trigger('drop');
+      await flushPromises();
+      expect(calls('PUT')).toEqual([
+        [items, { rangeStart: 2, insertBefore: 0, snapshotId: 'snap-1' }],
+      ]);
+    });
+
+    it('puts a refused move back and toasts the error', async () => {
+      const { rows, fetchMock } = await setup(idle(), own(), { target: open() });
+      refuse(fetchMock, 'PUT', 502, 'Spotify is down');
+      // The playlist is not fetched again in time, so the list shows what the move put back.
+      const real = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        url.startsWith('/desktop/spotify/context') ? new Promise(() => {}) : real(url, init),
+      );
+      await handle(rows()[0]!).trigger('dragstart');
+      await rows()[1]!.trigger('drop');
+      await flushPromises();
+      expect(names(rows())).toEqual(['Sine 1', 'Sine 2', 'Sine 3']);
+      expect(useToastsStore().toasts).toMatchObject([
+        { message: 'Spotify is down', kind: 'error' },
+      ]);
+    });
+
+    it('toasts a stale version and fetches the playlist again', async () => {
+      const { rows, fetchMock } = await setup(idle(), own(), { target: open() });
+      refuse(fetchMock, 'DELETE', 409, 'The playlist changed, reload');
+      const fetched = contextFetches(fetchMock);
+      await openMenu(rows()[0]!);
+      await rows()[0]!.get('[data-testid="spotify-row-menu-remove"]').trigger('click');
+      await flushPromises();
+      expect(useToastsStore().toasts).toMatchObject([
+        { message: 'The playlist changed, reload', kind: 'error' },
+      ]);
+      expect(contextFetches(fetchMock)).toBe(fetched + 1);
+    });
+
+    it('moves a row from its menu, with no Move up on the first or Move down on the last', async () => {
+      const { rows, calls } = await setup(idle(), own(), { target: open() });
+      await openMenu(rows()[0]!);
+      expect(
+        rows()[0]!.get('[data-testid="spotify-row-menu-up"]').attributes('disabled'),
+      ).toBeDefined();
+      expect(
+        rows()[0]!.get('[data-testid="spotify-row-menu-down"]').attributes('disabled'),
+      ).toBeUndefined();
+      await rows()[0]!.get('[data-testid="spotify-row-menu-down"]').trigger('click');
+      await flushPromises();
+      expect(calls('PUT')).toEqual([
+        [items, { rangeStart: 0, insertBefore: 2, snapshotId: 'snap-1' }],
+      ]);
+      await openMenu(rows()[2]!);
+      expect(
+        rows()[2]!.get('[data-testid="spotify-row-menu-down"]').attributes('disabled'),
+      ).toBeDefined();
+    });
+
+    it('still plays a clicked row, and dragging or clicking the handle plays nothing', async () => {
+      const { rows, posts } = await setup(idle(), own(), { target: open() });
+      await handle(rows()[0]!).trigger('dragstart');
+      await handle(rows()[0]!).trigger('click');
+      await rows()[0]!.trigger('drop');
+      await flushPromises();
+      expect(posts()).toEqual([]);
+      await rows()[1]!.trigger('click');
+      await flushPromises();
+      expect(posts()).toEqual([
+        [
+          '/desktop/spotify/player/play',
+          { contextUri: playUri, offsetUri: track(2).uri, deviceId: 'dev-mac' },
+        ],
+      ]);
+    });
   });
 });

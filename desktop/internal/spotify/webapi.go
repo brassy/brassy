@@ -136,8 +136,15 @@ type PlaylistSummary struct {
 	CoverURL string `json:"coverUrl"`
 	// Owner is the owner's display name, or its id when it has none.
 	Owner string `json:"owner"`
+	// OwnerID is the owner's id, which is the account's for a playlist it owns.
+	OwnerID string `json:"ownerId"`
 	// SpotifyOwned is true for a playlist Spotify itself owns, such as a mix.
 	SpotifyOwned bool `json:"spotifyOwned"`
+	// Collaborative is true for a playlist whose followers may change it.
+	Collaborative bool `json:"collaborative"`
+	// Writable is true when tracks may be added: the account owns the playlist or it is
+	// collaborative.
+	Writable bool `json:"writable"`
 	// Total is the number of items the playlist holds.
 	Total int `json:"total"`
 	// URL opens the playlist on open.spotify.com.
@@ -184,6 +191,8 @@ type Device struct {
 
 // User is the signed-in account. Since February 2026 /me no longer says whether it has Premium.
 type User struct {
+	// ID is the account's Spotify id, which owns its playlists.
+	ID   string `json:"-"`
 	Name string `json:"name"`
 }
 
@@ -314,15 +323,26 @@ const (
 // nil when Spotify gives none, and Unavailable says why. Total is the count Spotify reports, which
 // may exceed the maxContextTracks listed.
 type PlayingContext struct {
-	URI         string  `json:"uri"`
-	Type        string  `json:"type"`
-	Name        string  `json:"name"`
-	Owner       string  `json:"owner"`
+	URI   string `json:"uri"`
+	Type  string `json:"type"`
+	Name  string `json:"name"`
+	Owner string `json:"owner"`
+	// OwnerID is a playlist's owner's id; it is empty for the other types.
+	OwnerID     string  `json:"ownerId"`
 	CoverURL    string  `json:"coverUrl"`
 	URL         string  `json:"url"`
 	Total       int     `json:"total"`
 	Tracks      []Track `json:"tracks"`
 	Unavailable string  `json:"unavailable"`
+	// The rest is set for a playlist only. SnapshotID is the version of its items, which an edit
+	// sends back; Description, Public and Collaborative are its settings. Complete says that
+	// Tracks holds every item, none cut off at maxContextTracks or skipped, so that a track's
+	// position in Tracks is its position in the playlist.
+	SnapshotID    string `json:"snapshotId"`
+	Description   string `json:"description"`
+	Public        bool   `json:"public"`
+	Collaborative bool   `json:"collaborative"`
+	Complete      bool   `json:"complete"`
 }
 
 // fromToken asks Spotify to relink a list's tracks for the account's market, as playback does,
@@ -390,10 +410,14 @@ func (a *webAPI) Album(ctx context.Context, id string) (*PlayingContext, error) 
 // header when Spotify refuses it too.
 func (a *webAPI) Playlist(ctx context.Context, id string) (*PlayingContext, error) {
 	var pl struct {
-		Name         string            `json:"name"`
-		ExternalURLs map[string]string `json:"external_urls"`
-		Images       []apiImage        `json:"images"`
-		Owner        *struct {
+		Name          string            `json:"name"`
+		Description   *string           `json:"description"`
+		SnapshotID    string            `json:"snapshot_id"`
+		Public        *bool             `json:"public"`
+		Collaborative bool              `json:"collaborative"`
+		ExternalURLs  map[string]string `json:"external_urls"`
+		Images        []apiImage        `json:"images"`
+		Owner         *struct {
 			ID          string  `json:"id"`
 			DisplayName *string `json:"display_name"`
 		} `json:"owner"`
@@ -403,14 +427,16 @@ func (a *webAPI) Playlist(ctx context.Context, id string) (*PlayingContext, erro
 		} `json:"items"`
 	}
 	path := "/playlists/" + url.PathEscape(id)
-	q := url.Values{"fields": {"name,external_urls,images,owner(id,display_name),items(total)"}}
+	q := url.Values{"fields": {"name,description,snapshot_id,public,collaborative,external_urls,images,owner(id,display_name),items(total)"}}
 	out := &PlayingContext{URI: "spotify:playlist:" + id, Type: "playlist"}
 	// A sign-in without the playlist scopes can't read even the header of a private playlist.
 	if _, err := a.do(ctx, http.MethodGet, path, q, nil, &pl); err != nil {
 		return out, out.setTracks(nil, err)
 	}
 	out.Name, out.CoverURL, out.URL = pl.Name, widest(pl.Images), openURL(pl.ExternalURLs["spotify"])
+	out.SnapshotID, out.Description, out.Public, out.Collaborative = pl.SnapshotID, playlistDescription(pl.Description), pl.Public != nil && *pl.Public, pl.Collaborative
 	if o := pl.Owner; o != nil {
+		out.OwnerID = o.ID
 		if out.Owner = deref(o.DisplayName); out.Owner == "" {
 			out.Owner = o.ID
 		}
@@ -427,7 +453,21 @@ func (a *webAPI) Playlist(ctx context.Context, id string) (*PlayingContext, erro
 	if pl.Items != nil {
 		out.Total = pl.Items.Total
 	}
-	return out, out.setTracks(tracks, err)
+	if err := out.setTracks(tracks, err); err != nil {
+		return out, err
+	}
+	out.Complete = out.Tracks != nil && pl.Items != nil && len(out.Tracks) == pl.Items.Total
+	return out, nil
+}
+
+// playlistDescription is a playlist's description as the user wrote it. Spotify answers the
+// text "null", not an empty one, for a playlist made without a description (seen on a playlist
+// made through the API), which the edit dialog would show as a description.
+func playlistDescription(d *string) string {
+	if v := deref(d); v != "null" {
+		return v
+	}
+	return ""
 }
 
 // PlaylistHeader is a playlist's name, cover and link, without its items.
@@ -756,14 +796,14 @@ const homeLimit = 20
 // spotifyOwnerID is the id Spotify's own playlists have as their owner.
 const spotifyOwnerID = "spotify"
 
-// Playlists lists the account's playlists, homeLimit of them from offset. Items Spotify sends as
-// null are skipped.
-func (a *webAPI) Playlists(ctx context.Context, offset int) (*Page[PlaylistSummary], error) {
+// Playlists lists the account accountID's playlists, homeLimit of them from offset. Items Spotify
+// sends as null are skipped.
+func (a *webAPI) Playlists(ctx context.Context, accountID string, offset int) (*Page[PlaylistSummary], error) {
 	var body apiPage[*apiPlaylist]
 	if _, err := a.do(ctx, http.MethodGet, "/me/playlists", homeQuery(offset), nil, &body); err != nil {
 		return nil, err
 	}
-	return searchPage(&body, offset, (*apiPlaylist).summary), nil
+	return searchPage(&body, offset, func(p *apiPlaylist) *PlaylistSummary { return p.summary(accountID) }), nil
 }
 
 // SavedAlbums lists the albums the account saved, homeLimit of them from offset, the newest
@@ -802,20 +842,24 @@ type apiPlaylist struct {
 		ID          string `json:"id"`
 		DisplayName string `json:"display_name"`
 	} `json:"owner"`
+	Collaborative bool `json:"collaborative"`
 	// Items replaces the deprecated tracks object, which Spotify may stop sending.
 	Items struct {
 		Total int `json:"total"`
 	} `json:"items"`
 }
 
-func (p *apiPlaylist) summary() *PlaylistSummary {
+// summary is the playlist as the account accountID, "" when unknown, sees it.
+func (p *apiPlaylist) summary(accountID string) *PlaylistSummary {
 	owner := p.Owner.DisplayName
 	if owner == "" {
 		owner = p.Owner.ID
 	}
 	return &PlaylistSummary{
-		URI: p.URI, Name: p.Name, CoverURL: widest(p.Images), Owner: owner,
-		SpotifyOwned: p.Owner.ID == spotifyOwnerID, Total: p.Items.Total, URL: openURL(p.ExternalURLs["spotify"]),
+		URI: p.URI, Name: p.Name, CoverURL: widest(p.Images), Owner: owner, OwnerID: p.Owner.ID,
+		SpotifyOwned: p.Owner.ID == spotifyOwnerID, Collaborative: p.Collaborative,
+		Writable: p.Collaborative || (accountID != "" && p.Owner.ID == accountID),
+		Total:    p.Items.Total, URL: openURL(p.ExternalURLs["spotify"]),
 	}
 }
 
@@ -864,7 +908,7 @@ func (a *webAPI) Devices(ctx context.Context) ([]Device, error) {
 	return out, nil
 }
 
-// Me returns the signed-in account's name: its display name, or its id when it has none.
+// Me returns the signed-in account's id and name: its display name, or its id when it has none.
 func (a *webAPI) Me(ctx context.Context) (*User, error) {
 	var me struct {
 		ID          string  `json:"id"`
@@ -877,7 +921,7 @@ func (a *webAPI) Me(ctx context.Context) (*User, error) {
 	if name == "" {
 		name = me.ID
 	}
-	return &User{Name: name}, nil
+	return &User{ID: me.ID, Name: name}, nil
 }
 
 // Transfer moves the playback to the device id, and starts it there when play is set. Spotify
@@ -889,6 +933,131 @@ func (a *webAPI) Transfer(ctx context.Context, id string, play bool) error {
 	}{[]string{id}, play}
 	_, err := a.do(ctx, http.MethodPut, "/me/player", nil, body, nil)
 	return err
+}
+
+// AddToQueue adds the track or episode uri to the end of the queue, on deviceID or, when it is
+// "", on the active device.
+func (a *webAPI) AddToQueue(ctx context.Context, uri, deviceID string) error {
+	q := url.Values{"uri": {uri}}
+	if deviceID != "" {
+		q.Set("device_id", deviceID)
+	}
+	_, err := a.do(ctx, http.MethodPost, "/me/player/queue", q, nil, nil)
+	return err
+}
+
+// Library saves the tracks and albums, and follows the artists and playlists, in uris.
+func (a *webAPI) Library(ctx context.Context, uris []string) error {
+	_, err := a.do(ctx, http.MethodPut, "/me/library", urisQuery(uris), nil, nil)
+	return err
+}
+
+// Unlibrary removes the items in uris from the library, as Library added them.
+func (a *webAPI) Unlibrary(ctx context.Context, uris []string) error {
+	_, err := a.do(ctx, http.MethodDelete, "/me/library", urisQuery(uris), nil, nil)
+	return err
+}
+
+// LibraryContains says for each of uris, in order, whether the library holds it.
+func (a *webAPI) LibraryContains(ctx context.Context, uris []string) ([]bool, error) {
+	var saved []bool
+	if _, err := a.do(ctx, http.MethodGet, "/me/library/contains", urisQuery(uris), nil, &saved); err != nil {
+		return nil, err
+	}
+	if len(saved) != len(uris) {
+		return nil, fmt.Errorf("spotify: library contains answered %d values for %d items", len(saved), len(uris))
+	}
+	return saved, nil
+}
+
+func urisQuery(uris []string) url.Values { return url.Values{"uris": {strings.Join(uris, ",")}} }
+
+// PlaylistRef names a playlist the account made.
+type PlaylistRef struct {
+	URI  string `json:"uri"`
+	Name string `json:"name"`
+}
+
+// CreatePlaylist makes an empty playlist of the account, public or private.
+func (a *webAPI) CreatePlaylist(ctx context.Context, name string, public bool) (*PlaylistRef, error) {
+	body := struct {
+		Name   string `json:"name"`
+		Public bool   `json:"public"`
+	}{name, public}
+	var pl PlaylistRef
+	if _, err := a.do(ctx, http.MethodPost, "/me/playlists", nil, body, &pl); err != nil {
+		return nil, err
+	}
+	if pl.URI == "" {
+		return nil, errors.New("spotify: create playlist answered no URI")
+	}
+	return &pl, nil
+}
+
+// AddPlaylistItems adds the tracks and episodes in uris to the end of the playlist id.
+func (a *webAPI) AddPlaylistItems(ctx context.Context, id string, uris []string) error {
+	body := struct {
+		URIs []string `json:"uris"`
+	}{uris}
+	_, err := a.do(ctx, http.MethodPost, "/playlists/"+url.PathEscape(id)+"/items", nil, body, nil)
+	return err
+}
+
+// PlaylistChanges are the settings of a playlist to change: a nil field stays as it is, and an
+// empty Description clears it.
+type PlaylistChanges struct {
+	Name        *string `json:"name,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Public      *bool   `json:"public,omitempty"`
+}
+
+// UpdatePlaylist changes the name, description or visibility of the playlist id, which the
+// account owns.
+func (a *webAPI) UpdatePlaylist(ctx context.Context, id string, c PlaylistChanges) error {
+	_, err := a.do(ctx, http.MethodPut, "/playlists/"+url.PathEscape(id), nil, c, nil)
+	return err
+}
+
+// snapshotAnswer is what Spotify answers to a change of a playlist's items.
+type snapshotAnswer struct {
+	SnapshotID string `json:"snapshot_id"`
+}
+
+// RemovePlaylistItems removes the tracks and episodes in uris, by URI, from the playlist id (a
+// URI the playlist holds twice may go once or both times: to verify), and returns its new
+// snapshot id. With a snapshotID, Spotify removes from that version of the playlist.
+func (a *webAPI) RemovePlaylistItems(ctx context.Context, id string, uris []string, snapshotID string) (string, error) {
+	type item struct {
+		URI string `json:"uri"`
+	}
+	body := struct {
+		Items      []item `json:"items"`
+		SnapshotID string `json:"snapshot_id,omitempty"`
+	}{Items: make([]item, len(uris)), SnapshotID: snapshotID}
+	for i, u := range uris {
+		body.Items[i] = item{u}
+	}
+	var out snapshotAnswer
+	if _, err := a.do(ctx, http.MethodDelete, "/playlists/"+url.PathEscape(id)+"/items", nil, body, &out); err != nil {
+		return "", err
+	}
+	return out.SnapshotID, nil
+}
+
+// ReorderPlaylistItems moves the rangeLength items from rangeStart (0 sends none, which Spotify
+// reads as 1) to before position insertBefore of the playlist id and returns its new snapshot id.
+func (a *webAPI) ReorderPlaylistItems(ctx context.Context, id string, rangeStart, insertBefore, rangeLength int, snapshotID string) (string, error) {
+	body := struct {
+		RangeStart   int    `json:"range_start"`
+		InsertBefore int    `json:"insert_before"`
+		RangeLength  int    `json:"range_length,omitempty"`
+		SnapshotID   string `json:"snapshot_id,omitempty"`
+	}{rangeStart, insertBefore, rangeLength, snapshotID}
+	var out snapshotAnswer
+	if _, err := a.do(ctx, http.MethodPut, "/playlists/"+url.PathEscape(id)+"/items", nil, body, &out); err != nil {
+		return "", err
+	}
+	return out.SnapshotID, nil
 }
 
 // Play resumes the playback.
@@ -968,8 +1137,8 @@ func (a *webAPI) command(ctx context.Context, method, action string, q url.Value
 	return err
 }
 
-// do sends a request and decodes a 200 answer into out. It returns the status of a 2xx answer,
-// and otherwise ErrDisconnected (dropping the token), ErrForbidden, a *RateLimitError, a
+// do sends a request and decodes a 2xx answer with a body into out. It returns the status of a
+// 2xx answer, and otherwise ErrDisconnected (dropping the token), ErrForbidden, a *RateLimitError, a
 // *PlayerError or another error.
 func (a *webAPI) do(ctx context.Context, method, path string, q url.Values, body, out any) (int, error) {
 	var rd io.Reader
@@ -997,12 +1166,13 @@ func (a *webAPI) do(ctx context.Context, method, path string, q url.Values, body
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch s := resp.StatusCode; {
-	case s == http.StatusOK && out != nil:
-		if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswer)).Decode(out); err != nil {
-			return 0, fmt.Errorf("spotify: %s %s: %w", method, path, err)
-		}
-		return s, nil
 	case s >= 200 && s < 300:
+		// An empty body, as a 204 or Spotify's 200 for a library change has, leaves out as it was.
+		if out != nil {
+			if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswer)).Decode(out); err != nil && !errors.Is(err, io.EOF) {
+				return 0, fmt.Errorf("spotify: %s %s: %w", method, path, err)
+			}
+		}
 		return s, nil
 	case s == http.StatusUnauthorized:
 		log.Warn().Str("path", path).Msg("spotify: the token was refused, disconnecting")

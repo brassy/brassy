@@ -527,7 +527,7 @@ func TestStateStartsPolling(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if st.Player.Track == nil || st.Player.Track.Name != "Song" || st.Account.User != "listener" {
+	if st.Player.Track == nil || st.Player.Track.Name != "Song" || st.Account.User != "listener" || st.Account.ID != "listener" {
 		t.Errorf("state %+v, player %+v", st.Account, st.Player)
 	}
 	// Soloist is off, so no device is marked as it, even with its name.

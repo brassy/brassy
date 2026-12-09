@@ -141,6 +141,11 @@ migrations. No known data-loss bugs.
 
 - Release Spotify Connect when musicd takes a WiiM back from Spotify (it currently stays listed as
   connected); an untested idea is in [PROTOCOLS.md](PROTOCOLS.md#known-limitation-spotify-connect-stays-connected-after-musicd-takes-the-wiim-back)
+- Change a Spotify playlist's visibility from the Spotify page. Spotify's update call
+  (`PUT /playlists/{id}` with `public`) answers 200 but leaves the flag as it was, in both
+  directions, and a playlist made through the API comes out public whatever is sent (seen in
+  December 2026 with a Personal-tier app); the switch was dropped from the edit dialog. Worth
+  trying again if Spotify fixes it.
 - Multi-room sync over Slimproto
 - OpenHome (Playlist/Info/Time services), for renderers that support it
 - A Chromecast sender

@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { AudioLines, Disc3, ExternalLink, Heart, ListMusic, Play, User } from '@lucide/vue';
+import {
+  AudioLines,
+  Clock,
+  Disc3,
+  ExternalLink,
+  GripVertical,
+  Heart,
+  ListMusic,
+  Play,
+  User,
+} from '@lucide/vue';
 import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
 import { computed, nextTick, ref, watch } from 'vue';
 import { api } from '@/api/client';
@@ -16,9 +26,14 @@ import {
   useSpotifyStore,
 } from '@/stores/spotify';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
+import { libraryUri, useLibraryState, useSpotifyLibrary } from '@/composables/useSpotifyLibrary';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { useToastsStore } from '@/stores/toasts';
+import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
+import SpotifyPlaylistMenu from '@/components/spotify/SpotifyPlaylistMenu.vue';
+import SpotifyRowMenu from '@/components/spotify/SpotifyRowMenu.vue';
 
 // The album, playlist, Liked Songs or artist the track plays from, or the one opened from a search
 // result or a card (target), with its tracks; an artist also has its albums. The playback controls
@@ -27,7 +42,9 @@ const props = defineProps<{ target?: SpotifyBrowseTarget }>();
 const spotify = useSpotifyStore();
 const toasts = useToastsStore();
 const playback = useSpotifyPlayback();
-const { openAlbum } = useSpotifyBrowse();
+const browse = useSpotifyBrowse();
+const search = useSpotifySearch();
+const { openAlbum } = browse;
 const np = computed(() => spotify.nowPlaying);
 const ctx = computed<(SpotifyPlayingContext & { url?: string }) | null>(
   () => props.target ?? np.value?.context ?? null,
@@ -63,6 +80,13 @@ const labels: Record<string, string> = {
   artist: 'Artist',
 };
 const type = computed(() => data.value?.type ?? ctx.value?.type ?? '');
+/** Whether each row names its album: not on an album page, where every row is the same one. */
+const showAlbum = computed(() => ['playlist', 'collection', 'artist'].includes(type.value));
+/** The row grid of a list wide enough for the Album column; the heading row shares it. */
+const albumGrid = '@xl:grid @xl:grid-cols-[2rem_minmax(0,3fr)_minmax(0,2fr)_3.5rem_2rem]';
+/** Whether a row has an album to show: an episode's "album" is its show. */
+const hasAlbum = (t: { uri: string; album?: string }) =>
+  showAlbum.value && !!t.album && !t.uri.startsWith('spotify:episode:');
 const label = computed(() => labels[type.value] ?? 'Playing from');
 const name = computed(
   () =>
@@ -137,6 +161,14 @@ function play(trackUri: string) {
   if (!rowsPlayable.value || !ctx.value) return;
   void playback.playInContext(ctx.value.uri, trackUri);
 }
+/**
+ * A click on the row outside its links, buttons, menu and drag handle plays it; those act for
+ * themselves.
+ */
+function playRow(e: MouseEvent, trackUri: string) {
+  if ((e.target as Element).closest('a, button, [data-row-menu], [data-row-handle]')) return;
+  play(trackUri);
+}
 function playContext(uri: string) {
   if (!canPlay.value) return;
   void playback.playContext(uri);
@@ -155,6 +187,159 @@ const isArtist = computed(() => type.value === 'artist');
 const coverIcon = computed(
   () => ({ collection: Heart, playlist: ListMusic, artist: User })[type.value] ?? Disc3,
 );
+const library = useSpotifyLibrary();
+/**
+ * What the header's button changes: an album is saved, an artist or a playlist followed; Liked
+ * Songs and a playlist the account owns have none. A playlist waits for its owner.
+ */
+const keep = computed(() => {
+  if (!connected.value || !ctx.value?.uri) return null;
+  if (type.value === 'album' || type.value === 'artist') return type.value;
+  if (type.value !== 'playlist' || !data.value) return null;
+  // Until the account's id is known, an owned playlist can't be told from another's.
+  if (!spotify.account?.id) return null;
+  return data.value.ownerId === spotify.account.id ? null : 'playlist';
+});
+/** Whether the shown playlist is the account's own, so that its details can be edited. */
+const owned = computed(
+  () =>
+    connected.value &&
+    type.value === 'playlist' &&
+    !!data.value &&
+    !!spotify.account?.id &&
+    data.value.ownerId === spotify.account.id,
+);
+/**
+ * Whether the rows can be removed and moved: an owned playlist listed whole, where a row's index
+ * is its position in the playlist.
+ */
+const editable = computed(() => owned.value && !!data.value?.complete && listed.value);
+/**
+ * Whether an edit of the rows waits for Spotify; the controls are disabled until it answers, as
+ * the next edit starts from its answer.
+ */
+const editing = ref(false);
+async function edit(fn: () => Promise<unknown>) {
+  if (!editable.value || editing.value || !ctx.value) return;
+  editing.value = true;
+  try {
+    await fn();
+  } finally {
+    editing.value = false;
+  }
+}
+/** Focuses the menu button of row i, or of the last row past the end, once the rows are drawn. */
+async function focusRow(i: number) {
+  await nextTick();
+  const rows = list.value?.children;
+  if (!rows?.length) return;
+  rows[Math.min(i, rows.length - 1)]
+    ?.querySelector<HTMLElement>('[data-testid="spotify-row-menu"]')
+    ?.focus();
+}
+/**
+ * Removes row i, every copy of trackUri, from its menu. Once Spotify answers the focus goes to the
+ * row that takes its place, or the previous one when the last goes: the removed row's menu button,
+ * which had it, is gone.
+ */
+function removeRow(i: number, trackUri: string) {
+  const next = tracks.value.slice(0, i).filter((t) => (t.linkedFrom || t.uri) !== trackUri).length;
+  void edit(async () => {
+    const removed = await library.removeFromPlaylist(ctx.value!.uri, trackUri, name.value);
+    await focusRow(removed ? next : i);
+  });
+}
+/**
+ * Moves row from to to. refocus, for a move from the menu, puts the focus back on the menu button
+ * of the moved row once Spotify answers: the rows are drawn again, which loses it.
+ */
+function moveRow(from: number, to: number, refocus = false) {
+  if (from === to || to < 0 || to >= tracks.value.length) return;
+  void edit(async () => {
+    const moved = await library.movePlaylistItem(ctx.value!.uri, from, to);
+    if (refocus) await focusRow(moved ? to : from);
+  });
+}
+/** The page's colour: the first opaque background from the row's ancestors up. */
+function pageColor() {
+  for (let el: HTMLElement | null = list.value ?? null; el; el = el.parentElement) {
+    const c = getComputedStyle(el).backgroundColor;
+    if (c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c)) return c;
+  }
+  // The theme's page colours (zinc-50, zinc-950), when no ancestor paints one.
+  return document.documentElement.classList.contains('dark') ? '#09090b' : '#fafafa';
+}
+// Dragging a row by its handle, with the drop line of the library's playlists.
+const dragFrom = ref<number | null>(null);
+const dragOver = ref<number | null>(null);
+/**
+ * The row the dragged one will land before, shown as a line on that row's top edge; the length
+ * for a drop past the last row, shown on its bottom edge. Null when the drop changes nothing.
+ */
+const dropBefore = computed(() => {
+  if (dragFrom.value === null || dragOver.value === null) return null;
+  if (dragOver.value === dragFrom.value) return null;
+  return dragOver.value > dragFrom.value ? dragOver.value + 1 : dragOver.value;
+});
+function startDrag(e: DragEvent, i: number) {
+  dragFrom.value = i;
+  if (!e.dataTransfer) return;
+  e.dataTransfer.effectAllowed = 'move';
+  // Drag the whole row, not the 16px grip.
+  const row = (e.currentTarget as HTMLElement | null)?.closest('li');
+  if (row) {
+    // The row has no background of its own, so its picture would be see-through: drag a copy on
+    // the page's colour, taken out of the document once the browser has made the picture.
+    const ghost = row.cloneNode(true) as HTMLElement;
+    Object.assign(ghost.style, {
+      position: 'fixed',
+      top: '-1000px',
+      width: `${row.offsetWidth}px`,
+      backgroundColor: pageColor(),
+      borderColor: 'transparent',
+    });
+    document.body.appendChild(ghost);
+    e.dataTransfer.setDragImage(ghost, 16, 16);
+    setTimeout(() => ghost.remove());
+  }
+  // Some browsers start no drag without data.
+  e.dataTransfer.setData('text/plain', tracks.value[i]?.name ?? '');
+}
+function dragOverRow(e: DragEvent, i: number) {
+  if (dragFrom.value === null) return;
+  e.preventDefault();
+  dragOver.value = i;
+}
+function drop(to: number) {
+  const from = dragFrom.value;
+  dragFrom.value = dragOver.value = null;
+  if (from !== null) moveRow(from, to);
+}
+/** A deleted playlist is gone: back to the page that opened it, or to the home. */
+function deleted() {
+  if (!props.target) return browse.reset();
+  browse.back();
+  // As the Back button does: with nothing left to show, the page shows what plays again.
+  if (!search.term.value && !browse.current.value) search.close();
+}
+const keepUri = computed(() => (keep.value ? libraryUri(ctx.value!.uri) : ''));
+const kept = useLibraryState(keepUri);
+// A failed first read leaves the button disabled, so it says why; a failed refresh of a known
+// state leaves the button working and says nothing.
+watch(
+  () => kept.error.value,
+  (e) => e && kept.data.value === undefined && fail(e),
+);
+const toggling = ref(false);
+async function toggleKept() {
+  if (!keep.value || toggling.value || kept.data.value === undefined) return;
+  toggling.value = true;
+  try {
+    await library.setItemSaved(keepUri.value, keep.value, !kept.data.value);
+  } finally {
+    toggling.value = false;
+  }
+}
 const artistId = computed(
   () =>
     contextUri(ctx.value?.uri ?? '')
@@ -262,7 +447,7 @@ watch(
           ><template v-if="np && !np.playing"> · Paused</template>
         </p>
         <div
-          v-if="url || canResume || (canPlay && ctx && !isPlaying)"
+          v-if="url || keep || owned || canResume || (canPlay && ctx && !isPlaying)"
           class="mt-2 flex min-h-[34px] flex-wrap items-center gap-3"
         >
           <a
@@ -292,11 +477,46 @@ watch(
           >
             <Play class="h-4 w-4" aria-hidden="true" /> Play
           </button>
+          <button
+            v-if="keep === 'album'"
+            type="button"
+            class="btn"
+            :aria-label="kept.data.value ? 'Remove album from library' : 'Save album'"
+            :title="kept.data.value ? 'Remove album from library' : 'Save album'"
+            :aria-pressed="!!kept.data.value"
+            :disabled="kept.data.value === undefined || toggling"
+            data-testid="spotify-detail-keep"
+            @click="toggleKept"
+          >
+            <Heart
+              class="h-4 w-4"
+              :class="kept.data.value && 'fill-current text-accent'"
+              aria-hidden="true"
+            />
+          </button>
+          <button
+            v-else-if="keep"
+            type="button"
+            class="btn"
+            :aria-pressed="!!kept.data.value"
+            :disabled="kept.data.value === undefined || toggling"
+            data-testid="spotify-detail-keep"
+            @click="toggleKept"
+          >
+            {{ kept.data.value ? 'Following' : 'Follow' }}
+          </button>
+          <SpotifyPlaylistMenu
+            v-if="owned && data && ctx"
+            :uri="ctx.uri"
+            :name="name"
+            :description="data.description ?? ''"
+            @deleted="deleted"
+          />
         </div>
       </div>
     </header>
 
-    <div class="mt-8">
+    <div class="@container mt-8">
       <LoadingSpinner v-if="pending" />
       <template v-else>
         <p v-if="failure" class="mb-3 text-sm text-red-500" role="alert">{{ failure }}</p>
@@ -314,46 +534,124 @@ watch(
         >
           Spotify lists no tracks for this {{ type === 'album' ? 'album' : 'list' }}.
         </p>
+        <div
+          v-if="listed && showAlbum"
+          class="hidden gap-3 px-2 pb-1 text-xs text-zinc-500"
+          :class="albumGrid"
+          data-testid="spotify-detail-heading"
+        >
+          <span class="text-right">#</span>
+          <span>Title</span>
+          <span>Album</span>
+          <span class="flex justify-end">
+            <Clock class="h-3.5 w-3.5" aria-hidden="true" /><span class="sr-only">Duration</span>
+          </span>
+          <span aria-hidden="true" />
+        </div>
         <ol ref="list" data-testid="spotify-detail-tracks">
           <template v-if="listed">
             <li
               v-for="(t, i) in tracks"
               :key="`${i}-${t.uri}`"
-              class="flex items-center gap-3 rounded-lg px-2 py-1.5"
-              :class="{
-                'text-accent': i === marked,
-                'cursor-pointer hover:bg-zinc-500/10': rowsPlayable,
-              }"
+              class="group relative flex items-center gap-3 rounded-lg px-2 py-1.5"
+              :class="[
+                {
+                  'text-accent': i === marked,
+                  'cursor-pointer hover:bg-zinc-500/10': rowsPlayable,
+                },
+                showAlbum && albumGrid,
+              ]"
               :aria-current="i === marked ? 'true' : undefined"
-              :role="rowsPlayable ? 'button' : undefined"
-              :tabindex="rowsPlayable ? 0 : undefined"
-              :aria-label="rowsPlayable ? `Play ${t.name}` : undefined"
               data-testid="spotify-detail-row"
-              @click="play(t.linkedFrom || t.uri)"
-              @keydown.enter="play(t.linkedFrom || t.uri)"
+              @click="playRow($event, t.linkedFrom || t.uri)"
+              @dragover="dragOverRow($event, i)"
+              @drop.prevent="drop(i)"
             >
-              <span class="w-8 shrink-0 text-right text-sm text-zinc-500 tabular-nums">
-                <AudioLines
-                  v-if="i === marked"
-                  class="ml-auto h-4 w-4 text-accent"
+              <!-- The drop line sits on the gap where the row would land, over no row's edge. -->
+              <span
+                v-if="dropBefore === i || (dropBefore === tracks.length && i === tracks.length - 1)"
+                class="pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-accent"
+                :class="dropBefore === i ? '-top-px' : '-bottom-px'"
+                data-testid="spotify-detail-drop-line"
+              />
+              <span class="relative w-8 shrink-0 text-right text-sm text-zinc-500 tabular-nums">
+                <!-- Keyboard users move a row from its menu instead. -->
+                <span
+                  v-if="editable"
+                  :draggable="!editing"
+                  class="absolute inset-0 flex items-center justify-end opacity-0 group-hover:opacity-100"
+                  :class="editing ? 'cursor-wait' : 'cursor-grab'"
                   aria-hidden="true"
-                />
-                <template v-else>{{ i + 1 }}</template>
+                  data-row-handle
+                  data-testid="spotify-detail-row-handle"
+                  @dragstart="startDrag($event, i)"
+                  @dragend="dragFrom = dragOver = null"
+                >
+                  <GripVertical class="h-4 w-4" />
+                </span>
+                <span :class="{ 'group-hover:invisible': editable }">
+                  <AudioLines
+                    v-if="i === marked"
+                    class="ml-auto h-4 w-4 text-accent"
+                    aria-hidden="true"
+                  />
+                  <template v-else>{{ i + 1 }}</template>
+                </span>
               </span>
               <div class="min-w-0 flex-1">
-                <p class="truncate text-sm">{{ t.name }}</p>
+                <button
+                  v-if="rowsPlayable"
+                  type="button"
+                  class="block w-full truncate text-left text-sm"
+                  :title="t.name"
+                  :aria-label="`Play ${t.name}`"
+                  data-testid="spotify-detail-row-play"
+                  @click="play(t.linkedFrom || t.uri)"
+                >
+                  {{ t.name }}
+                </button>
+                <p v-else class="truncate text-sm" :title="t.name">{{ t.name }}</p>
                 <p class="truncate text-xs text-zinc-500">
-                  <SpotifyArtists :names="t.artists" :uris="t.artistUris" />
+                  <SpotifyArtists :names="t.artists" :uris="t.artistUris" /><span
+                    v-if="hasAlbum(t)"
+                    class="@xl:hidden"
+                    data-testid="spotify-detail-row-album-inline"
+                  >
+                    <template v-if="t.artists.length"> · </template><SpotifyAlbumLink :track="t"
+                  /></span>
                 </p>
               </div>
-              <span class="text-sm text-zinc-500 tabular-nums">{{
+              <div
+                v-if="showAlbum"
+                class="hidden min-w-0 text-sm @xl:block"
+                :class="{ 'text-zinc-500': i !== marked }"
+                data-testid="spotify-detail-row-album"
+              >
+                <SpotifyAlbumLink v-if="hasAlbum(t)" :track="t" />
+              </div>
+              <span class="text-sm text-zinc-500 tabular-nums @xl:text-right">{{
                 formatDuration(t.durationMs)
               }}</span>
+              <div class="w-8 shrink-0">
+                <SpotifyRowMenu
+                  :uri="t.linkedFrom || t.uri"
+                  :label="t.name"
+                  :edit="
+                    editable
+                      ? { first: i === 0, last: i === tracks.length - 1, busy: editing }
+                      : undefined
+                  "
+                  @remove="removeRow(i, t.linkedFrom || t.uri)"
+                  @move-up="moveRow(i, i - 1, true)"
+                  @move-down="moveRow(i, i + 1, true)"
+                />
+              </div>
             </li>
           </template>
           <li
             v-else-if="current && isPlaying"
-            class="flex items-center gap-3 rounded-lg px-2 py-1.5 text-accent"
+            class="group flex items-center gap-3 rounded-lg px-2 py-1.5 text-accent"
+            :class="{ [albumGrid]: showAlbum }"
             aria-current="true"
             data-testid="spotify-detail-row"
           >
@@ -361,14 +659,31 @@ watch(
               <AudioLines class="ml-auto h-4 w-4 text-accent" aria-hidden="true" />
             </span>
             <div class="min-w-0 flex-1">
-              <p class="truncate text-sm">{{ current.name }}</p>
+              <p class="truncate text-sm" :title="current.name">{{ current.name }}</p>
               <p class="truncate text-xs text-zinc-500">
-                <SpotifyArtists :names="current.artists" :uris="current.artistUris" />
+                <SpotifyArtists :names="current.artists" :uris="current.artistUris" /><span
+                  v-if="hasAlbum(current)"
+                  class="@xl:hidden"
+                  data-testid="spotify-detail-row-album-inline"
+                >
+                  <template v-if="current.artists.length"> · </template
+                  ><SpotifyAlbumLink :track="current"
+                /></span>
               </p>
             </div>
-            <span class="text-sm text-zinc-500 tabular-nums">{{
+            <div
+              v-if="showAlbum"
+              class="hidden min-w-0 text-sm @xl:block"
+              data-testid="spotify-detail-row-album"
+            >
+              <SpotifyAlbumLink v-if="hasAlbum(current)" :track="current" />
+            </div>
+            <span class="text-sm text-zinc-500 tabular-nums @xl:text-right">{{
               formatDuration(current.durationMs)
             }}</span>
+            <div class="w-8 shrink-0">
+              <SpotifyRowMenu :uri="current.uri" :label="current.name" />
+            </div>
           </li>
         </ol>
         <p v-if="listed && more > 0" class="mt-3 text-sm text-zinc-500">

@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/coder/websocket v1.8.14
 	github.com/rs/zerolog v1.34.0
-	github.com/tallica/music-client v0.0.0-20261203215043-63a3d2fdb4b5
+	github.com/tallica/music-client v0.0.0-20261209104852-13a47a28d648
 	github.com/tallica/music-server v0.0.0
 	github.com/wailsapp/wails/v3 v3.1.0
 	golang.org/x/oauth2 v0.38.0

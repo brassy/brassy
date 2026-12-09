@@ -18,6 +18,7 @@ import { findPlaying } from '@/lib/spotifyTrack';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
+import SpotifyRowMenu from '@/components/spotify/SpotifyRowMenu.vue';
 import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useRecentSearches } from '@/composables/useRecentSearches';
@@ -247,6 +248,12 @@ const albumLabels: Record<string, string> = { single: 'Single', compilation: 'Co
 const albumSubtitle = (a: SpotifyAlbumSummary) =>
   [(a.artists ?? []).join(', '), a.year, albumLabels[a.type]].filter(Boolean).join(' · ');
 
+/** A click on the row outside its links, buttons and menu plays it; those act for themselves. */
+function playRow(e: MouseEvent, uri: string) {
+  if ((e.target as Element).closest('a, button, [data-row-menu]')) return;
+  play(uri);
+}
+
 function playAlbum(uri: string) {
   if (!playable.value) return;
   recent.add(term.value);
@@ -377,18 +384,14 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
             <li
               v-for="(t, i) in tracks"
               :key="`${i}-${t.uri}`"
-              class="flex items-center gap-3 rounded-lg px-2 py-1.5"
+              class="group flex items-center gap-3 rounded-lg px-2 py-1.5"
               :class="{
                 'text-accent': i === playingIndex,
                 'cursor-pointer hover:bg-zinc-500/10': playable,
               }"
               :aria-current="i === playingIndex ? 'true' : undefined"
-              :role="playable ? 'button' : undefined"
-              :tabindex="playable ? 0 : undefined"
-              :aria-label="playable ? `Play ${t.name}` : undefined"
               data-testid="spotify-search-track"
-              @click="play(t.uri)"
-              @keydown.enter="play(t.uri)"
+              @click="playRow($event, t.uri)"
             >
               <div
                 class="relative h-10 w-10 shrink-0 overflow-hidden rounded bg-zinc-200 dark:bg-zinc-800"
@@ -408,7 +411,16 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
                 </div>
               </div>
               <div class="min-w-0 flex-1">
-                <p class="truncate text-sm">{{ t.name }}</p>
+                <button
+                  v-if="playable"
+                  type="button"
+                  class="block w-full truncate text-left text-sm"
+                  :aria-label="`Play ${t.name}`"
+                  @click="play(t.uri)"
+                >
+                  {{ t.name }}
+                </button>
+                <p v-else class="truncate text-sm">{{ t.name }}</p>
                 <p class="truncate text-xs text-zinc-500" @click.capture="recent.add(term)">
                   <SpotifyArtists :names="t.artists" :uris="t.artistUris" /><template
                     v-if="t.album"
@@ -420,6 +432,9 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
               <span class="text-sm text-zinc-500 tabular-nums">{{
                 formatDuration(t.durationMs)
               }}</span>
+              <div class="w-8 shrink-0">
+                <SpotifyRowMenu :uri="t.uri" :label="t.name" />
+              </div>
             </li>
           </ol>
           <button

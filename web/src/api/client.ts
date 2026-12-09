@@ -28,10 +28,12 @@ import type {
   SpotifyContext,
   SoloistCommand,
   SpotifyPage,
+  SpotifyPlaylistRef,
   SpotifyPlaylistSummary,
   SpotifyRecent,
   SpotifyTrack,
   SpotifyPlayerAction,
+  SpotifyLibraryContains,
   SpotifyQueue,
   SpotifySearchResult,
   SpotifySearchType,
@@ -260,6 +262,15 @@ export const api = {
   spotifyPlayer: ({ action, ...args }: SpotifyPlayerAction) =>
     desktopRequest<void>('POST', `/player/${action}`, args),
   spotifyQueue: () => desktopRequest<SpotifyQueue>('GET', '/queue'),
+  /** Adds a track or episode to the account's queue, on deviceId when given. */
+  spotifyAddToQueue: (uri: string, deviceId?: string) =>
+    desktopRequest<void>('POST', '/queue', deviceId ? { uri, deviceId } : { uri }),
+  /** Saves tracks, albums, artists or playlists (1 to 40 URIs) to the account's library. */
+  spotifyLibrarySave: (uris: string[]) => desktopRequest<void>('PUT', '/library', { uris }),
+  spotifyLibraryRemove: (uris: string[]) => desktopRequest<void>('DELETE', '/library', { uris }),
+  /** Whether each of 1 to 40 URIs is in the library, in the order asked. */
+  spotifyLibraryContains: (uris: string[]) =>
+    desktopRequest<SpotifyLibraryContains>('GET', `/library/contains?uris=${enc(uris.join(','))}`),
   /** A track with its artists' and album's URIs; id is the track's base62 id. */
   spotifyTrack: (id: string) => desktopRequest<SpotifyTrack>('GET', `/track?id=${enc(id)}`),
   spotifyContext: (uri: string) =>
@@ -286,6 +297,35 @@ export const api = {
       'GET',
       '/playlists' + (offset ? `?offset=${offset}` : ''),
     ),
+  /** Makes an empty playlist of the account, private unless isPublic; name is 1 to 100 chars. */
+  spotifyCreatePlaylist: (name: string, isPublic = false) =>
+    desktopRequest<SpotifyPlaylistRef>('POST', '/playlists', { name, public: isPublic }),
+  /** Adds 1 to 100 track or episode URIs to the end of the playlist id (its base62 id). */
+  spotifyAddToPlaylist: (id: string, uris: string[]) =>
+    desktopRequest<void>('POST', `/playlists/${enc(id)}/items`, { uris }),
+  /** Changes a playlist the account owns; send at least one field, name 1 to 100 chars. */
+  spotifyUpdatePlaylist: (
+    id: string,
+    changes: { name?: string; description?: string; public?: boolean },
+  ) => desktopRequest<void>('PUT', `/playlists/${enc(id)}`, changes),
+  /**
+   * Removes the track or episode URIs from a playlist the account owns, at the version
+   * snapshotId; answers the playlist's new version.
+   */
+  spotifyRemoveFromPlaylist: (id: string, uris: string[], snapshotId?: string) =>
+    desktopRequest<{ snapshotId: string }>('DELETE', `/playlists/${enc(id)}/items`, {
+      uris,
+      snapshotId,
+    }),
+  /**
+   * Moves the item at rangeStart of a playlist the account owns to before the item at
+   * insertBefore, both positions in the order before the move, at the version snapshotId; answers
+   * the playlist's new version.
+   */
+  spotifyReorderPlaylist: (
+    id: string,
+    move: { rangeStart: number; insertBefore: number; snapshotId?: string },
+  ) => desktopRequest<{ snapshotId: string }>('PUT', `/playlists/${enc(id)}/items`, move),
   /** The albums the account saved, 20 from offset (default 0). */
   spotifySavedAlbums: (offset?: number) =>
     desktopRequest<SpotifyPage<SpotifyAlbumSummary>>(
