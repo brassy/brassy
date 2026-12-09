@@ -130,6 +130,10 @@ async function setup(
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const respond = (status: number, body?: unknown) =>
       Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status }));
+    // An edit of a playlist's items answers its new version.
+    if (init?.method === 'PUT' || init?.method === 'DELETE') {
+      if (url.endsWith('/items')) return respond(200, { snapshotId: 'snap-2' });
+    }
     if (init?.method && init.method !== 'GET') return respond(204);
     if (url.startsWith('/desktop/spotify/library/contains')) {
       if (containsFails) return Promise.resolve(new Response('Spotify is down', { status: 502 }));
@@ -1449,6 +1453,301 @@ describe('SpotifyDetail with a target', () => {
       expect(useSpotifyBrowse().current.value).toBeDefined();
       expect(useToastsStore().toasts).toMatchObject([
         { message: 'Spotify is down', kind: 'error' },
+      ]);
+    });
+  });
+
+  describe('playlist rows', () => {
+    const items = '/desktop/spotify/playlists/0000000000000000000009/items';
+    const own = (patch: Partial<Context> = {}) =>
+      album({
+        uri: playUri,
+        type: 'playlist',
+        name: 'Test Playlist',
+        ownerId: 'listener',
+        snapshotId: 'snap-1',
+        complete: true,
+        ...patch,
+      });
+    const open = () => target({ type: 'playlist', uri: playUri, name: 'Test Playlist' });
+    const handle = (r: DOMWrapper<Element>) => r.find('[data-testid="spotify-detail-row-handle"]');
+    const names = (rows: DOMWrapper<Element>[]) =>
+      rows.map((r) => r.get('[data-testid="spotify-detail-row-play"]').text());
+    const contextFetches = (fetchMock: Awaited<ReturnType<typeof setup>>['fetchMock']) =>
+      fetchMock.mock.calls.filter(([u]) => String(u).startsWith('/desktop/spotify/context')).length;
+    async function openMenu(r: DOMWrapper<Element>) {
+      await r.get('[data-testid="spotify-row-menu"]').trigger('click');
+      await flushPromises();
+    }
+    /** Answers the method's calls with status and text instead. */
+    function refuse(
+      fetchMock: Awaited<ReturnType<typeof setup>>['fetchMock'],
+      method: string,
+      status: number,
+      text: string,
+    ) {
+      const real = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method === method ? Promise.resolve(new Response(text, { status })) : real(url, init),
+      );
+    }
+
+    it('offers remove and move only on an owned playlist listed whole', async () => {
+      const cases: [Context, boolean][] = [
+        [own(), true],
+        [own({ complete: false }), false],
+        [own({ ownerId: 'someone' }), false],
+        [own({ ownerId: 'someone', collaborative: true }), false],
+      ];
+      for (const [ctx, shown] of cases) {
+        wrapper?.unmount();
+        const { rows } = await setup(idle(), ctx, { target: open() });
+        expect(handle(rows()[0]!).exists()).toBe(shown);
+        await openMenu(rows()[0]!);
+        expect(rows()[0]!.find('[data-testid="spotify-row-menu-remove"]').exists()).toBe(shown);
+        expect(rows()[0]!.find('[data-testid="spotify-row-menu-up"]').exists()).toBe(shown);
+      }
+    });
+
+    /** Holds the next fetches of the context until the returned function answers them with next. */
+    function holdContext(fetchMock: Awaited<ReturnType<typeof setup>>['fetchMock'], next: Context) {
+      const real = fetchMock.getMockImplementation()!;
+      const held: (() => void)[] = [];
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        url.startsWith('/desktop/spotify/context')
+          ? new Promise((resolve) => {
+              held.push(() => resolve(new Response(JSON.stringify(next))));
+            })
+          : real(url, init),
+      );
+      return () => held.splice(0).forEach((answer) => answer());
+    }
+    const messages = () => useToastsStore().toasts.map((t) => t.message);
+
+    it('removes a track by its URI at the playlist version, toasting once refetched', async () => {
+      const relinked = { ...track(9), linkedFrom: track(2).uri };
+      const { rows, calls, fetchMock } = await setup(
+        idle(),
+        own({ tracks: [track(1), relinked, track(3)] }),
+        { target: open() },
+      );
+      const answer = holdContext(fetchMock, own({ tracks: [track(1), track(3)], total: 2 }));
+      await openMenu(rows()[1]!);
+      await rows()[1]!.get('[data-testid="spotify-row-menu-remove"]').trigger('click');
+      await flushPromises();
+      expect(calls('DELETE')).toEqual([[items, { uris: [track(2).uri], snapshotId: 'snap-1' }]]);
+      expect(messages()).toEqual([]);
+      answer();
+      await flushPromises();
+      expect(names(rows())).toEqual(['Sine 1', 'Sine 3']);
+      expect(messages()).toEqual(['Removed from Test Playlist']);
+    });
+
+    it.each([
+      [
+        [track(1), track(1), track(2)],
+        [track(1), track(2)],
+        'Removed 1 of 2 copies from Test Playlist',
+      ],
+      [
+        [track(1), track(2)],
+        [track(1), track(2)],
+        'Spotify took the removal, but Test Playlist still lists the track',
+      ],
+    ])('says what the refetched list holds after a remove', async (listed, after, message) => {
+      const { rows, fetchMock } = await setup(
+        idle(),
+        own({ tracks: listed, total: listed.length }),
+        {
+          target: open(),
+        },
+      );
+      const answer = holdContext(fetchMock, own({ tracks: after, total: after.length }));
+      await openMenu(rows()[0]!);
+      await rows()[0]!.get('[data-testid="spotify-row-menu-remove"]').trigger('click');
+      await flushPromises();
+      answer();
+      await flushPromises();
+      expect(messages()).toEqual([message]);
+    });
+
+    it('edits a playlist opened by its legacy URI by its id, at its version', async () => {
+      const { rows, calls } = await setup(idle(), own(), {
+        target: target({
+          type: 'playlist',
+          uri: 'spotify:user:listener:playlist:0000000000000000000009',
+          name: 'Test Playlist',
+        }),
+      });
+      await openMenu(rows()[0]!);
+      await rows()[0]!.get('[data-testid="spotify-row-menu-remove"]').trigger('click');
+      await flushPromises();
+      expect(calls('DELETE')).toEqual([[items, { uris: [track(1).uri], snapshotId: 'snap-1' }]]);
+    });
+
+    it('sends the version Spotify answered when the refetch after an edit fails', async () => {
+      const { rows, calls, fetchMock } = await setup(idle(), own(), { target: open() });
+      const real = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        url.startsWith('/desktop/spotify/context')
+          ? Promise.resolve(new Response('Spotify is down', { status: 502 }))
+          : real(url, init),
+      );
+      await handle(rows()[0]!).trigger('dragstart');
+      await rows()[1]!.trigger('drop');
+      await flushPromises();
+      await handle(rows()[0]!).trigger('dragstart');
+      await rows()[2]!.trigger('drop');
+      await flushPromises();
+      expect(calls('PUT').map(([, body]) => body.snapshotId)).toEqual(['snap-1', 'snap-2']);
+    });
+
+    it('goes by the answer to a remove when the list does not come back', async () => {
+      const { rows, fetchMock } = await setup(idle(), own(), { target: open() });
+      const real = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        url.startsWith('/desktop/spotify/context')
+          ? Promise.resolve(new Response('Spotify is down', { status: 502 }))
+          : real(url, init),
+      );
+      await openMenu(rows()[0]!);
+      await rows()[0]!.get('[data-testid="spotify-row-menu-remove"]').trigger('click');
+      await flushPromises();
+      expect(messages()).toEqual(['Removed from Test Playlist']);
+    });
+
+    it('keeps the edits disabled after a refused one until the list is back', async () => {
+      const { rows, fetchMock } = await setup(idle(), own(), { target: open() });
+      refuse(fetchMock, 'PUT', 409, 'The playlist changed, reload');
+      const answer = holdContext(fetchMock, own({ snapshotId: 'snap-3' }));
+      await handle(rows()[0]!).trigger('dragstart');
+      await rows()[1]!.trigger('drop');
+      await flushPromises();
+      expect(handle(rows()[0]!).attributes('draggable')).toBe('false');
+      answer();
+      await flushPromises();
+      expect(handle(rows()[0]!).attributes('draggable')).toBe('true');
+    });
+
+    it('disables the edits while one waits for Spotify', async () => {
+      const { rows, calls, fetchMock } = await setup(idle(), own(), { target: open() });
+      holdContext(fetchMock, own());
+      await handle(rows()[0]!).trigger('dragstart');
+      await rows()[1]!.trigger('drop');
+      await flushPromises();
+      expect(handle(rows()[0]!).attributes('draggable')).toBe('false');
+      await openMenu(rows()[2]!);
+      for (const id of ['remove', 'up', 'down']) {
+        expect(
+          rows()[2]!.get(`[data-testid="spotify-row-menu-${id}"]`).attributes('disabled'),
+        ).toBeDefined();
+      }
+      await handle(rows()[2]!).trigger('dragstart');
+      await rows()[1]!.trigger('drop');
+      await flushPromises();
+      expect(calls('PUT')).toHaveLength(1);
+    });
+
+    it('moves a dropped row at once and sends its move', async () => {
+      const { rows, calls, fetchMock } = await setup(idle(), own(), { target: open() });
+      const real = fetchMock.getMockImplementation()!;
+      let answer = () => {};
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method === 'PUT'
+          ? new Promise((resolve) => {
+              answer = () => resolve(new Response(JSON.stringify({ snapshotId: 'snap-2' })));
+            })
+          : real(url, init),
+      );
+      await handle(rows()[0]!).trigger('dragstart');
+      await rows()[2]!.trigger('dragover');
+      expect(rows()[2]!.classes()).toContain('border-b-2');
+      await rows()[2]!.trigger('drop');
+      await flushPromises();
+      expect(names(rows())).toEqual(['Sine 2', 'Sine 3', 'Sine 1']);
+      expect(calls('PUT')).toEqual([
+        [items, { rangeStart: 0, insertBefore: 3, snapshotId: 'snap-1' }],
+      ]);
+      answer();
+      await flushPromises();
+      expect(useToastsStore().toasts).toEqual([]);
+    });
+
+    it('moves a row up from below as Spotify counts it', async () => {
+      const { rows, calls } = await setup(idle(), own(), { target: open() });
+      await handle(rows()[2]!).trigger('dragstart');
+      await rows()[0]!.trigger('dragover');
+      await rows()[0]!.trigger('drop');
+      await flushPromises();
+      expect(calls('PUT')).toEqual([
+        [items, { rangeStart: 2, insertBefore: 0, snapshotId: 'snap-1' }],
+      ]);
+    });
+
+    it('puts a refused move back and toasts the error', async () => {
+      const { rows, fetchMock } = await setup(idle(), own(), { target: open() });
+      refuse(fetchMock, 'PUT', 502, 'Spotify is down');
+      // The playlist is not fetched again in time, so the list shows what the move put back.
+      const real = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        url.startsWith('/desktop/spotify/context') ? new Promise(() => {}) : real(url, init),
+      );
+      await handle(rows()[0]!).trigger('dragstart');
+      await rows()[1]!.trigger('drop');
+      await flushPromises();
+      expect(names(rows())).toEqual(['Sine 1', 'Sine 2', 'Sine 3']);
+      expect(useToastsStore().toasts).toMatchObject([
+        { message: 'Spotify is down', kind: 'error' },
+      ]);
+    });
+
+    it('toasts a stale version and fetches the playlist again', async () => {
+      const { rows, fetchMock } = await setup(idle(), own(), { target: open() });
+      refuse(fetchMock, 'DELETE', 409, 'The playlist changed, reload');
+      const fetched = contextFetches(fetchMock);
+      await openMenu(rows()[0]!);
+      await rows()[0]!.get('[data-testid="spotify-row-menu-remove"]').trigger('click');
+      await flushPromises();
+      expect(useToastsStore().toasts).toMatchObject([
+        { message: 'The playlist changed, reload', kind: 'error' },
+      ]);
+      expect(contextFetches(fetchMock)).toBe(fetched + 1);
+    });
+
+    it('moves a row from its menu, with no Move up on the first or Move down on the last', async () => {
+      const { rows, calls } = await setup(idle(), own(), { target: open() });
+      await openMenu(rows()[0]!);
+      expect(
+        rows()[0]!.get('[data-testid="spotify-row-menu-up"]').attributes('disabled'),
+      ).toBeDefined();
+      expect(
+        rows()[0]!.get('[data-testid="spotify-row-menu-down"]').attributes('disabled'),
+      ).toBeUndefined();
+      await rows()[0]!.get('[data-testid="spotify-row-menu-down"]').trigger('click');
+      await flushPromises();
+      expect(calls('PUT')).toEqual([
+        [items, { rangeStart: 0, insertBefore: 2, snapshotId: 'snap-1' }],
+      ]);
+      await openMenu(rows()[2]!);
+      expect(
+        rows()[2]!.get('[data-testid="spotify-row-menu-down"]').attributes('disabled'),
+      ).toBeDefined();
+    });
+
+    it('still plays a clicked row, and dragging or clicking the handle plays nothing', async () => {
+      const { rows, posts } = await setup(idle(), own(), { target: open() });
+      await handle(rows()[0]!).trigger('dragstart');
+      await handle(rows()[0]!).trigger('click');
+      await rows()[0]!.trigger('drop');
+      await flushPromises();
+      expect(posts()).toEqual([]);
+      await rows()[1]!.trigger('click');
+      await flushPromises();
+      expect(posts()).toEqual([
+        [
+          '/desktop/spotify/player/play',
+          { contextUri: playUri, offsetUri: track(2).uri, deviceId: 'dev-mac' },
+        ],
       ]);
     });
   });

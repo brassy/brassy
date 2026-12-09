@@ -1,14 +1,29 @@
 <script setup lang="ts">
-import { EllipsisVertical, Heart, HeartOff, ListEnd, ListPlus } from '@lucide/vue';
+import {
+  ArrowDown,
+  ArrowUp,
+  EllipsisVertical,
+  Heart,
+  HeartOff,
+  ListEnd,
+  ListMinus,
+  ListPlus,
+} from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import SpotifyAddToPlaylistDialog from '@/components/spotify/SpotifyAddToPlaylistDialog.vue';
 import { useSpotifyLibrary } from '@/composables/useSpotifyLibrary';
 import { useSpotifyStore } from '@/stores/spotify';
 
 // The menu of one track or episode row: Add to queue, Save to or Remove from Liked Songs, and
-// Add to playlist.
+// Add to playlist; on a row of a playlist the account can edit (edit set), also Remove from
+// playlist, Move up and Move down, which the list carries out, disabled while an edit is busy.
 // uri is the one every action uses (a relinked track's original), label names the row.
-const props = defineProps<{ uri: string; label: string }>();
+const props = defineProps<{
+  uri: string;
+  label: string;
+  edit?: { first: boolean; last: boolean; busy: boolean };
+}>();
+const emit = defineEmits<{ remove: []; 'move-up': []; 'move-down': [] }>();
 const spotify = useSpotifyStore();
 const library = useSpotifyLibrary();
 const open = ref(false);
@@ -128,6 +143,44 @@ function toggleSaved() {
       >
         <ListPlus class="h-4 w-4" aria-hidden="true" /> Add to playlist…
       </button>
+      <template v-if="edit">
+        <button
+          role="menuitem"
+          class="menu-item"
+          :disabled="edit.busy"
+          data-testid="spotify-row-menu-remove"
+          @click="
+            close(true);
+            emit('remove');
+          "
+        >
+          <ListMinus class="h-4 w-4" aria-hidden="true" /> Remove from playlist
+        </button>
+        <button
+          role="menuitem"
+          class="menu-item"
+          :disabled="edit.first || edit.busy"
+          data-testid="spotify-row-menu-up"
+          @click="
+            close(true);
+            emit('move-up');
+          "
+        >
+          <ArrowUp class="h-4 w-4" aria-hidden="true" /> Move up
+        </button>
+        <button
+          role="menuitem"
+          class="menu-item"
+          :disabled="edit.last || edit.busy"
+          data-testid="spotify-row-menu-down"
+          @click="
+            close(true);
+            emit('move-down');
+          "
+        >
+          <ArrowDown class="h-4 w-4" aria-hidden="true" /> Move down
+        </button>
+      </template>
     </div>
     <SpotifyAddToPlaylistDialog v-if="picking" :uri="uri" :label="label" @close="picking = false" />
   </div>

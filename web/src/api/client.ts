@@ -308,6 +308,24 @@ export const api = {
     id: string,
     changes: { name?: string; description?: string; public?: boolean },
   ) => desktopRequest<void>('PUT', `/playlists/${enc(id)}`, changes),
+  /**
+   * Removes the track or episode URIs from a playlist the account owns, at the version
+   * snapshotId; answers the playlist's new version.
+   */
+  spotifyRemoveFromPlaylist: (id: string, uris: string[], snapshotId?: string) =>
+    desktopRequest<{ snapshotId: string }>('DELETE', `/playlists/${enc(id)}/items`, {
+      uris,
+      snapshotId,
+    }),
+  /**
+   * Moves the item at rangeStart of a playlist the account owns to before the item at
+   * insertBefore, both positions in the order before the move, at the version snapshotId; answers
+   * the playlist's new version.
+   */
+  spotifyReorderPlaylist: (
+    id: string,
+    move: { rangeStart: number; insertBefore: number; snapshotId?: string },
+  ) => desktopRequest<{ snapshotId: string }>('PUT', `/playlists/${enc(id)}/items`, move),
   /** The albums the account saved, 20 from offset (default 0). */
   spotifySavedAlbums: (offset?: number) =>
     desktopRequest<SpotifyPage<SpotifyAlbumSummary>>(

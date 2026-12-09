@@ -11,6 +11,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Added
 
+- On the Spotify page, you can remove tracks from a playlist you own and drag them into a new
+  order.
 - On the Spotify page, you can rename a playlist you own, change its description and visibility,
   and delete it.
 - On the Spotify page, a track can be added to one of your playlists, or to a new one.

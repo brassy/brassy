@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { AudioLines, Clock, Disc3, ExternalLink, Heart, ListMusic, Play, User } from '@lucide/vue';
+import {
+  AudioLines,
+  Clock,
+  Disc3,
+  ExternalLink,
+  GripVertical,
+  Heart,
+  ListMusic,
+  Play,
+  User,
+} from '@lucide/vue';
 import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
 import { computed, nextTick, ref, watch } from 'vue';
 import { api } from '@/api/client';
@@ -151,9 +161,12 @@ function play(trackUri: string) {
   if (!rowsPlayable.value || !ctx.value) return;
   void playback.playInContext(ctx.value.uri, trackUri);
 }
-/** A click on the row outside its links, buttons and menu plays it; those act for themselves. */
+/**
+ * A click on the row outside its links, buttons, menu and drag handle plays it; those act for
+ * themselves.
+ */
 function playRow(e: MouseEvent, trackUri: string) {
-  if ((e.target as Element).closest('a, button, [data-row-menu]')) return;
+  if ((e.target as Element).closest('a, button, [data-row-menu], [data-row-handle]')) return;
   play(trackUri);
 }
 function playContext(uri: string) {
@@ -196,6 +209,63 @@ const owned = computed(
     !!spotify.account?.id &&
     data.value.ownerId === spotify.account.id,
 );
+/**
+ * Whether the rows can be removed and moved: an owned playlist listed whole, where a row's index
+ * is its position in the playlist.
+ */
+const editable = computed(() => owned.value && !!data.value?.complete && listed.value);
+/**
+ * Whether an edit of the rows waits for Spotify; the controls are disabled until it answers, as
+ * the next edit starts from its answer.
+ */
+const editing = ref(false);
+async function edit(fn: () => Promise<unknown>) {
+  if (!editable.value || editing.value || !ctx.value) return;
+  editing.value = true;
+  try {
+    await fn();
+  } finally {
+    editing.value = false;
+  }
+}
+function removeRow(trackUri: string) {
+  void edit(() => library.removeFromPlaylist(ctx.value!.uri, trackUri, name.value));
+}
+/**
+ * Moves row from to to. refocus, for a move from the menu, puts the focus back on the menu button
+ * of the moved row once Spotify answers: the rows are drawn again, which loses it.
+ */
+function moveRow(from: number, to: number, refocus = false) {
+  if (from === to || to < 0 || to >= tracks.value.length) return;
+  void edit(async () => {
+    const moved = await library.movePlaylistItem(ctx.value!.uri, from, to);
+    if (!refocus) return;
+    await nextTick();
+    list.value?.children[moved ? to : from]
+      ?.querySelector<HTMLElement>('[data-testid="spotify-row-menu"]')
+      ?.focus();
+  });
+}
+// Dragging a row by its handle, with the drop line of the library's playlists.
+const dragFrom = ref<number | null>(null);
+const dragOver = ref<number | null>(null);
+function startDrag(e: DragEvent, i: number) {
+  dragFrom.value = i;
+  if (!e.dataTransfer) return;
+  e.dataTransfer.effectAllowed = 'move';
+  // Some browsers start no drag without data.
+  e.dataTransfer.setData('text/plain', tracks.value[i]?.name ?? '');
+}
+function dragOverRow(e: DragEvent, i: number) {
+  if (dragFrom.value === null) return;
+  e.preventDefault();
+  dragOver.value = i;
+}
+function drop(to: number) {
+  const from = dragFrom.value;
+  dragFrom.value = dragOver.value = null;
+  if (from !== null) moveRow(from, to);
+}
 /** A deleted playlist is gone: back to the page that opened it, or to the home. */
 function deleted() {
   if (!props.target) return browse.reset();
@@ -440,20 +510,40 @@ watch(
                 {
                   'text-accent': i === marked,
                   'cursor-pointer hover:bg-zinc-500/10': rowsPlayable,
+                  'border-t-2 border-accent': dragOver === i && dragFrom !== null && dragFrom > i,
+                  'border-b-2 border-accent': dragOver === i && dragFrom !== null && dragFrom < i,
                 },
                 showAlbum && albumGrid,
               ]"
               :aria-current="i === marked ? 'true' : undefined"
               data-testid="spotify-detail-row"
               @click="playRow($event, t.linkedFrom || t.uri)"
+              @dragover="dragOverRow($event, i)"
+              @drop.prevent="drop(i)"
             >
               <span class="w-8 shrink-0 text-right text-sm text-zinc-500 tabular-nums">
-                <AudioLines
-                  v-if="i === marked"
-                  class="ml-auto h-4 w-4 text-accent"
+                <!-- Keyboard users move a row from its menu instead. -->
+                <span
+                  v-if="editable"
+                  :draggable="!editing"
+                  class="float-right hidden group-hover:block"
+                  :class="editing ? 'cursor-wait' : 'cursor-grab'"
                   aria-hidden="true"
-                />
-                <template v-else>{{ i + 1 }}</template>
+                  data-row-handle
+                  data-testid="spotify-detail-row-handle"
+                  @dragstart="startDrag($event, i)"
+                  @dragend="dragFrom = dragOver = null"
+                >
+                  <GripVertical class="h-4 w-4" />
+                </span>
+                <span :class="{ 'group-hover:hidden': editable }">
+                  <AudioLines
+                    v-if="i === marked"
+                    class="ml-auto h-4 w-4 text-accent"
+                    aria-hidden="true"
+                  />
+                  <template v-else>{{ i + 1 }}</template>
+                </span>
               </span>
               <div class="min-w-0 flex-1">
                 <button
@@ -490,7 +580,18 @@ watch(
                 formatDuration(t.durationMs)
               }}</span>
               <div class="w-8 shrink-0">
-                <SpotifyRowMenu :uri="t.linkedFrom || t.uri" :label="t.name" />
+                <SpotifyRowMenu
+                  :uri="t.linkedFrom || t.uri"
+                  :label="t.name"
+                  :edit="
+                    editable
+                      ? { first: i === 0, last: i === tracks.length - 1, busy: editing }
+                      : undefined
+                  "
+                  @remove="removeRow(t.linkedFrom || t.uri)"
+                  @move-up="moveRow(i, i - 1, true)"
+                  @move-down="moveRow(i, i + 1, true)"
+                />
               </div>
             </li>
           </template>
