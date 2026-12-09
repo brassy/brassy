@@ -244,6 +244,8 @@ type accountState struct {
 	Connected  bool `json:"connected"`
 	// User is the account's name, once fetched.
 	User string `json:"user"`
+	// ID is the account's Spotify id, which the page compares with a playlist's owner.
+	ID string `json:"id"`
 	// Error says why the last poll of the Web API failed.
 	Error string `json:"error"`
 	// RedirectURI is what the user registers in their Spotify developer app.
@@ -278,7 +280,7 @@ func (s *Service) serveState(w http.ResponseWriter, r *http.Request) {
 		d := s.poll.snapshot(gen)
 		v.Player, v.Account.Error = d.player, d.err()
 		if d.user != nil {
-			v.Account.User = d.user.Name
+			v.Account.User, v.Account.ID = d.user.Name, d.user.ID
 		}
 		if !d.devicesFetched {
 			// Not fetched yet: null, so the page waits rather than saying there are none.

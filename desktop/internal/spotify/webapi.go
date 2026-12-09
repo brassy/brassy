@@ -191,7 +191,7 @@ type Device struct {
 
 // User is the signed-in account. Since February 2026 /me no longer says whether it has Premium.
 type User struct {
-	// ID is the account's Spotify id, which owns its playlists. It is not sent to the web.
+	// ID is the account's Spotify id, which owns its playlists.
 	ID   string `json:"-"`
 	Name string `json:"name"`
 }

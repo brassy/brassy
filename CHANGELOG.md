@@ -11,6 +11,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Added
 
+- On the Spotify page, an album's header saves it to your library, and an artist's or playlist's
+  header follows it.
 - On the Spotify page, a menu on each track adds it to the queue and saves it to or removes it from
   Liked Songs. Spotify now asks for more permissions, so the Spotify page asks you to reconnect
   once.

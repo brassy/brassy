@@ -16,6 +16,7 @@ import {
   useSpotifyStore,
 } from '@/stores/spotify';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
+import { libraryUri, useLibraryState, useSpotifyLibrary } from '@/composables/useSpotifyLibrary';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useToastsStore } from '@/stores/toasts';
 import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
@@ -169,6 +170,37 @@ const isArtist = computed(() => type.value === 'artist');
 const coverIcon = computed(
   () => ({ collection: Heart, playlist: ListMusic, artist: User })[type.value] ?? Disc3,
 );
+const library = useSpotifyLibrary();
+/**
+ * What the header's button changes: an album is saved, an artist or a playlist followed; Liked
+ * Songs and a playlist the account owns have none. A playlist waits for its owner.
+ */
+const keep = computed(() => {
+  if (!connected.value || !ctx.value?.uri) return null;
+  if (type.value === 'album' || type.value === 'artist') return type.value;
+  if (type.value !== 'playlist' || !data.value) return null;
+  // Until the account's id is known, an owned playlist can't be told from another's.
+  if (!spotify.account?.id) return null;
+  return data.value.ownerId === spotify.account.id ? null : 'playlist';
+});
+const keepUri = computed(() => (keep.value ? libraryUri(ctx.value!.uri) : ''));
+const kept = useLibraryState(keepUri);
+// A failed first read leaves the button disabled, so it says why; a failed refresh of a known
+// state leaves the button working and says nothing.
+watch(
+  () => kept.error.value,
+  (e) => e && kept.data.value === undefined && fail(e),
+);
+const toggling = ref(false);
+async function toggleKept() {
+  if (!keep.value || toggling.value || kept.data.value === undefined) return;
+  toggling.value = true;
+  try {
+    await library.setItemSaved(keepUri.value, keep.value, !kept.data.value);
+  } finally {
+    toggling.value = false;
+  }
+}
 const artistId = computed(
   () =>
     contextUri(ctx.value?.uri ?? '')
@@ -276,7 +308,7 @@ watch(
           ><template v-if="np && !np.playing"> · Paused</template>
         </p>
         <div
-          v-if="url || canResume || (canPlay && ctx && !isPlaying)"
+          v-if="url || keep || canResume || (canPlay && ctx && !isPlaying)"
           class="mt-2 flex min-h-[34px] flex-wrap items-center gap-3"
         >
           <a
@@ -305,6 +337,34 @@ watch(
             @click="playContext(ctx.uri)"
           >
             <Play class="h-4 w-4" aria-hidden="true" /> Play
+          </button>
+          <button
+            v-if="keep === 'album'"
+            type="button"
+            class="btn"
+            :aria-label="kept.data.value ? 'Remove album from library' : 'Save album'"
+            :title="kept.data.value ? 'Remove album from library' : 'Save album'"
+            :aria-pressed="!!kept.data.value"
+            :disabled="kept.data.value === undefined || toggling"
+            data-testid="spotify-detail-keep"
+            @click="toggleKept"
+          >
+            <Heart
+              class="h-4 w-4"
+              :class="kept.data.value && 'fill-current text-accent'"
+              aria-hidden="true"
+            />
+          </button>
+          <button
+            v-else-if="keep"
+            type="button"
+            class="btn"
+            :aria-pressed="!!kept.data.value"
+            :disabled="kept.data.value === undefined || toggling"
+            data-testid="spotify-detail-keep"
+            @click="toggleKept"
+          >
+            {{ kept.data.value ? 'Following' : 'Follow' }}
           </button>
         </div>
       </div>

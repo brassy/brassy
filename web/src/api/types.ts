@@ -70,6 +70,8 @@ export type SpotifyAccountState = {
   configured: boolean;
   connected: boolean;
   user: string;
+  /** The account's Spotify id, which a playlist it owns names as its owner; empty until fetched. */
+  id?: string;
   error: string;
   redirectUri: string;
   /** The sign-in lacks a scope the app now asks for; Connect again to allow it. */
@@ -248,6 +250,8 @@ export type SpotifyContext = {
   type: 'album' | 'playlist' | 'artist' | 'collection';
   name: string;
   owner: string;
+  /** A playlist's owner's id; empty for the other types. */
+  ownerId?: string;
   coverUrl: string;
   url: string;
   total: number;

@@ -13,6 +13,7 @@ import type {
 } from '@/api/types';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useSpotifyStore } from '@/stores/spotify';
+import { useToastsStore } from '@/stores/toasts';
 import SpotifyDetail from './SpotifyDetail.vue';
 
 const albumUri = 'spotify:album:0000000000000000000001';
@@ -33,6 +34,7 @@ const account = {
   configured: true,
   connected: true,
   user: 'Listener',
+  id: 'listener',
   error: '',
   redirectUri: 'http://127.0.0.1:8321/desktop/spotify/callback',
   reconnect: false,
@@ -94,6 +96,10 @@ const albumsPage = (
   next: to,
 });
 
+/** What GET /library/contains answers for every URI. */
+let savedAnswer = false;
+/** Whether GET /library/contains fails. */
+let containsFails = false;
 let wrapper: VueWrapper | undefined;
 type Scroll = (o?: unknown) => void;
 let scroll: ReturnType<typeof vi.fn<Scroll>>;
@@ -102,6 +108,8 @@ const original = proto.scrollIntoView;
 
 beforeEach(() => {
   scroll = vi.fn<Scroll>();
+  savedAnswer = false;
+  containsFails = false;
   proto.scrollIntoView = scroll;
 });
 
@@ -123,8 +131,9 @@ async function setup(
       Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status }));
     if (init?.method && init.method !== 'GET') return respond(204);
     if (url.startsWith('/desktop/spotify/library/contains')) {
+      if (containsFails) return Promise.resolve(new Response('Spotify is down', { status: 502 }));
       const uris = new URL(url, 'http://localhost').searchParams.get('uris')!.split(',');
-      return respond(200, { saved: uris.map(() => false) });
+      return respond(200, { saved: uris.map(() => savedAnswer) });
     }
     if (url.startsWith('/desktop/spotify/state')) return respond(200, current);
     if (url.startsWith('/desktop/spotify/context')) {
@@ -1159,6 +1168,163 @@ describe('SpotifyDetail with a target', () => {
       expect(heading.element.children).toHaveLength(5);
       for (const r of rows()) expect(r.element.children).toHaveLength(5);
       expect(heading.classes().join(' ')).toContain('3.5rem_2rem]');
+    });
+  });
+
+  describe('header button', () => {
+    const likedUri = 'spotify:user:test:collection';
+    const keepButton = (w: VueWrapper) => w.find('[data-testid="spotify-detail-keep"]');
+    const playlistCtx = (patch: Partial<Context> = {}) =>
+      album({
+        uri: playUri,
+        type: 'playlist',
+        name: 'Test Playlist',
+        ownerId: 'someone',
+        ...patch,
+      });
+    const open = (type: 'playlist' | 'collection', uri: string) =>
+      target({ type, uri, name: 'Opened' });
+    const failPuts = (fetchMock: Awaited<ReturnType<typeof setup>>['fetchMock']) => {
+      const real = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method
+          ? Promise.resolve(new Response('Reconnect Spotify to allow this', { status: 409 }))
+          : real(url, init),
+      );
+    };
+
+    it('saves an album from a heart, and removes it again', async () => {
+      const { wrapper, fetchMock, calls, queryClient } = await setup(idle(), album(), {
+        target: target(),
+      });
+      expect(String(fetchMock.mock.calls.map(([u]) => u))).toContain(
+        `/desktop/spotify/library/contains?uris=${encodeURIComponent(albumUri)}`,
+      );
+      const btn = keepButton(wrapper);
+      expect(btn.attributes('aria-label')).toBe('Save album');
+      expect(btn.attributes('aria-pressed')).toBe('false');
+      queryClient.setQueryData(['spotify-saved-albums'], {});
+      await btn.trigger('click');
+      expect(btn.attributes('aria-pressed')).toBe('true');
+      await flushPromises();
+      expect(calls('PUT')).toEqual([['/desktop/spotify/library', { uris: [albumUri] }]]);
+      expect(btn.attributes('aria-label')).toBe('Remove album from library');
+      expect(queryClient.getQueryState(['spotify-saved-albums'])?.isInvalidated).toBe(true);
+      expect(useToastsStore().toasts.map((t) => t.message)).toEqual(['Album saved']);
+      await btn.trigger('click');
+      await flushPromises();
+      expect(calls('DELETE')).toEqual([['/desktop/spotify/library', { uris: [albumUri] }]]);
+      expect(btn.attributes('aria-pressed')).toBe('false');
+    });
+
+    it('shows a saved album as saved', async () => {
+      savedAnswer = true;
+      const { wrapper } = await setup(idle(), album(), { target: target() });
+      expect(keepButton(wrapper).attributes('aria-pressed')).toBe('true');
+    });
+
+    it('follows an artist, by its canonical URI', async () => {
+      const { wrapper, calls, queryClient } = await setup(idle(), artistContext(), {
+        target: target({ type: 'artist', uri: 'spotify:list:abc:artist_0000000000000000000007' }),
+      });
+      queryClient.setQueryData(['spotify-playlists'], {});
+      const btn = keepButton(wrapper);
+      expect(btn.text()).toBe('Follow');
+      await btn.trigger('click');
+      await flushPromises();
+      expect(calls('PUT')).toEqual([['/desktop/spotify/library', { uris: [artistUri] }]]);
+      expect(btn.text()).toBe('Following');
+      expect(useToastsStore().toasts.map((t) => t.message)).toEqual(['Following']);
+      expect(queryClient.getQueryState(['spotify-playlists'])?.isInvalidated).toBe(false);
+    });
+
+    it("follows a playlist the account doesn't own, by its canonical URI", async () => {
+      const { wrapper, calls, queryClient } = await setup(idle(), playlistCtx(), {
+        target: open('playlist', 'spotify:user:someone:playlist:0000000000000000000009'),
+      });
+      queryClient.setQueryData(['spotify-playlists'], {});
+      const btn = keepButton(wrapper);
+      expect(btn.text()).toBe('Follow');
+      await btn.trigger('click');
+      await flushPromises();
+      expect(calls('PUT')).toEqual([['/desktop/spotify/library', { uris: [playUri] }]]);
+      expect(queryClient.getQueryState(['spotify-playlists'])?.isInvalidated).toBe(true);
+      await btn.trigger('click');
+      await flushPromises();
+      expect(calls('DELETE')).toEqual([['/desktop/spotify/library', { uris: [playUri] }]]);
+    });
+
+    it('has no button on Liked Songs or a playlist the account owns', async () => {
+      const liked = await setup(
+        idle(),
+        album({ uri: likedUri, type: 'collection', name: 'Liked Songs' }),
+        { target: open('collection', likedUri) },
+      );
+      expect(keepButton(liked.wrapper).exists()).toBe(false);
+      expect(liked.fetchMock.mock.calls.map(([u]) => String(u)).join()).not.toContain(
+        'library/contains',
+      );
+      const own = await setup(idle(), playlistCtx({ ownerId: 'listener' }), {
+        target: open('playlist', playUri),
+      });
+      expect(keepButton(own.wrapper).exists()).toBe(false);
+      expect(own.fetchMock.mock.calls.map(([u]) => String(u)).join()).not.toContain(
+        'library/contains',
+      );
+    });
+
+    it('waits for the account id before offering to follow a playlist', async () => {
+      const { wrapper } = await setup(
+        state({ player: null, devices: [mac], account: { ...account, id: '' } }),
+        playlistCtx({ ownerId: 'listener' }),
+        { target: open('playlist', playUri) },
+      );
+      expect(keepButton(wrapper).exists()).toBe(false);
+    });
+
+    it('toasts a failed read of the saved state and leaves the button disabled', async () => {
+      containsFails = true;
+      const { wrapper } = await setup(idle(), album(), { target: target() });
+      expect(keepButton(wrapper).attributes('disabled')).toBeDefined();
+      expect(useToastsStore().toasts).toMatchObject([
+        { message: 'Spotify is down', kind: 'error' },
+      ]);
+    });
+
+    it('stays quiet when a refresh of a known saved state fails', async () => {
+      savedAnswer = true;
+      const { wrapper, queryClient } = await setup(idle(), album(), { target: target() });
+      containsFails = true;
+      await queryClient.refetchQueries({ queryKey: ['spotify-library', albumUri] });
+      await flushPromises();
+      expect(useToastsStore().toasts).toEqual([]);
+      expect(keepButton(wrapper).attributes('disabled')).toBeUndefined();
+      expect(keepButton(wrapper).attributes('aria-pressed')).toBe('true');
+    });
+
+    it('has no button without an account', async () => {
+      const { wrapper } = await setup(
+        state({ account: { ...account, connected: false }, player: null }),
+        album(),
+        { target: target() },
+      );
+      expect(keepButton(wrapper).exists()).toBe(false);
+    });
+
+    it('puts the button back and toasts the error when Spotify refuses', async () => {
+      const { wrapper, fetchMock, queryClient } = await setup(idle(), album(), {
+        target: target(),
+      });
+      queryClient.setQueryData(['spotify-saved-albums'], {});
+      failPuts(fetchMock);
+      const btn = keepButton(wrapper);
+      await btn.trigger('click');
+      await flushPromises();
+      expect(btn.attributes('aria-pressed')).toBe('false');
+      expect(useToastsStore().toasts).toMatchObject([
+        { message: 'Reconnect Spotify to allow this', kind: 'error' },
+      ]);
+      expect(queryClient.getQueryState(['spotify-saved-albums'])?.isInvalidated).toBe(false);
     });
   });
 });
