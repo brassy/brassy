@@ -371,7 +371,12 @@ type StreamItem struct {
   `GET /desktop/spotify/top-artists` the account's 20 most played artists of the last six months
   (`/me/top/artists`), as `{unavailable, page}`, with `unavailable: "reconnect"`, an empty page
   and no call while the sign-in lacks `user-top-read`. `offset` is 0 to 1000, else 400; the pages
-  are those of the search, each fetched on each request. A 403 or 404 from Spotify for one of
+  are those of the search, each fetched on each request. `GET /desktop/spotify/followed-artists?after=`
+  answers the artists the account follows (`/me/following?type=artist`), 20 at a time, as
+  `{unavailable, page}` with the same `unavailable` (here for `user-follow-read`, no call) and a
+  cursor page `{items, total, hasMore, nextCursor}`: `after` is the last artist id of the
+  page before (base62, else 400; none for the first page), and `nextCursor` is Spotify's
+  `artists.cursors.after`, empty when Spotify's `next` is null. A 403 or 404 from Spotify for one of
   them answers an empty page, so that the other sections still show (what Spotify sends for
   playlists it owns is to verify). A 401, or a refresh token Spotify refuses, disconnects the account; a 403 means the account lacks Premium or isn't on the developer app's allowlist, unless it names a playback reason such as
   `NO_NEXT_TRACK`, which answers 409 as a 404 `NO_ACTIVE_DEVICE` does; a 429 answers 429 with

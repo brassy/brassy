@@ -1055,6 +1055,69 @@ func TestTopArtistsAsksToReconnectWithoutTheScope(t *testing.T) {
 	}
 }
 
+func TestFollowedArtistsRoute(t *testing.T) {
+	const route = "/desktop/spotify/followed-artists"
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"artists": {"total": 30, "items": [
+		{"uri": "spotify:artist:0000000000000000000001", "name": "Artist"}],
+		"next": "https://api.spotify.com/v1/me/following?after=0000000000000000000001",
+		"cursors": {"after": "0000000000000000000001"}}}`))
+	s := newRecentService(t, api)
+	r := call(t, s, http.MethodGet, route+"?after=0000000000000000000000", "")
+	if r.status != http.StatusOK || !strings.Contains(r.body, `"unavailable":""`) ||
+		!strings.Contains(r.body, `"hasMore":true,"nextCursor":"0000000000000000000001"`) ||
+		!strings.Contains(r.body, `"name":"Artist"`) {
+		t.Errorf("followed artists: status %d, %q", r.status, r.body)
+	}
+	if got := api.seen()[0].query; !strings.Contains(got, "after=0000000000000000000000") {
+		t.Errorf("Spotify got ?%s, want the cursor passed on", got)
+	}
+	for _, after := range []string{"x-y", "spotify:artist:1", "a/b"} {
+		if r := call(t, s, http.MethodGet, route+"?after="+url.QueryEscape(after), ""); r.status != http.StatusBadRequest {
+			t.Errorf("after %q: status %d, want 400", after, r.status)
+		}
+	}
+	if n := len(api.seen()); n != 1 {
+		t.Errorf("%d requests, want only the valid one", n)
+	}
+}
+
+func TestFollowedArtistsNeedAnAccount(t *testing.T) {
+	s, _ := newService(t, Settings{})
+	if r := call(t, s, http.MethodGet, "/desktop/spotify/followed-artists", ""); r.status != http.StatusConflict {
+		t.Errorf("without an account: status %d, want 409", r.status)
+	}
+}
+
+func TestFollowedArtistsAsksToReconnectWithoutTheScope(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"artists": {"items": []}}`))
+	f := newFakeAccounts(t)
+	granted := strings.Join(slices.DeleteFunc(slices.Clone(scopes), func(s string) bool { return s == "user-follow-read" }), " ")
+	s, _, _ := newAccountService(t, f, AccountSettings{ClientID: testClientID, Token: validToken(), Scopes: granted})
+	s.mu.Lock()
+	s.apiBase = api.srv.URL + "/v1"
+	s.mu.Unlock()
+	r := call(t, s, http.MethodGet, "/desktop/spotify/followed-artists", "")
+	if r.status != http.StatusOK || r.body != "{\"unavailable\":\"reconnect\",\"page\":{\"items\":[],\"total\":0,\"hasMore\":false,\"nextCursor\":\"\"}}\n" {
+		t.Errorf("followed artists without the scope: status %d, %q", r.status, r.body)
+	}
+	if n := len(api.seen()); n != 0 {
+		t.Errorf("%d requests without the scope, want none", n)
+	}
+}
+
+func TestFollowedArtistsAnswerErrorsAsTheHomeRoutesDo(t *testing.T) {
+	for status, want := range map[int]int{http.StatusForbidden: http.StatusOK, http.StatusNotFound: http.StatusOK, http.StatusInternalServerError: http.StatusBadGateway} {
+		s := newRecentService(t, newFakeSpotify(t, answer(status, "")))
+		r := call(t, s, http.MethodGet, "/desktop/spotify/followed-artists", "")
+		if r.status != want {
+			t.Errorf("Spotify answered %d: status %d, want %d", status, r.status, want)
+		}
+		if want == http.StatusOK && !strings.Contains(r.body, `"page":{"items":[],"total":0,"hasMore":false,"nextCursor":""}`) {
+			t.Errorf("Spotify answered %d: %q, want an empty page", status, r.body)
+		}
+	}
+}
+
 // A section Spotify refuses answers an empty page, not an error, so the others still show.
 func TestHomeRoutesAnswerAnEmptyPageWhenSpotifyRefuses(t *testing.T) {
 	for _, status := range []int{http.StatusForbidden, http.StatusNotFound} {

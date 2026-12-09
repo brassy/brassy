@@ -1127,6 +1127,51 @@ func TestTopArtistsAsksForTheLastSixMonths(t *testing.T) {
 	}
 }
 
+func TestFollowedArtistsPassTheCursorOn(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"artists": {"total": 45, "items": [null,
+		{"uri": "spotify:artist:0000000000000000000001", "name": "Artist", "images": [{"url": "https://i.scdn.co/image/a"}]}],
+		"next": "https://api.spotify.com/v1/me/following?type=artist&limit=20&after=0000000000000000000001",
+		"cursors": {"after": "0000000000000000000001"}}}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	a := mustAPI(t, s)
+	got, err := a.FollowedArtists(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := api.seen()[0]
+	if q, _ := url.ParseQuery(req.query); req.path != "/v1/me/following" || q.Get("type") != "artist" ||
+		q.Get("limit") != "20" || q.Has("after") {
+		t.Errorf("first request %s?%s, want 20 artists and no cursor", req.path, req.query)
+	}
+	if len(got.Items) != 1 || got.Items[0].Name != "Artist" || got.Items[0].CoverURL != "https://i.scdn.co/image/a" {
+		t.Errorf("artists %+v, want the one artist", got.Items)
+	}
+	if got.Total != 45 || !got.HasMore || got.NextCursor != "0000000000000000000001" {
+		t.Errorf("page total %d, more %v, cursor %q; want 45, true, the last id", got.Total, got.HasMore, got.NextCursor)
+	}
+	if _, err := a.FollowedArtists(context.Background(), "0000000000000000000001"); err != nil {
+		t.Fatal(err)
+	}
+	if q, _ := url.ParseQuery(api.seen()[1].query); q.Get("after") != "0000000000000000000001" {
+		t.Errorf("second request %s, want the cursor passed on", api.seen()[1].query)
+	}
+}
+
+// Spotify still sends cursors.after on the last page; only a null next ends the list.
+func TestFollowedArtistsLastPageHasNoCursor(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"artists": {"total": 1, "items": [
+		{"uri": "spotify:artist:0000000000000000000001", "name": "Artist"}],
+		"next": null, "cursors": {"after": "0000000000000000000001"}}}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	got, err := mustAPI(t, s).FollowedArtists(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 || got.HasMore || got.NextCursor != "" {
+		t.Errorf("page %+v, want one artist, no more and no cursor", got)
+	}
+}
+
 func TestHomeListsRateLimit(t *testing.T) {
 	api := newFakeSpotify(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "3")
@@ -1143,6 +1188,9 @@ func TestHomeListsRateLimit(t *testing.T) {
 	}
 	if _, err := a.TopArtists(context.Background()); !errors.As(err, &rl) {
 		t.Errorf("top artists: %v, want a RateLimitError", err)
+	}
+	if _, err := a.FollowedArtists(context.Background(), ""); !errors.As(err, &rl) {
+		t.Errorf("followed artists: %v, want a RateLimitError", err)
 	}
 }
 

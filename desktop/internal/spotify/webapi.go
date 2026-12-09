@@ -171,6 +171,16 @@ type Page[T any] struct {
 	Next int `json:"next"`
 }
 
+// CursorPage is one page of a list Spotify pages by cursor rather than offset.
+type CursorPage[T any] struct {
+	Items []T `json:"items"`
+	Total int `json:"total"`
+	// HasMore is true when Spotify has items after this page.
+	HasMore bool `json:"hasMore"`
+	// NextCursor is the cursor to ask the following page with, empty on the last page.
+	NextCursor string `json:"nextCursor"`
+}
+
 // SearchResult is a search's answer: a page for each type asked for, nil for the others.
 type SearchResult struct {
 	Tracks  *Page[Track]         `json:"tracks"`
@@ -827,6 +837,42 @@ func (a *webAPI) TopArtists(ctx context.Context) (*Page[ArtistSummary], error) {
 		return nil, err
 	}
 	return searchPage(&body, 0, (*apiArtist).summary), nil
+}
+
+// FollowedArtists lists the artists the account follows, homeLimit of them after the artist id
+// after, "" for the first page. Items Spotify sends as null are skipped. The next cursor is
+// Spotify's last artist id, and empty when Spotify has no next page.
+func (a *webAPI) FollowedArtists(ctx context.Context, after string) (*CursorPage[ArtistSummary], error) {
+	q := url.Values{"type": {"artist"}, "limit": {strconv.Itoa(homeLimit)}}
+	if after != "" {
+		q.Set("after", after)
+	}
+	var body struct {
+		Artists *struct {
+			apiPage[*apiArtist]
+			Cursors struct {
+				After string `json:"after"`
+			} `json:"cursors"`
+		} `json:"artists"`
+	}
+	if _, err := a.do(ctx, http.MethodGet, "/me/following", q, nil, &body); err != nil {
+		return nil, err
+	}
+	out := &CursorPage[ArtistSummary]{Items: []ArtistSummary{}}
+	if body.Artists == nil {
+		return out, nil
+	}
+	for _, it := range body.Artists.Items {
+		if it != nil {
+			out.Items = append(out.Items, *it.summary())
+		}
+	}
+	out.Total = body.Artists.Total
+	if body.Artists.Next != nil && *body.Artists.Next != "" {
+		out.NextCursor = body.Artists.Cursors.After
+	}
+	out.HasMore = out.NextCursor != ""
+	return out, nil
 }
 
 func homeQuery(offset int) url.Values {

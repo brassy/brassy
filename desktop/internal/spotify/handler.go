@@ -135,6 +135,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("GET /desktop/spotify/playlists", s.servePlaylists)
 	s.mux.HandleFunc("GET /desktop/spotify/saved-albums", s.serveSavedAlbums)
 	s.mux.HandleFunc("GET /desktop/spotify/top-artists", s.serveTopArtists)
+	s.mux.HandleFunc("GET /desktop/spotify/followed-artists", s.serveFollowedArtists)
 	s.mu.Lock()
 	s.restartLocked()
 	s.mu.Unlock()
@@ -842,6 +843,56 @@ func (s *Service) serveTopArtists(w http.ResponseWriter, r *http.Request) {
 			return api.TopArtists(ctx)
 		},
 		func(p *Page[ArtistSummary]) any { return topArtistsView{Page: p} })
+}
+
+// followedArtistsView is GET /desktop/spotify/followed-artists. Unavailable is "reconnect", with
+// an empty page, while the sign-in lacks a scope.
+type followedArtistsView struct {
+	Unavailable string                     `json:"unavailable"`
+	Page        *CursorPage[ArtistSummary] `json:"page"`
+}
+
+// serveFollowedArtists answers the page of the artists the account follows after the artist id
+// ?after= (base62, none for the first page), 20 at a time, fetched on each request, with
+// serveHomePage's answers and 400 for a bad cursor.
+func (s *Service) serveFollowedArtists(w http.ResponseWriter, r *http.Request) {
+	after := r.URL.Query().Get("after")
+	if after != "" && !base62(after) {
+		http.Error(w, "after must be an artist id", http.StatusBadRequest)
+		return
+	}
+	const failed = "Spotify didn't send the artists you follow"
+	if _, _, err := s.webAPI(); err != nil {
+		s.webAPIError(w, r, err, failed)
+		return
+	}
+	s.mu.Lock()
+	reconnect := !hasAllOf(s.settings.Account.Scopes, "user-follow-read")
+	s.mu.Unlock()
+	empty := &CursorPage[ArtistSummary]{Items: []ArtistSummary{}}
+	if reconnect {
+		writeJSON(w, http.StatusOK, followedArtistsView{Unavailable: UnavailableReconnect, Page: empty})
+		return
+	}
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
+	defer cancel()
+	api, _, err := s.webAPI()
+	var page *CursorPage[ArtistSummary]
+	if err == nil {
+		page, err = api.FollowedArtists(ctx, after)
+		if refused(err) {
+			page, err = empty, nil
+		}
+	}
+	if err != nil {
+		s.webAPIError(w, r, err, failed)
+		return
+	}
+	writeJSON(w, http.StatusOK, followedArtistsView{Page: page})
 }
 
 // recentView is GET /desktop/spotify/recent. Unavailable is "reconnect", with no entries, while
