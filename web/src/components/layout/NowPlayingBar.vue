@@ -69,9 +69,12 @@ const position = useHeld(
 );
 const shownPos = computed(() => preview.value ?? position.value.value);
 
-// Spotify's track opens what it plays from, in place of a search on the Spotify page.
+// Spotify's track opens what it plays from, in place of a search on the Spotify page. A click
+// with a modifier key or another button doesn't follow the link (RouterLink leaves it to the
+// browser), so it opens nothing here.
 const browse = useSpotifyBrowse();
-function openPlayer() {
+function openPlayer(e: MouseEvent) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
   if (m.value.kind === 'spotify') browse.openPlaying();
 }
 

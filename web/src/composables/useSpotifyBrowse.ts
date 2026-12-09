@@ -4,6 +4,7 @@ import type {
   SpotifyAlbumSummary,
   SpotifyArtistSummary,
   SpotifyBrowseTarget,
+  SpotifyShowSummary,
   SpotifyTrack,
 } from '@/api/types';
 import { useSpotifySearch } from '@/composables/useSpotifySearch';
@@ -14,6 +15,9 @@ const opened = ref<SpotifyBrowseTarget[]>([]);
 // Whether the player bar opened what plays: only then does the page show it, otherwise it shows the
 // home, as Spotify keeps reporting the last track and context after a pause.
 const showPlaying = ref(false);
+// Whether the player bar's link, which goes to /spotify, is leaving a section, or the home again,
+// to show what plays: that navigation must not clear what it asked to show.
+let toPlaying = false;
 
 export function useSpotifyBrowse() {
   const current = computed(() => opened.value.at(-1));
@@ -36,6 +40,14 @@ export function useSpotifyBrowse() {
     openPlaying: () => {
       search.close();
       showPlaying.value = true;
+      const at = router?.currentRoute.value;
+      toPlaying = at?.name === 'spotify';
+    },
+    /** Whether the navigation that just ended is the player bar's; asking ends it. */
+    takeToPlaying: () => {
+      const was = toPlaying;
+      toPlaying = false;
+      return was;
     },
     /** Nothing opened, and what plays is not shown until the player bar is clicked again. */
     reset: () => {
@@ -54,6 +66,9 @@ export function useSpotifyBrowse() {
     /** Opens a playlist or Liked Songs, whose tracks come from the same route as an album's. */
     openContext: (uri: string, type: 'playlist' | 'collection', name: string, coverUrl: string) =>
       open({ type, uri, name, coverUrl }),
+    /** Opens a saved show, whose episodes come from the same route as an album's tracks. */
+    openShow: (s: SpotifyShowSummary) =>
+      open({ type: 'show', uri: s.uri, name: s.name, coverUrl: s.coverUrl }),
     openArtist: (a: SpotifyArtistSummary) =>
       open({ type: 'artist', uri: a.uri, name: a.name, coverUrl: a.coverUrl }),
     /** Opens the album a track is on; false when Spotify gave the track no album. */

@@ -125,6 +125,7 @@ func TestRoutesAndMethods(t *testing.T) {
 		{http.MethodPost, "/desktop/spotify/playlists/0000000000000000000001", http.StatusMethodNotAllowed},
 		{http.MethodDelete, "/desktop/spotify/playlists/0000000000000000000001", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/desktop/spotify/saved-albums", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/desktop/spotify/saved-shows", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/desktop/spotify/top-artists", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/desktop/spotify/nothing", http.StatusNotFound},
 	} {
@@ -371,7 +372,7 @@ func TestContextRefusesBadURI(t *testing.T) {
 	s, _, _ := newConnectedService(t, validToken(), api)
 	for _, uri := range []string{
 		"", "spotify:track:0000000000000000000001", "spotify:album:", "spotify:album:../me",
-		"spotify:album:0000000000000000000001:x", "spotify:show:0000000000000000000001",
+		"spotify:album:0000000000000000000001:x", "spotify:show:", "spotify:show:../me", "spotify:show:0000000000000000000001:x",
 		"spotify:user::collection", "spotify:collection", "album:0000000000000000000001",
 	} {
 		if r := call(t, s, http.MethodGet, "/desktop/spotify/context?uri="+url.QueryEscape(uri), ""); r.status != http.StatusBadRequest {
@@ -506,6 +507,7 @@ func TestContextFailureNamesTheList(t *testing.T) {
 		{"spotify:album:0000000000000000000001", "Spotify didn't send the album"},
 		{"spotify:playlist:0000000000000000000002", "Spotify didn't send the playlist"},
 		{"spotify:artist:0000000000000000000005", "Spotify didn't send the artist"},
+		{"spotify:show:0000000000000000000006", "Spotify didn't send the show"},
 		{"spotify:user:user-1:collection", "Spotify didn't send Liked Songs"},
 	} {
 		r := call(t, s, http.MethodGet, "/desktop/spotify/context?uri="+url.QueryEscape(tc.uri), "")
@@ -727,6 +729,93 @@ func TestRecentKeepsTheNewestOfEachContext(t *testing.T) {
 	}
 	if n := len(api.seen()); n != 1 {
 		t.Errorf("%d requests for albums, want 1", n)
+	}
+}
+
+// playedJSONAt is playedJSON for the track n at the unix-ms time ms.
+func playedJSONAt(n int, contextURI string, ms int64) string {
+	return strings.Replace(playedJSON(n, contextURI), fmt.Sprintf("2026-12-05T10:00:%02d.000Z", 59-n),
+		time.UnixMilli(ms).UTC().Format("2006-01-02T15:04:05.000Z"), 1)
+}
+
+func TestRecentPagesBack(t *testing.T) {
+	// 50 plays of albums 1 to 50, played at 1,000,000 ms minus 1,000 ms each.
+	var items []string
+	for i := 1; i <= 50; i++ {
+		items = append(items, playedJSONAt(i, albumURI(i), 1_000_000-int64(i)*1000))
+	}
+	api := newFakeSpotify(t, answer(http.StatusOK, recentJSON(items...)))
+	s := newRecentService(t, api)
+	r := call(t, s, http.MethodGet, "/desktop/spotify/recent?before=2000000", "")
+	if r.status != http.StatusOK {
+		t.Fatalf("status %d: %s", r.status, r.body)
+	}
+	var v recentView
+	decode(t, r, &v)
+	// The first 9 albums fill the entries, so the next page starts after the 9th play.
+	if len(v.Entries) != maxRecent || v.Before != "991000" {
+		t.Errorf("%d entries, before %q; want %d, 991000", len(v.Entries), v.Before, maxRecent)
+	}
+	if reqs := api.seen(); len(reqs) != 1 || reqs[0].query != "before=2000000&limit=50" {
+		t.Errorf("requests %+v, want one with before=2000000", reqs)
+	}
+}
+
+func TestRecentBeforeOnlyWhenSpotifyMayHaveMore(t *testing.T) {
+	// 20 plays of 3 albums: read to the end, and not a full 50, so there is nothing older.
+	var items []string
+	for i := 1; i <= 20; i++ {
+		items = append(items, playedJSON(i, albumURI(i%3+1)))
+	}
+	s := newRecentService(t, newFakeSpotify(t, answer(http.StatusOK, recentJSON(items...))))
+	if v := getRecent(t, s); len(v.Entries) != 3 || v.Before != "" {
+		t.Errorf("%d entries, before %q; want 3, none", len(v.Entries), v.Before)
+	}
+	// 50 plays of 3 albums: Spotify's whole page, so the cursor is the last play's time.
+	items = nil
+	for i := 1; i <= 50; i++ {
+		items = append(items, playedJSONAt(i, albumURI(i%3+1), 1_000_000-int64(i)*1000))
+	}
+	s = newRecentService(t, newFakeSpotify(t, answer(http.StatusOK, recentJSON(items...))))
+	if v := getRecent(t, s); len(v.Entries) != 3 || v.Before != "950000" {
+		t.Errorf("%d entries, before %q; want 3, 950000", len(v.Entries), v.Before)
+	}
+}
+
+func TestRecentBeforeWhenTheEntriesFillBeforeAFullPage(t *testing.T) {
+	// 20 plays of 12 albums: not a full 50, but the entries fill at the 9th play, and the 10th
+	// to 20th are older than what was read.
+	var items []string
+	for i := 1; i <= 20; i++ {
+		items = append(items, playedJSONAt(i, albumURI(i%12+1), 1_000_000-int64(i)*1000))
+	}
+	s := newRecentService(t, newFakeSpotify(t, answer(http.StatusOK, recentJSON(items...))))
+	if v := getRecent(t, s); len(v.Entries) != maxRecent || v.Before != "991000" {
+		t.Errorf("%d entries, before %q; want %d, 991000", len(v.Entries), v.Before, maxRecent)
+	}
+}
+
+func TestRecentOlderPageHasNoLastTrackWithoutContext(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, recentJSON(playedJSON(1, ""), playedJSON(2, albumURI(1)))))
+	s := newRecentService(t, api)
+	r := call(t, s, http.MethodGet, "/desktop/spotify/recent?before=2000000", "")
+	var v recentView
+	decode(t, r, &v)
+	if len(v.Entries) != 1 || v.Entries[0].Context == nil || v.Entries[0].Context.URI != albumURI(1) {
+		t.Errorf("entries %+v, want only album 1", v.Entries)
+	}
+}
+
+func TestRecentRejectsABadBefore(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, recentJSON()))
+	s := newRecentService(t, api)
+	for _, before := range []string{"abc", "-5", "0", "1.5"} {
+		if r := call(t, s, http.MethodGet, "/desktop/spotify/recent?before="+before, ""); r.status != http.StatusBadRequest {
+			t.Errorf("before=%s: status %d, want 400", before, r.status)
+		}
+	}
+	if n := len(api.seen()); n != 0 {
+		t.Errorf("%d Spotify requests for a bad before, want none", n)
 	}
 }
 
@@ -959,6 +1048,7 @@ func TestRecentFailures(t *testing.T) {
 var homeRoutes = []struct{ route, api string }{
 	{"/desktop/spotify/playlists", "/v1/me/playlists"},
 	{"/desktop/spotify/saved-albums", "/v1/me/albums"},
+	{"/desktop/spotify/saved-shows", "/v1/me/shows"},
 	{"/desktop/spotify/top-artists", "/v1/me/top/artists"},
 }
 
@@ -974,7 +1064,7 @@ func TestHomeRoutesNeedAnAccount(t *testing.T) {
 func TestHomeRoutesRejectABadOffset(t *testing.T) {
 	api := newFakeSpotify(t, answer(http.StatusOK, `{"items": []}`))
 	s := newRecentService(t, api)
-	for _, hr := range homeRoutes[:2] {
+	for _, hr := range homeRoutes[:3] {
 		for _, offset := range []string{"x", "-1", "1001", "1.5"} {
 			if r := call(t, s, http.MethodGet, hr.route+"?offset="+offset, ""); r.status != http.StatusBadRequest {
 				t.Errorf("%s offset %q: status %d, want 400", hr.route, offset, r.status)
@@ -995,6 +1085,10 @@ func TestHomeRoutesAnswerAPage(t *testing.T) {
 		case "/v1/me/albums":
 			answer(http.StatusOK, `{"total": 1, "items": [null, {"added_at": "2026-01-01T00:00:00Z",
 				"album": {"uri": "spotify:album:0000000000000000000001", "name": "Saved"}}, {"album": null}]}`)(w, r)
+		case "/v1/me/shows":
+			answer(http.StatusOK, `{"total": 1, "items": [null, {"added_at": "2026-01-01T00:00:00Z",
+				"show": {"uri": "spotify:show:0000000000000000000006", "name": "Cast", "images": [{"url": "https://i.scdn.co/image/big"}],
+				"external_urls": {"spotify": "https://open.spotify.com/show/0000000000000000000006"}}}, {"show": null}]}`)(w, r)
 		default:
 			answer(http.StatusOK, `{"total": 1, "items": [{"uri": "spotify:artist:0000000000000000000001", "name": "Artist"}]}`)(w, r)
 		}
@@ -1017,6 +1111,14 @@ func TestHomeRoutesAnswerAPage(t *testing.T) {
 		t.Errorf("saved albums %+v, want the one album and next 3", al)
 	}
 
+	var sh Page[ShowSummary]
+	decode(t, call(t, s, http.MethodGet, "/desktop/spotify/saved-shows?offset=20", ""), &sh)
+	wantShow := ShowSummary{URI: "spotify:show:0000000000000000000006", Name: "Cast", CoverURL: "https://i.scdn.co/image/big",
+		URL: "https://open.spotify.com/show/0000000000000000000006"}
+	if !reflect.DeepEqual(sh.Items, []ShowSummary{wantShow}) || sh.Total != 1 || sh.HasMore || sh.Next != 23 {
+		t.Errorf("saved shows %+v, want the one show and next 23", sh)
+	}
+
 	var top topArtistsView
 	decode(t, call(t, s, http.MethodGet, "/desktop/spotify/top-artists", ""), &top)
 	if top.Unavailable != "" || top.Page == nil || len(top.Page.Items) != 1 || top.Page.Items[0].Name != "Artist" {
@@ -1030,6 +1132,7 @@ func TestHomeRoutesAnswerAPage(t *testing.T) {
 	for path, want := range map[string]string{
 		"/v1/me/playlists":   "limit=20&offset=20",
 		"/v1/me/albums":      "limit=20&offset=0",
+		"/v1/me/shows":       "limit=20&offset=20",
 		"/v1/me/top/artists": "limit=20&offset=0&time_range=medium_term",
 	} {
 		if paths[path] != want {
@@ -1052,6 +1155,93 @@ func TestTopArtistsAsksToReconnectWithoutTheScope(t *testing.T) {
 	}
 	if n := len(api.seen()); n != 0 {
 		t.Errorf("%d requests without the scope, want none", n)
+	}
+}
+
+// A scope added for another feature, such as the cover upload, must not hide the rows whose own
+// scope the sign-in has.
+func TestRecentAndTopArtistsNeedOnlyTheirScope(t *testing.T) {
+	for _, tc := range []struct{ route, body string }{
+		{"/desktop/spotify/recent", recentJSON(playedJSON(1, albumURI(1)))},
+		{"/desktop/spotify/top-artists", `{"items": []}`},
+	} {
+		api := newFakeSpotify(t, answer(http.StatusOK, tc.body))
+		f := newFakeAccounts(t)
+		granted := strings.Join(slices.DeleteFunc(slices.Clone(scopes), func(s string) bool { return s == "ugc-image-upload" }), " ")
+		s, _, _ := newAccountService(t, f, AccountSettings{ClientID: testClientID, Token: validToken(), Scopes: granted})
+		s.mu.Lock()
+		s.apiBase = api.srv.URL + "/v1"
+		s.mu.Unlock()
+		r := call(t, s, http.MethodGet, tc.route, "")
+		if r.status != http.StatusOK || strings.Contains(r.body, `"unavailable":"reconnect"`) {
+			t.Errorf("%s without an unrelated scope: status %d, %q", tc.route, r.status, r.body)
+		}
+		if len(api.seen()) == 0 {
+			t.Errorf("%s: no request to Spotify, want the rows fetched", tc.route)
+		}
+	}
+}
+
+func TestFollowedArtistsRoute(t *testing.T) {
+	const route = "/desktop/spotify/followed-artists"
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"artists": {"total": 30, "items": [
+		{"uri": "spotify:artist:0000000000000000000001", "name": "Artist"}],
+		"next": "https://api.spotify.com/v1/me/following?after=0000000000000000000001",
+		"cursors": {"after": "0000000000000000000001"}}}`))
+	s := newRecentService(t, api)
+	r := call(t, s, http.MethodGet, route+"?after=0000000000000000000000", "")
+	if r.status != http.StatusOK || !strings.Contains(r.body, `"unavailable":""`) ||
+		!strings.Contains(r.body, `"hasMore":true,"nextCursor":"0000000000000000000001"`) ||
+		!strings.Contains(r.body, `"name":"Artist"`) {
+		t.Errorf("followed artists: status %d, %q", r.status, r.body)
+	}
+	if got := api.seen()[0].query; !strings.Contains(got, "after=0000000000000000000000") {
+		t.Errorf("Spotify got ?%s, want the cursor passed on", got)
+	}
+	for _, after := range []string{"x-y", "spotify:artist:1", "a/b"} {
+		if r := call(t, s, http.MethodGet, route+"?after="+url.QueryEscape(after), ""); r.status != http.StatusBadRequest {
+			t.Errorf("after %q: status %d, want 400", after, r.status)
+		}
+	}
+	if n := len(api.seen()); n != 1 {
+		t.Errorf("%d requests, want only the valid one", n)
+	}
+}
+
+func TestFollowedArtistsNeedAnAccount(t *testing.T) {
+	s, _ := newService(t, Settings{})
+	if r := call(t, s, http.MethodGet, "/desktop/spotify/followed-artists", ""); r.status != http.StatusConflict {
+		t.Errorf("without an account: status %d, want 409", r.status)
+	}
+}
+
+func TestFollowedArtistsAsksToReconnectWithoutTheScope(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"artists": {"items": []}}`))
+	f := newFakeAccounts(t)
+	granted := strings.Join(slices.DeleteFunc(slices.Clone(scopes), func(s string) bool { return s == "user-follow-read" }), " ")
+	s, _, _ := newAccountService(t, f, AccountSettings{ClientID: testClientID, Token: validToken(), Scopes: granted})
+	s.mu.Lock()
+	s.apiBase = api.srv.URL + "/v1"
+	s.mu.Unlock()
+	r := call(t, s, http.MethodGet, "/desktop/spotify/followed-artists", "")
+	if r.status != http.StatusOK || r.body != "{\"unavailable\":\"reconnect\",\"page\":{\"items\":[],\"total\":0,\"hasMore\":false,\"nextCursor\":\"\"}}\n" {
+		t.Errorf("followed artists without the scope: status %d, %q", r.status, r.body)
+	}
+	if n := len(api.seen()); n != 0 {
+		t.Errorf("%d requests without the scope, want none", n)
+	}
+}
+
+func TestFollowedArtistsAnswerErrorsAsTheHomeRoutesDo(t *testing.T) {
+	for status, want := range map[int]int{http.StatusForbidden: http.StatusOK, http.StatusNotFound: http.StatusOK, http.StatusInternalServerError: http.StatusBadGateway} {
+		s := newRecentService(t, newFakeSpotify(t, answer(status, "")))
+		r := call(t, s, http.MethodGet, "/desktop/spotify/followed-artists", "")
+		if r.status != want {
+			t.Errorf("Spotify answered %d: status %d, want %d", status, r.status, want)
+		}
+		if want == http.StatusOK && !strings.Contains(r.body, `"page":{"items":[],"total":0,"hasMore":false,"nextCursor":""}`) {
+			t.Errorf("Spotify answered %d: %q, want an empty page", status, r.body)
+		}
 	}
 }
 

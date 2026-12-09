@@ -11,8 +11,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Added
 
+- The Spotify home can show older recently played items.
+- On the Spotify page, the sidebar lists Playlists, Liked Songs, Albums, Artists and Podcasts, each
+  a full page; narrow windows show them as tabs.
+- The Spotify page's Artists section lists the artists you follow.
+- The Spotify page has a Podcasts section: your saved shows, each with its episodes.
 - On the Spotify page, you can remove tracks from a playlist you own and drag them into a new
   order.
+- On the Spotify page, you can change the cover of a playlist you own. Spotify asks to reconnect
+  once more.
 - On the Spotify page, you can rename a playlist you own, change its description,
   and delete it.
 - On the Spotify page, a track can be added to one of your playlists, or to a new one.

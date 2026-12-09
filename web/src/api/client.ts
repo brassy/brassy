@@ -27,6 +27,7 @@ import type {
   SpotifyAlbumSummary,
   SpotifyContext,
   SoloistCommand,
+  SpotifyFollowedArtists,
   SpotifyPage,
   SpotifyPlaylistRef,
   SpotifyPlaylistSummary,
@@ -39,6 +40,7 @@ import type {
   SpotifySearchType,
   SpotifySettings,
   SpotifySettingsUpdate,
+  SpotifyShowSummary,
   SpotifyState,
   SpotifyTopArtists,
   Stats,
@@ -289,8 +291,12 @@ export const api = {
       'GET',
       `/artist-albums?id=${enc(id)}` + (offset ? `&offset=${offset}` : ''),
     ),
-  /** What played last: the last track and the last of each context before it. */
-  spotifyRecent: () => desktopRequest<SpotifyRecent>('GET', '/recent'),
+  /**
+   * What played last: the last track and the last of each context before it. before is the cursor
+   * of the previous answer, for the plays older than it.
+   */
+  spotifyRecent: (before?: string) =>
+    desktopRequest<SpotifyRecent>('GET', '/recent' + (before ? `?before=${enc(before)}` : '')),
   /** The account's playlists, 20 from offset (default 0). */
   spotifyPlaylists: (offset?: number) =>
     desktopRequest<SpotifyPage<SpotifyPlaylistSummary>>(
@@ -308,6 +314,9 @@ export const api = {
     id: string,
     changes: { name?: string; description?: string; public?: boolean },
   ) => desktopRequest<void>('PUT', `/playlists/${enc(id)}`, changes),
+  /** Replaces the cover of a playlist the account owns with a JPEG, given as base64 (at most 256 KB). */
+  spotifySetPlaylistCover: (id: string, jpegBase64: string) =>
+    desktopRequest<void>('PUT', `/playlists/${enc(id)}/image`, { jpegBase64 }),
   /**
    * Removes the track or episode URIs from a playlist the account owns, at the version
    * snapshotId; answers the playlist's new version.
@@ -334,6 +343,18 @@ export const api = {
     ),
   /** The account's 20 most played artists. */
   spotifyTopArtists: () => desktopRequest<SpotifyTopArtists>('GET', '/top-artists'),
+  /** The artists the account follows, 20 after the artist id after (none for the first page). */
+  spotifyFollowedArtists: (after?: string) =>
+    desktopRequest<SpotifyFollowedArtists>(
+      'GET',
+      '/followed-artists' + (after ? `?after=${enc(after)}` : ''),
+    ),
+  /** The shows the account saved, 20 from offset. */
+  spotifySavedShows: (offset?: number) =>
+    desktopRequest<SpotifyPage<SpotifyShowSummary>>(
+      'GET',
+      '/saved-shows' + (offset ? `?offset=${offset}` : ''),
+    ),
   spotifyTransfer: (deviceId: string, play: boolean) =>
     desktopRequest<void>('POST', '/transfer', { deviceId, play }),
   spotifySoloist: (cmd: SoloistCommand) => desktopRequest<void>('POST', '/soloist', cmd),

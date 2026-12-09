@@ -289,7 +289,7 @@ type StreamItem struct {
   `playlist-read-private`, `playlist-read-collaborative`, `user-library-read`,
   `user-read-recently-played` and `user-top-read`, and the ones that change the library:
   `user-library-modify`, `user-follow-read`, `user-follow-modify`, `playlist-modify-public` and
-  `playlist-modify-private`. A saved token
+  `playlist-modify-private`, and `ugc-image-upload` for a playlist's cover. A saved token
   loses its `scope`, so the grant is saved beside it in `spotify.json` (`account.scopes`, no
   secret), and the state's `account.reconnect` is true when a connected sign-in lacks one. `DELETE /desktop/spotify/account`
   forgets the token, and a new client ID drops it too. All Web API calls share one token source,
@@ -300,31 +300,35 @@ type StreamItem struct {
   /desktop/spotify/player/{action}` (play, which with `contextUri` and `offsetUri` starts that track inside the album, playlist or Liked Songs (the last to verify), with `contextUri` alone plays the album or artist from its start (to verify), with `trackUri` alone plays that one track (to verify), and with `deviceId` on that Spotify Connect device even when no session exists, pause, next, previous, seek, volume, shuffle, repeat)
   and `POST /desktop/spotify/transfer` (one device id; Spotify takes exactly one), and `GET
   /desktop/spotify/queue` answers what is queued after the playing track, fetched from Spotify on
-  each request and never by the poller. Nine routes change the library, add to the queue, edit a playlist or check
+  each request and never by the poller. Ten routes change the library, add to the queue, edit a playlist or check
   the library, each needing a connected account (else 409) and, but for the check, a JSON body,
   with the errors above: `POST
   /desktop/spotify/queue` (`{uri, deviceId?}`, a track or episode; 204), `PUT` and `DELETE
-  /desktop/spotify/library` (`{uris}`, 1 to 40 track, album, artist or playlist URIs, which
+  /desktop/spotify/library` (`{uris}`, 1 to 40 track, album, show, artist or playlist URIs, which
   Spotify saves or follows and removes or unfollows; 204), `GET
   /desktop/spotify/library/contains?uris=` (a comma list of the same, 1 to 40; `{saved: [bool]}`
   in the order asked), `POST /desktop/spotify/playlists` (`{name, public?}`, a name of 1 to 100
   characters; a private playlist unless `public` is true; 201 `{uri, name}`) and `POST
-  /desktop/spotify/playlists/{id}/items` (`{uris}`, 1 to 100 track or episode URIs; 204). Three
+  /desktop/spotify/playlists/{id}/items` (`{uris}`, 1 to 100 track or episode URIs; 204). Four
   more edit a playlist the account owns: `PUT /desktop/spotify/playlists/{id}` (`{name?,
   description?, public?}`, at least one, a name of 1 to 100 characters, `""` clears the
-  description; 204), `DELETE /desktop/spotify/playlists/{id}/items` (`{uris, snapshotId?}`, 1 to
+  description; 204), `PUT /desktop/spotify/playlists/{id}/image` (`{jpegBase64}`, a JPEG of at
+  most 262,144 characters of base64, Spotify's limit, in a body of at most 300 KB; the app checks
+  the length, the base64 and the JPEG's `FF D8` start before it sends the base64 to Spotify as
+  `image/jpeg`, which Spotify answers 202 (to verify with a real account); 204), `DELETE /desktop/spotify/playlists/{id}/items` (`{uris, snapshotId?}`, 1 to
   100 track or episode URIs, removed by URI, and whether a URI held twice goes once or both times
   is to verify; 200 `{snapshotId}`) and `PUT
   /desktop/spotify/playlists/{id}/items` (`{rangeStart, insertBefore, rangeLength?,
   snapshotId?}`, positions of 0 or more, which moves `rangeLength` items, 1 by default, from
   `rangeStart` to before `insertBefore`; 200 `{snapshotId}`). A `snapshotId` makes Spotify edit
   that version of the playlist; Spotify's answer for a stale one is to verify, and the app takes a
-  400 or 409 to an edit that sent one as such and answers 409 "The playlist changed, reload". A bad URI, list,
+  400 or 409 to an edit that sent one as such and answers 409 "The playlist changed, reload". A bad URI, list, cover,
   name or position answers 400. These need scopes the older sign-ins lack: while the sign-in
   lacks one the route needs (`user-library-modify`, or `user-library-read` for a check, for
-  tracks and albums; `user-follow-modify` or `user-follow-read` for artists;
+  tracks, albums and shows (a show is saved this way since February 2026, to verify with a real
+  account); `user-follow-modify` or `user-follow-read` for artists;
   `playlist-modify-public` or `playlist-read-private` for playlists; both `playlist-modify-*`
-  to create, add, edit, remove or reorder), it answers 409 "Reconnect Spotify to allow this" without calling Spotify.
+  to create, add, edit, remove or reorder, and `ugc-image-upload` with them for a cover), it answers 409 "Reconnect Spotify to allow this" without calling Spotify.
   Spotify has no call to remove from or reorder the queue. `GET /desktop/spotify/search?q=&type=&offset=` answers a
   page of up to 10 tracks, albums and artists matching `q` (`type` is a comma list of `track`,
   `album` and `artist`, all three by default; `offset` 0 to 1000), fetched on each request with no
@@ -335,7 +339,7 @@ type StreamItem struct {
   albums and singles of that artist (`id` base62, else 400; `offset` as for the search), fetched
   on each request with no market, since Spotify takes the account's country from the token there
   (to verify with a Development Mode token). `GET /desktop/spotify/track?id=` answers one track (`id` base62, else 400) with the URIs of its artists and album, fetched on each request: the Soloist reports a track by names only, and the web UI asks once per Soloist track so that the names link. `GET /desktop/spotify/context?uri=` answers the album,
-  playlist, artist or Liked Songs (`spotify:user:<id>:collection`; the form Spotify sends is to
+  playlist, artist, show or Liked Songs (`spotify:user:<id>:collection`; the form Spotify sends is to
   verify; a playlist's legacy `spotify:user:<id>:playlist:<id>` form too) a playback plays from, also fetched on each request and never by the poller: its name,
   owner (and, for a playlist, `ownerId`, `snapshotId`, `description`, `public`, `collaborative` and
   `complete`, which is true when `tracks` holds every item of the playlist, none cut off at 500 or
@@ -345,7 +349,12 @@ type StreamItem struct {
   user owns or collaborates on: when it refuses a playlist, its items or Liked Songs with a 403 or
   404, the answer has `tracks: null` and `unavailable` `restricted`, or `reconnect` while the
   sign-in lacks a scope that kind of list needs (the playlist scopes for a playlist,
-  `user-library-read` for Liked Songs; an album or an artist never). An artist's tracks are always `restricted`, since Spotify no longer lists
+  `user-library-read` for Liked Songs; an album, an artist or a show never). A show's
+  `tracks` are its episodes (`/shows/{id}/episodes` for the account's market, at
+  most 500, as many pages of 50), sorted newest first by release date since Spotify documents no
+  order (believed newest first, so that the cap of 500 keeps the newest; to verify), each with the show's name as `album` and, when it has no artist, as its artist; `owner` is
+  empty, since Spotify no longer sends a publisher, and `total` is the episode count (to verify
+  with a real account). An artist's tracks are always `restricted`, since Spotify no longer lists
   them for a developer app; the web page lists an artist's popular tracks from the Soloist
   instead (its `queue_changed` frames' `source: context` entries, collected as the playback
   advances; the list URI shape `spotify:list:<segment>:artist_<id>`, mapped to the artist, was
@@ -361,17 +370,28 @@ type StreamItem struct {
   artists take their name and cover from the track, so only a playlist costs a call
   (`/playlists/{id}` with `fields`), one each, kept in memory for the sign-in, at most 64; a
   playlist Spotify refuses stays unnamed for the sign-in, one it fails to send for that request,
-  and a 429 leaves the rest unnamed. While
+  and a 429 leaves the rest unnamed. `?before=` (a unix-ms time, 400 otherwise) lists the plays
+  before it, without a first entry for a track played from no context, and the answer's `before`
+  is the time of the last play it read, to send for the next older entries; it is absent when
+  Spotify answered fewer than 50 plays and all were read (that Spotify lists plays older than
+  the latest 50 is to verify with a real account). While
   the sign-in lacks `user-read-recently-played` it answers `unavailable: "reconnect"` and no
-  entries without calling Spotify. `GET /desktop/spotify/playlists?offset=` and
-  `GET /desktop/spotify/saved-albums?offset=` answer a page of up to 20 of the account's playlists
+  entries without calling Spotify. `GET /desktop/spotify/playlists?offset=`,
+  `GET /desktop/spotify/saved-albums?offset=` and `GET /desktop/spotify/saved-shows?offset=`
+  answer a page of up to 20 of the account's playlists
   (`/me/playlists`: `uri`, `name`, `coverUrl`, `owner`, `ownerId`, `spotifyOwned`,
   `collaborative`, `writable` (the account owns it or it is collaborative: tracks may be added),
-  `total` from `items.total`, `url`) or saved albums (`/me/albums`, no market; the album summary of a search), and
+  `total` from `items.total`, `url`), saved albums (`/me/albums`, no market; the album summary of a search) or saved shows
+  (`/me/shows`: `uri`, `name`, `coverUrl`, `url`; to verify with a real account), and
   `GET /desktop/spotify/top-artists` the account's 20 most played artists of the last six months
   (`/me/top/artists`), as `{unavailable, page}`, with `unavailable: "reconnect"`, an empty page
   and no call while the sign-in lacks `user-top-read`. `offset` is 0 to 1000, else 400; the pages
-  are those of the search, each fetched on each request. A 403 or 404 from Spotify for one of
+  are those of the search, each fetched on each request. `GET /desktop/spotify/followed-artists?after=`
+  answers the artists the account follows (`/me/following?type=artist`), 20 at a time, as
+  `{unavailable, page}` with the same `unavailable` (here for `user-follow-read`, no call) and a
+  cursor page `{items, total, hasMore, nextCursor}`: `after` is the last artist id of the
+  page before (base62, else 400; none for the first page), and `nextCursor` is Spotify's
+  `artists.cursors.after`, empty when Spotify's `next` is null. A 403 or 404 from Spotify for one of
   them answers an empty page, so that the other sections still show (what Spotify sends for
   playlists it owns is to verify). A 401, or a refresh token Spotify refuses, disconnects the account; a 403 means the account lacks Premium or isn't on the developer app's allowlist, unless it names a playback reason such as
   `NO_NEXT_TRACK`, which answers 409 as a 404 `NO_ACTIVE_DEVICE` does; a 429 answers 429 with

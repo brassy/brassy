@@ -8,6 +8,7 @@ import {
   Heart,
   ListMusic,
   Play,
+  Podcast,
   User,
 } from '@lucide/vue';
 import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
@@ -35,7 +36,7 @@ import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 import SpotifyPlaylistMenu from '@/components/spotify/SpotifyPlaylistMenu.vue';
 import SpotifyRowMenu from '@/components/spotify/SpotifyRowMenu.vue';
 
-// The album, playlist, Liked Songs or artist the track plays from, or the one opened from a search
+// The album, playlist, Liked Songs, show or artist the track plays from, or the one opened from a search
 // result or a card (target), with its tracks; an artist also has its albums. The playback controls
 // live in the player bar. The Back button is in the search row above.
 const props = defineProps<{ target?: SpotifyBrowseTarget }>();
@@ -78,6 +79,7 @@ const labels: Record<string, string> = {
   playlist: 'Playlist',
   collection: 'Liked Songs',
   artist: 'Artist',
+  show: 'Show',
 };
 const type = computed(() => data.value?.type ?? ctx.value?.type ?? '');
 /** Whether each row names its album: not on an album page, where every row is the same one. */
@@ -157,9 +159,12 @@ const canPlay = computed(
 // A track plays inside its list when the list is listed and not the Soloist's queued artist list.
 const rowsPlayable = computed(() => canPlay.value && listed.value && queued.value.length < 2);
 
+const isShow = computed(() => type.value === 'show');
+// A show is not a context Spotify starts playback in (to verify): its episodes play alone.
 function play(trackUri: string) {
   if (!rowsPlayable.value || !ctx.value) return;
-  void playback.playInContext(ctx.value.uri, trackUri);
+  if (isShow.value) void playback.playTrack(trackUri);
+  else void playback.playInContext(ctx.value.uri, trackUri);
 }
 /**
  * A click on the row outside its links, buttons, menu and drag handle plays it; those act for
@@ -173,6 +178,12 @@ function playContext(uri: string) {
   if (!canPlay.value) return;
   void playback.playContext(uri);
 }
+/** The header's Play: a show plays its first listed episode, any other item from its start. */
+function playHeader(uri: string) {
+  const first = tracks.value[0];
+  if (isShow.value && first) void playback.playTrack(first.uri);
+  else playContext(uri);
+}
 // The item that plays, paused: Resume continues it where it stopped.
 const canResume = computed(
   () => isPlaying.value && !!np.value && !np.value.playing && canPlay.value,
@@ -185,16 +196,17 @@ const fail = (e: unknown) => toasts.push(e instanceof Error ? e.message : String
 const isArtist = computed(() => type.value === 'artist');
 /** The header's icon when the item has no cover. */
 const coverIcon = computed(
-  () => ({ collection: Heart, playlist: ListMusic, artist: User })[type.value] ?? Disc3,
+  () =>
+    ({ collection: Heart, playlist: ListMusic, artist: User, show: Podcast })[type.value] ?? Disc3,
 );
 const library = useSpotifyLibrary();
 /**
- * What the header's button changes: an album is saved, an artist or a playlist followed; Liked
+ * What the header's button changes: an album or a show is saved, an artist or a playlist followed; Liked
  * Songs and a playlist the account owns have none. A playlist waits for its owner.
  */
 const keep = computed(() => {
   if (!connected.value || !ctx.value?.uri) return null;
-  if (type.value === 'album' || type.value === 'artist') return type.value;
+  if (type.value === 'album' || type.value === 'artist' || type.value === 'show') return type.value;
   if (type.value !== 'playlist' || !data.value) return null;
   // Until the account's id is known, an owned playlist can't be told from another's.
   if (!spotify.account?.id) return null;
@@ -324,6 +336,10 @@ function deleted() {
 }
 const keepUri = computed(() => (keep.value ? libraryUri(ctx.value!.uri) : ''));
 const kept = useLibraryState(keepUri);
+const saveLabel = computed(() => {
+  const noun = isShow.value ? 'show' : 'album';
+  return kept.data.value ? `Remove ${noun} from library` : `Save ${noun}`;
+});
 // A failed first read leaves the button disabled, so it says why; a failed refresh of a known
 // state leaves the button working and says nothing.
 watch(
@@ -437,7 +453,7 @@ watch(
           }}</span>
           <template v-if="data.total > 0">
             <template v-if="target?.artistUris?.length || data.owner"> · </template>{{ data.total }}
-            {{ data.total === 1 ? 'track' : 'tracks' }}
+            {{ isShow ? 'episode' : 'track' }}{{ data.total === 1 ? '' : 's' }}
           </template>
           <template v-if="runtime"> · {{ runtime }}</template>
         </p>
@@ -469,20 +485,20 @@ watch(
             <Play class="h-4 w-4" aria-hidden="true" /> Resume
           </button>
           <button
-            v-if="canPlay && ctx && !isPlaying"
+            v-if="canPlay && ctx && !isPlaying && (!isShow || listed)"
             type="button"
             class="btn"
             data-testid="spotify-detail-play"
-            @click="playContext(ctx.uri)"
+            @click="playHeader(ctx.uri)"
           >
             <Play class="h-4 w-4" aria-hidden="true" /> Play
           </button>
           <button
-            v-if="keep === 'album'"
+            v-if="keep === 'album' || keep === 'show'"
             type="button"
             class="btn"
-            :aria-label="kept.data.value ? 'Remove album from library' : 'Save album'"
-            :title="kept.data.value ? 'Remove album from library' : 'Save album'"
+            :aria-label="saveLabel"
+            :title="saveLabel"
             :aria-pressed="!!kept.data.value"
             :disabled="kept.data.value === undefined || toggling"
             data-testid="spotify-detail-keep"
@@ -532,7 +548,8 @@ watch(
           v-else-if="data && !listed && !isPlaying && !isArtist"
           class="mb-3 text-sm text-zinc-500"
         >
-          Spotify lists no tracks for this {{ type === 'album' ? 'album' : 'list' }}.
+          Spotify lists no {{ isShow ? 'episodes' : 'tracks' }} for this
+          {{ type === 'album' || isShow ? type : 'list' }}.
         </p>
         <div
           v-if="listed && showAlbum"
@@ -611,7 +628,8 @@ watch(
                   {{ t.name }}
                 </button>
                 <p v-else class="truncate text-sm" :title="t.name">{{ t.name }}</p>
-                <p class="truncate text-xs text-zinc-500">
+                <!-- An episode's artist is its show, which the page is: no line repeats it. -->
+                <p v-if="!isShow" class="truncate text-xs text-zinc-500">
                   <SpotifyArtists :names="t.artists" :uris="t.artistUris" /><span
                     v-if="hasAlbum(t)"
                     class="@xl:hidden"

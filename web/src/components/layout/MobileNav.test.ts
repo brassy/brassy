@@ -25,7 +25,7 @@ async function setup(path = '/', component: typeof MobileNav | typeof AppSidebar
   const router = createRouter({
     history: createMemoryHistory(),
     routes: names.map((name) => ({
-      path: name === 'home' ? '/' : `/${name}`,
+      path: name === 'home' ? '/' : name === 'spotify' ? '/spotify/:section?' : `/${name}`,
       name,
       component: { template: '<p />' },
     })),
@@ -102,5 +102,41 @@ describe('Spotify entry', () => {
     const appSidebar = await setup('/', AppSidebar);
     expect(appSidebar.w.get('a[href="/spotify"]').text()).toBe('Spotify');
     appSidebar.w.unmount();
+  });
+
+  const sections = 'ul[aria-label="Spotify"]';
+
+  it('lists the Spotify sections under its entry only on a Spotify page', async () => {
+    inApp();
+    const app = await setup('/spotify/playlists', AppSidebar);
+    const list = app.w.get(sections);
+    expect(list.findAll('a').map((a) => [a.text(), a.attributes('href')])).toEqual([
+      ['Home', '/spotify'],
+      ['Playlists', '/spotify/playlists'],
+      ['Liked Songs', '/spotify/liked'],
+      ['Albums', '/spotify/albums'],
+      ['Artists', '/spotify/artists'],
+      ['Podcasts', '/spotify/podcasts'],
+    ]);
+    await app.router.push('/albums');
+    await flushPromises();
+    expect(app.w.find(sections).exists()).toBe(false);
+    app.w.unmount();
+  });
+
+  it('lists no Spotify sections outside the desktop app', async () => {
+    const browser = await setup('/spotify/playlists', AppSidebar);
+    expect(browser.w.find(sections).exists()).toBe(false);
+    browser.w.unmount();
+  });
+
+  it('marks the current section, not Home, and keeps the Spotify entry active', async () => {
+    inApp();
+    const app = await setup('/spotify/albums', AppSidebar);
+    const current = app.w.get(sections).findAll('a[aria-current="page"]');
+    expect(current.map((a) => a.text())).toEqual(['Albums']);
+    expect(app.w.get(sections).get('a[href="/spotify"]').classes()).not.toContain('nav-active');
+    expect(app.w.get('nav > a[href="/spotify"]').classes()).toContain('nav-active');
+    app.w.unmount();
   });
 });

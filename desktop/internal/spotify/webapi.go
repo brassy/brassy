@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -129,6 +130,15 @@ type AlbumSummary struct {
 	URL string `json:"url"`
 }
 
+// ShowSummary is a show (a podcast) the account saved. Spotify no longer sends a show's publisher.
+type ShowSummary struct {
+	URI      string `json:"uri"`
+	Name     string `json:"name"`
+	CoverURL string `json:"coverUrl"`
+	// URL opens the show on open.spotify.com.
+	URL string `json:"url"`
+}
+
 // PlaylistSummary is a playlist of the account's list of playlists.
 type PlaylistSummary struct {
 	URI      string `json:"uri"`
@@ -171,6 +181,16 @@ type Page[T any] struct {
 	Next int `json:"next"`
 }
 
+// CursorPage is one page of a list Spotify pages by cursor rather than offset.
+type CursorPage[T any] struct {
+	Items []T `json:"items"`
+	Total int `json:"total"`
+	// HasMore is true when Spotify has items after this page.
+	HasMore bool `json:"hasMore"`
+	// NextCursor is the cursor to ask the following page with, empty on the last page.
+	NextCursor string `json:"nextCursor"`
+}
+
 // SearchResult is a search's answer: a page for each type asked for, nil for the others.
 type SearchResult struct {
 	Tracks  *Page[Track]         `json:"tracks"`
@@ -197,7 +217,8 @@ type User struct {
 }
 
 type apiImage struct {
-	URL string `json:"url"`
+	URL   string `json:"url"`
+	Width int    `json:"width"`
 }
 
 type apiDevice struct {
@@ -239,6 +260,8 @@ type apiItem struct {
 		Name string `json:"name"`
 	} `json:"show"`
 	Images []apiImage `json:"images"`
+	// ReleaseDate is an episode's: YYYY, YYYY-MM or YYYY-MM-DD.
+	ReleaseDate string `json:"release_date"`
 	// LinkedFrom is set on a track relinked for the market the request names.
 	LinkedFrom *struct {
 		URI string `json:"uri"`
@@ -405,6 +428,53 @@ func (a *webAPI) Album(ctx context.Context, id string) (*PlayingContext, error) 
 	return out, nil
 }
 
+// Show returns the show id with its episodes as tracks, the newest first: Spotify documents no
+// order, so they are sorted by release date, ties kept as Spotify sent them. An episode of this
+// list carries no show, so each gets the show's name as its album, and as its artist when it has
+// none. Owner is empty, since Spotify no longer sends a publisher.
+func (a *webAPI) Show(ctx context.Context, id string) (*PlayingContext, error) {
+	var sh struct {
+		Name         string            `json:"name"`
+		ExternalURLs map[string]string `json:"external_urls"`
+		Images       []apiImage        `json:"images"`
+	}
+	path := "/shows/" + url.PathEscape(id)
+	if _, err := a.do(ctx, http.MethodGet, path, nil, nil, &sh); err != nil {
+		return nil, err
+	}
+	out := &PlayingContext{
+		URI: "spotify:show:" + id, Type: "show", Name: sh.Name, CoverURL: widest(sh.Images),
+		URL: openURL(sh.ExternalURLs["spotify"]),
+	}
+	var dates []string
+	tracks, err := pageTracks(ctx, a, path+"/episodes", marketQuery(), 0, []Track{}, &out.Total, func(it *apiItem) *Track {
+		if it == nil {
+			return nil
+		}
+		t := it.track()
+		t.Album = sh.Name
+		if len(t.Artists) == 0 {
+			t.Artists = []string{sh.Name}
+		}
+		dates = append(dates, it.ReleaseDate)
+		return t
+	})
+	if err == nil {
+		// dates is parallel to tracks: pageTracks adds a track for each call that returned one.
+		order := make([]int, len(tracks))
+		for i := range order {
+			order[i] = i
+		}
+		slices.SortStableFunc(order, func(x, y int) int { return strings.Compare(dates[y], dates[x]) })
+		sorted := make([]Track, len(tracks))
+		for i, j := range order {
+			sorted[i] = tracks[j]
+		}
+		tracks = sorted
+	}
+	return out, out.setTracks(tracks, err)
+}
+
 // Playlist returns the playlist id with its tracks and episodes. Spotify lists the items only for
 // playlists the user owns or collaborates on; for others the tracks are unavailable, and so is the
 // header when Spotify refuses it too.
@@ -514,9 +584,10 @@ type playedArtist struct {
 // maxRecentlyPlayed is the most tracks Spotify lists from the listening history in one call.
 const maxRecentlyPlayed = 50
 
-// RecentlyPlayed returns the account's last played tracks, the newest first. Spotify lists
-// tracks only, never episodes.
-func (a *webAPI) RecentlyPlayed(ctx context.Context) ([]Played, error) {
+// RecentlyPlayed returns the account's last played tracks, the newest first, those played before
+// the unix-ms time before when it isn't empty. Spotify lists tracks only, never episodes. full
+// reports that Spotify answered the most it sends, so it may have older plays.
+func (a *webAPI) RecentlyPlayed(ctx context.Context, before string) (played []Played, full bool, err error) {
 	var body struct {
 		Items []struct {
 			Track    *apiItem `json:"track"`
@@ -528,8 +599,11 @@ func (a *webAPI) RecentlyPlayed(ctx context.Context) ([]Played, error) {
 		} `json:"items"`
 	}
 	q := url.Values{"limit": {strconv.Itoa(maxRecentlyPlayed)}}
+	if before != "" {
+		q.Set("before", before)
+	}
 	if _, err := a.do(ctx, http.MethodGet, "/me/player/recently-played", q, nil, &body); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	out := make([]Played, 0, len(body.Items))
 	for _, it := range body.Items {
@@ -548,7 +622,7 @@ func (a *webAPI) RecentlyPlayed(ctx context.Context) ([]Played, error) {
 		}
 		out = append(out, p)
 	}
-	return out, nil
+	return out, len(body.Items) >= maxRecentlyPlayed, nil
 }
 
 // SavedTracks returns Liked Songs, the newest first. Owner is left for the caller, which knows
@@ -646,12 +720,19 @@ func appendTracks[T any](tracks []Track, items []T, track func(T) *Track) []Trac
 	return tracks
 }
 
-// widest is the first image's URL: Spotify lists the widest first.
+// widest is the URL of the widest image. Spotify does not list every kind of
+// item widest first, and some images carry no width, so the first of equals wins.
 func widest(images []apiImage) string {
-	if len(images) > 0 {
-		return images[0].URL
+	best := -1
+	for i, im := range images {
+		if im.URL != "" && (best < 0 || im.Width > images[best].Width) {
+			best = i
+		}
 	}
-	return ""
+	if best < 0 {
+		return ""
+	}
+	return images[best].URL
 }
 
 func (it *apiItem) track() *Track {
@@ -674,10 +755,7 @@ func (it *apiItem) track() *Track {
 			t.Artists = []string{it.Show.Name}
 		}
 	}
-	// Spotify lists the widest image first.
-	if len(images) > 0 {
-		t.CoverURL = images[0].URL
-	}
+	t.CoverURL = widest(images)
 	return t
 }
 
@@ -817,6 +895,16 @@ func (a *webAPI) SavedAlbums(ctx context.Context, offset int) (*Page[AlbumSummar
 	return searchPage(&body, offset, (*apiSavedAlbum).summary), nil
 }
 
+// SavedShows lists the shows the account saved, homeLimit of them from offset, the newest first.
+// Items Spotify sends as null are skipped.
+func (a *webAPI) SavedShows(ctx context.Context, offset int) (*Page[ShowSummary], error) {
+	var body apiPage[*apiSavedShow]
+	if _, err := a.do(ctx, http.MethodGet, "/me/shows", homeQuery(offset), nil, &body); err != nil {
+		return nil, err
+	}
+	return searchPage(&body, offset, (*apiSavedShow).summary), nil
+}
+
 // TopArtists lists the account's most played artists of the last six months, homeLimit of them.
 // Items Spotify sends as null are skipped.
 func (a *webAPI) TopArtists(ctx context.Context) (*Page[ArtistSummary], error) {
@@ -827,6 +915,42 @@ func (a *webAPI) TopArtists(ctx context.Context) (*Page[ArtistSummary], error) {
 		return nil, err
 	}
 	return searchPage(&body, 0, (*apiArtist).summary), nil
+}
+
+// FollowedArtists lists the artists the account follows, homeLimit of them after the artist id
+// after, "" for the first page. Items Spotify sends as null are skipped. The next cursor is
+// Spotify's last artist id, and empty when Spotify has no next page.
+func (a *webAPI) FollowedArtists(ctx context.Context, after string) (*CursorPage[ArtistSummary], error) {
+	q := url.Values{"type": {"artist"}, "limit": {strconv.Itoa(homeLimit)}}
+	if after != "" {
+		q.Set("after", after)
+	}
+	var body struct {
+		Artists *struct {
+			apiPage[*apiArtist]
+			Cursors struct {
+				After string `json:"after"`
+			} `json:"cursors"`
+		} `json:"artists"`
+	}
+	if _, err := a.do(ctx, http.MethodGet, "/me/following", q, nil, &body); err != nil {
+		return nil, err
+	}
+	out := &CursorPage[ArtistSummary]{Items: []ArtistSummary{}}
+	if body.Artists == nil {
+		return out, nil
+	}
+	for _, it := range body.Artists.Items {
+		if it != nil {
+			out.Items = append(out.Items, *it.summary())
+		}
+	}
+	out.Total = body.Artists.Total
+	if body.Artists.Next != nil && *body.Artists.Next != "" {
+		out.NextCursor = body.Artists.Cursors.After
+	}
+	out.HasMore = out.NextCursor != ""
+	return out, nil
 }
 
 func homeQuery(offset int) url.Values {
@@ -873,6 +997,25 @@ func (s *apiSavedAlbum) summary() *AlbumSummary {
 		return nil
 	}
 	return s.Album.summary()
+}
+
+// apiSavedShow is an item of the account's saved shows: the show and when it was saved.
+type apiSavedShow struct {
+	Show *struct {
+		URI          string            `json:"uri"`
+		Name         string            `json:"name"`
+		ExternalURLs map[string]string `json:"external_urls"`
+		Images       []apiImage        `json:"images"`
+	} `json:"show"`
+}
+
+func (s *apiSavedShow) summary() *ShowSummary {
+	if s.Show == nil {
+		return nil
+	}
+	return &ShowSummary{
+		URI: s.Show.URI, Name: s.Show.Name, CoverURL: widest(s.Show.Images), URL: openURL(s.Show.ExternalURLs["spotify"]),
+	}
 }
 
 type apiArtist struct {
@@ -946,7 +1089,7 @@ func (a *webAPI) AddToQueue(ctx context.Context, uri, deviceID string) error {
 	return err
 }
 
-// Library saves the tracks and albums, and follows the artists and playlists, in uris.
+// Library saves the tracks, albums and shows, and follows the artists and playlists, in uris.
 func (a *webAPI) Library(ctx context.Context, uris []string) error {
 	_, err := a.do(ctx, http.MethodPut, "/me/library", urisQuery(uris), nil, nil)
 	return err
@@ -1015,6 +1158,13 @@ type PlaylistChanges struct {
 // account owns.
 func (a *webAPI) UpdatePlaylist(ctx context.Context, id string, c PlaylistChanges) error {
 	_, err := a.do(ctx, http.MethodPut, "/playlists/"+url.PathEscape(id), nil, c, nil)
+	return err
+}
+
+// UploadPlaylistCover replaces the cover of the playlist id, which the account owns, with a JPEG
+// given as its base64 text, which Spotify takes as the body (it answers 202).
+func (a *webAPI) UploadPlaylistCover(ctx context.Context, id, jpegBase64 string) error {
+	_, err := a.send(ctx, http.MethodPut, "/playlists/"+url.PathEscape(id)+"/images", nil, "image/jpeg", []byte(jpegBase64), nil)
 	return err
 }
 
@@ -1141,13 +1291,21 @@ func (a *webAPI) command(ctx context.Context, method, action string, q url.Value
 // 2xx answer, and otherwise ErrDisconnected (dropping the token), ErrForbidden, a *RateLimitError, a
 // *PlayerError or another error.
 func (a *webAPI) do(ctx context.Context, method, path string, q url.Values, body, out any) (int, error) {
+	if body == nil {
+		return a.send(ctx, method, path, q, "", nil, out)
+	}
+	b, err := json.Marshal(body)
+	if err != nil {
+		return 0, err
+	}
+	return a.send(ctx, method, path, q, "application/json", b, out)
+}
+
+// send is do with a body already encoded as contentType; a nil body sends none.
+func (a *webAPI) send(ctx context.Context, method, path string, q url.Values, contentType string, body []byte, out any) (int, error) {
 	var rd io.Reader
 	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			return 0, err
-		}
-		rd = bytes.NewReader(b)
+		rd = bytes.NewReader(body)
 	}
 	u := a.base + path
 	if len(q) > 0 {
@@ -1158,7 +1316,7 @@ func (a *webAPI) do(ctx context.Context, method, path string, q url.Values, body
 		return 0, err
 	}
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 	resp, err := a.client.Do(req)
 	if err != nil {

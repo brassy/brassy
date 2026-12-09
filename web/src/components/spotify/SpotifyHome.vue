@@ -1,15 +1,22 @@
 <script setup lang="ts">
-import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/vue-query';
+import type { InfiniteData } from '@tanstack/vue-query';
+import { useInfiniteQuery, useQueries, useQueryClient } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { api } from '@/api/client';
-import type { SpotifyRecentEntry } from '@/api/types';
+import type { SpotifyRecent, SpotifyRecentEntry } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import SpotifyHomeSection from '@/components/spotify/SpotifyHomeSection.vue';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
+import {
+  useShowMore,
+  useSpotifyPlayable,
+  useSpotifyPlaylists,
+  useSpotifySavedAlbums,
+  useSpotifyTopArtists,
+} from '@/composables/useSpotifyRows';
 import { useSpotifyStore } from '@/stores/spotify';
-import { useToastsStore } from '@/stores/toasts';
 
 // What the Spotify page offers when nothing plays: what played last, the account's playlists,
 // saved albums and top artists. Each row is its own query, so a failure or a missing scope hides
@@ -17,50 +24,57 @@ import { useToastsStore } from '@/stores/toasts';
 // button starts it. "Made for you" lists the playlists Spotify owns, when the account's playlists
 // hold any (to verify what Spotify still shares with apps).
 const spotify = useSpotifyStore();
-const toasts = useToastsStore();
 const playback = useSpotifyPlayback();
 const { openAlbum, openArtist, openContext, openArtistByUri } = useSpotifyBrowse();
 const connected = computed(() => !!spotify.account?.connected);
 const staleTime = 5 * 60_000;
 
-const recent = useQuery({
+// Coming back to the home refetches what played last, and a refetch of an infinite query reads
+// every loaded page again, so the older pages are dropped first: "Show more" reads them anew.
+const queryClient = useQueryClient();
+queryClient.setQueryData<InfiniteData<SpotifyRecent, string>>(
+  ['spotify-recent'],
+  (d) => d && { pages: d.pages.slice(0, 1), pageParams: d.pageParams.slice(0, 1) },
+);
+// Older plays come by the cursor each answer carries (`before`), empty when Spotify has no more.
+const recent = useInfiniteQuery({
   queryKey: ['spotify-recent'],
-  queryFn: () => api.spotifyRecent(),
+  queryFn: ({ pageParam }) => api.spotifyRecent(pageParam),
+  initialPageParam: '',
+  getNextPageParam: (last) => last.before || undefined,
   enabled: connected,
   staleTime,
   // What played last changes while the home is away, and nothing else tells it.
   refetchOnMount: 'always',
 });
-const playlists = useInfiniteQuery({
-  queryKey: ['spotify-playlists'],
-  queryFn: ({ pageParam }) => api.spotifyPlaylists(pageParam),
-  initialPageParam: 0,
-  getNextPageParam: (last) => (last.hasMore ? last.next : undefined),
-  enabled: connected,
-  staleTime,
-});
-const savedAlbums = useInfiniteQuery({
-  queryKey: ['spotify-saved-albums'],
-  queryFn: ({ pageParam }) => api.spotifySavedAlbums(pageParam),
-  initialPageParam: 0,
-  getNextPageParam: (last) => (last.hasMore ? last.next : undefined),
-  enabled: connected,
-  staleTime,
-});
-const topArtists = useQuery({
-  queryKey: ['spotify-top-artists'],
-  queryFn: () => api.spotifyTopArtists(),
-  enabled: connected,
-  staleTime,
+const { query: playlists, items: allPlaylists, error: playlistsError } = useSpotifyPlaylists();
+const { query: savedAlbums, items: albums, error: albumsError } = useSpotifySavedAlbums();
+const {
+  query: topArtists,
+  items: artists,
+  error: artistsError,
+  reconnect: artistsReconnect,
+} = useSpotifyTopArtists();
+
+// A page of older plays can repeat a context an earlier page shows, so the later one is dropped.
+// A track played from no context is never dropped.
+const recentEntries = computed(() => {
+  const seen = new Set<string>();
+  return (recent.data.value?.pages ?? [])
+    .flatMap((p) => p.entries)
+    .filter((e) => {
+      if (!e.context) return true;
+      if (seen.has(e.context.uri)) return false;
+      seen.add(e.context.uri);
+      return true;
+    });
 });
 
 // A recently played artist comes with no image or name of its own (the context's cover is the
 // track's album), so each one's context is fetched, under the key the opened page uses.
 const artistUris = computed(() => [
   ...new Set(
-    (recent.data.value?.entries ?? [])
-      .filter((e) => e.context?.type === 'artist')
-      .map((e) => e.context!.uri),
+    recentEntries.value.filter((e) => e.context?.type === 'artist').map((e) => e.context!.uri),
   ),
 ]);
 const artistContexts = useQueries({
@@ -77,22 +91,11 @@ const artistInfo = computed(
   () => new Map(artistUris.value.map((uri, i) => [uri, artistContexts.value[i]?.data] as const)),
 );
 
-// Plays through the account, on a device that takes commands: with no account playback, the
-// start device, which is the Soloist unless another was picked.
-const playable = computed(
-  () =>
-    connected.value &&
-    !(spotify.accountIdle && !spotify.startDevice) &&
-    !spotify.nowPlaying?.restricted,
-);
+const playable = useSpotifyPlayable();
 
 const message = (e: Error | null, fallback: string) => (e ? e.message || fallback : '');
-const recentEntries = computed(() => recent.data.value?.entries ?? []);
-const allPlaylists = computed(() => (playlists.data.value?.pages ?? []).flatMap((p) => p.items));
 const madeForYou = computed(() => allPlaylists.value.filter((p) => p.spotifyOwned));
 const yourPlaylists = computed(() => allPlaylists.value.filter((p) => !p.spotifyOwned));
-const albums = computed(() => (savedAlbums.data.value?.pages ?? []).flatMap((p) => p.items));
-const artists = computed(() => topArtists.data.value?.page?.items ?? []);
 
 // A refetch that fails keeps the cards the row already has, as the other rows do.
 const recentError = computed(() =>
@@ -100,23 +103,7 @@ const recentError = computed(() =>
     ? ''
     : message(recent.error.value, "Spotify didn't send what played last."),
 );
-const playlistsError = computed(() =>
-  allPlaylists.value.length
-    ? ''
-    : message(playlists.error.value, "Spotify didn't send your playlists."),
-);
-const albumsError = computed(() =>
-  albums.value.length
-    ? ''
-    : message(savedAlbums.error.value, "Spotify didn't send your saved albums."),
-);
-const artistsError = computed(() =>
-  artists.value.length
-    ? ''
-    : message(topArtists.error.value, "Spotify didn't send your top artists."),
-);
-const recentReconnect = computed(() => recent.data.value?.unavailable === 'reconnect');
-const artistsReconnect = computed(() => topArtists.data.value?.unavailable === 'reconnect');
+const recentReconnect = computed(() => recent.data.value?.pages[0]?.unavailable === 'reconnect');
 
 // A row shows with cards, a failure or the reconnect notice; with none of them it is left out.
 const showRecent = computed(
@@ -194,10 +181,7 @@ function playContext(uri: string) {
   if (!playable.value) return;
   void playback.playContext(uri);
 }
-async function more(q: typeof playlists | typeof savedAlbums) {
-  const r = await q.fetchNextPage();
-  if (r.isError) toasts.push(r.error instanceof Error ? r.error.message : String(r.error), 'error');
-}
+const more = useShowMore();
 </script>
 
 <template>
@@ -209,6 +193,9 @@ async function more(q: typeof playlists | typeof savedAlbums) {
       title="Recently played"
       :error="recentError"
       :reconnect="recentReconnect"
+      :has-more="recent.hasNextPage.value"
+      :loading-more="recent.isFetchingNextPage.value"
+      @more="more(recent)"
     >
       <SpotifyAlbumCard
         v-for="(e, i) in recentEntries"

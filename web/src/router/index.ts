@@ -64,7 +64,8 @@ export const router = createRouter({
     { path: '/queue', name: 'queue', component: () => import('@/views/QueueView.vue') },
     { path: '/devices', name: 'devices', component: () => import('@/views/DevicesView.vue') },
     {
-      path: '/spotify',
+      // The section is one of lib/spotifySections; none, or one it doesn't know, is the home.
+      path: '/spotify/:section?',
       name: 'spotify',
       component: () => import('@/views/SpotifyView.vue'),
       // The page talks to the desktop app's own routes, which a browser doesn't have.

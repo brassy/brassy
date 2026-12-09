@@ -753,6 +753,93 @@ func TestPlaylistContextCarriesItsSettingsAndCompleteness(t *testing.T) {
 	}
 }
 
+func TestShowListsEpisodesNewestFirstWithTheShowsName(t *testing.T) {
+	const id = "0000000000000000000006"
+	// episodes are 60 of them, Spotify sending the oldest first over two pages; every one has the
+	// release date of its day, and two share a day.
+	episode := func(n int) string {
+		date := fmt.Sprintf("2026-01-%02d", n%28+1)
+		if n >= 56 {
+			date = "2026-02-01"
+		}
+		return fmt.Sprintf(`{"uri": "spotify:episode:%022d", "name": "Episode %d", "duration_ms": 1000, "release_date": %q,
+			"images": [{"url": "https://i.scdn.co/image/ep"}]}`, n, n, date)
+	}
+	episodes := func(from, n int) string {
+		items := make([]string, n)
+		for i := range items {
+			items[i] = episode(from + i)
+		}
+		return strings.Join(items, ",")
+	}
+	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/shows/" + id:
+			answer(http.StatusOK, `{"name": "Cast", "publisher": "Gone", "external_urls": {"spotify": "https://open.spotify.com/show/`+id+`"},
+				"images": [{"url": "https://i.scdn.co/image/big"}]}`)(w, r)
+		case "/v1/shows/" + id + "/episodes":
+			offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+			if offset == 0 {
+				answer(http.StatusOK, pageJSON(episodes(0, 50), 0, 50, 60))(w, r)
+				return
+			}
+			answer(http.StatusOK, pageJSON("null,"+episodes(50, 10), 50, 11, 60))(w, r)
+		default:
+			answer(http.StatusNotFound, "")(w, r)
+		}
+	})
+	s, _, _ := newConnectedService(t, validToken(), api)
+	got, err := mustAPI(t, s).Show(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.URI != "spotify:show:"+id || got.Type != "show" || got.Name != "Cast" || got.Owner != "" ||
+		got.CoverURL != "https://i.scdn.co/image/big" || got.URL != "https://open.spotify.com/show/"+id ||
+		got.Total != 60 || got.Unavailable != "" {
+		t.Errorf("header %+v", got)
+	}
+	if len(got.Tracks) != 60 {
+		t.Fatalf("%d episodes, want 60", len(got.Tracks))
+	}
+	for i, tr := range got.Tracks {
+		if tr.Album != "Cast" || len(tr.Artists) != 1 || tr.Artists[0] != "Cast" || tr.AlbumURI != "" {
+			t.Errorf("episode %d: %+v, want the show's name as album and artist", i, tr)
+		}
+	}
+	// The four of 2026-02-01 come first in the order Spotify sent them, then the days downward.
+	var first []string
+	for _, tr := range got.Tracks[:4] {
+		first = append(first, tr.URI)
+	}
+	if want := []string{epURI(56), epURI(57), epURI(58), epURI(59)}; !reflect.DeepEqual(first, want) {
+		t.Errorf("first episodes %v, want %v", first, want)
+	}
+	if got.Tracks[4].URI != epURI(27) || got.Tracks[len(got.Tracks)-1].URI != epURI(28) {
+		t.Errorf("then %s ... %s; want %s ... %s", got.Tracks[4].URI, got.Tracks[len(got.Tracks)-1].URI, epURI(27), epURI(28))
+	}
+	reqs := api.seen()
+	if len(reqs) != 3 || !strings.Contains(reqs[1].query, "market=from_token") || !strings.Contains(reqs[2].query, "offset=50") {
+		t.Errorf("requests %+v, want the show and two pages of episodes for the market", reqs)
+	}
+}
+
+func epURI(n int) string { return fmt.Sprintf("spotify:episode:%022d", n) }
+
+func TestShowRefusedEpisodesAreRestricted(t *testing.T) {
+	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/episodes") {
+			answer(http.StatusForbidden, `{"error":{"status":403,"message":"Forbidden"}}`)(w, r)
+			return
+		}
+		answer(http.StatusOK, `{"name": "Cast"}`)(w, r)
+	})
+	s, _, _ := newConnectedService(t, validToken(), api)
+	got, err := mustAPI(t, s).Show(context.Background(), "0000000000000000000006")
+	if err != nil || got.Name != "Cast" || got.Tracks != nil || got.Unavailable != UnavailableRestricted {
+		t.Errorf("a refused list: %+v, %v; want the header and restricted", got, err)
+	}
+}
+
 func TestContextTracksStopAt500(t *testing.T) {
 	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
 		offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
@@ -1013,7 +1100,7 @@ func TestRecentlyPlayedDecodes(t *testing.T) {
 			"played_at": "2026-12-05T09:58:00.000Z", "context": null}
 	], "next": null}`))
 	s, _, _ := newConnectedService(t, validToken(), api)
-	got, err := mustAPI(t, s).RecentlyPlayed(context.Background())
+	got, full, err := mustAPI(t, s).RecentlyPlayed(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1033,8 +1120,22 @@ func TestRecentlyPlayedDecodes(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("recently played %+v\nwant %+v", got, want)
 	}
+	if full {
+		t.Error("full for 3 plays, want not full")
+	}
 	if reqs := api.seen(); len(reqs) != 1 || reqs[0].path != "/v1/me/player/recently-played" || reqs[0].query != "limit=50" {
 		t.Errorf("requests %+v, want one GET /v1/me/player/recently-played?limit=50", reqs)
+	}
+}
+
+func TestRecentlyPlayedSendsBefore(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"items": []}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	if _, _, err := mustAPI(t, s).RecentlyPlayed(context.Background(), "1796464800000"); err != nil {
+		t.Fatal(err)
+	}
+	if reqs := api.seen(); len(reqs) != 1 || reqs[0].query != "before=1796464800000&limit=50" {
+		t.Errorf("requests %+v, want one with before and limit", reqs)
 	}
 }
 
@@ -1127,6 +1228,51 @@ func TestTopArtistsAsksForTheLastSixMonths(t *testing.T) {
 	}
 }
 
+func TestFollowedArtistsPassTheCursorOn(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"artists": {"total": 45, "items": [null,
+		{"uri": "spotify:artist:0000000000000000000001", "name": "Artist", "images": [{"url": "https://i.scdn.co/image/a"}]}],
+		"next": "https://api.spotify.com/v1/me/following?type=artist&limit=20&after=0000000000000000000001",
+		"cursors": {"after": "0000000000000000000001"}}}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	a := mustAPI(t, s)
+	got, err := a.FollowedArtists(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := api.seen()[0]
+	if q, _ := url.ParseQuery(req.query); req.path != "/v1/me/following" || q.Get("type") != "artist" ||
+		q.Get("limit") != "20" || q.Has("after") {
+		t.Errorf("first request %s?%s, want 20 artists and no cursor", req.path, req.query)
+	}
+	if len(got.Items) != 1 || got.Items[0].Name != "Artist" || got.Items[0].CoverURL != "https://i.scdn.co/image/a" {
+		t.Errorf("artists %+v, want the one artist", got.Items)
+	}
+	if got.Total != 45 || !got.HasMore || got.NextCursor != "0000000000000000000001" {
+		t.Errorf("page total %d, more %v, cursor %q; want 45, true, the last id", got.Total, got.HasMore, got.NextCursor)
+	}
+	if _, err := a.FollowedArtists(context.Background(), "0000000000000000000001"); err != nil {
+		t.Fatal(err)
+	}
+	if q, _ := url.ParseQuery(api.seen()[1].query); q.Get("after") != "0000000000000000000001" {
+		t.Errorf("second request %s, want the cursor passed on", api.seen()[1].query)
+	}
+}
+
+// Spotify still sends cursors.after on the last page; only a null next ends the list.
+func TestFollowedArtistsLastPageHasNoCursor(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"artists": {"total": 1, "items": [
+		{"uri": "spotify:artist:0000000000000000000001", "name": "Artist"}],
+		"next": null, "cursors": {"after": "0000000000000000000001"}}}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	got, err := mustAPI(t, s).FollowedArtists(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 || got.HasMore || got.NextCursor != "" {
+		t.Errorf("page %+v, want one artist, no more and no cursor", got)
+	}
+}
+
 func TestHomeListsRateLimit(t *testing.T) {
 	api := newFakeSpotify(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "3")
@@ -1143,6 +1289,9 @@ func TestHomeListsRateLimit(t *testing.T) {
 	}
 	if _, err := a.TopArtists(context.Background()); !errors.As(err, &rl) {
 		t.Errorf("top artists: %v, want a RateLimitError", err)
+	}
+	if _, err := a.FollowedArtists(context.Background(), ""); !errors.As(err, &rl) {
+		t.Errorf("followed artists: %v, want a RateLimitError", err)
 	}
 }
 
@@ -1161,5 +1310,26 @@ func TestPlaylistDescription(t *testing.T) {
 		if got := playlistDescription(tc.in); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestWidest(t *testing.T) {
+	tests := []struct {
+		name   string
+		images []apiImage
+		want   string
+	}{
+		{"none", nil, ""},
+		{"widest first", []apiImage{{"big", 640}, {"mid", 300}, {"small", 64}}, "big"},
+		{"widest last", []apiImage{{"small", 64}, {"mid", 300}, {"big", 640}}, "big"},
+		{"no widths keeps the first", []apiImage{{"a", 0}, {"b", 0}}, "a"},
+		{"skips an empty url", []apiImage{{"", 640}, {"b", 300}}, "b"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := widest(tt.images); got != tt.want {
+				t.Errorf("widest = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
