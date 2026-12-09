@@ -7,7 +7,7 @@ import { useSpotifyLibrary } from '@/composables/useSpotifyLibrary';
 
 // The header menu of a playlist the account owns: Edit details and Delete playlist. deleted is
 // emitted once Spotify has removed it from the library.
-const props = defineProps<{ uri: string; name: string; description: string; isPublic: boolean }>();
+const props = defineProps<{ uri: string; name: string; description: string }>();
 const emit = defineEmits<{ deleted: [] }>();
 const library = useSpotifyLibrary();
 const open = ref(false);
@@ -85,7 +85,6 @@ async function remove() {
       :uri="uri"
       :name="name"
       :description="description"
-      :is-public="isPublic"
       @close="editing = false"
     />
     <Teleport v-if="confirming" to="body">

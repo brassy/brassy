@@ -1389,7 +1389,7 @@ describe('SpotifyDetail with a target', () => {
       await flushPromises();
       expect(inBody('spotify-playlist-name')).toMatchObject({ value: 'Test Playlist' });
       expect(inBody('spotify-playlist-description')).toMatchObject({ value: 'About' });
-      expect(inBody('spotify-playlist-public')).toMatchObject({ checked: true });
+      expect(document.body.querySelector('[data-testid="spotify-playlist-public"]')).toBeNull();
       const name = inBody('spotify-playlist-name') as HTMLInputElement;
       name.value = 'Renamed';
       name.dispatchEvent(new Event('input'));

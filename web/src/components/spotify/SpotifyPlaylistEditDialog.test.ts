@@ -31,7 +31,7 @@ function setup(failPut = false) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
   wrapper = mount(SpotifyPlaylistEditDialog, {
-    props: { uri, name: 'Mix', description: 'Old', isPublic: false },
+    props: { uri, name: 'Mix', description: 'Old' },
     attachTo: document.body,
     global: { plugins: [pinia, [VueQueryPlugin, { queryClient }]] },
   });
@@ -57,7 +57,6 @@ describe('SpotifyPlaylistEditDialog', () => {
     const { field, save } = setup();
     expect(field<HTMLInputElement>('spotify-playlist-name').value).toBe('Mix');
     expect(field<HTMLTextAreaElement>('spotify-playlist-description').value).toBe('Old');
-    expect(field<HTMLInputElement>('spotify-playlist-public').checked).toBe(false);
     expect(save().disabled).toBe(true);
   });
 
@@ -80,18 +79,12 @@ describe('SpotifyPlaylistEditDialog', () => {
     expect(stale('spotify:playlist:0000000000000000000008')).toBe(false);
   });
 
-  it('sends a trimmed name and a changed visibility together', async () => {
-    const { field, type, save, puts } = setup();
+  it('sends a trimmed name', async () => {
+    const { type, save, puts } = setup();
     await type('spotify-playlist-name', '  Better mix ');
-    const toggle = field<HTMLInputElement>('spotify-playlist-public');
-    toggle.checked = true;
-    toggle.dispatchEvent(new Event('change'));
-    await flushPromises();
     save().click();
     await flushPromises();
-    expect(puts()).toEqual([
-      [`/desktop/spotify/playlists/${id}`, { name: 'Better mix', public: true }],
-    ]);
+    expect(puts()).toEqual([[`/desktop/spotify/playlists/${id}`, { name: 'Better mix' }]]);
   });
 
   it('rejects an empty name and one over 100 characters', async () => {

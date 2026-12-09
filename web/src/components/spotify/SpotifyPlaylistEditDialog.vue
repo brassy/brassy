@@ -6,24 +6,22 @@ import { useSpotifyLibrary } from '@/composables/useSpotifyLibrary';
 // Edits the name, description and visibility of a playlist the account owns, starting from the
 // current values and sending only what changed. A failure keeps the dialog open, with the error
 // toasted.
-const props = defineProps<{ uri: string; name: string; description: string; isPublic: boolean }>();
+const props = defineProps<{ uri: string; name: string; description: string }>();
 const emit = defineEmits<{ close: [] }>();
 const library = useSpotifyLibrary();
 
 const maxName = 100;
 const name = ref(props.name);
 const description = ref(props.description);
-const isPublic = ref(props.isPublic);
 const busy = ref(false);
 
 // Spotify counts characters, not UTF-16 units.
 const nameLength = computed(() => [...name.value.trim()].length);
 const nameValid = computed(() => nameLength.value >= 1 && nameLength.value <= maxName);
 const changes = computed(() => {
-  const c: { name?: string; description?: string; public?: boolean } = {};
+  const c: { name?: string; description?: string } = {};
   if (name.value.trim() !== props.name) c.name = name.value.trim();
   if (description.value !== props.description) c.description = description.value;
-  if (isPublic.value !== props.isPublic) c.public = isPublic.value;
   return c;
 });
 const canSave = computed(() => nameValid.value && Object.keys(changes.value).length > 0);
@@ -64,15 +62,9 @@ async function save() {
             data-testid="spotify-playlist-description"
           />
         </label>
-        <label class="flex items-center gap-2 text-sm">
-          <input
-            v-model="isPublic"
-            type="checkbox"
-            role="switch"
-            data-testid="spotify-playlist-public"
-          />
-          Public
-        </label>
+        <!-- Spotify's update call does not apply the public flag for this app (a 200 that changes
+             nothing), so visibility is set in the Spotify app. -->
+        <p class="text-xs text-zinc-500">Set who can see this playlist in the Spotify app.</p>
         <div class="flex justify-end gap-2">
           <button type="button" class="dialog-button hover:bg-zinc-500/10" @click="emit('close')">
             Cancel

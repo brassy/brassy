@@ -510,7 +510,6 @@ watch(
             :uri="ctx.uri"
             :name="name"
             :description="data.description ?? ''"
-            :is-public="!!data.public"
             @deleted="deleted"
           />
         </div>
