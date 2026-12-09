@@ -11,11 +11,12 @@ import (
 )
 
 const (
-	wTrack    = "spotify:track:0000000000000000000001"
-	wAlbum    = "spotify:album:0000000000000000000002"
-	wArtist   = "spotify:artist:0000000000000000000003"
-	wPlaylist = "spotify:playlist:0000000000000000000004"
-	wEpisode  = "spotify:episode:0000000000000000000005"
+	wPlaylistRoute = "/desktop/spotify/playlists/0000000000000000000004"
+	wTrack         = "spotify:track:0000000000000000000001"
+	wAlbum         = "spotify:album:0000000000000000000002"
+	wArtist        = "spotify:artist:0000000000000000000003"
+	wPlaylist      = "spotify:playlist:0000000000000000000004"
+	wEpisode       = "spotify:episode:0000000000000000000005"
 )
 
 // newWriterService is a service signed in with the scopes granted, whose Web API is api.
@@ -75,6 +76,27 @@ func TestWritesReachSpotify(t *testing.T) {
 		{"add items", http.MethodPost, "/desktop/spotify/playlists/0000000000000000000004/items", `{"uris":["` + wTrack + `","` + wEpisode + `"]}`,
 			answer(http.StatusCreated, `{"snapshot_id":"abc"}`), http.StatusNoContent,
 			fakeRequest{method: http.MethodPost, path: "/v1/playlists/0000000000000000000004/items", body: `{"uris":["` + wTrack + `","` + wEpisode + `"]}`}},
+		{"rename", http.MethodPut, wPlaylistRoute, `{"name":"  New name "}`,
+			answer(http.StatusOK, ""), http.StatusNoContent,
+			fakeRequest{method: http.MethodPut, path: "/v1/playlists/0000000000000000000004", body: `{"name":"New name"}`}},
+		{"clear the description", http.MethodPut, wPlaylistRoute, `{"description":""}`,
+			answer(http.StatusOK, ""), http.StatusNoContent,
+			fakeRequest{method: http.MethodPut, path: "/v1/playlists/0000000000000000000004", body: `{"description":""}`}},
+		{"make private", http.MethodPut, wPlaylistRoute, `{"public":false}`,
+			answer(http.StatusOK, ""), http.StatusNoContent,
+			fakeRequest{method: http.MethodPut, path: "/v1/playlists/0000000000000000000004", body: `{"public":false}`}},
+		{"remove items", http.MethodDelete, wPlaylistRoute + "/items", `{"uris":["` + wTrack + `","` + wEpisode + `"],"snapshotId":" s1 "}`,
+			answer(http.StatusOK, `{"snapshot_id":"s2"}`), http.StatusOK,
+			fakeRequest{method: http.MethodDelete, path: "/v1/playlists/0000000000000000000004/items", body: `{"items":[{"uri":"` + wTrack + `"},{"uri":"` + wEpisode + `"}],"snapshot_id":"s1"}`}},
+		{"remove items without a snapshot", http.MethodDelete, wPlaylistRoute + "/items", `{"uris":["` + wTrack + `"]}`,
+			answer(http.StatusOK, `{"snapshot_id":"s2"}`), http.StatusOK,
+			fakeRequest{method: http.MethodDelete, path: "/v1/playlists/0000000000000000000004/items", body: `{"items":[{"uri":"` + wTrack + `"}]}`}},
+		{"reorder", http.MethodPut, wPlaylistRoute + "/items", `{"rangeStart":3,"insertBefore":0,"snapshotId":"s1"}`,
+			answer(http.StatusOK, `{"snapshot_id":"s2"}`), http.StatusOK,
+			fakeRequest{method: http.MethodPut, path: "/v1/playlists/0000000000000000000004/items", body: `{"range_start":3,"insert_before":0,"snapshot_id":"s1"}`}},
+		{"reorder a range", http.MethodPut, wPlaylistRoute + "/items", `{"rangeStart":0,"insertBefore":9,"rangeLength":2}`,
+			answer(http.StatusOK, `{"snapshot_id":"s2"}`), http.StatusOK,
+			fakeRequest{method: http.MethodPut, path: "/v1/playlists/0000000000000000000004/items", body: `{"range_start":0,"insert_before":9,"range_length":2}`}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			api := newFakeSpotify(t, tc.answer)
@@ -120,6 +142,65 @@ func TestWriteAnswers(t *testing.T) {
 	}
 }
 
+func TestPlaylistEditAnswers(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"snapshot_id":"s2"}`))
+	s := newWriterService(t, api, allScopes())
+	for _, tc := range []struct{ method, body string }{
+		{http.MethodDelete, `{"uris":["` + wTrack + `"]}`},
+		{http.MethodPut, `{"rangeStart":0,"insertBefore":2}`},
+	} {
+		r := call(t, s, tc.method, wPlaylistRoute+"/items", tc.body)
+		var got snapshotView
+		decode(t, r, &got)
+		if r.status != http.StatusOK || got.SnapshotID != "s2" || r.header.Get("Cache-Control") != "no-store" {
+			t.Errorf("%s: status %d, %+v, Cache-Control %q; want 200, s2 and no-store", tc.method, r.status, got, r.header.Get("Cache-Control"))
+		}
+	}
+}
+
+func TestStaleSnapshotAnswers409(t *testing.T) {
+	for _, status := range []int{http.StatusBadRequest, http.StatusConflict} {
+		api := newFakeSpotify(t, answer(status, `{"error":{"status":0,"message":"Invalid snapshot"}}`))
+		s := newWriterService(t, api, allScopes())
+		for _, tc := range []struct{ method, body string }{
+			{http.MethodDelete, `{"uris":["` + wTrack + `"],"snapshotId":"old"}`},
+			{http.MethodPut, `{"rangeStart":0,"insertBefore":2,"snapshotId":"old"}`},
+		} {
+			r := call(t, s, tc.method, wPlaylistRoute+"/items", tc.body)
+			if r.status != http.StatusConflict || !strings.Contains(r.body, "The playlist changed, reload") {
+				t.Errorf("%s answered %d by Spotify: status %d %q, want 409 and the reload text", tc.method, status, r.status, r.body)
+			}
+		}
+	}
+	// Without a snapshot id the refusal is no sign of a stale list.
+	api := newFakeSpotify(t, answer(http.StatusBadRequest, ""))
+	s := newWriterService(t, api, allScopes())
+	if r := call(t, s, http.MethodDelete, wPlaylistRoute+"/items", `{"uris":["`+wTrack+`"]}`); r.status != http.StatusBadGateway {
+		t.Errorf("400 without a snapshot id: status %d, want 502", r.status)
+	}
+}
+
+func TestPlaylistContextRouteAnswersItsSettings(t *testing.T) {
+	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/playlists/0000000000000000000004" {
+			answer(http.StatusOK, `{"name":"Mix","description":"Road songs","snapshot_id":"snap-1","public":true,
+				"collaborative":true,"owner":{"id":"user-1"},"items":{"total":1}}`)(w, r)
+			return
+		}
+		answer(http.StatusOK, `{"items":[{"item":{"uri":"`+wTrack+`","name":"T"}}],"next":null,"total":1}`)(w, r)
+	})
+	s := newWriterService(t, api, allScopes())
+	r := call(t, s, http.MethodGet, "/desktop/spotify/context?uri="+wPlaylist, "")
+	var got map[string]any
+	decode(t, r, &got)
+	want := map[string]any{"snapshotId": "snap-1", "description": "Road songs", "public": true, "collaborative": true, "complete": true, "ownerId": "user-1"}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %v in %s, want %v", k, got[k], r.body, v)
+		}
+	}
+}
+
 func TestWritesRefuseBadRequests(t *testing.T) {
 	many := func(n int) string {
 		return `"` + strings.TrimSuffix(strings.Repeat(wTrack+`","`, n), `,"`)
@@ -139,6 +220,19 @@ func TestWritesRefuseBadRequests(t *testing.T) {
 		{"create: a 101 character name", http.MethodPost, "/desktop/spotify/playlists", `{"name":"` + strings.Repeat("é", 101) + `"}`},
 		{"items: an album", http.MethodPost, "/desktop/spotify/playlists/0000000000000000000004/items", `{"uris":["` + wAlbum + `"]}`},
 		{"items: 101 uris", http.MethodPost, "/desktop/spotify/playlists/0000000000000000000004/items", `{"uris":[` + many(101) + `]}`},
+		{"update: no field", http.MethodPut, wPlaylistRoute, `{}`},
+		{"update: a blank name", http.MethodPut, wPlaylistRoute, `{"name":"  "}`},
+		{"update: a 101 character name", http.MethodPut, wPlaylistRoute, `{"name":"` + strings.Repeat("é", 101) + `"}`},
+		{"update: a bad id", http.MethodPut, "/desktop/spotify/playlists/a%20b", `{"name":"x"}`},
+		{"remove: no uris", http.MethodDelete, wPlaylistRoute + "/items", `{"uris":[]}`},
+		{"remove: an album", http.MethodDelete, wPlaylistRoute + "/items", `{"uris":["` + wAlbum + `"]}`},
+		{"remove: 101 uris", http.MethodDelete, wPlaylistRoute + "/items", `{"uris":[` + many(101) + `]}`},
+		{"remove: a bad id", http.MethodDelete, "/desktop/spotify/playlists/a%20b/items", `{"uris":["` + wTrack + `"]}`},
+		{"reorder: no positions", http.MethodPut, wPlaylistRoute + "/items", `{}`},
+		{"reorder: no insertBefore", http.MethodPut, wPlaylistRoute + "/items", `{"rangeStart":1}`},
+		{"reorder: a negative position", http.MethodPut, wPlaylistRoute + "/items", `{"rangeStart":-1,"insertBefore":0}`},
+		{"reorder: a negative length", http.MethodPut, wPlaylistRoute + "/items", `{"rangeStart":0,"insertBefore":2,"rangeLength":-1}`},
+		{"reorder: a bad id", http.MethodPut, "/desktop/spotify/playlists/a%20b/items", `{"rangeStart":0,"insertBefore":2}`},
 		{"items: a bad playlist id", http.MethodPost, "/desktop/spotify/playlists/a%20b/items", `{"uris":["` + wTrack + `"]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -171,6 +265,9 @@ func TestWritesNeedAnAccount(t *testing.T) {
 		{http.MethodGet, "/desktop/spotify/library/contains?uris=" + wTrack, ""},
 		{http.MethodPost, "/desktop/spotify/playlists", `{"name":"x"}`},
 		{http.MethodPost, "/desktop/spotify/playlists/0000000000000000000004/items", `{"uris":["` + wTrack + `"]}`},
+		{http.MethodPut, wPlaylistRoute, `{"name":"x"}`},
+		{http.MethodDelete, wPlaylistRoute + "/items", `{"uris":["` + wTrack + `"]}`},
+		{http.MethodPut, wPlaylistRoute + "/items", `{"rangeStart":0,"insertBefore":2}`},
 	} {
 		if r := call(t, s, tc.method, tc.path, tc.body); r.status != http.StatusConflict {
 			t.Errorf("%s %s: status %d, want 409", tc.method, tc.path, r.status)
@@ -196,6 +293,9 @@ func TestWritesAskToReconnectWithoutTheirScope(t *testing.T) {
 		{"check a track", http.MethodGet, "/desktop/spotify/library/contains?uris=" + wTrack, "", without("user-library-read"), false},
 		{"create", http.MethodPost, "/desktop/spotify/playlists", `{"name":"x"}`, without("playlist-modify-private"), false},
 		{"add items", http.MethodPost, "/desktop/spotify/playlists/0000000000000000000004/items", `{"uris":["` + wTrack + `"]}`, without("playlist-modify-public"), false},
+		{"rename", http.MethodPut, wPlaylistRoute, `{"name":"x"}`, without("playlist-modify-private"), false},
+		{"remove items", http.MethodDelete, wPlaylistRoute + "/items", `{"uris":["` + wTrack + `"]}`, without("playlist-modify-public"), false},
+		{"reorder", http.MethodPut, wPlaylistRoute + "/items", `{"rangeStart":0,"insertBefore":2}`, without("playlist-modify-private"), false},
 		{"a sign-in that kept no scopes", http.MethodPut, "/desktop/spotify/library", `{"uris":["` + wTrack + `"]}`, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -245,6 +345,9 @@ func TestWritesHonourTheHoldOff(t *testing.T) {
 		{http.MethodGet, "/desktop/spotify/library/contains?uris=" + wTrack, ""},
 		{http.MethodPost, "/desktop/spotify/playlists", `{"name":"x"}`},
 		{http.MethodPost, "/desktop/spotify/playlists/0000000000000000000004/items", `{"uris":["` + wTrack + `"]}`},
+		{http.MethodPut, wPlaylistRoute, `{"name":"x"}`},
+		{http.MethodDelete, wPlaylistRoute + "/items", `{"uris":["` + wTrack + `"]}`},
+		{http.MethodPut, wPlaylistRoute + "/items", `{"rangeStart":0,"insertBefore":2}`},
 	} {
 		r := call(t, s, tc.method, tc.path, tc.body)
 		if r.status != http.StatusTooManyRequests || r.header.Get("Retry-After") == "" {

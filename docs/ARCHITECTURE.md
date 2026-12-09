@@ -300,7 +300,7 @@ type StreamItem struct {
   /desktop/spotify/player/{action}` (play, which with `contextUri` and `offsetUri` starts that track inside the album, playlist or Liked Songs (the last to verify), with `contextUri` alone plays the album or artist from its start (to verify), with `trackUri` alone plays that one track (to verify), and with `deviceId` on that Spotify Connect device even when no session exists, pause, next, previous, seek, volume, shuffle, repeat)
   and `POST /desktop/spotify/transfer` (one device id; Spotify takes exactly one), and `GET
   /desktop/spotify/queue` answers what is queued after the playing track, fetched from Spotify on
-  each request and never by the poller. Six routes change the library, add to the queue or check
+  each request and never by the poller. Nine routes change the library, add to the queue, edit a playlist or check
   the library, each needing a connected account (else 409) and, but for the check, a JSON body,
   with the errors above: `POST
   /desktop/spotify/queue` (`{uri, deviceId?}`, a track or episode; 204), `PUT` and `DELETE
@@ -309,12 +309,22 @@ type StreamItem struct {
   /desktop/spotify/library/contains?uris=` (a comma list of the same, 1 to 40; `{saved: [bool]}`
   in the order asked), `POST /desktop/spotify/playlists` (`{name, public?}`, a name of 1 to 100
   characters; a private playlist unless `public` is true; 201 `{uri, name}`) and `POST
-  /desktop/spotify/playlists/{id}/items` (`{uris}`, 1 to 100 track or episode URIs; 204). A bad
-  URI, list or name answers 400. These need scopes the older sign-ins lack: while the sign-in
+  /desktop/spotify/playlists/{id}/items` (`{uris}`, 1 to 100 track or episode URIs; 204). Three
+  more edit a playlist the account owns: `PUT /desktop/spotify/playlists/{id}` (`{name?,
+  description?, public?}`, at least one, a name of 1 to 100 characters, `""` clears the
+  description; 204), `DELETE /desktop/spotify/playlists/{id}/items` (`{uris, snapshotId?}`, 1 to
+  100 track or episode URIs, removed by URI, and whether a URI held twice goes once or both times
+  is to verify; 200 `{snapshotId}`) and `PUT
+  /desktop/spotify/playlists/{id}/items` (`{rangeStart, insertBefore, rangeLength?,
+  snapshotId?}`, positions of 0 or more, which moves `rangeLength` items, 1 by default, from
+  `rangeStart` to before `insertBefore`; 200 `{snapshotId}`). A `snapshotId` makes Spotify edit
+  that version of the playlist; Spotify's answer for a stale one is to verify, and the app takes a
+  400 or 409 to an edit that sent one as such and answers 409 "The playlist changed, reload". A bad URI, list,
+  name or position answers 400. These need scopes the older sign-ins lack: while the sign-in
   lacks one the route needs (`user-library-modify`, or `user-library-read` for a check, for
   tracks and albums; `user-follow-modify` or `user-follow-read` for artists;
   `playlist-modify-public` or `playlist-read-private` for playlists; both `playlist-modify-*`
-  to create or add), it answers 409 "Reconnect Spotify to allow this" without calling Spotify.
+  to create, add, edit, remove or reorder), it answers 409 "Reconnect Spotify to allow this" without calling Spotify.
   Spotify has no call to remove from or reorder the queue. `GET /desktop/spotify/search?q=&type=&offset=` answers a
   page of up to 10 tracks, albums and artists matching `q` (`type` is a comma list of `track`,
   `album` and `artist`, all three by default; `offset` 0 to 1000), fetched on each request with no
@@ -327,7 +337,10 @@ type StreamItem struct {
   (to verify with a Development Mode token). `GET /desktop/spotify/track?id=` answers one track (`id` base62, else 400) with the URIs of its artists and album, fetched on each request: the Soloist reports a track by names only, and the web UI asks once per Soloist track so that the names link. `GET /desktop/spotify/context?uri=` answers the album,
   playlist, artist or Liked Songs (`spotify:user:<id>:collection`; the form Spotify sends is to
   verify; a playlist's legacy `spotify:user:<id>:playlist:<id>` form too) a playback plays from, also fetched on each request and never by the poller: its name,
-  owner (and, for a playlist, `ownerId`), cover, link, the track count Spotify reports and its first 500 tracks in order, at most
+  owner (and, for a playlist, `ownerId`, `snapshotId`, `description`, `public`, `collaborative` and
+  `complete`, which is true when `tracks` holds every item of the playlist, none cut off at 500 or
+  skipped, so that a track's index is its position there; to verify against a playlist of
+  unplayable items), cover, link, the track count Spotify reports and its first 500 tracks in order, at most
   10 pages of 50; other URIs answer 400. Spotify lists a playlist's items only for playlists the
   user owns or collaborates on: when it refuses a playlist, its items or Liked Songs with a 403 or
   404, the answer has `tracks: null` and `unavailable` `restricted`, or `reconnect` while the

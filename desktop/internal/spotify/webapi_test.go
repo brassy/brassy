@@ -692,6 +692,67 @@ func TestPlaylistReadsItems(t *testing.T) {
 	}
 }
 
+func TestPlaylistContextCarriesItsSettingsAndCompleteness(t *testing.T) {
+	const id = "0000000000000000000002"
+	item := func(i int) string {
+		return fmt.Sprintf(`{"item": {"uri": "spotify:track:%022d", "name": "T"}}`, i)
+	}
+	for _, tc := range []struct {
+		name     string
+		total    int
+		items    func(offset int) string
+		complete bool
+	}{
+		{"every item listed", 2, func(int) string { return item(1) + "," + item(2) }, true},
+		{"an item skipped", 2, func(int) string { return item(1) + `,{"item": null}` }, false},
+		{"cut off at the cap", 501, func(offset int) string {
+			parts := make([]string, 50)
+			for i := range parts {
+				parts[i] = item(offset + i)
+			}
+			return strings.Join(parts, ",")
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/v1/playlists/"+id {
+					answer(http.StatusOK, fmt.Sprintf(`{"name": "Mix", "description": "Road songs", "snapshot_id": "snap-1",
+						"public": true, "collaborative": true, "owner": {"id": "user-1"}, "items": {"total": %d}}`, tc.total))(w, r)
+					return
+				}
+				offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+				next := "null"
+				if tc.total > offset+50 {
+					next = `"more"`
+				}
+				answer(http.StatusOK, fmt.Sprintf(`{"items": [%s], "next": %s, "total": %d}`, tc.items(offset), next, tc.total))(w, r)
+			})
+			s, _, _ := newConnectedService(t, validToken(), api)
+			got, err := mustAPI(t, s).Playlist(context.Background(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.SnapshotID != "snap-1" || got.Description != "Road songs" || !got.Public || !got.Collaborative || got.Complete != tc.complete {
+				t.Errorf("playlist %q %q public %v collaborative %v complete %v; want snap-1, Road songs, true, true, %v",
+					got.SnapshotID, got.Description, got.Public, got.Collaborative, got.Complete, tc.complete)
+			}
+		})
+	}
+
+	// A playlist whose items Spotify refuses is not complete, whatever its total.
+	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/playlists/"+id {
+			answer(http.StatusOK, `{"name": "Theirs", "owner": {"id": "other"}, "items": {"total": 0}}`)(w, r)
+			return
+		}
+		answer(http.StatusForbidden, "")(w, r)
+	})
+	s, _, _ := newConnectedService(t, validToken(), api)
+	if got, err := mustAPI(t, s).Playlist(context.Background(), id); err != nil || got.Complete {
+		t.Errorf("a refused playlist: %+v, %v; want not complete", got, err)
+	}
+}
+
 func TestContextTracksStopAt500(t *testing.T) {
 	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
 		offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))

@@ -334,6 +334,15 @@ type PlayingContext struct {
 	Total       int     `json:"total"`
 	Tracks      []Track `json:"tracks"`
 	Unavailable string  `json:"unavailable"`
+	// The rest is set for a playlist only. SnapshotID is the version of its items, which an edit
+	// sends back; Description, Public and Collaborative are its settings. Complete says that
+	// Tracks holds every item, none cut off at maxContextTracks or skipped, so that a track's
+	// position in Tracks is its position in the playlist.
+	SnapshotID    string `json:"snapshotId"`
+	Description   string `json:"description"`
+	Public        bool   `json:"public"`
+	Collaborative bool   `json:"collaborative"`
+	Complete      bool   `json:"complete"`
 }
 
 // fromToken asks Spotify to relink a list's tracks for the account's market, as playback does,
@@ -401,10 +410,14 @@ func (a *webAPI) Album(ctx context.Context, id string) (*PlayingContext, error) 
 // header when Spotify refuses it too.
 func (a *webAPI) Playlist(ctx context.Context, id string) (*PlayingContext, error) {
 	var pl struct {
-		Name         string            `json:"name"`
-		ExternalURLs map[string]string `json:"external_urls"`
-		Images       []apiImage        `json:"images"`
-		Owner        *struct {
+		Name          string            `json:"name"`
+		Description   *string           `json:"description"`
+		SnapshotID    string            `json:"snapshot_id"`
+		Public        *bool             `json:"public"`
+		Collaborative bool              `json:"collaborative"`
+		ExternalURLs  map[string]string `json:"external_urls"`
+		Images        []apiImage        `json:"images"`
+		Owner         *struct {
 			ID          string  `json:"id"`
 			DisplayName *string `json:"display_name"`
 		} `json:"owner"`
@@ -414,13 +427,14 @@ func (a *webAPI) Playlist(ctx context.Context, id string) (*PlayingContext, erro
 		} `json:"items"`
 	}
 	path := "/playlists/" + url.PathEscape(id)
-	q := url.Values{"fields": {"name,external_urls,images,owner(id,display_name),items(total)"}}
+	q := url.Values{"fields": {"name,description,snapshot_id,public,collaborative,external_urls,images,owner(id,display_name),items(total)"}}
 	out := &PlayingContext{URI: "spotify:playlist:" + id, Type: "playlist"}
 	// A sign-in without the playlist scopes can't read even the header of a private playlist.
 	if _, err := a.do(ctx, http.MethodGet, path, q, nil, &pl); err != nil {
 		return out, out.setTracks(nil, err)
 	}
 	out.Name, out.CoverURL, out.URL = pl.Name, widest(pl.Images), openURL(pl.ExternalURLs["spotify"])
+	out.SnapshotID, out.Description, out.Public, out.Collaborative = pl.SnapshotID, deref(pl.Description), pl.Public != nil && *pl.Public, pl.Collaborative
 	if o := pl.Owner; o != nil {
 		out.OwnerID = o.ID
 		if out.Owner = deref(o.DisplayName); out.Owner == "" {
@@ -439,7 +453,11 @@ func (a *webAPI) Playlist(ctx context.Context, id string) (*PlayingContext, erro
 	if pl.Items != nil {
 		out.Total = pl.Items.Total
 	}
-	return out, out.setTracks(tracks, err)
+	if err := out.setTracks(tracks, err); err != nil {
+		return out, err
+	}
+	out.Complete = out.Tracks != nil && pl.Items != nil && len(out.Tracks) == pl.Items.Total
+	return out, nil
 }
 
 // PlaylistHeader is a playlist's name, cover and link, without its items.
@@ -973,6 +991,63 @@ func (a *webAPI) AddPlaylistItems(ctx context.Context, id string, uris []string)
 	}{uris}
 	_, err := a.do(ctx, http.MethodPost, "/playlists/"+url.PathEscape(id)+"/items", nil, body, nil)
 	return err
+}
+
+// PlaylistChanges are the settings of a playlist to change: a nil field stays as it is, and an
+// empty Description clears it.
+type PlaylistChanges struct {
+	Name        *string `json:"name,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Public      *bool   `json:"public,omitempty"`
+}
+
+// UpdatePlaylist changes the name, description or visibility of the playlist id, which the
+// account owns.
+func (a *webAPI) UpdatePlaylist(ctx context.Context, id string, c PlaylistChanges) error {
+	_, err := a.do(ctx, http.MethodPut, "/playlists/"+url.PathEscape(id), nil, c, nil)
+	return err
+}
+
+// snapshotAnswer is what Spotify answers to a change of a playlist's items.
+type snapshotAnswer struct {
+	SnapshotID string `json:"snapshot_id"`
+}
+
+// RemovePlaylistItems removes the tracks and episodes in uris, by URI, from the playlist id (a
+// URI the playlist holds twice may go once or both times: to verify), and returns its new
+// snapshot id. With a snapshotID, Spotify removes from that version of the playlist.
+func (a *webAPI) RemovePlaylistItems(ctx context.Context, id string, uris []string, snapshotID string) (string, error) {
+	type item struct {
+		URI string `json:"uri"`
+	}
+	body := struct {
+		Items      []item `json:"items"`
+		SnapshotID string `json:"snapshot_id,omitempty"`
+	}{Items: make([]item, len(uris)), SnapshotID: snapshotID}
+	for i, u := range uris {
+		body.Items[i] = item{u}
+	}
+	var out snapshotAnswer
+	if _, err := a.do(ctx, http.MethodDelete, "/playlists/"+url.PathEscape(id)+"/items", nil, body, &out); err != nil {
+		return "", err
+	}
+	return out.SnapshotID, nil
+}
+
+// ReorderPlaylistItems moves the rangeLength items from rangeStart (0 sends none, which Spotify
+// reads as 1) to before position insertBefore of the playlist id and returns its new snapshot id.
+func (a *webAPI) ReorderPlaylistItems(ctx context.Context, id string, rangeStart, insertBefore, rangeLength int, snapshotID string) (string, error) {
+	body := struct {
+		RangeStart   int    `json:"range_start"`
+		InsertBefore int    `json:"insert_before"`
+		RangeLength  int    `json:"range_length,omitempty"`
+		SnapshotID   string `json:"snapshot_id,omitempty"`
+	}{rangeStart, insertBefore, rangeLength, snapshotID}
+	var out snapshotAnswer
+	if _, err := a.do(ctx, http.MethodPut, "/playlists/"+url.PathEscape(id)+"/items", nil, body, &out); err != nil {
+		return "", err
+	}
+	return out.SnapshotID, nil
 }
 
 // Play resumes the playback.

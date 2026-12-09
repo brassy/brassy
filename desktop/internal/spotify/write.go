@@ -2,6 +2,7 @@ package spotify
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -258,5 +259,130 @@ func (s *Service) serveAddPlaylistItems(w http.ResponseWriter, r *http.Request) 
 		return a.AddPlaylistItems(ctx, id, uris)
 	}) {
 		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// playlistID reads the {id} of a playlist route, or answers 400.
+func playlistID(w http.ResponseWriter, r *http.Request) (string, bool) {
+	id := r.PathValue("id")
+	if !base62(id) {
+		http.Error(w, "the playlist id is not valid", http.StatusBadRequest)
+		return "", false
+	}
+	return id, true
+}
+
+// serveUpdatePlaylist reads PlaylistChanges as its body, changes the name, description or
+// visibility of a playlist and answers 204, with runWrite's errors and 400 for a bad id, no
+// field or a blank or over-long name.
+func (s *Service) serveUpdatePlaylist(w http.ResponseWriter, r *http.Request) {
+	id, ok := playlistID(w, r)
+	if !ok {
+		return
+	}
+	var req PlaylistChanges
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.Name == nil && req.Description == nil && req.Public == nil {
+		http.Error(w, "send a name, a description or public", http.StatusBadRequest)
+		return
+	}
+	if req.Name != nil {
+		name := strings.TrimSpace(*req.Name)
+		if n := utf8.RuneCountInString(name); n == 0 || n > maxPlaylistName {
+			http.Error(w, "name needs 1 to "+strconv.Itoa(maxPlaylistName)+" characters", http.StatusBadRequest)
+			return
+		}
+		req.Name = &name
+	}
+	if s.runWrite(w, r, playlistWriteScopes, "Spotify didn't update the playlist", func(ctx context.Context, a *webAPI) error {
+		return a.UpdatePlaylist(ctx, id, req)
+	}) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// stale is what an edit that sent a snapshot id answers, as 409, when Spotify takes it as refused
+// for being out of date: it answers 400 or 409 then (to verify), and with the positions checked
+// before, a 400 for a position is not expected.
+var stale = &PlayerError{Reason: "PLAYLIST_CHANGED", Message: "The playlist changed, reload"}
+
+// staleSnapshot is stale for a 400 or 409 answer to an edit that sent snapshotID, and err otherwise.
+func staleSnapshot(err error, snapshotID string) error {
+	var se *statusError
+	if snapshotID != "" && errors.As(err, &se) && (se.status == http.StatusBadRequest || se.status == http.StatusConflict) {
+		return stale
+	}
+	return err
+}
+
+// snapshotView is the answer of an edit of a playlist's items: its new version.
+type snapshotView struct {
+	SnapshotID string `json:"snapshotId"`
+}
+
+// removeItemsRequest is the body of DELETE /desktop/spotify/playlists/{id}/items.
+type removeItemsRequest struct {
+	URIs       []string `json:"uris"`
+	SnapshotID string   `json:"snapshotId"`
+}
+
+// serveRemovePlaylistItems removes tracks and episodes from a playlist and answers its new
+// snapshot id, with runWrite's errors and 400 for a bad id or list.
+func (s *Service) serveRemovePlaylistItems(w http.ResponseWriter, r *http.Request) {
+	id, ok := playlistID(w, r)
+	if !ok {
+		return
+	}
+	var req removeItemsRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	uris, _, ok := parseItemURIs(w, req.URIs, maxPlaylistURIs, "track", "episode")
+	if !ok {
+		return
+	}
+	var snapshot string
+	if s.runWrite(w, r, playlistWriteScopes, "Spotify didn't remove from the playlist", func(ctx context.Context, a *webAPI) (err error) {
+		snapshotID := strings.TrimSpace(req.SnapshotID)
+		snapshot, err = a.RemovePlaylistItems(ctx, id, uris, snapshotID)
+		return staleSnapshot(err, snapshotID)
+	}) {
+		writeJSON(w, http.StatusOK, snapshotView{snapshot})
+	}
+}
+
+// reorderRequest is the body of PUT /desktop/spotify/playlists/{id}/items: the items from
+// RangeStart, RangeLength of them (1 when left out), go before position InsertBefore.
+type reorderRequest struct {
+	RangeStart   *int   `json:"rangeStart"`
+	InsertBefore *int   `json:"insertBefore"`
+	RangeLength  int    `json:"rangeLength"`
+	SnapshotID   string `json:"snapshotId"`
+}
+
+// serveReorderPlaylistItems moves items inside a playlist and answers its new snapshot id, with
+// runWrite's errors and 400 for a bad id or a missing or negative position.
+func (s *Service) serveReorderPlaylistItems(w http.ResponseWriter, r *http.Request) {
+	id, ok := playlistID(w, r)
+	if !ok {
+		return
+	}
+	var req reorderRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.RangeStart == nil || req.InsertBefore == nil || *req.RangeStart < 0 || *req.InsertBefore < 0 || req.RangeLength < 0 {
+		http.Error(w, "rangeStart and insertBefore need a position of 0 or more, and a rangeLength of 0 or more", http.StatusBadRequest)
+		return
+	}
+	var snapshot string
+	if s.runWrite(w, r, playlistWriteScopes, "Spotify didn't reorder the playlist", func(ctx context.Context, a *webAPI) (err error) {
+		snapshotID := strings.TrimSpace(req.SnapshotID)
+		snapshot, err = a.ReorderPlaylistItems(ctx, id, *req.RangeStart, *req.InsertBefore, req.RangeLength, snapshotID)
+		return staleSnapshot(err, snapshotID)
+	}) {
+		writeJSON(w, http.StatusOK, snapshotView{snapshot})
 	}
 }

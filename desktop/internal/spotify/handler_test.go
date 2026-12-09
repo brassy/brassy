@@ -86,6 +86,9 @@ func TestChangesTakeJSONOnly(t *testing.T) {
 		{http.MethodDelete, "/desktop/spotify/library"},
 		{http.MethodPost, "/desktop/spotify/playlists"},
 		{http.MethodPost, "/desktop/spotify/playlists/0000000000000000000001/items"},
+		{http.MethodPut, "/desktop/spotify/playlists/0000000000000000000001"},
+		{http.MethodDelete, "/desktop/spotify/playlists/0000000000000000000001/items"},
+		{http.MethodPut, "/desktop/spotify/playlists/0000000000000000000001/items"},
 	} {
 		method, path := route[0], route[1]
 		for _, ct := range []string{"", "text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"} {
@@ -118,6 +121,9 @@ func TestRoutesAndMethods(t *testing.T) {
 		{http.MethodGet, "/desktop/spotify/library", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/desktop/spotify/library/contains", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/desktop/spotify/playlists/0000000000000000000001/items", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/desktop/spotify/playlists/0000000000000000000001", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/desktop/spotify/playlists/0000000000000000000001", http.StatusMethodNotAllowed},
+		{http.MethodDelete, "/desktop/spotify/playlists/0000000000000000000001", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/desktop/spotify/saved-albums", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/desktop/spotify/top-artists", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/desktop/spotify/nothing", http.StatusNotFound},
