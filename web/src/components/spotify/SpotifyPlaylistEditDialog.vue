@@ -74,7 +74,9 @@ async function save() {
           Public
         </label>
         <div class="flex justify-end gap-2">
-          <button type="button" class="dialog-button" @click="emit('close')">Cancel</button>
+          <button type="button" class="dialog-button hover:bg-zinc-500/10" @click="emit('close')">
+            Cancel
+          </button>
           <button
             type="submit"
             class="dialog-button bg-accent font-semibold text-zinc-950 hover:brightness-110 disabled:opacity-50"
@@ -92,6 +94,6 @@ async function save() {
 <style scoped>
 @reference '../../styles/main.css';
 .dialog-button {
-  @apply rounded-full px-4 py-1.5 text-sm hover:bg-zinc-500/10;
+  @apply rounded-full px-4 py-1.5 text-sm;
 }
 </style>
