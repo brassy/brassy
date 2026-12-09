@@ -20,31 +20,33 @@ const section = computed(() => spotifySection(route.params.section));
 
 <template>
   <nav aria-label="Main" class="flex h-full flex-col gap-1 p-3">
-    <template v-for="item in items" :key="item.name">
-      <RouterLink :to="{ name: item.name }" class="nav-link" active-class="nav-active">
-        <component :is="item.icon" class="h-5 w-5" aria-hidden="true" />
-        {{ item.label }}
-      </RouterLink>
-      <ul
-        v-if="item.name === 'spotify' && onSpotify"
-        aria-label="Spotify"
-        class="flex flex-col gap-1 pl-4"
-        data-testid="spotify-sections"
-      >
-        <li v-for="s in spotifySections" :key="s.section">
-          <RouterLink
-            :to="spotifySectionRoute(s.section)"
-            class="nav-link"
-            :class="{ 'nav-active': s.section === section }"
-            :aria-current="s.section === section ? 'page' : undefined"
-          >
-            <component :is="s.icon" class="h-4 w-4" aria-hidden="true" />
-            {{ s.label }}
-          </RouterLink>
-        </li>
-      </ul>
-    </template>
-    <div class="mt-auto flex flex-col gap-1">
+    <div class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+      <template v-for="item in items" :key="item.name">
+        <RouterLink :to="{ name: item.name }" class="nav-link" active-class="nav-active">
+          <component :is="item.icon" class="h-5 w-5" aria-hidden="true" />
+          {{ item.label }}
+        </RouterLink>
+        <ul
+          v-if="item.name === 'spotify' && onSpotify"
+          aria-label="Spotify"
+          class="flex flex-col gap-1 pl-4"
+          data-testid="spotify-sections"
+        >
+          <li v-for="s in spotifySections" :key="s.section">
+            <RouterLink
+              :to="spotifySectionRoute(s.section)"
+              class="nav-link"
+              :class="{ 'nav-active': s.section === section }"
+              :aria-current="s.section === section ? 'page' : undefined"
+            >
+              <component :is="s.icon" class="h-4 w-4" aria-hidden="true" />
+              {{ s.label }}
+            </RouterLink>
+          </li>
+        </ul>
+      </template>
+    </div>
+    <div class="flex shrink-0 flex-col gap-1">
       <p v-if="scan.progress.running" class="px-3 py-2 text-xs text-zinc-500" role="status">
         Scanning… {{ scan.progress.scanned }} files
       </p>

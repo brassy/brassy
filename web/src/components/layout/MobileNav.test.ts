@@ -136,7 +136,7 @@ describe('Spotify entry', () => {
     const current = app.w.get(sections).findAll('a[aria-current="page"]');
     expect(current.map((a) => a.text())).toEqual(['Albums']);
     expect(app.w.get(sections).get('a[href="/spotify"]').classes()).not.toContain('nav-active');
-    expect(app.w.get('nav > a[href="/spotify"]').classes()).toContain('nav-active');
+    expect(app.w.get('nav a[href="/spotify"]').classes()).toContain('nav-active');
     app.w.unmount();
   });
 });
