@@ -370,7 +370,11 @@ type StreamItem struct {
   artists take their name and cover from the track, so only a playlist costs a call
   (`/playlists/{id}` with `fields`), one each, kept in memory for the sign-in, at most 64; a
   playlist Spotify refuses stays unnamed for the sign-in, one it fails to send for that request,
-  and a 429 leaves the rest unnamed. While
+  and a 429 leaves the rest unnamed. `?before=` (a unix-ms time, 400 otherwise) lists the plays
+  before it, without a first entry for a track played from no context, and the answer's `before`
+  is the time of the last play it read, to send for the next older entries; it is absent when
+  Spotify answered fewer than 50 plays and all were read (that Spotify lists plays older than
+  the latest 50 is to verify with a real account). While
   the sign-in lacks `user-read-recently-played` it answers `unavailable: "reconnect"` and no
   entries without calling Spotify. `GET /desktop/spotify/playlists?offset=`,
   `GET /desktop/spotify/saved-albums?offset=` and `GET /desktop/spotify/saved-shows?offset=`

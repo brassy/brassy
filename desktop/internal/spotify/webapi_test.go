@@ -1100,7 +1100,7 @@ func TestRecentlyPlayedDecodes(t *testing.T) {
 			"played_at": "2026-12-05T09:58:00.000Z", "context": null}
 	], "next": null}`))
 	s, _, _ := newConnectedService(t, validToken(), api)
-	got, err := mustAPI(t, s).RecentlyPlayed(context.Background())
+	got, full, err := mustAPI(t, s).RecentlyPlayed(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1120,8 +1120,22 @@ func TestRecentlyPlayedDecodes(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("recently played %+v\nwant %+v", got, want)
 	}
+	if full {
+		t.Error("full for 3 plays, want not full")
+	}
 	if reqs := api.seen(); len(reqs) != 1 || reqs[0].path != "/v1/me/player/recently-played" || reqs[0].query != "limit=50" {
 		t.Errorf("requests %+v, want one GET /v1/me/player/recently-played?limit=50", reqs)
+	}
+}
+
+func TestRecentlyPlayedSendsBefore(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, `{"items": []}`))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	if _, _, err := mustAPI(t, s).RecentlyPlayed(context.Background(), "1796464800000"); err != nil {
+		t.Fatal(err)
+	}
+	if reqs := api.seen(); len(reqs) != 1 || reqs[0].query != "before=1796464800000&limit=50" {
+		t.Errorf("requests %+v, want one with before and limit", reqs)
 	}
 }
 

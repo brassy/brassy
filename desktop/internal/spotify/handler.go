@@ -914,9 +914,13 @@ func (s *Service) serveFollowedArtists(w http.ResponseWriter, r *http.Request) {
 
 // recentView is GET /desktop/spotify/recent. Unavailable is "reconnect", with no entries, while
 // the sign-in lacks a scope.
+//
+// Before is the unix-ms time to send as ?before= for the next older entries, empty when Spotify
+// has no older plays.
 type recentView struct {
 	Unavailable string        `json:"unavailable"`
 	Entries     []recentEntry `json:"entries"`
+	Before      string        `json:"before,omitempty"`
 }
 
 // recentEntry is the track last played from a context. Context is nil only for the first entry,
@@ -940,8 +944,15 @@ type recentContext struct {
 // serveRecent answers what played last on the account: the last track, then the last track of
 // each other album, playlist, artist or Liked Songs played, up to maxRecent entries, fetched from
 // the Web API on each request and never by the poller, with runWebAPI's errors. Each playlist
-// costs a call for its name and cover, unless an earlier request looked it up.
+// costs a call for its name and cover, unless an earlier request looked it up. ?before= (a unix-ms
+// time, 400 otherwise) lists the plays before it, and the answer's before is the time to ask for
+// the plays older than those it read.
 func (s *Service) serveRecent(w http.ResponseWriter, r *http.Request) {
+	before := r.URL.Query().Get("before")
+	if n, err := strconv.ParseInt(before, 10, 64); before != "" && (err != nil || n <= 0) {
+		http.Error(w, "before must be a unix time in milliseconds", http.StatusBadRequest)
+		return
+	}
 	api, gen, err := s.webAPI()
 	if err != nil {
 		s.webAPIError(w, r, err, "Spotify didn't send what played last")
@@ -960,20 +971,36 @@ func (s *Service) serveRecent(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
 	defer cancel()
-	played, err := api.RecentlyPlayed(ctx)
+	played, full, err := api.RecentlyPlayed(ctx, before)
 	if err == nil {
-		entries := recentEntries(played)
+		entries, read := recentEntries(played, before == "")
 		if err = s.namePlaylists(ctx, api, gen, entries); err == nil {
-			writeJSON(w, http.StatusOK, recentView{Entries: entries})
+			v := recentView{Entries: entries}
+			if read > 0 && (full || read < len(played)) {
+				v.Before = playedBefore(played[read-1].PlayedAt)
+			}
+			writeJSON(w, http.StatusOK, v)
 			return
 		}
 	}
 	s.webAPIError(w, r, err, "Spotify didn't send what played last")
 }
 
+// playedBefore is the ?before= that lists the plays older than the one played at playedAt, empty
+// when Spotify's time can't be read.
+func playedBefore(playedAt string) string {
+	t, err := time.Parse(time.RFC3339Nano, playedAt)
+	if err != nil {
+		return ""
+	}
+	return strconv.FormatInt(t.UnixMilli(), 10)
+}
+
 // recentEntries keeps the newest track of each context the page can list, up to maxRecent, and
-// the newest track played when it came from no such context. Playlists are left unnamed.
-func recentEntries(played []Played) []recentEntry {
+// the newest track played when it came from no such context, if newest says played starts at the
+// newest play. Playlists are left unnamed. read is how many of played it went through: all,
+// unless the entries filled up first.
+func recentEntries(played []Played, newest bool) (entries []recentEntry, read int) {
 	out := []recentEntry{}
 	seen := map[string]bool{}
 	for i, p := range played {
@@ -985,7 +1012,7 @@ func recentEntries(played []Played) []recentEntry {
 			ok = ok && ref.kind != "show"
 		}
 		switch {
-		case !ok && i == 0:
+		case !ok && i == 0 && newest:
 			out = append(out, recentEntry{Track: p.Track, PlayedAt: p.PlayedAt})
 		case !ok || seen[ref.key(p.Context.URI)]:
 			continue
@@ -994,10 +1021,10 @@ func recentEntries(played []Played) []recentEntry {
 			out = append(out, recentEntry{Track: p.Track, PlayedAt: p.PlayedAt, Context: p.namedContext(ref)})
 		}
 		if len(out) == maxRecent {
-			break
+			return out, i + 1
 		}
 	}
-	return out
+	return out, len(played)
 }
 
 // namedContext names the context ref of p from what the track says: its album, the artist the

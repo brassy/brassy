@@ -584,9 +584,10 @@ type playedArtist struct {
 // maxRecentlyPlayed is the most tracks Spotify lists from the listening history in one call.
 const maxRecentlyPlayed = 50
 
-// RecentlyPlayed returns the account's last played tracks, the newest first. Spotify lists
-// tracks only, never episodes.
-func (a *webAPI) RecentlyPlayed(ctx context.Context) ([]Played, error) {
+// RecentlyPlayed returns the account's last played tracks, the newest first, those played before
+// the unix-ms time before when it isn't empty. Spotify lists tracks only, never episodes. full
+// reports that Spotify answered the most it sends, so it may have older plays.
+func (a *webAPI) RecentlyPlayed(ctx context.Context, before string) (played []Played, full bool, err error) {
 	var body struct {
 		Items []struct {
 			Track    *apiItem `json:"track"`
@@ -598,8 +599,11 @@ func (a *webAPI) RecentlyPlayed(ctx context.Context) ([]Played, error) {
 		} `json:"items"`
 	}
 	q := url.Values{"limit": {strconv.Itoa(maxRecentlyPlayed)}}
+	if before != "" {
+		q.Set("before", before)
+	}
 	if _, err := a.do(ctx, http.MethodGet, "/me/player/recently-played", q, nil, &body); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	out := make([]Played, 0, len(body.Items))
 	for _, it := range body.Items {
@@ -618,7 +622,7 @@ func (a *webAPI) RecentlyPlayed(ctx context.Context) ([]Played, error) {
 		}
 		out = append(out, p)
 	}
-	return out, nil
+	return out, len(body.Items) >= maxRecentlyPlayed, nil
 }
 
 // SavedTracks returns Liked Songs, the newest first. Owner is left for the caller, which knows

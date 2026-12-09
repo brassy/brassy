@@ -732,6 +732,93 @@ func TestRecentKeepsTheNewestOfEachContext(t *testing.T) {
 	}
 }
 
+// playedJSONAt is playedJSON for the track n at the unix-ms time ms.
+func playedJSONAt(n int, contextURI string, ms int64) string {
+	return strings.Replace(playedJSON(n, contextURI), fmt.Sprintf("2026-12-05T10:00:%02d.000Z", 59-n),
+		time.UnixMilli(ms).UTC().Format("2006-01-02T15:04:05.000Z"), 1)
+}
+
+func TestRecentPagesBack(t *testing.T) {
+	// 50 plays of albums 1 to 50, played at 1,000,000 ms minus 1,000 ms each.
+	var items []string
+	for i := 1; i <= 50; i++ {
+		items = append(items, playedJSONAt(i, albumURI(i), 1_000_000-int64(i)*1000))
+	}
+	api := newFakeSpotify(t, answer(http.StatusOK, recentJSON(items...)))
+	s := newRecentService(t, api)
+	r := call(t, s, http.MethodGet, "/desktop/spotify/recent?before=2000000", "")
+	if r.status != http.StatusOK {
+		t.Fatalf("status %d: %s", r.status, r.body)
+	}
+	var v recentView
+	decode(t, r, &v)
+	// The first 9 albums fill the entries, so the next page starts after the 9th play.
+	if len(v.Entries) != maxRecent || v.Before != "991000" {
+		t.Errorf("%d entries, before %q; want %d, 991000", len(v.Entries), v.Before, maxRecent)
+	}
+	if reqs := api.seen(); len(reqs) != 1 || reqs[0].query != "before=2000000&limit=50" {
+		t.Errorf("requests %+v, want one with before=2000000", reqs)
+	}
+}
+
+func TestRecentBeforeOnlyWhenSpotifyMayHaveMore(t *testing.T) {
+	// 20 plays of 3 albums: read to the end, and not a full 50, so there is nothing older.
+	var items []string
+	for i := 1; i <= 20; i++ {
+		items = append(items, playedJSON(i, albumURI(i%3+1)))
+	}
+	s := newRecentService(t, newFakeSpotify(t, answer(http.StatusOK, recentJSON(items...))))
+	if v := getRecent(t, s); len(v.Entries) != 3 || v.Before != "" {
+		t.Errorf("%d entries, before %q; want 3, none", len(v.Entries), v.Before)
+	}
+	// 50 plays of 3 albums: Spotify's whole page, so the cursor is the last play's time.
+	items = nil
+	for i := 1; i <= 50; i++ {
+		items = append(items, playedJSONAt(i, albumURI(i%3+1), 1_000_000-int64(i)*1000))
+	}
+	s = newRecentService(t, newFakeSpotify(t, answer(http.StatusOK, recentJSON(items...))))
+	if v := getRecent(t, s); len(v.Entries) != 3 || v.Before != "950000" {
+		t.Errorf("%d entries, before %q; want 3, 950000", len(v.Entries), v.Before)
+	}
+}
+
+func TestRecentBeforeWhenTheEntriesFillBeforeAFullPage(t *testing.T) {
+	// 20 plays of 12 albums: not a full 50, but the entries fill at the 9th play, and the 10th
+	// to 20th are older than what was read.
+	var items []string
+	for i := 1; i <= 20; i++ {
+		items = append(items, playedJSONAt(i, albumURI(i%12+1), 1_000_000-int64(i)*1000))
+	}
+	s := newRecentService(t, newFakeSpotify(t, answer(http.StatusOK, recentJSON(items...))))
+	if v := getRecent(t, s); len(v.Entries) != maxRecent || v.Before != "991000" {
+		t.Errorf("%d entries, before %q; want %d, 991000", len(v.Entries), v.Before, maxRecent)
+	}
+}
+
+func TestRecentOlderPageHasNoLastTrackWithoutContext(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, recentJSON(playedJSON(1, ""), playedJSON(2, albumURI(1)))))
+	s := newRecentService(t, api)
+	r := call(t, s, http.MethodGet, "/desktop/spotify/recent?before=2000000", "")
+	var v recentView
+	decode(t, r, &v)
+	if len(v.Entries) != 1 || v.Entries[0].Context == nil || v.Entries[0].Context.URI != albumURI(1) {
+		t.Errorf("entries %+v, want only album 1", v.Entries)
+	}
+}
+
+func TestRecentRejectsABadBefore(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusOK, recentJSON()))
+	s := newRecentService(t, api)
+	for _, before := range []string{"abc", "-5", "0", "1.5"} {
+		if r := call(t, s, http.MethodGet, "/desktop/spotify/recent?before="+before, ""); r.status != http.StatusBadRequest {
+			t.Errorf("before=%s: status %d, want 400", before, r.status)
+		}
+	}
+	if n := len(api.seen()); n != 0 {
+		t.Errorf("%d Spotify requests for a bad before, want none", n)
+	}
+}
+
 func TestRecentKeepsALastTrackWithoutContext(t *testing.T) {
 	for _, newest := range []string{"", "spotify:show:0000000000000000000009"} {
 		api := newFakeSpotify(t, answer(http.StatusOK, recentJSON(
