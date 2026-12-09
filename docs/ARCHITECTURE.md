@@ -287,7 +287,9 @@ type StreamItem struct {
   session, adding `spotify_error` when the sign-in failed. The scopes asked for are the playback
   ones (`user-read-playback-state`, `user-modify-playback-state`, `user-read-currently-playing`) and
   `playlist-read-private`, `playlist-read-collaborative`, `user-library-read`,
-  `user-read-recently-played` and `user-top-read`. A saved token
+  `user-read-recently-played` and `user-top-read`, and the ones that change the library:
+  `user-library-modify`, `user-follow-read`, `user-follow-modify`, `playlist-modify-public` and
+  `playlist-modify-private`. A saved token
   loses its `scope`, so the grant is saved beside it in `spotify.json` (`account.scopes`, no
   secret), and the state's `account.reconnect` is true when a connected sign-in lacks one. `DELETE /desktop/spotify/account`
   forgets the token, and a new client ID drops it too. All Web API calls share one token source,
@@ -298,7 +300,22 @@ type StreamItem struct {
   /desktop/spotify/player/{action}` (play, which with `contextUri` and `offsetUri` starts that track inside the album, playlist or Liked Songs (the last to verify), with `contextUri` alone plays the album or artist from its start (to verify), with `trackUri` alone plays that one track (to verify), and with `deviceId` on that Spotify Connect device even when no session exists, pause, next, previous, seek, volume, shuffle, repeat)
   and `POST /desktop/spotify/transfer` (one device id; Spotify takes exactly one), and `GET
   /desktop/spotify/queue` answers what is queued after the playing track, fetched from Spotify on
-  each request and never by the poller. `GET /desktop/spotify/search?q=&type=&offset=` answers a
+  each request and never by the poller. Six routes change the library, add to the queue or check
+  the library, each needing a connected account (else 409) and, but for the check, a JSON body,
+  with the errors above: `POST
+  /desktop/spotify/queue` (`{uri, deviceId?}`, a track or episode; 204), `PUT` and `DELETE
+  /desktop/spotify/library` (`{uris}`, 1 to 40 track, album, artist or playlist URIs, which
+  Spotify saves or follows and removes or unfollows; 204), `GET
+  /desktop/spotify/library/contains?uris=` (a comma list of the same, 1 to 40; `{saved: [bool]}`
+  in the order asked), `POST /desktop/spotify/playlists` (`{name, public?}`, a name of 1 to 100
+  characters; a private playlist unless `public` is true; 201 `{uri, name}`) and `POST
+  /desktop/spotify/playlists/{id}/items` (`{uris}`, 1 to 100 track or episode URIs; 204). A bad
+  URI, list or name answers 400. These need scopes the older sign-ins lack: while the sign-in
+  lacks one the route needs (`user-library-modify`, or `user-library-read` for a check, for
+  tracks and albums; `user-follow-modify` or `user-follow-read` for artists;
+  `playlist-modify-public` or `playlist-read-private` for playlists; both `playlist-modify-*`
+  to create or add), it answers 409 "Reconnect Spotify to allow this" without calling Spotify.
+  Spotify has no call to remove from or reorder the queue. `GET /desktop/spotify/search?q=&type=&offset=` answers a
   page of up to 10 tracks, albums and artists matching `q` (`type` is a comma list of `track`,
   `album` and `artist`, all three by default; `offset` 0 to 1000), fetched on each request with no
   market (`from_token` drew an empty 403 from `/search`; to verify it was the cause); an empty or
@@ -310,7 +327,7 @@ type StreamItem struct {
   (to verify with a Development Mode token). `GET /desktop/spotify/track?id=` answers one track (`id` base62, else 400) with the URIs of its artists and album, fetched on each request: the Soloist reports a track by names only, and the web UI asks once per Soloist track so that the names link. `GET /desktop/spotify/context?uri=` answers the album,
   playlist, artist or Liked Songs (`spotify:user:<id>:collection`; the form Spotify sends is to
   verify; a playlist's legacy `spotify:user:<id>:playlist:<id>` form too) a playback plays from, also fetched on each request and never by the poller: its name,
-  owner, cover, link, the track count Spotify reports and its first 500 tracks in order, at most
+  owner (and, for a playlist, `ownerId`), cover, link, the track count Spotify reports and its first 500 tracks in order, at most
   10 pages of 50; other URIs answer 400. Spotify lists a playlist's items only for playlists the
   user owns or collaborates on: when it refuses a playlist, its items or Liked Songs with a 403 or
   404, the answer has `tracks: null` and `unavailable` `restricted`, or `reconnect` while the
@@ -335,8 +352,9 @@ type StreamItem struct {
   the sign-in lacks `user-read-recently-played` it answers `unavailable: "reconnect"` and no
   entries without calling Spotify. `GET /desktop/spotify/playlists?offset=` and
   `GET /desktop/spotify/saved-albums?offset=` answer a page of up to 20 of the account's playlists
-  (`/me/playlists`: `uri`, `name`, `coverUrl`, `owner`, `spotifyOwned`, `total` from `items.total`,
-  `url`) or saved albums (`/me/albums`, no market; the album summary of a search), and
+  (`/me/playlists`: `uri`, `name`, `coverUrl`, `owner`, `ownerId`, `spotifyOwned`,
+  `collaborative`, `writable` (the account owns it or it is collaborative: tracks may be added),
+  `total` from `items.total`, `url`) or saved albums (`/me/albums`, no market; the album summary of a search), and
   `GET /desktop/spotify/top-artists` the account's 20 most played artists of the last six months
   (`/me/top/artists`), as `{unavailable, page}`, with `unavailable: "reconnect"`, an empty page
   and no call while the sign-in lacks `user-top-read`. `offset` is 0 to 1000, else 400; the pages
@@ -365,7 +383,8 @@ type StreamItem struct {
   shows. For 8 s after a command, an empty reading is dropped as stale, and so is one of the state
   from before it once the change has shown: Spotify can answer with nothing or the old device for a
   moment after a transfer. After a 429, from a poll, a command or the queue, nothing is fetched and
-  commands and the queue answer 429 without calling Spotify until `Retry-After` has passed. A
+  commands, the queue and the library writes answer 429 without calling Spotify until
+  `Retry-After` has passed. A
   device is marked as the Soloist when a connected Soloist has reported its name and the device has
   it.
 

@@ -1,0 +1,262 @@
+package spotify
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+// Limits of the write routes, which are Spotify's.
+const (
+	// maxLibraryURIs is the most items one library change or check takes.
+	maxLibraryURIs = 40
+	// maxPlaylistURIs is the most items one request adds to a playlist.
+	maxPlaylistURIs = 100
+	// maxPlaylistName is the longest name a playlist may have, in characters.
+	maxPlaylistName = 100
+)
+
+// reconnectMessage is what a write answers, as 409, while the sign-in lacks a scope it needs.
+const reconnectMessage = "Reconnect Spotify to allow this"
+
+// itemRef is a track, episode, album, artist or playlist, by its type and id.
+type itemRef struct {
+	kind, id string
+}
+
+func (i itemRef) uri() string { return "spotify:" + i.kind + ":" + i.id }
+
+// parseItemURI reads spotify:<kind>:<id>, with a base62 id, for one of kinds. A legacy
+// spotify:user:<id>:playlist:<id> is a playlist, in its canonical form. Liked Songs, local files
+// and the other kinds are refused.
+func parseItemURI(uri string, kinds ...string) (itemRef, bool) {
+	parts := strings.Split(uri, ":")
+	switch {
+	case len(parts) == 3 && parts[0] == "spotify" && slices.Contains(kinds, parts[1]) && base62(parts[2]):
+		return itemRef{parts[1], parts[2]}, true
+	case len(parts) == 5 && slices.Contains(kinds, "playlist"):
+		if ref, ok := parseContextURI(uri); ok && ref.kind == "playlist" {
+			return itemRef(ref), true
+		}
+	}
+	return itemRef{}, false
+}
+
+// parseItemURIs reads uris with parseItemURI, 1 to limit of them, and returns their canonical
+// URIs with the parsed items. When it reports false it has answered 400.
+func parseItemURIs(w http.ResponseWriter, uris []string, limit int, kinds ...string) ([]string, []itemRef, bool) {
+	if len(uris) == 0 || len(uris) > limit {
+		http.Error(w, "uris needs 1 to "+strconv.Itoa(limit)+" items", http.StatusBadRequest)
+		return nil, nil, false
+	}
+	canonical := make([]string, len(uris))
+	refs := make([]itemRef, len(uris))
+	for i, u := range uris {
+		ref, ok := parseItemURI(u, kinds...)
+		if !ok {
+			http.Error(w, "uris must be "+strings.Join(kinds, ", ")+" URIs", http.StatusBadRequest)
+			return nil, nil, false
+		}
+		canonical[i], refs[i] = ref.uri(), ref
+	}
+	return canonical, refs, true
+}
+
+// libraryKinds are the types /me/library takes: tracks and albums are saved, artists and
+// playlists are followed.
+var libraryKinds = []string{"track", "album", "artist", "playlist"}
+
+// libraryScopes are the scopes a change (or, with read, a check) of the items refs needs.
+func libraryScopes(refs []itemRef, read bool) []string {
+	var need []string
+	for _, r := range refs {
+		var s string
+		switch {
+		case r.kind == "artist" && read:
+			s = "user-follow-read"
+		case r.kind == "artist":
+			s = "user-follow-modify"
+		case r.kind == "playlist" && read:
+			s = "playlist-read-private"
+		case r.kind == "playlist":
+			s = "playlist-modify-public"
+		case read:
+			s = "user-library-read"
+		default:
+			s = "user-library-modify"
+		}
+		if !slices.Contains(need, s) {
+			need = append(need, s)
+		}
+	}
+	return need
+}
+
+// playlistWriteScopes are what creating a playlist or adding to one needs.
+var playlistWriteScopes = []string{"playlist-modify-private", "playlist-modify-public"}
+
+// runWrite runs f against the Web API for a route that changes the library, or checks it, and
+// reports whether f succeeded; otherwise it has answered. It answers as runWebAPI does, and 409
+// reconnectMessage, with no Web API call, while the sign-in lacks a scope in need. It doesn't
+// have the poller fetch the playback, which these routes don't change.
+func (s *Service) runWrite(w http.ResponseWriter, r *http.Request, need []string, failed string, f func(context.Context, *webAPI) error) bool {
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return false
+	}
+	api, _, err := s.webAPI()
+	if err != nil {
+		s.webAPIError(w, r, err, failed)
+		return false
+	}
+	s.mu.Lock()
+	granted := hasAllOf(s.settings.Account.Scopes, need...)
+	s.mu.Unlock()
+	if !granted {
+		http.Error(w, reconnectMessage, http.StatusConflict)
+		return false
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), commandTimeout)
+	defer cancel()
+	if err := f(ctx, api); err != nil {
+		s.webAPIError(w, r, err, failed)
+		return false
+	}
+	return true
+}
+
+// queueRequest is the body of POST /desktop/spotify/queue.
+type queueRequest struct {
+	URI      string `json:"uri"`
+	DeviceID string `json:"deviceId"`
+}
+
+// serveAddToQueue adds a track or episode to the end of the queue and answers 204, with
+// runWrite's errors and 400 for another URI.
+func (s *Service) serveAddToQueue(w http.ResponseWriter, r *http.Request) {
+	var req queueRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	ref, ok := parseItemURI(req.URI, "track", "episode")
+	if !ok {
+		http.Error(w, "uri must be a track or an episode URI", http.StatusBadRequest)
+		return
+	}
+	device := strings.TrimSpace(req.DeviceID)
+	if s.runWrite(w, r, nil, "Spotify didn't add it to the queue", func(ctx context.Context, a *webAPI) error {
+		return a.AddToQueue(ctx, ref.uri(), device)
+	}) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// urisRequest is the body of the routes that take a list of URIs.
+type urisRequest struct {
+	URIs []string `json:"uris"`
+}
+
+// serveLibrary saves tracks and albums and follows artists and playlists, or with save false
+// removes them, and answers 204, with runWrite's errors and 400 for a bad list.
+func (s *Service) serveLibrary(save bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req urisRequest
+		if !decodeJSON(w, r, &req) {
+			return
+		}
+		uris, refs, ok := parseItemURIs(w, req.URIs, maxLibraryURIs, libraryKinds...)
+		if !ok {
+			return
+		}
+		failed := "Spotify didn't change your library"
+		if s.runWrite(w, r, libraryScopes(refs, false), failed, func(ctx context.Context, a *webAPI) error {
+			if save {
+				return a.Library(ctx, uris)
+			}
+			return a.Unlibrary(ctx, uris)
+		}) {
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}
+}
+
+// containsView is GET /desktop/spotify/library/contains: Saved holds, for each URI asked, in
+// order, whether the library has it.
+type containsView struct {
+	Saved []bool `json:"saved"`
+}
+
+// serveLibraryContains answers whether the library holds each of ?uris=, a comma list, with
+// runWrite's errors and 400 for a bad list.
+func (s *Service) serveLibraryContains(w http.ResponseWriter, r *http.Request) {
+	list := r.URL.Query().Get("uris")
+	var asked []string
+	if list != "" {
+		asked = strings.Split(list, ",")
+	}
+	uris, refs, ok := parseItemURIs(w, asked, maxLibraryURIs, libraryKinds...)
+	if !ok {
+		return
+	}
+	var saved []bool
+	if s.runWrite(w, r, libraryScopes(refs, true), "Spotify didn't check your library", func(ctx context.Context, a *webAPI) (err error) {
+		saved, err = a.LibraryContains(ctx, uris)
+		return err
+	}) {
+		writeJSON(w, http.StatusOK, containsView{Saved: saved})
+	}
+}
+
+// createPlaylistRequest is the body of POST /desktop/spotify/playlists. A playlist is private
+// unless Public is set, where Spotify's own default is public.
+type createPlaylistRequest struct {
+	Name   string `json:"name"`
+	Public bool   `json:"public"`
+}
+
+// serveCreatePlaylist makes an empty playlist and answers 201 with its URI and name, with
+// runWrite's errors and 400 for a blank or over-long name.
+func (s *Service) serveCreatePlaylist(w http.ResponseWriter, r *http.Request) {
+	var req createPlaylistRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if n := utf8.RuneCountInString(name); n == 0 || n > maxPlaylistName {
+		http.Error(w, "name needs 1 to "+strconv.Itoa(maxPlaylistName)+" characters", http.StatusBadRequest)
+		return
+	}
+	var pl *PlaylistRef
+	if s.runWrite(w, r, playlistWriteScopes, "Spotify didn't create the playlist", func(ctx context.Context, a *webAPI) (err error) {
+		pl, err = a.CreatePlaylist(ctx, name, req.Public)
+		return err
+	}) {
+		writeJSON(w, http.StatusCreated, pl)
+	}
+}
+
+// serveAddPlaylistItems adds tracks and episodes to the end of the playlist {id} and answers 204,
+// with runWrite's errors and 400 for a bad id or list.
+func (s *Service) serveAddPlaylistItems(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !base62(id) {
+		http.Error(w, "the playlist id is not valid", http.StatusBadRequest)
+		return
+	}
+	var req urisRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	uris, _, ok := parseItemURIs(w, req.URIs, maxPlaylistURIs, "track", "episode")
+	if !ok {
+		return
+	}
+	if s.runWrite(w, r, playlistWriteScopes, "Spotify didn't add to the playlist", func(ctx context.Context, a *webAPI) error {
+		return a.AddPlaylistItems(ctx, id, uris)
+	}) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}

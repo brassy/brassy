@@ -118,6 +118,12 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("POST /desktop/spotify/player/{action}", s.servePlayer)
 	s.mux.HandleFunc("POST /desktop/spotify/transfer", s.serveTransfer)
 	s.mux.HandleFunc("GET /desktop/spotify/queue", s.serveQueue)
+	s.mux.HandleFunc("POST /desktop/spotify/queue", s.serveAddToQueue)
+	s.mux.HandleFunc("PUT /desktop/spotify/library", s.serveLibrary(true))
+	s.mux.HandleFunc("DELETE /desktop/spotify/library", s.serveLibrary(false))
+	s.mux.HandleFunc("GET /desktop/spotify/library/contains", s.serveLibraryContains)
+	s.mux.HandleFunc("POST /desktop/spotify/playlists", s.serveCreatePlaylist)
+	s.mux.HandleFunc("POST /desktop/spotify/playlists/{id}/items", s.serveAddPlaylistItems)
 	s.mux.HandleFunc("GET /desktop/spotify/context", s.serveContext)
 	s.mux.HandleFunc("GET /desktop/spotify/search", s.serveSearch)
 	s.mux.HandleFunc("GET /desktop/spotify/artist-albums", s.serveArtistAlbums)
@@ -746,17 +752,17 @@ func homeOffset(w http.ResponseWriter, r *http.Request) (int, bool) {
 // passed through wrap, with runWebAPI's errors. A section Spotify refuses with a 403 or 404
 // answers an empty page, so that the others still show.
 func serveHomePage[T any](s *Service, w http.ResponseWriter, r *http.Request, failed string, offset int,
-	fetch func(context.Context, *webAPI) (*Page[T], error), wrap func(*Page[T]) any) {
+	fetch func(context.Context, *webAPI, uint64) (*Page[T], error), wrap func(*Page[T]) any) {
 	if d := s.poll.heldFor(); d > 0 {
 		tooMany(w, d)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
 	defer cancel()
-	api, _, err := s.webAPI()
+	api, gen, err := s.webAPI()
 	var res *Page[T]
 	if err == nil {
-		res, err = fetch(ctx, api)
+		res, err = fetch(ctx, api, gen)
 		if refused(err) {
 			res, err = &Page[T]{Items: []T{}, Next: offset}, nil
 		}
@@ -778,8 +784,12 @@ func (s *Service) servePlaylists(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	serveHomePage(s, w, r, "Spotify didn't send your playlists", offset,
-		func(ctx context.Context, api *webAPI) (*Page[PlaylistSummary], error) {
-			return api.Playlists(ctx, offset)
+		func(ctx context.Context, api *webAPI, gen uint64) (*Page[PlaylistSummary], error) {
+			u, err := s.user(ctx, api, gen)
+			if err != nil {
+				return nil, err
+			}
+			return api.Playlists(ctx, u.ID, offset)
 		},
 		plainPage)
 }
@@ -791,7 +801,7 @@ func (s *Service) serveSavedAlbums(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	serveHomePage(s, w, r, "Spotify didn't send your saved albums", offset,
-		func(ctx context.Context, api *webAPI) (*Page[AlbumSummary], error) {
+		func(ctx context.Context, api *webAPI, _ uint64) (*Page[AlbumSummary], error) {
 			return api.SavedAlbums(ctx, offset)
 		},
 		plainPage)
@@ -819,7 +829,9 @@ func (s *Service) serveTopArtists(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	serveHomePage(s, w, r, "Spotify didn't send your top artists", 0,
-		func(ctx context.Context, api *webAPI) (*Page[ArtistSummary], error) { return api.TopArtists(ctx) },
+		func(ctx context.Context, api *webAPI, _ uint64) (*Page[ArtistSummary], error) {
+			return api.TopArtists(ctx)
+		},
 		func(p *Page[ArtistSummary]) any { return topArtistsView{Page: p} })
 }
 
@@ -1022,13 +1034,17 @@ func (s *Service) keepPlaylistHeader(gen uint64, uri string, h PlaylistHeader) {
 	s.playlists[uri] = h
 }
 
-// userName is the account's name the poller fetched, or, before its first fetch of it, the
-// name fetched now.
-func (s *Service) userName(ctx context.Context, api *webAPI, gen uint64) (string, error) {
+// user is the account the poller fetched, or, before its first fetch of it, the account fetched now.
+func (s *Service) user(ctx context.Context, api *webAPI, gen uint64) (*User, error) {
 	if u := s.poll.snapshot(gen).user; u != nil {
-		return u.Name, nil
+		return u, nil
 	}
-	u, err := api.Me(ctx)
+	return api.Me(ctx)
+}
+
+// userName is the account's name, as user finds it.
+func (s *Service) userName(ctx context.Context, api *webAPI, gen uint64) (string, error) {
+	u, err := s.user(ctx, api, gen)
 	if err != nil {
 		return "", err
 	}

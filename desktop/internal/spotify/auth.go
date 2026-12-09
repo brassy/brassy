@@ -27,8 +27,9 @@ const (
 )
 
 // scopes are what the remote needs: read and control playback on the account's devices, read
-// the playlists and Liked Songs that the Spotify page lists tracks from, and read what played
-// last and the most played artists, which the page shows when nothing plays.
+// the playlists and Liked Songs that the Spotify page lists tracks from, read what played
+// last and the most played artists, which the page shows when nothing plays, and change the
+// library: save tracks and albums, follow artists and playlists, and add to playlists.
 var scopes = []string{
 	"user-read-playback-state",
 	"user-modify-playback-state",
@@ -38,6 +39,11 @@ var scopes = []string{
 	"user-library-read",
 	"user-read-recently-played",
 	"user-top-read",
+	"playlist-modify-public",
+	"playlist-modify-private",
+	"user-library-modify",
+	"user-follow-read",
+	"user-follow-modify",
 }
 
 // spotifyEndpoint is Spotify's accounts service. A PKCE client has no secret, so the client ID goes

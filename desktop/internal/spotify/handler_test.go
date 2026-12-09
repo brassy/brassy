@@ -78,11 +78,16 @@ func decode(t *testing.T, r response, v any) {
 
 func TestChangesTakeJSONOnly(t *testing.T) {
 	s, _ := newService(t, Settings{})
-	for _, path := range []string{"/desktop/spotify/settings", "/desktop/spotify/soloist"} {
-		method := http.MethodPost
-		if strings.HasSuffix(path, "/settings") {
-			method = http.MethodPut
-		}
+	for _, route := range [][2]string{
+		{http.MethodPut, "/desktop/spotify/settings"},
+		{http.MethodPost, "/desktop/spotify/soloist"},
+		{http.MethodPost, "/desktop/spotify/queue"},
+		{http.MethodPut, "/desktop/spotify/library"},
+		{http.MethodDelete, "/desktop/spotify/library"},
+		{http.MethodPost, "/desktop/spotify/playlists"},
+		{http.MethodPost, "/desktop/spotify/playlists/0000000000000000000001/items"},
+	} {
+		method, path := route[0], route[1]
 		for _, ct := range []string{"", "text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"} {
 			req := httptest.NewRequest(method, path, strings.NewReader(`{"soloist":{"mode":"off"},"command":"pause"}`))
 			if ct != "" {
@@ -109,7 +114,10 @@ func TestRoutesAndMethods(t *testing.T) {
 		{http.MethodDelete, "/desktop/spotify/settings", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/desktop/spotify/soloist", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/desktop/spotify/search", http.StatusMethodNotAllowed},
-		{http.MethodPost, "/desktop/spotify/playlists", http.StatusMethodNotAllowed},
+		{http.MethodDelete, "/desktop/spotify/playlists", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/desktop/spotify/library", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/desktop/spotify/library/contains", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/desktop/spotify/playlists/0000000000000000000001/items", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/desktop/spotify/saved-albums", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/desktop/spotify/top-artists", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/desktop/spotify/nothing", http.StatusNotFound},
@@ -160,6 +168,9 @@ func TestStateAsksToReconnectWithoutAllScopes(t *testing.T) {
 		{"saved before scopes were kept", AccountSettings{ClientID: "<client-id>", Token: token}, true},
 		{"an older grant", AccountSettings{ClientID: "<client-id>", Token: token, Scopes: "user-read-playback-state user-modify-playback-state user-read-currently-playing"}, true},
 		{"a grant before top artists", AccountSettings{ClientID: "<client-id>", Token: token, Scopes: strings.Join(slices.DeleteFunc(slices.Clone(scopes), func(s string) bool { return s == "user-top-read" }), " ")}, true},
+		{"a grant before library writes", AccountSettings{ClientID: "<client-id>", Token: token, Scopes: strings.Join(slices.DeleteFunc(slices.Clone(scopes), func(s string) bool {
+			return strings.HasPrefix(s, "playlist-modify-") || s == "user-library-modify" || strings.HasPrefix(s, "user-follow-")
+		}), " ")}, true},
 		{"every scope", AccountSettings{ClientID: "<client-id>", Token: token, Scopes: strings.Join(scopes, " ")}, false},
 		{"not connected", AccountSettings{ClientID: "<client-id>"}, false},
 	} {

@@ -672,7 +672,7 @@ func TestPlaylistReadsItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := &PlayingContext{
-		URI: "spotify:playlist:0000000000000000000002", Type: "playlist", Name: "Mix", Owner: "user-1",
+		URI: "spotify:playlist:0000000000000000000002", Type: "playlist", Name: "Mix", Owner: "user-1", OwnerID: "user-1",
 		CoverURL: "https://i.scdn.co/image/mosaic", URL: "https://open.spotify.com/playlist/0000000000000000000002", Total: 3,
 		Tracks: []Track{
 			{URI: "spotify:track:0000000000000000000003", Name: "Song", Artists: []string{"A"}, Album: "Album",
@@ -999,9 +999,10 @@ func TestPlaylistsMapsWhatTheListShows(t *testing.T) {
 		 "external_urls": {"spotify": "https://open.spotify.com/playlist/0000000000000000000001"},
 		 "owner": {"id": "user-1", "display_name": "Me"}, "items": {"total": 12}, "tracks": {"total": 99}},
 		{"uri": "spotify:playlist:0000000000000000000002", "name": "Mix", "owner": {"id": "spotify"}, "items": {"total": 50}},
-		{"uri": "spotify:playlist:0000000000000000000003", "name": "Bare", "owner": {"id": "user-2", "display_name": "Other"}}]}`))
+		{"uri": "spotify:playlist:0000000000000000000003", "name": "Bare", "owner": {"id": "user-2", "display_name": "Other"}},
+		{"uri": "spotify:playlist:0000000000000000000004", "name": "Shared", "collaborative": true, "owner": {"id": "user-2"}}]}`))
 	s, _, _ := newConnectedService(t, validToken(), api)
-	got, err := mustAPI(t, s).Playlists(context.Background(), 20)
+	got, err := mustAPI(t, s).Playlists(context.Background(), "user-1", 20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1011,15 +1012,16 @@ func TestPlaylistsMapsWhatTheListShows(t *testing.T) {
 	}
 	want := []PlaylistSummary{
 		{URI: "spotify:playlist:0000000000000000000001", Name: "Mine", CoverURL: "https://i.scdn.co/image/p", Owner: "Me",
-			Total: 12, URL: "https://open.spotify.com/playlist/0000000000000000000001"},
-		{URI: "spotify:playlist:0000000000000000000002", Name: "Mix", Owner: "spotify", SpotifyOwned: true, Total: 50},
-		{URI: "spotify:playlist:0000000000000000000003", Name: "Bare", Owner: "Other"},
+			OwnerID: "user-1", Writable: true, Total: 12, URL: "https://open.spotify.com/playlist/0000000000000000000001"},
+		{URI: "spotify:playlist:0000000000000000000002", Name: "Mix", Owner: "spotify", OwnerID: "spotify", SpotifyOwned: true, Total: 50},
+		{URI: "spotify:playlist:0000000000000000000003", Name: "Bare", Owner: "Other", OwnerID: "user-2"},
+		{URI: "spotify:playlist:0000000000000000000004", Name: "Shared", Owner: "user-2", OwnerID: "user-2", Collaborative: true, Writable: true},
 	}
 	if !reflect.DeepEqual(got.Items, want) {
 		t.Errorf("playlists %+v\nwant %+v", got.Items, want)
 	}
-	if got.Total != 30 || !got.HasMore || got.Next != 24 {
-		t.Errorf("page total %d, more %v, next %d; want 30, true, 24", got.Total, got.HasMore, got.Next)
+	if got.Total != 30 || !got.HasMore || got.Next != 25 {
+		t.Errorf("page total %d, more %v, next %d; want 30, true, 25", got.Total, got.HasMore, got.Next)
 	}
 }
 
@@ -1072,7 +1074,7 @@ func TestHomeListsRateLimit(t *testing.T) {
 	s, _, _ := newConnectedService(t, validToken(), api)
 	a := mustAPI(t, s)
 	var rl *RateLimitError
-	if _, err := a.Playlists(context.Background(), 0); !errors.As(err, &rl) || rl.RetryAfter != 3*time.Second {
+	if _, err := a.Playlists(context.Background(), "", 0); !errors.As(err, &rl) || rl.RetryAfter != 3*time.Second {
 		t.Errorf("playlists: %v, want a RateLimitError of 3s", err)
 	}
 	if _, err := a.SavedAlbums(context.Background(), 0); !errors.As(err, &rl) {
