@@ -20,6 +20,7 @@ import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useToastsStore } from '@/stores/toasts';
 import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
+import SpotifyRowMenu from '@/components/spotify/SpotifyRowMenu.vue';
 
 // The album, playlist, Liked Songs or artist the track plays from, or the one opened from a search
 // result or a card (target), with its tracks; an artist also has its albums. The playback controls
@@ -67,7 +68,7 @@ const type = computed(() => data.value?.type ?? ctx.value?.type ?? '');
 /** Whether each row names its album: not on an album page, where every row is the same one. */
 const showAlbum = computed(() => ['playlist', 'collection', 'artist'].includes(type.value));
 /** The row grid of a list wide enough for the Album column; the heading row shares it. */
-const albumGrid = '@xl:grid @xl:grid-cols-[2rem_minmax(0,3fr)_minmax(0,2fr)_3.5rem]';
+const albumGrid = '@xl:grid @xl:grid-cols-[2rem_minmax(0,3fr)_minmax(0,2fr)_3.5rem_2rem]';
 /** Whether a row has an album to show: an episode's "album" is its show. */
 const hasAlbum = (t: { uri: string; album?: string }) =>
   showAlbum.value && !!t.album && !t.uri.startsWith('spotify:episode:');
@@ -144,6 +145,11 @@ const rowsPlayable = computed(() => canPlay.value && listed.value && queued.valu
 function play(trackUri: string) {
   if (!rowsPlayable.value || !ctx.value) return;
   void playback.playInContext(ctx.value.uri, trackUri);
+}
+/** A click on the row outside its links, buttons and menu plays it; those act for themselves. */
+function playRow(e: MouseEvent, trackUri: string) {
+  if ((e.target as Element).closest('a, button, [data-row-menu]')) return;
+  play(trackUri);
 }
 function playContext(uri: string) {
   if (!canPlay.value) return;
@@ -334,13 +340,14 @@ watch(
           <span class="flex justify-end">
             <Clock class="h-3.5 w-3.5" aria-hidden="true" /><span class="sr-only">Duration</span>
           </span>
+          <span aria-hidden="true" />
         </div>
         <ol ref="list" data-testid="spotify-detail-tracks">
           <template v-if="listed">
             <li
               v-for="(t, i) in tracks"
               :key="`${i}-${t.uri}`"
-              class="flex items-center gap-3 rounded-lg px-2 py-1.5"
+              class="group flex items-center gap-3 rounded-lg px-2 py-1.5"
               :class="[
                 {
                   'text-accent': i === marked,
@@ -349,12 +356,8 @@ watch(
                 showAlbum && albumGrid,
               ]"
               :aria-current="i === marked ? 'true' : undefined"
-              :role="rowsPlayable ? 'button' : undefined"
-              :tabindex="rowsPlayable ? 0 : undefined"
-              :aria-label="rowsPlayable ? `Play ${t.name}` : undefined"
               data-testid="spotify-detail-row"
-              @click="play(t.linkedFrom || t.uri)"
-              @keydown.enter="play(t.linkedFrom || t.uri)"
+              @click="playRow($event, t.linkedFrom || t.uri)"
             >
               <span class="w-8 shrink-0 text-right text-sm text-zinc-500 tabular-nums">
                 <AudioLines
@@ -365,7 +368,18 @@ watch(
                 <template v-else>{{ i + 1 }}</template>
               </span>
               <div class="min-w-0 flex-1">
-                <p class="truncate text-sm" :title="t.name">{{ t.name }}</p>
+                <button
+                  v-if="rowsPlayable"
+                  type="button"
+                  class="block w-full truncate text-left text-sm"
+                  :title="t.name"
+                  :aria-label="`Play ${t.name}`"
+                  data-testid="spotify-detail-row-play"
+                  @click="play(t.linkedFrom || t.uri)"
+                >
+                  {{ t.name }}
+                </button>
+                <p v-else class="truncate text-sm" :title="t.name">{{ t.name }}</p>
                 <p class="truncate text-xs text-zinc-500">
                   <SpotifyArtists :names="t.artists" :uris="t.artistUris" /><span
                     v-if="hasAlbum(t)"
@@ -387,11 +401,14 @@ watch(
               <span class="text-sm text-zinc-500 tabular-nums @xl:text-right">{{
                 formatDuration(t.durationMs)
               }}</span>
+              <div class="w-8 shrink-0">
+                <SpotifyRowMenu :uri="t.linkedFrom || t.uri" :label="t.name" />
+              </div>
             </li>
           </template>
           <li
             v-else-if="current && isPlaying"
-            class="flex items-center gap-3 rounded-lg px-2 py-1.5 text-accent"
+            class="group flex items-center gap-3 rounded-lg px-2 py-1.5 text-accent"
             :class="{ [albumGrid]: showAlbum }"
             aria-current="true"
             data-testid="spotify-detail-row"
@@ -422,6 +439,9 @@ watch(
             <span class="text-sm text-zinc-500 tabular-nums @xl:text-right">{{
               formatDuration(current.durationMs)
             }}</span>
+            <div class="w-8 shrink-0">
+              <SpotifyRowMenu :uri="current.uri" :label="current.name" />
+            </div>
           </li>
         </ol>
         <p v-if="listed && more > 0" class="mt-3 text-sm text-zinc-500">

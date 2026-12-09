@@ -234,6 +234,9 @@ export type SpotifySearchType = 'track' | 'album' | 'artist';
 /** GET /desktop/spotify/queue: the account's upcoming tracks, the next first. */
 export type SpotifyQueue = { tracks: SpotifyTrack[] };
 
+/** GET /desktop/spotify/library/contains: whether each URI asked is in the library, in order. */
+export type SpotifyLibraryContains = { saved: boolean[] };
+
 /**
  * GET /desktop/spotify/context: an album, playlist, artist or Liked Songs (type collection), with up
  * to 500 of its tracks in order. tracks is null when Spotify gives none: unavailable is reconnect

@@ -32,6 +32,7 @@ import type {
   SpotifyRecent,
   SpotifyTrack,
   SpotifyPlayerAction,
+  SpotifyLibraryContains,
   SpotifyQueue,
   SpotifySearchResult,
   SpotifySearchType,
@@ -260,6 +261,15 @@ export const api = {
   spotifyPlayer: ({ action, ...args }: SpotifyPlayerAction) =>
     desktopRequest<void>('POST', `/player/${action}`, args),
   spotifyQueue: () => desktopRequest<SpotifyQueue>('GET', '/queue'),
+  /** Adds a track or episode to the account's queue, on deviceId when given. */
+  spotifyAddToQueue: (uri: string, deviceId?: string) =>
+    desktopRequest<void>('POST', '/queue', deviceId ? { uri, deviceId } : { uri }),
+  /** Saves tracks, albums, artists or playlists (1 to 40 URIs) to the account's library. */
+  spotifyLibrarySave: (uris: string[]) => desktopRequest<void>('PUT', '/library', { uris }),
+  spotifyLibraryRemove: (uris: string[]) => desktopRequest<void>('DELETE', '/library', { uris }),
+  /** Whether each of 1 to 40 URIs is in the library, in the order asked. */
+  spotifyLibraryContains: (uris: string[]) =>
+    desktopRequest<SpotifyLibraryContains>('GET', `/library/contains?uris=${enc(uris.join(','))}`),
   /** A track with its artists' and album's URIs; id is the track's base62 id. */
   spotifyTrack: (id: string) => desktopRequest<SpotifyTrack>('GET', `/track?id=${enc(id)}`),
   spotifyContext: (uri: string) =>

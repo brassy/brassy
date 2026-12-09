@@ -565,6 +565,12 @@ export const useSpotifyStore = defineStore('spotify', () => {
     send(() =>
       api.spotifyPlayer({ action: 'play', contextUri, offsetUri: trackUri, ...playOn(deviceId) }),
     );
+  /**
+   * Adds a track or episode to the account's queue: on the start device only while the account is
+   * idle, as a play starts, else on the device that plays. Changes no playback, so no refresh.
+   */
+  const addToQueue = (uri: string) =>
+    api.spotifyAddToQueue(uri, accountIdle.value ? startDevice.value?.id : undefined);
   /** Plays a track alone, with no context, on the device playInContext would pick. */
   const playTrack = (trackUri: string, deviceId?: string) =>
     send(() => api.spotifyPlayer({ action: 'play', trackUri, ...playOn(deviceId) }));
@@ -626,6 +632,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
     setRepeat,
     playInContext,
     playTrack,
+    addToQueue,
     playContext,
     transfer,
   };

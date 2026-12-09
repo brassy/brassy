@@ -280,14 +280,14 @@ describe('SpotifySearch', () => {
     expect(searches().at(-1)).toEqual({ q: 'square', type: 'track', offset: '10' });
   });
 
-  it('plays a clicked song, or one picked with Enter, alone on the start device', async () => {
+  it('plays a clicked song, or one picked by its button, alone on the start device', async () => {
     const { wrapper, posts } = await setup();
     await type(wrapper, 'sine');
     await settle();
     const rows = wrapper.findAll('[data-testid="spotify-search-track"]');
-    expect(rows[2]!.attributes('aria-label')).toBe('Play Sine 3');
+    expect(rows[2]!.get('button[aria-label="Play Sine 3"]').text()).toBe('Sine 3');
     await rows[2]!.trigger('click');
-    await rows[0]!.trigger('keydown', { key: 'Enter' });
+    await rows[0]!.get('button[aria-label="Play Sine 1"]').trigger('click');
     await flushPromises();
     expect(posts()).toEqual([
       ['/desktop/spotify/player/play', { trackUri: track(3).uri, deviceId: 'dev-mac' }],
@@ -341,6 +341,30 @@ describe('SpotifySearch', () => {
     ]);
     expect(rows[1]!.classes()).toContain('text-accent');
     expect(rows[0]!.classes()).not.toContain('text-accent');
+  });
+
+  it('puts a menu on each song row, and on no album or artist', async () => {
+    const { wrapper } = await setup();
+    await type(wrapper, 'sine');
+    await settle();
+    const rows = wrapper.findAll('[data-testid="spotify-search-track"]');
+    expect(rows).toHaveLength(10);
+    for (const r of rows) expect(r.find('[data-testid="spotify-row-menu"]').exists()).toBe(true);
+    expect(wrapper.findAll('[data-testid="spotify-row-menu"]')).toHaveLength(10);
+  });
+
+  it('queues a song from its menu without playing it', async () => {
+    const { wrapper, posts } = await setup();
+    await type(wrapper, 'sine');
+    await settle();
+    const row = wrapper.get('[data-testid="spotify-search-track"]');
+    await row.get('[data-testid="spotify-row-menu"]').trigger('click');
+    await flushPromises();
+    await row.get('[data-testid="spotify-row-menu-queue"]').trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([
+      ['/desktop/spotify/queue', { uri: track(1).uri, deviceId: 'dev-mac' }],
+    ]);
   });
 
   it('plays nothing with no device to start on', async () => {

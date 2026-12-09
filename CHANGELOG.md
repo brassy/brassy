@@ -11,6 +11,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Added
 
+- On the Spotify page, a menu on each track adds it to the queue and saves it to or removes it from
+  Liked Songs. Spotify now asks for more permissions, so the Spotify page asks you to reconnect
+  once.
 - On the Spotify page, playlists, Liked Songs and an artist's popular tracks show each track's
   album, in its own column where the list is wide enough and under the title otherwise; the album
   name opens that album.
