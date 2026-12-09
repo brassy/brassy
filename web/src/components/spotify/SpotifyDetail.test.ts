@@ -126,6 +126,8 @@ async function setup(
   current: SpotifyState,
   context: Context | { status: number; text: string } = album(),
   props: Record<string, unknown> = {},
+  // Attached to the document, for a test of where the focus goes.
+  attach = false,
 ) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const respond = (status: number, body?: unknown) =>
@@ -169,6 +171,7 @@ async function setup(
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   wrapper = mount(SpotifyDetail, {
     props,
+    attachTo: attach ? document.body : undefined,
     global: { plugins: [pinia, router, [VueQueryPlugin, { queryClient }]] },
   });
   await flushPromises();
@@ -1600,6 +1603,22 @@ describe('SpotifyDetail with a target', () => {
       await rows()[2]!.trigger('drop');
       await flushPromises();
       expect(calls('PUT').map(([, body]) => body.snapshotId)).toEqual(['snap-1', 'snap-2']);
+    });
+
+    it.each([
+      ['the row that takes its place', 1, [track(1), track(3)], 'Sine 3'],
+      ['the previous row when the last goes', 2, [track(1), track(2)], 'Sine 2'],
+    ])('focuses %s after a remove', async (_, at, left, focused) => {
+      const { rows, fetchMock } = await setup(idle(), own(), { target: open() }, true);
+      const answer = holdContext(fetchMock, own({ tracks: left, total: left.length }));
+      await openMenu(rows()[at]!);
+      await rows()[at]!.get('[data-testid="spotify-row-menu-remove"]').trigger('click');
+      await flushPromises();
+      answer();
+      await flushPromises();
+      const row = rows().find((r) => r.element.contains(document.activeElement));
+      expect(row?.get('[data-testid="spotify-detail-row-play"]').text()).toBe(focused);
+      expect(document.activeElement?.getAttribute('data-testid')).toBe('spotify-row-menu');
     });
 
     it('goes by the answer to a remove when the list does not come back', async () => {

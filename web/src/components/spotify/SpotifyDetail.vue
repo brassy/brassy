@@ -228,8 +228,26 @@ async function edit(fn: () => Promise<unknown>) {
     editing.value = false;
   }
 }
-function removeRow(trackUri: string) {
-  void edit(() => library.removeFromPlaylist(ctx.value!.uri, trackUri, name.value));
+/** Focuses the menu button of row i, or of the last row past the end, once the rows are drawn. */
+async function focusRow(i: number) {
+  await nextTick();
+  const rows = list.value?.children;
+  if (!rows?.length) return;
+  rows[Math.min(i, rows.length - 1)]
+    ?.querySelector<HTMLElement>('[data-testid="spotify-row-menu"]')
+    ?.focus();
+}
+/**
+ * Removes row i, every copy of trackUri, from its menu. Once Spotify answers the focus goes to the
+ * row that takes its place, or the previous one when the last goes: the removed row's menu button,
+ * which had it, is gone.
+ */
+function removeRow(i: number, trackUri: string) {
+  const next = tracks.value.slice(0, i).filter((t) => (t.linkedFrom || t.uri) !== trackUri).length;
+  void edit(async () => {
+    const removed = await library.removeFromPlaylist(ctx.value!.uri, trackUri, name.value);
+    await focusRow(removed ? next : i);
+  });
 }
 /**
  * Moves row from to to. refocus, for a move from the menu, puts the focus back on the menu button
@@ -239,11 +257,7 @@ function moveRow(from: number, to: number, refocus = false) {
   if (from === to || to < 0 || to >= tracks.value.length) return;
   void edit(async () => {
     const moved = await library.movePlaylistItem(ctx.value!.uri, from, to);
-    if (!refocus) return;
-    await nextTick();
-    list.value?.children[moved ? to : from]
-      ?.querySelector<HTMLElement>('[data-testid="spotify-row-menu"]')
-      ?.focus();
+    if (refocus) await focusRow(moved ? to : from);
   });
 }
 // Dragging a row by its handle, with the drop line of the library's playlists.
@@ -588,7 +602,7 @@ watch(
                       ? { first: i === 0, last: i === tracks.length - 1, busy: editing }
                       : undefined
                   "
-                  @remove="removeRow(t.linkedFrom || t.uri)"
+                  @remove="removeRow(i, t.linkedFrom || t.uri)"
                   @move-up="moveRow(i, i - 1, true)"
                   @move-down="moveRow(i, i + 1, true)"
                 />
