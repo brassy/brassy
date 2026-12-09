@@ -1152,6 +1152,13 @@ func (a *webAPI) UpdatePlaylist(ctx context.Context, id string, c PlaylistChange
 	return err
 }
 
+// UploadPlaylistCover replaces the cover of the playlist id, which the account owns, with a JPEG
+// given as its base64 text, which Spotify takes as the body (it answers 202).
+func (a *webAPI) UploadPlaylistCover(ctx context.Context, id, jpegBase64 string) error {
+	_, err := a.send(ctx, http.MethodPut, "/playlists/"+url.PathEscape(id)+"/images", nil, "image/jpeg", []byte(jpegBase64), nil)
+	return err
+}
+
 // snapshotAnswer is what Spotify answers to a change of a playlist's items.
 type snapshotAnswer struct {
 	SnapshotID string `json:"snapshot_id"`
@@ -1275,13 +1282,21 @@ func (a *webAPI) command(ctx context.Context, method, action string, q url.Value
 // 2xx answer, and otherwise ErrDisconnected (dropping the token), ErrForbidden, a *RateLimitError, a
 // *PlayerError or another error.
 func (a *webAPI) do(ctx context.Context, method, path string, q url.Values, body, out any) (int, error) {
+	if body == nil {
+		return a.send(ctx, method, path, q, "", nil, out)
+	}
+	b, err := json.Marshal(body)
+	if err != nil {
+		return 0, err
+	}
+	return a.send(ctx, method, path, q, "application/json", b, out)
+}
+
+// send is do with a body already encoded as contentType; a nil body sends none.
+func (a *webAPI) send(ctx context.Context, method, path string, q url.Values, contentType string, body []byte, out any) (int, error) {
 	var rd io.Reader
 	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			return 0, err
-		}
-		rd = bytes.NewReader(b)
+		rd = bytes.NewReader(body)
 	}
 	u := a.base + path
 	if len(q) > 0 {
@@ -1292,7 +1307,7 @@ func (a *webAPI) do(ctx context.Context, method, path string, q url.Values, body
 		return 0, err
 	}
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 	resp, err := a.client.Do(req)
 	if err != nil {

@@ -125,6 +125,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("POST /desktop/spotify/playlists", s.serveCreatePlaylist)
 	s.mux.HandleFunc("POST /desktop/spotify/playlists/{id}/items", s.serveAddPlaylistItems)
 	s.mux.HandleFunc("PUT /desktop/spotify/playlists/{id}", s.serveUpdatePlaylist)
+	s.mux.HandleFunc("PUT /desktop/spotify/playlists/{id}/image", s.serveUploadPlaylistCover)
 	s.mux.HandleFunc("DELETE /desktop/spotify/playlists/{id}/items", s.serveRemovePlaylistItems)
 	s.mux.HandleFunc("PUT /desktop/spotify/playlists/{id}/items", s.serveReorderPlaylistItems)
 	s.mux.HandleFunc("GET /desktop/spotify/context", s.serveContext)
@@ -1358,10 +1359,15 @@ func tooMany(w http.ResponseWriter, d time.Duration) {
 
 // decodeJSON decodes a JSON body into v, or answers the error and returns false.
 func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	return decodeJSONUpTo(w, r, v, maxBody)
+}
+
+// decodeJSONUpTo is decodeJSON for a body of at most limit bytes.
+func decodeJSONUpTo(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
 	if !requireJSON(w, r) {
 		return false
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(v); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return false
 	}

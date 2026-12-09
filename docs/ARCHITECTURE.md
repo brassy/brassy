@@ -289,7 +289,7 @@ type StreamItem struct {
   `playlist-read-private`, `playlist-read-collaborative`, `user-library-read`,
   `user-read-recently-played` and `user-top-read`, and the ones that change the library:
   `user-library-modify`, `user-follow-read`, `user-follow-modify`, `playlist-modify-public` and
-  `playlist-modify-private`. A saved token
+  `playlist-modify-private`, and `ugc-image-upload` for a playlist's cover. A saved token
   loses its `scope`, so the grant is saved beside it in `spotify.json` (`account.scopes`, no
   secret), and the state's `account.reconnect` is true when a connected sign-in lacks one. `DELETE /desktop/spotify/account`
   forgets the token, and a new client ID drops it too. All Web API calls share one token source,
@@ -300,7 +300,7 @@ type StreamItem struct {
   /desktop/spotify/player/{action}` (play, which with `contextUri` and `offsetUri` starts that track inside the album, playlist or Liked Songs (the last to verify), with `contextUri` alone plays the album or artist from its start (to verify), with `trackUri` alone plays that one track (to verify), and with `deviceId` on that Spotify Connect device even when no session exists, pause, next, previous, seek, volume, shuffle, repeat)
   and `POST /desktop/spotify/transfer` (one device id; Spotify takes exactly one), and `GET
   /desktop/spotify/queue` answers what is queued after the playing track, fetched from Spotify on
-  each request and never by the poller. Nine routes change the library, add to the queue, edit a playlist or check
+  each request and never by the poller. Ten routes change the library, add to the queue, edit a playlist or check
   the library, each needing a connected account (else 409) and, but for the check, a JSON body,
   with the errors above: `POST
   /desktop/spotify/queue` (`{uri, deviceId?}`, a track or episode; 204), `PUT` and `DELETE
@@ -309,23 +309,26 @@ type StreamItem struct {
   /desktop/spotify/library/contains?uris=` (a comma list of the same, 1 to 40; `{saved: [bool]}`
   in the order asked), `POST /desktop/spotify/playlists` (`{name, public?}`, a name of 1 to 100
   characters; a private playlist unless `public` is true; 201 `{uri, name}`) and `POST
-  /desktop/spotify/playlists/{id}/items` (`{uris}`, 1 to 100 track or episode URIs; 204). Three
+  /desktop/spotify/playlists/{id}/items` (`{uris}`, 1 to 100 track or episode URIs; 204). Four
   more edit a playlist the account owns: `PUT /desktop/spotify/playlists/{id}` (`{name?,
   description?, public?}`, at least one, a name of 1 to 100 characters, `""` clears the
-  description; 204), `DELETE /desktop/spotify/playlists/{id}/items` (`{uris, snapshotId?}`, 1 to
+  description; 204), `PUT /desktop/spotify/playlists/{id}/image` (`{jpegBase64}`, a JPEG of at
+  most 262,144 characters of base64, Spotify's limit, in a body of at most 300 KB; the app checks
+  the length, the base64 and the JPEG's `FF D8` start before it sends the base64 to Spotify as
+  `image/jpeg`, which Spotify answers 202 (to verify with a real account); 204), `DELETE /desktop/spotify/playlists/{id}/items` (`{uris, snapshotId?}`, 1 to
   100 track or episode URIs, removed by URI, and whether a URI held twice goes once or both times
   is to verify; 200 `{snapshotId}`) and `PUT
   /desktop/spotify/playlists/{id}/items` (`{rangeStart, insertBefore, rangeLength?,
   snapshotId?}`, positions of 0 or more, which moves `rangeLength` items, 1 by default, from
   `rangeStart` to before `insertBefore`; 200 `{snapshotId}`). A `snapshotId` makes Spotify edit
   that version of the playlist; Spotify's answer for a stale one is to verify, and the app takes a
-  400 or 409 to an edit that sent one as such and answers 409 "The playlist changed, reload". A bad URI, list,
+  400 or 409 to an edit that sent one as such and answers 409 "The playlist changed, reload". A bad URI, list, cover,
   name or position answers 400. These need scopes the older sign-ins lack: while the sign-in
   lacks one the route needs (`user-library-modify`, or `user-library-read` for a check, for
   tracks, albums and shows (a show is saved this way since February 2026, to verify with a real
   account); `user-follow-modify` or `user-follow-read` for artists;
   `playlist-modify-public` or `playlist-read-private` for playlists; both `playlist-modify-*`
-  to create, add, edit, remove or reorder), it answers 409 "Reconnect Spotify to allow this" without calling Spotify.
+  to create, add, edit, remove or reorder, and `ugc-image-upload` with them for a cover), it answers 409 "Reconnect Spotify to allow this" without calling Spotify.
   Spotify has no call to remove from or reorder the queue. `GET /desktop/spotify/search?q=&type=&offset=` answers a
   page of up to 10 tracks, albums and artists matching `q` (`type` is a comma list of `track`,
   `album` and `artist`, all three by default; `offset` 0 to 1000), fetched on each request with no

@@ -1,6 +1,7 @@
 package spotify
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -244,6 +245,12 @@ func TestWritesRefuseBadRequests(t *testing.T) {
 		{"reorder: a negative length", http.MethodPut, wPlaylistRoute + "/items", `{"rangeStart":0,"insertBefore":2,"rangeLength":-1}`},
 		{"reorder: a bad id", http.MethodPut, "/desktop/spotify/playlists/a%20b/items", `{"rangeStart":0,"insertBefore":2}`},
 		{"items: a bad playlist id", http.MethodPost, "/desktop/spotify/playlists/a%20b/items", `{"uris":["` + wTrack + `"]}`},
+		{"cover: a bad id", http.MethodPut, "/desktop/spotify/playlists/a%20b/image", coverBody(testJPEG)},
+		{"cover: none", http.MethodPut, wPlaylistRoute + "/image", `{}`},
+		{"cover: not base64", http.MethodPut, wPlaylistRoute + "/image", `{"jpegBase64":"not base64!"}`},
+		{"cover: a PNG", http.MethodPut, wPlaylistRoute + "/image", coverBody("\x89PNG\r\n\x1a\n")},
+		{"cover: over 262,144 characters", http.MethodPut, wPlaylistRoute + "/image", `{"jpegBase64":"` + base64.StdEncoding.EncodeToString([]byte(testJPEG+strings.Repeat("x", maxCoverBase64*3/4))) + `"}`},
+		{"cover: a body over the route's cap", http.MethodPut, wPlaylistRoute + "/image", strings.TrimSuffix(coverBody(testJPEG), "}") + strings.Repeat(" ", 300<<10) + "}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			api := newFakeSpotify(t, answer(http.StatusNoContent, ""))
@@ -306,6 +313,8 @@ func TestWritesAskToReconnectWithoutTheirScope(t *testing.T) {
 		{"rename", http.MethodPut, wPlaylistRoute, `{"name":"x"}`, without("playlist-modify-private"), false},
 		{"remove items", http.MethodDelete, wPlaylistRoute + "/items", `{"uris":["` + wTrack + `"]}`, without("playlist-modify-public"), false},
 		{"reorder", http.MethodPut, wPlaylistRoute + "/items", `{"rangeStart":0,"insertBefore":2}`, without("playlist-modify-private"), false},
+		{"cover", http.MethodPut, wPlaylistRoute + "/image", coverBody(testJPEG), without("ugc-image-upload"), false},
+		{"cover needs the playlist scopes too", http.MethodPut, wPlaylistRoute + "/image", coverBody(testJPEG), without("playlist-modify-public"), false},
 		{"a sign-in that kept no scopes", http.MethodPut, "/desktop/spotify/library", `{"uris":["` + wTrack + `"]}`, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -325,6 +334,63 @@ func TestWritesAskToReconnectWithoutTheirScope(t *testing.T) {
 				t.Errorf("Web API calls %+v, want none", got)
 			}
 		})
+	}
+}
+
+// testJPEG is the start of a JPEG: the magic a cover is checked for, and a little more.
+const testJPEG = "\xFF\xD8\xFF\xE0 not a whole picture"
+
+// coverBody is the body of a cover upload of img.
+func coverBody(img string) string {
+	return `{"jpegBase64":"` + base64.StdEncoding.EncodeToString([]byte(img)) + `"}`
+}
+
+func TestPlaylistCoverUpload(t *testing.T) {
+	types := make(chan string, 1)
+	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
+		types <- r.Header.Get("Content-Type")
+		w.WriteHeader(http.StatusAccepted)
+	})
+	s := newWriterService(t, api, allScopes())
+	// A cover with a line break, as some encoders wrap base64, goes out without it.
+	enc := base64.StdEncoding.EncodeToString([]byte(testJPEG))
+	r := call(t, s, http.MethodPut, wPlaylistRoute+"/image", `{"jpegBase64":"`+enc[:8]+`\r\n`+enc[8:]+`"}`)
+	if r.status != http.StatusNoContent {
+		t.Fatalf("status %d (%s), want 204", r.status, r.body)
+	}
+	got := writeCalls(api)
+	if len(got) != 1 {
+		t.Fatalf("Web API calls %+v, want one", got)
+	}
+	want := fakeRequest{method: http.MethodPut, path: "/v1/playlists/0000000000000000000004/images", body: enc}
+	if g := got[0]; g.method != want.method || g.path != want.path || g.body != want.body {
+		t.Errorf("Web API call %+v, want %+v", g, want)
+	}
+	if ct := <-types; ct != "image/jpeg" {
+		t.Errorf("Content-Type %q, want image/jpeg", ct)
+	}
+
+	// The limit itself is accepted.
+	api.setHandle(answer(http.StatusAccepted, ""))
+	limit := base64.StdEncoding.EncodeToString([]byte(testJPEG + strings.Repeat("x", maxCoverBase64*3/4-len(testJPEG))))
+	if len(limit) != maxCoverBase64 {
+		t.Fatalf("the test cover is %d characters, want %d", len(limit), maxCoverBase64)
+	}
+	if r := call(t, s, http.MethodPut, wPlaylistRoute+"/image", `{"jpegBase64":"`+limit+`"}`); r.status != http.StatusNoContent {
+		t.Errorf("a cover of %d characters: status %d (%s), want 204", maxCoverBase64, r.status, r.body)
+	}
+
+	// Spotify's refusals answer as other writes do.
+	for _, tc := range []struct{ spotify, want int }{
+		{http.StatusForbidden, http.StatusForbidden},
+		{http.StatusBadRequest, http.StatusBadGateway},
+		{http.StatusNotFound, http.StatusBadGateway},
+		{http.StatusRequestEntityTooLarge, http.StatusBadGateway},
+	} {
+		api.setHandle(answer(tc.spotify, ""))
+		if r := call(t, s, http.MethodPut, wPlaylistRoute+"/image", coverBody(testJPEG)); r.status != tc.want {
+			t.Errorf("Spotify's %d: status %d, want %d", tc.spotify, r.status, tc.want)
+		}
 	}
 }
 

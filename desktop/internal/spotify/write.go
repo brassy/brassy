@@ -1,7 +1,9 @@
 package spotify
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"slices"
@@ -18,6 +20,10 @@ const (
 	maxPlaylistURIs = 100
 	// maxPlaylistName is the longest name a playlist may have, in characters.
 	maxPlaylistName = 100
+	// maxCoverBase64 is the longest playlist cover Spotify takes, in characters of base64 (256 KB).
+	maxCoverBase64 = 256 << 10
+	// maxCoverBody caps the body of a cover upload: the base64 and its JSON, with room to spare.
+	maxCoverBody = 300 << 10
 )
 
 // reconnectMessage is what a write answers, as 409, while the sign-in lacks a scope it needs.
@@ -300,6 +306,48 @@ func (s *Service) serveUpdatePlaylist(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.runWrite(w, r, playlistWriteScopes, "Spotify didn't update the playlist", func(ctx context.Context, a *webAPI) error {
 		return a.UpdatePlaylist(ctx, id, req)
+	}) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// coverScopes are what uploading a playlist's cover needs.
+var coverScopes = append(slices.Clone(playlistWriteScopes), "ugc-image-upload")
+
+// coverRequest is the body of PUT /desktop/spotify/playlists/{id}/image.
+type coverRequest struct {
+	JPEGBase64 string `json:"jpegBase64"`
+}
+
+// serveUploadPlaylistCover replaces the cover of a playlist the account owns with a JPEG and
+// answers 204, with runWrite's errors and 400 for a bad id, or for a cover that is over Spotify's
+// limit, not base64 or not a JPEG, which it checks before any Web API call.
+func (s *Service) serveUploadPlaylistCover(w http.ResponseWriter, r *http.Request) {
+	id, ok := playlistID(w, r)
+	if !ok {
+		return
+	}
+	var req coverRequest
+	if !decodeJSONUpTo(w, r, &req, maxCoverBody) {
+		return
+	}
+	if len(req.JPEGBase64) > maxCoverBase64 {
+		http.Error(w, "the cover is over "+strconv.Itoa(maxCoverBase64)+" characters of base64", http.StatusBadRequest)
+		return
+	}
+	img, err := base64.StdEncoding.DecodeString(req.JPEGBase64)
+	if err != nil {
+		http.Error(w, "jpegBase64 is not base64", http.StatusBadRequest)
+		return
+	}
+	if !bytes.HasPrefix(img, []byte{0xFF, 0xD8}) {
+		http.Error(w, "the cover is not a JPEG", http.StatusBadRequest)
+		return
+	}
+	// Sent re-encoded, so the line breaks base64 decoding skips don't reach Spotify.
+	cover := base64.StdEncoding.EncodeToString(img)
+	if s.runWrite(w, r, coverScopes, "Spotify didn't change the cover", func(ctx context.Context, a *webAPI) error {
+		return a.UploadPlaylistCover(ctx, id, cover)
 	}) {
 		w.WriteHeader(http.StatusNoContent)
 	}
