@@ -66,9 +66,9 @@ func parseItemURIs(w http.ResponseWriter, uris []string, limit int, kinds ...str
 	return canonical, refs, true
 }
 
-// libraryKinds are the types /me/library takes: tracks and albums are saved, artists and
+// libraryKinds are the types /me/library takes: tracks, albums and shows are saved, artists and
 // playlists are followed.
-var libraryKinds = []string{"track", "album", "artist", "playlist"}
+var libraryKinds = []string{"track", "album", "show", "artist", "playlist"}
 
 // libraryScopes are the scopes a change (or, with read, a check) of the items refs needs.
 func libraryScopes(refs []itemRef, read bool) []string {
@@ -162,7 +162,7 @@ type urisRequest struct {
 	URIs []string `json:"uris"`
 }
 
-// serveLibrary saves tracks and albums and follows artists and playlists, or with save false
+// serveLibrary saves tracks, albums and shows and follows artists and playlists, or with save false
 // removes them, and answers 204, with runWrite's errors and 400 for a bad list.
 func (s *Service) serveLibrary(save bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

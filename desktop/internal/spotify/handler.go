@@ -134,6 +134,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("GET /desktop/spotify/recent", s.serveRecent)
 	s.mux.HandleFunc("GET /desktop/spotify/playlists", s.servePlaylists)
 	s.mux.HandleFunc("GET /desktop/spotify/saved-albums", s.serveSavedAlbums)
+	s.mux.HandleFunc("GET /desktop/spotify/saved-shows", s.serveSavedShows)
 	s.mux.HandleFunc("GET /desktop/spotify/top-artists", s.serveTopArtists)
 	s.mux.HandleFunc("GET /desktop/spotify/followed-artists", s.serveFollowedArtists)
 	s.mu.Lock()
@@ -541,7 +542,7 @@ func (c contextRef) scopes() []string {
 	return nil
 }
 
-// parseContextURI reads spotify:album:<id>, spotify:playlist:<id>, spotify:artist:<id>, the legacy
+// parseContextURI reads spotify:album:<id>, spotify:playlist:<id>, spotify:artist:<id>, spotify:show:<id>, the legacy
 // spotify:user:<id>:playlist:<id> and Liked Songs as spotify:user:<id>:collection; ids are base62.
 func parseContextURI(uri string) (contextRef, bool) {
 	parts := strings.Split(uri, ":")
@@ -549,7 +550,7 @@ func parseContextURI(uri string) (contextRef, bool) {
 		return contextRef{}, false
 	}
 	switch {
-	case len(parts) == 3 && (parts[1] == "album" || parts[1] == "playlist" || parts[1] == "artist") && base62(parts[2]):
+	case len(parts) == 3 && (parts[1] == "album" || parts[1] == "playlist" || parts[1] == "artist" || parts[1] == "show") && base62(parts[2]):
 		return contextRef{parts[1], parts[2]}, true
 	case len(parts) == 5 && parts[1] == "user" && parts[2] != "" && parts[3] == "playlist" && base62(parts[4]):
 		return contextRef{"playlist", parts[4]}, true
@@ -565,7 +566,7 @@ func base62(id string) bool {
 	})
 }
 
-// serveContext answers the album, playlist, artist or Liked Songs ?uri= names, with up to
+// serveContext answers the album, playlist, artist, show or Liked Songs ?uri= names, with up to
 // maxContextTracks of its tracks, fetched from the Web API on each request and never by the
 // poller, with runWebAPI's errors and 400 for a URI it can't list. Tracks Spotify refuses are
 // unavailable as "reconnect" while the sign-in lacks a scope, else as "restricted".
@@ -573,7 +574,7 @@ func (s *Service) serveContext(w http.ResponseWriter, r *http.Request) {
 	uri := r.URL.Query().Get("uri")
 	ref, ok := parseContextURI(uri)
 	if !ok {
-		http.Error(w, "uri must name an album, a playlist, an artist or Liked Songs", http.StatusBadRequest)
+		http.Error(w, "uri must name an album, a playlist, an artist, a show or Liked Songs", http.StatusBadRequest)
 		return
 	}
 	if d := s.poll.heldFor(); d > 0 {
@@ -595,6 +596,8 @@ func (s *Service) serveContext(w http.ResponseWriter, r *http.Request) {
 			pc, err = api.Playlist(ctx, ref.id)
 		case "artist":
 			pc, err = api.Artist(ctx, ref.id)
+		case "show":
+			pc, err = api.Show(ctx, ref.id)
 		case "collection":
 			pc, err = api.SavedTracks(ctx)
 		}
@@ -817,6 +820,19 @@ func (s *Service) serveSavedAlbums(w http.ResponseWriter, r *http.Request) {
 		plainPage)
 }
 
+// serveSavedShows answers the page of the shows the account saved, as servePlaylists does.
+func (s *Service) serveSavedShows(w http.ResponseWriter, r *http.Request) {
+	offset, ok := homeOffset(w, r)
+	if !ok {
+		return
+	}
+	serveHomePage(s, w, r, "Spotify didn't send your saved shows", offset,
+		func(ctx context.Context, api *webAPI, _ uint64) (*Page[ShowSummary], error) {
+			return api.SavedShows(ctx, offset)
+		},
+		plainPage)
+}
+
 // topArtistsView is GET /desktop/spotify/top-artists. Unavailable is "reconnect", with an empty
 // page, while the sign-in lacks a scope.
 type topArtistsView struct {
@@ -964,6 +980,8 @@ func recentEntries(played []Played) []recentEntry {
 		ok := false
 		if p.Context != nil {
 			ref, ok = parseContextURI(p.Context.URI)
+			// The page lists no show among what played last, as before shows had a context.
+			ok = ok && ref.kind != "show"
 		}
 		switch {
 		case !ok && i == 0:

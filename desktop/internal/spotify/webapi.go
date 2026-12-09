@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -126,6 +127,15 @@ type AlbumSummary struct {
 	// Type is album, single or compilation.
 	Type string `json:"type"`
 	// URL opens the album on open.spotify.com.
+	URL string `json:"url"`
+}
+
+// ShowSummary is a show (a podcast) the account saved. Spotify no longer sends a show's publisher.
+type ShowSummary struct {
+	URI      string `json:"uri"`
+	Name     string `json:"name"`
+	CoverURL string `json:"coverUrl"`
+	// URL opens the show on open.spotify.com.
 	URL string `json:"url"`
 }
 
@@ -249,6 +259,8 @@ type apiItem struct {
 		Name string `json:"name"`
 	} `json:"show"`
 	Images []apiImage `json:"images"`
+	// ReleaseDate is an episode's: YYYY, YYYY-MM or YYYY-MM-DD.
+	ReleaseDate string `json:"release_date"`
 	// LinkedFrom is set on a track relinked for the market the request names.
 	LinkedFrom *struct {
 		URI string `json:"uri"`
@@ -413,6 +425,53 @@ func (a *webAPI) Album(ctx context.Context, id string) (*PlayingContext, error) 
 		}
 	}
 	return out, nil
+}
+
+// Show returns the show id with its episodes as tracks, the newest first: Spotify documents no
+// order, so they are sorted by release date, ties kept as Spotify sent them. An episode of this
+// list carries no show, so each gets the show's name as its album, and as its artist when it has
+// none. Owner is empty, since Spotify no longer sends a publisher.
+func (a *webAPI) Show(ctx context.Context, id string) (*PlayingContext, error) {
+	var sh struct {
+		Name         string            `json:"name"`
+		ExternalURLs map[string]string `json:"external_urls"`
+		Images       []apiImage        `json:"images"`
+	}
+	path := "/shows/" + url.PathEscape(id)
+	if _, err := a.do(ctx, http.MethodGet, path, nil, nil, &sh); err != nil {
+		return nil, err
+	}
+	out := &PlayingContext{
+		URI: "spotify:show:" + id, Type: "show", Name: sh.Name, CoverURL: widest(sh.Images),
+		URL: openURL(sh.ExternalURLs["spotify"]),
+	}
+	var dates []string
+	tracks, err := pageTracks(ctx, a, path+"/episodes", marketQuery(), 0, []Track{}, &out.Total, func(it *apiItem) *Track {
+		if it == nil {
+			return nil
+		}
+		t := it.track()
+		t.Album = sh.Name
+		if len(t.Artists) == 0 {
+			t.Artists = []string{sh.Name}
+		}
+		dates = append(dates, it.ReleaseDate)
+		return t
+	})
+	if err == nil {
+		// dates is parallel to tracks: pageTracks adds a track for each call that returned one.
+		order := make([]int, len(tracks))
+		for i := range order {
+			order[i] = i
+		}
+		slices.SortStableFunc(order, func(x, y int) int { return strings.Compare(dates[y], dates[x]) })
+		sorted := make([]Track, len(tracks))
+		for i, j := range order {
+			sorted[i] = tracks[j]
+		}
+		tracks = sorted
+	}
+	return out, out.setTracks(tracks, err)
 }
 
 // Playlist returns the playlist id with its tracks and episodes. Spotify lists the items only for
@@ -827,6 +886,16 @@ func (a *webAPI) SavedAlbums(ctx context.Context, offset int) (*Page[AlbumSummar
 	return searchPage(&body, offset, (*apiSavedAlbum).summary), nil
 }
 
+// SavedShows lists the shows the account saved, homeLimit of them from offset, the newest first.
+// Items Spotify sends as null are skipped.
+func (a *webAPI) SavedShows(ctx context.Context, offset int) (*Page[ShowSummary], error) {
+	var body apiPage[*apiSavedShow]
+	if _, err := a.do(ctx, http.MethodGet, "/me/shows", homeQuery(offset), nil, &body); err != nil {
+		return nil, err
+	}
+	return searchPage(&body, offset, (*apiSavedShow).summary), nil
+}
+
 // TopArtists lists the account's most played artists of the last six months, homeLimit of them.
 // Items Spotify sends as null are skipped.
 func (a *webAPI) TopArtists(ctx context.Context) (*Page[ArtistSummary], error) {
@@ -921,6 +990,25 @@ func (s *apiSavedAlbum) summary() *AlbumSummary {
 	return s.Album.summary()
 }
 
+// apiSavedShow is an item of the account's saved shows: the show and when it was saved.
+type apiSavedShow struct {
+	Show *struct {
+		URI          string            `json:"uri"`
+		Name         string            `json:"name"`
+		ExternalURLs map[string]string `json:"external_urls"`
+		Images       []apiImage        `json:"images"`
+	} `json:"show"`
+}
+
+func (s *apiSavedShow) summary() *ShowSummary {
+	if s.Show == nil {
+		return nil
+	}
+	return &ShowSummary{
+		URI: s.Show.URI, Name: s.Show.Name, CoverURL: widest(s.Show.Images), URL: openURL(s.Show.ExternalURLs["spotify"]),
+	}
+}
+
 type apiArtist struct {
 	URI          string            `json:"uri"`
 	Name         string            `json:"name"`
@@ -992,7 +1080,7 @@ func (a *webAPI) AddToQueue(ctx context.Context, uri, deviceID string) error {
 	return err
 }
 
-// Library saves the tracks and albums, and follows the artists and playlists, in uris.
+// Library saves the tracks, albums and shows, and follows the artists and playlists, in uris.
 func (a *webAPI) Library(ctx context.Context, uris []string) error {
 	_, err := a.do(ctx, http.MethodPut, "/me/library", urisQuery(uris), nil, nil)
 	return err

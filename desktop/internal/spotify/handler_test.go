@@ -125,6 +125,7 @@ func TestRoutesAndMethods(t *testing.T) {
 		{http.MethodPost, "/desktop/spotify/playlists/0000000000000000000001", http.StatusMethodNotAllowed},
 		{http.MethodDelete, "/desktop/spotify/playlists/0000000000000000000001", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/desktop/spotify/saved-albums", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/desktop/spotify/saved-shows", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/desktop/spotify/top-artists", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/desktop/spotify/nothing", http.StatusNotFound},
 	} {
@@ -371,7 +372,7 @@ func TestContextRefusesBadURI(t *testing.T) {
 	s, _, _ := newConnectedService(t, validToken(), api)
 	for _, uri := range []string{
 		"", "spotify:track:0000000000000000000001", "spotify:album:", "spotify:album:../me",
-		"spotify:album:0000000000000000000001:x", "spotify:show:0000000000000000000001",
+		"spotify:album:0000000000000000000001:x", "spotify:show:", "spotify:show:../me", "spotify:show:0000000000000000000001:x",
 		"spotify:user::collection", "spotify:collection", "album:0000000000000000000001",
 	} {
 		if r := call(t, s, http.MethodGet, "/desktop/spotify/context?uri="+url.QueryEscape(uri), ""); r.status != http.StatusBadRequest {
@@ -506,6 +507,7 @@ func TestContextFailureNamesTheList(t *testing.T) {
 		{"spotify:album:0000000000000000000001", "Spotify didn't send the album"},
 		{"spotify:playlist:0000000000000000000002", "Spotify didn't send the playlist"},
 		{"spotify:artist:0000000000000000000005", "Spotify didn't send the artist"},
+		{"spotify:show:0000000000000000000006", "Spotify didn't send the show"},
 		{"spotify:user:user-1:collection", "Spotify didn't send Liked Songs"},
 	} {
 		r := call(t, s, http.MethodGet, "/desktop/spotify/context?uri="+url.QueryEscape(tc.uri), "")
@@ -959,6 +961,7 @@ func TestRecentFailures(t *testing.T) {
 var homeRoutes = []struct{ route, api string }{
 	{"/desktop/spotify/playlists", "/v1/me/playlists"},
 	{"/desktop/spotify/saved-albums", "/v1/me/albums"},
+	{"/desktop/spotify/saved-shows", "/v1/me/shows"},
 	{"/desktop/spotify/top-artists", "/v1/me/top/artists"},
 }
 
@@ -974,7 +977,7 @@ func TestHomeRoutesNeedAnAccount(t *testing.T) {
 func TestHomeRoutesRejectABadOffset(t *testing.T) {
 	api := newFakeSpotify(t, answer(http.StatusOK, `{"items": []}`))
 	s := newRecentService(t, api)
-	for _, hr := range homeRoutes[:2] {
+	for _, hr := range homeRoutes[:3] {
 		for _, offset := range []string{"x", "-1", "1001", "1.5"} {
 			if r := call(t, s, http.MethodGet, hr.route+"?offset="+offset, ""); r.status != http.StatusBadRequest {
 				t.Errorf("%s offset %q: status %d, want 400", hr.route, offset, r.status)
@@ -995,6 +998,10 @@ func TestHomeRoutesAnswerAPage(t *testing.T) {
 		case "/v1/me/albums":
 			answer(http.StatusOK, `{"total": 1, "items": [null, {"added_at": "2026-01-01T00:00:00Z",
 				"album": {"uri": "spotify:album:0000000000000000000001", "name": "Saved"}}, {"album": null}]}`)(w, r)
+		case "/v1/me/shows":
+			answer(http.StatusOK, `{"total": 1, "items": [null, {"added_at": "2026-01-01T00:00:00Z",
+				"show": {"uri": "spotify:show:0000000000000000000006", "name": "Cast", "images": [{"url": "https://i.scdn.co/image/big"}],
+				"external_urls": {"spotify": "https://open.spotify.com/show/0000000000000000000006"}}}, {"show": null}]}`)(w, r)
 		default:
 			answer(http.StatusOK, `{"total": 1, "items": [{"uri": "spotify:artist:0000000000000000000001", "name": "Artist"}]}`)(w, r)
 		}
@@ -1017,6 +1024,14 @@ func TestHomeRoutesAnswerAPage(t *testing.T) {
 		t.Errorf("saved albums %+v, want the one album and next 3", al)
 	}
 
+	var sh Page[ShowSummary]
+	decode(t, call(t, s, http.MethodGet, "/desktop/spotify/saved-shows?offset=20", ""), &sh)
+	wantShow := ShowSummary{URI: "spotify:show:0000000000000000000006", Name: "Cast", CoverURL: "https://i.scdn.co/image/big",
+		URL: "https://open.spotify.com/show/0000000000000000000006"}
+	if !reflect.DeepEqual(sh.Items, []ShowSummary{wantShow}) || sh.Total != 1 || sh.HasMore || sh.Next != 23 {
+		t.Errorf("saved shows %+v, want the one show and next 23", sh)
+	}
+
 	var top topArtistsView
 	decode(t, call(t, s, http.MethodGet, "/desktop/spotify/top-artists", ""), &top)
 	if top.Unavailable != "" || top.Page == nil || len(top.Page.Items) != 1 || top.Page.Items[0].Name != "Artist" {
@@ -1030,6 +1045,7 @@ func TestHomeRoutesAnswerAPage(t *testing.T) {
 	for path, want := range map[string]string{
 		"/v1/me/playlists":   "limit=20&offset=20",
 		"/v1/me/albums":      "limit=20&offset=0",
+		"/v1/me/shows":       "limit=20&offset=20",
 		"/v1/me/top/artists": "limit=20&offset=0&time_range=medium_term",
 	} {
 		if paths[path] != want {

@@ -17,6 +17,7 @@ const (
 	wArtist        = "spotify:artist:0000000000000000000003"
 	wPlaylist      = "spotify:playlist:0000000000000000000004"
 	wEpisode       = "spotify:episode:0000000000000000000005"
+	wShow          = "spotify:show:0000000000000000000006"
 )
 
 // newWriterService is a service signed in with the scopes granted, whose Web API is api.
@@ -61,6 +62,15 @@ func TestWritesReachSpotify(t *testing.T) {
 		{"save", http.MethodPut, "/desktop/spotify/library", `{"uris":["` + wTrack + `","` + wAlbum + `"]}`,
 			answer(http.StatusOK, ""), http.StatusNoContent,
 			fakeRequest{method: http.MethodPut, path: "/v1/me/library", query: "uris=" + url.QueryEscape(wTrack+","+wAlbum)}},
+		{"save a show", http.MethodPut, "/desktop/spotify/library", `{"uris":["` + wShow + `"]}`,
+			answer(http.StatusOK, ""), http.StatusNoContent,
+			fakeRequest{method: http.MethodPut, path: "/v1/me/library", query: "uris=" + url.QueryEscape(wShow)}},
+		{"remove a show", http.MethodDelete, "/desktop/spotify/library", `{"uris":["` + wShow + `"]}`,
+			answer(http.StatusOK, ""), http.StatusNoContent,
+			fakeRequest{method: http.MethodDelete, path: "/v1/me/library", query: "uris=" + url.QueryEscape(wShow)}},
+		{"check a show", http.MethodGet, "/desktop/spotify/library/contains?uris=" + wShow, "",
+			answer(http.StatusOK, `[true]`), http.StatusOK,
+			fakeRequest{method: http.MethodGet, path: "/v1/me/library/contains", query: "uris=" + url.QueryEscape(wShow)}},
 		{"unsave a legacy playlist URI", http.MethodDelete, "/desktop/spotify/library", `{"uris":["spotify:user:someone:playlist:0000000000000000000004"]}`,
 			answer(http.StatusOK, ""), http.StatusNoContent,
 			fakeRequest{method: http.MethodDelete, path: "/v1/me/library", query: "uris=" + url.QueryEscape(wPlaylist)}},
@@ -388,6 +398,9 @@ func TestParseItemURI(t *testing.T) {
 		{wTrack, []string{"track"}, wTrack},
 		{wTrack, []string{"album"}, ""},
 		{wEpisode, []string{"track", "episode"}, wEpisode},
+		{wShow, libraryKinds, wShow},
+		{wShow, []string{"track", "episode"}, ""},
+		{"spotify:show:../me", libraryKinds, ""},
 		{wPlaylist, libraryKinds, wPlaylist},
 		{"spotify:user:someone:playlist:0000000000000000000004", []string{"playlist"}, wPlaylist},
 		{"spotify:user:someone:playlist:0000000000000000000004", []string{"track"}, ""},
