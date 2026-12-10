@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1291,5 +1292,118 @@ func TestHomeRoutesRateLimitHoldsOff(t *testing.T) {
 		if n := len(api.seen()) - before; n != 0 {
 			t.Errorf("%s: %d requests while waiting, want none", hr.route, n)
 		}
+	}
+}
+
+// fakeNames is a name resolver with fixed names, which records the names it is asked for.
+type fakeNames struct {
+	mu    sync.Mutex
+	names map[string]string
+	asked map[string]bool
+}
+
+func (f *fakeNames) Name(name string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked[name] = true
+	if n, ok := f.names[name]; ok {
+		return n
+	}
+	return name
+}
+
+func TestStateNamesDevicesFromTheLAN(t *testing.T) {
+	const (
+		known   = "0123456789abcdef0123456789abcdef01234567"
+		unknown = "fedcba9876543210fedcba9876543210fedcba98"
+	)
+	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/me/player":
+			answer(http.StatusOK, `{"is_playing":true,"device":{"id":"dev-1","name":"`+known+`"},"item":{"name":"Song"}}`)(w, r)
+		case "/v1/me/player/devices":
+			answer(http.StatusOK, `{"devices":[{"id":"dev-1","name":"`+known+`"},{"id":"dev-2","name":"Kitchen"},{"id":"dev-3","name":"`+unknown+`"}]}`)(w, r)
+		default:
+			answer(http.StatusOK, `{"id":"listener","display_name":null}`)(w, r)
+		}
+	})
+	s, _, _ := newConnectedService(t, validToken(), api)
+	names := &fakeNames{names: map[string]string{known: "Living Room"}, asked: map[string]bool{}}
+	s.names = names
+
+	// A Soloist reporting the id as its name: the Soloist check compares Spotify's own names.
+	ws := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		ctx := r.Context()
+		_ = conn.Write(ctx, websocket.MessageText, []byte(`{"type":"auth_state","logged_in":true,"device_name":"`+known+`"}`))
+		for {
+			if _, _, err := conn.Read(ctx); err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(ws.Close)
+	body := `{"soloist":{"mode":"connect","addr":"` + strings.TrimPrefix(ws.URL, "http://") + `"}}`
+	if r := call(t, s, http.MethodPut, "/desktop/spotify/settings", body); r.status != http.StatusOK {
+		t.Fatalf("save settings: status %d: %s", r.status, r.body)
+	}
+
+	// Two pages poll the state at once, while the poller stores what it fetches.
+	ready := func(st stateView) bool {
+		return st.Player != nil && len(st.Devices) == 3 && st.Soloist.Snapshot != nil && st.Soloist.Snapshot.DeviceName != ""
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	states := make([]stateView, 2)
+	var wg sync.WaitGroup
+	for i := range states {
+		wg.Go(func() {
+			for time.Now().Before(deadline) {
+				r := call(t, s, http.MethodGet, "/desktop/spotify/state", "")
+				var st stateView
+				if err := json.Unmarshal([]byte(r.body), &st); err != nil {
+					t.Errorf("decode %q: %v", r.body, err)
+					return
+				}
+				if ready(st) {
+					states[i] = st
+					return
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+		})
+	}
+	wg.Wait()
+	for i, st := range states {
+		if !ready(st) {
+			t.Fatalf("page %d: state never complete: %+v", i, st)
+		}
+		if st.Player.Device.Name != "Living Room" {
+			t.Errorf("page %d: player device %q, want Living Room", i, st.Player.Device.Name)
+		}
+		want := map[string]string{"dev-1": "Living Room", "dev-2": "Kitchen", "dev-3": unknown}
+		for _, d := range st.Devices {
+			if d.Name != want[d.ID] {
+				t.Errorf("page %d: device %s named %q, want %q", i, d.ID, d.Name, want[d.ID])
+			}
+			if d.Soloist != (d.ID == "dev-1") {
+				t.Errorf("page %d: device %s soloist %v, want only dev-1", i, d.ID, d.Soloist)
+			}
+		}
+	}
+
+	// The poller keeps Spotify's own names.
+	s.mu.Lock()
+	gen := s.accountGen
+	s.mu.Unlock()
+	if d := s.poll.snapshot(gen); d.player == nil || d.player.Device.Name != known {
+		t.Errorf("poller's player %+v, want the raw name", d.player)
+	}
+	names.mu.Lock()
+	defer names.mu.Unlock()
+	if names.asked["Kitchen"] || !names.asked[known] || !names.asked[unknown] {
+		t.Errorf("resolver asked for %v, want only the id-like names", names.asked)
 	}
 }

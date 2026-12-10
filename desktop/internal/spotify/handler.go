@@ -18,6 +18,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/oauth2"
 
+	"github.com/tallica/music-server/desktop/internal/connectname"
 	"github.com/tallica/music-server/desktop/internal/soloist"
 )
 
@@ -67,6 +68,8 @@ type Service struct {
 	poll       *poller
 	pollCancel context.CancelFunc
 	pollDone   chan struct{}
+	// names gives a device whose Web API name is its id the name its receiver goes by on the LAN.
+	names nameResolver
 
 	ctx      context.Context
 	mu       sync.Mutex
@@ -106,6 +109,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 		signIns:  signIns{now: time.Now, pending: map[string]signIn{}},
 		ctx:      ctx,
 		settings: settings,
+		names:    connectname.New(ctx),
 	}
 	s.mux = http.NewServeMux()
 	s.mux.HandleFunc("GET /desktop/spotify/state", s.serveState)
@@ -297,8 +301,36 @@ func (s *Service) serveState(w http.ResponseWriter, r *http.Request) {
 			dev.Soloist = name != "" && dev.Name == name
 			v.Devices = append(v.Devices, dev)
 		}
+		s.nameDevices(&v)
 	}
 	writeJSON(w, http.StatusOK, v)
+}
+
+// nameResolver gives an id-like device name the name its receiver goes by, once known
+// (connectname.Resolver).
+type nameResolver interface {
+	Name(name string) string
+}
+
+// nameDevices replaces the id-like names in v with the names the resolver found. It runs after
+// the Soloist check, which compares Spotify's own names. v.Player is the poller's, so a renamed
+// player is a copy.
+func (s *Service) nameDevices(v *stateView) {
+	for i := range v.Devices {
+		if connectname.IDLike(v.Devices[i].Name) {
+			v.Devices[i].Name = s.names.Name(v.Devices[i].Name)
+		}
+	}
+	if v.Player == nil || v.Player.Device == nil || !connectname.IDLike(v.Player.Device.Name) {
+		return
+	}
+	if n := s.names.Name(v.Player.Device.Name); n != v.Player.Device.Name {
+		p := *v.Player
+		dev := *p.Device
+		dev.Name = n
+		p.Device = &dev
+		v.Player = &p
+	}
 }
 
 // reportedName is the device name a connected Soloist reported, or "". The configured name

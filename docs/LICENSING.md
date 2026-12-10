@@ -79,6 +79,9 @@ dependencies:
 | `github.com/jfreymuth/oggvorbis` (through music-client) | Ogg Vorbis decoding | MIT |
 | `github.com/mewkiz/flac`, `github.com/mewkiz/pkg/errutil`, `github.com/mewpkg/term` (through music-client) | FLAC decoding | Unlicense |
 | `golang.org/x/oauth2` | Spotify sign-in (PKCE) and token refresh | BSD-3-Clause |
+| `github.com/hashicorp/mdns` | Finding Spotify Connect receivers on the LAN, for their names | MIT |
+| `github.com/miekg/dns` (through `hashicorp/mdns`) | DNS messages for mDNS | BSD-3-Clause |
+| `golang.org/x/net` (through `hashicorp/mdns`) | IPv4 and IPv6 multicast sockets for mDNS | BSD-3-Clause |
 
 Tags, UPnP (SOAP, SSDP, GENA) and the Slimproto codec are our own code, written from the
 specifications under the rules in section 1.
