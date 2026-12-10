@@ -37,6 +37,40 @@ export function spotifyDeviceIcon(type: string | undefined): LucideIcon {
   return icons[(type ?? '').toLowerCase()] ?? MonitorSpeaker;
 }
 
+// What a device with no usable name is called, by Spotify type (lowercased, as above).
+const typeLabels: Record<string, string> = {
+  computer: 'Computer',
+  smartphone: 'Phone',
+  tablet: 'Tablet',
+  speaker: 'Speaker',
+  avr: 'Receiver',
+  tv: 'TV',
+  stb: 'Set-top box',
+  castvideo: 'Cast device',
+  castaudio: 'Cast device',
+  audiodongle: 'Audio adapter',
+  gameconsole: 'Game console',
+  automobile: 'Car',
+};
+
+// Spotify's Web API sometimes sends a Connect device's id where its name should be: a long run of
+// hex digits, which no person picks as a name.
+const idName = /^[0-9a-f]{32,}$/i;
+
+/**
+ * The name to show for a Spotify device: its own, or, when that is still a bare id, a label from
+ * its type ("Receiver"), or "Spotify device" for an unknown one.
+ */
+export function spotifyDeviceName(name: string, type: string | undefined): string {
+  if (!idName.test(name)) return name;
+  return typeLabels[(type ?? '').toLowerCase()] ?? 'Spotify device';
+}
+
+/** The tooltip for a shown Spotify device name: the raw id when a label stands in for it. */
+export function spotifyDeviceTitle(name: string): string | undefined {
+  return idName.test(name) ? name : undefined;
+}
+
 // UPnP and Slimproto say no device kind, so it's guessed from the words in the player's name,
 // model and manufacturer; the first kind with a match wins.
 const kinds: [string, RegExp][] = [

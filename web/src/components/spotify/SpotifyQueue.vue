@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { api } from '@/api/client';
 import EmptyState from '@/components/common/EmptyState.vue';
+import { spotifyDeviceName, spotifyDeviceTitle } from '@/lib/deviceIcon';
 import { formatDuration } from '@/lib/format';
 import { spotifyUrl, useSpotifyStore } from '@/stores/spotify';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
@@ -40,7 +41,12 @@ const failure = computed(() => {
     <header class="mb-6">
       <h1 class="text-2xl font-semibold tracking-tight">Queue</h1>
       <p class="text-sm text-zinc-500">
-        Up next on Spotify{{ np.deviceName ? ` · ${np.deviceName}` : '' }}
+        Up next on Spotify<template v-if="np.deviceName">
+          ·
+          <span :title="spotifyDeviceTitle(np.deviceName)">{{
+            spotifyDeviceName(np.deviceName, np.deviceType)
+          }}</span></template
+        >
       </p>
       <p class="text-xs text-zinc-500">musicd's queue shows when the bar is on musicd.</p>
     </header>

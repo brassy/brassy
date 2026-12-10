@@ -24,7 +24,8 @@ const stop = watch(section, (el) => {
   el.scrollIntoView({ block: 'start' });
   stop();
 });
-const { show, rows, selected, offered, note, pick, pickable, label } = useSpotifyOutputs();
+const { show, rows, selected, offered, note, pick, pickable, label, shownName, nameTitle } =
+  useSpotifyOutputs();
 </script>
 
 <template>
@@ -62,7 +63,9 @@ const { show, rows, selected, offered, note, pick, pickable, label } = useSpotif
         >
           <component :is="spotifyDeviceIcon(d.type)" class="h-6 w-6 shrink-0" aria-hidden="true" />
           <div class="min-w-0 flex-1">
-            <p class="truncate font-medium">{{ d.name }}</p>
+            <p class="truncate font-medium">
+              <span :title="nameTitle(d)">{{ shownName(d) }}</span>
+            </p>
             <p class="truncate text-xs text-zinc-500">{{ note(d) }}</p>
           </div>
           <button

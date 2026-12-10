@@ -1,5 +1,6 @@
 import { computed } from 'vue';
 import type { SpotifyDevice } from '@/api/types';
+import { spotifyDeviceName, spotifyDeviceTitle } from '@/lib/deviceIcon';
 import { usePlayback } from '@/composables/usePlayback';
 import { useSourceStore } from '@/stores/nowPlayingSource';
 import { useSpotifyStore } from '@/stores/spotify';
@@ -33,7 +34,7 @@ export function useSpotifyOutputs() {
     const here: SpotifyDevice = {
       id: '',
       name: np.deviceName || 'Spotify',
-      type: '',
+      type: np.deviceType,
       active: true,
       volume: np.volume,
       restricted: np.restricted,
@@ -64,11 +65,16 @@ export function useSpotifyOutputs() {
   const selected = (d: SpotifyDevice) =>
     onSpotify.value && (d.active || holds(d) || (isStart(d) && !rows.value.some(holds)));
 
+  /** The row's name, or the label of its type while the name is still a bare id. */
+  const shownName = (d: SpotifyDevice) => spotifyDeviceName(d.name, d.type);
+  const labelled = (d: SpotifyDevice) => shownName(d) !== d.name;
+
   // The active device is the one Spotify plays on, or paused on: it stays active, and keeps a
   // WiiM on its Spotify input, until another device takes the playback. A Soloist that waits to
   // be picked says it's ready. With no playback, the start device says a play starts there.
   function note(d: SpotifyDevice) {
-    const kind = [d.type, d.soloist && 'Soloist'].filter(Boolean).join(' · ');
+    // A row shown as its type's label leaves the type out: the label already says it.
+    const kind = [labelled(d) ? '' : d.type, d.soloist && 'Soloist'].filter(Boolean).join(' · ');
     let state: string | false =
       ((!idle.value && d.active) || holds(d)) &&
       (spotify.nowPlaying?.playing ? 'Playing' : 'Paused');
@@ -120,10 +126,24 @@ export function useSpotifyOutputs() {
   const pickable = (d: SpotifyDevice) => !d.restricted || (!idle.value && d.active);
 
   function label(d: SpotifyDevice) {
-    if (holds(d) && !onSpotify.value) return `Show Spotify on ${d.name} in the player bar`;
-    if (idle.value) return `Start Spotify on ${d.name}`;
-    return d.active ? `Show Spotify on ${d.name} in the player bar` : `Move Spotify to ${d.name}`;
+    const name = shownName(d);
+    if (holds(d) && !onSpotify.value) return `Show Spotify on ${name} in the player bar`;
+    if (idle.value) return `Start Spotify on ${name}`;
+    return d.active ? `Show Spotify on ${name} in the player bar` : `Move Spotify to ${name}`;
   }
 
-  return { onSpotify, show, rows, chosen, selected, offered, note, pick, pickable, label };
+  return {
+    onSpotify,
+    show,
+    rows,
+    chosen,
+    selected,
+    offered,
+    note,
+    pick,
+    pickable,
+    label,
+    shownName,
+    nameTitle: (d: SpotifyDevice) => spotifyDeviceTitle(d.name),
+  };
 }

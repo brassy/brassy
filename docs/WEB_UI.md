@@ -69,6 +69,10 @@ hands the bar to Spotify. Starts and moves of musicd pause Spotify only once the
 failed move gives the bar back. The choice holds until the next start, which takes the bar as
 before. While the bar shows Spotify, musicd's selected player carries the note "musicd plays here"
 instead of a mark, since a musicd start plays there.
+A Spotify device whose name still comes through as a bare id (32 or more hex digits) shows as a
+label from its type, such as "Receiver", or "Spotify device" for an unknown type, wherever its name
+appears; the id stays in a tooltip (not in the bar's subtitle), and the row's note leaves out the
+type the label already says.
 
 On mobile (under 768 px), the sidebar becomes a bottom tab bar (Home, Albums, Artists, Search and
 More, which opens a panel with the other sections, Devices and Settings), and the now-playing bar

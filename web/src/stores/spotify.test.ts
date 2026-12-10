@@ -269,6 +269,18 @@ describe('spotify store commands', () => {
       ],
     });
 
+  it('takes the device type from a pending transfer, then from the playback', async () => {
+    inApp();
+    current = twoDevices();
+    current.devices![1]!.type = 'AVR';
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.nowPlaying).toMatchObject({ deviceName: 'Living room', deviceType: 'Speaker' });
+    await s.transfer('dev-2');
+    expect(s.nowPlaying).toMatchObject({ deviceName: 'Kitchen', deviceType: 'AVR' });
+  });
+
   it('shows a transfer at once, until the playback reports it', async () => {
     inApp();
     current = twoDevices();

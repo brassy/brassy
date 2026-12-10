@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Disc3, ExternalLink } from '@lucide/vue';
 import { computed } from 'vue';
+import { spotifyDeviceName, spotifyDeviceTitle } from '@/lib/deviceIcon';
 import { useSpotifyStore } from '@/stores/spotify';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
@@ -36,7 +37,12 @@ const t = computed(() => np.value?.track ?? null);
 
     <div class="min-w-0 flex-1 space-y-3">
       <p class="text-xs text-zinc-500">
-        Playing on Spotify<template v-if="np?.deviceName"> · {{ np.deviceName }}</template>
+        Playing on Spotify<template v-if="np?.deviceName">
+          ·
+          <span :title="spotifyDeviceTitle(np.deviceName)">{{
+            spotifyDeviceName(np.deviceName, np.deviceType)
+          }}</span></template
+        >
         <template v-if="np?.source === 'soloist'"> · Soloist</template
         ><template v-if="np && !np.playing"> · Paused</template>
       </p>

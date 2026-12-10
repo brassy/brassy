@@ -1,5 +1,6 @@
 import { computed } from 'vue';
 import type { SpotifyRepeat, SpotifyTrack } from '@/api/types';
+import { spotifyDeviceName } from '@/lib/deviceIcon';
 import { formatQuality, formatStream, isHiRes } from '@/lib/format';
 import { useSourceStore, type NowPlayingKind } from '@/stores/nowPlayingSource';
 import { usePlayerStore } from '@/stores/player';
@@ -100,7 +101,7 @@ export function useNowPlayingSource() {
     // A restricted device refuses every command: the controls wait as for an unreachable app.
     const disabled = !!spotify.error || np.restricted;
     const suffix =
-      (np.deviceName ? ` · on ${np.deviceName}` : '') +
+      (np.deviceName ? ` · on ${spotifyDeviceName(np.deviceName, np.deviceType)}` : '') +
       (np.restricted ? " · can't be controlled from here" : '');
     return {
       kind: 'spotify',
