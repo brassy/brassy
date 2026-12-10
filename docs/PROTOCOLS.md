@@ -666,6 +666,35 @@ read from its log stay **to verify** on later releases.
   quality (Spotify's docs as of 2026-12). Soloist follows the quality set for it in the Spotify app,
   as its log shows (seen in Soloist 2.0.0.1).
 
+### Device names from the LAN
+
+For some Spotify Connect receivers, the Web API's `/me/player/devices` and `/me/player` send the
+device's id, a hex string, as its `name`, while the Spotify app shows its real name. It is a known
+Web API bug (reported for Amazon Echo devices on Spotify's developer forum) and comes and goes: the
+real name can show after the Spotify app takes playback, and the id again later. The desktop app
+asks the receiver itself:
+
+- **When:** a name of at least 32 characters, all hex digits (either case), is taken as an id.
+  `GET /desktop/spotify/state` replaces such names, in `devices[].name` and
+  `player.device.name`, with the names found so far, after the Soloist check, which compares
+  Spotify's own names. An id not found yet starts a lookup in the background, unless one runs or
+  the last started within two minutes; the state never waits for it, and the name shows on a later
+  poll. Names found are kept while the app runs, and each lookup replaces the ones it finds again.
+- **Browse:** mDNS for `_spotify-connect._tcp.local`, over IPv4, asking for unicast answers, for
+  3 s. Each receiver with an IPv4 address and a port is kept, with its `CPath` TXT field (`/` when
+  missing).
+- **getInfo:** `GET http://<address>:<port><CPath>?action=getInfo`, only to the address the
+  browse returned, without following redirects, with a 2 s timeout and the answer capped at
+  64 KiB. A receiver that fails, or answers with an error or bad JSON, is skipped.
+- **Match and name:** the receiver's `deviceID`, lowercased, matches a Web API name, lowercased
+  (the Web API `id` isn't used). The name is `remoteName` when not empty, or else the first entry
+  of `aliases[]` whose `isGroup` isn't `"true"` and whose `name` isn't empty; a name that is itself
+  id-like is passed over. With neither, the receiver is skipped, and a later lookup tries again.
+
+Seen on a WiiM Pro Plus (December 2026): `CPath=/zc`, `deviceID` equal to the hex name the Web
+API sends, an empty `remoteName`, and `aliases` holding the name shown in the Spotify app with
+`isGroup` `"false"`. Other receivers are **to verify**.
+
 ---
 
 ## Transcoding and device profiles

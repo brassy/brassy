@@ -18,6 +18,7 @@ import type { SpotifyAlbumSummary, SpotifyBrowseTarget, SpotifyTrack } from '@/a
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import SpotifyAllowAccess from '@/components/spotify/SpotifyAllowAccess.vue';
+import { spotifyDeviceName, spotifyDeviceTitle } from '@/lib/deviceIcon';
 import { formatDuration, formatLongDuration, headingSize } from '@/lib/format';
 import { findPlaying } from '@/lib/spotifyTrack';
 import {
@@ -458,7 +459,12 @@ watch(
           <template v-if="runtime"> · {{ runtime }}</template>
         </p>
         <p v-if="isPlaying" class="mt-2 text-xs text-zinc-500">
-          Playing on Spotify<template v-if="np?.deviceName"> · {{ np.deviceName }}</template>
+          Playing on Spotify<template v-if="np?.deviceName">
+            ·
+            <span :title="spotifyDeviceTitle(np.deviceName)">{{
+              spotifyDeviceName(np.deviceName, np.deviceType)
+            }}</span></template
+          >
           <template v-if="np?.source === 'soloist'"> · Soloist</template
           ><template v-if="np && !np.playing"> · Paused</template>
         </p>

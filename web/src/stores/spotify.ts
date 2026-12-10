@@ -15,6 +15,8 @@ import { load, save } from '@/lib/storage';
 export type SpotifyNowPlaying = {
   source: 'account' | 'soloist';
   deviceName: string;
+  /** The Connect device's type ("AVR", …), or '' when unknown; the Soloist has none. */
+  deviceType: string;
   playing: boolean;
   track: {
     uri: string;
@@ -127,6 +129,7 @@ function fromSoloist(s: SoloistSnapshot, deviceName: string): SpotifyNowPlaying 
   return {
     source: 'soloist',
     deviceName: s.deviceName || deviceName,
+    deviceType: '',
     playing: s.playing,
     track: t ? { ...t, artists: t.artists ?? [], url: spotifyUrl(t.uri) } : null,
     positionMs: s.positionMs,
@@ -150,6 +153,7 @@ const transferMs = 10_000;
 type PendingTransfer = {
   id: string;
   name: string;
+  type: string;
   volume: number | null;
   soloist: boolean;
   until: number;
@@ -271,6 +275,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
       return {
         source: 'account',
         deviceName: t ? t.name : (p.device?.name ?? ''),
+        deviceType: t ? t.type : (p.device?.type ?? ''),
         playing: p.playing,
         track: p.track
           ? {
@@ -588,6 +593,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
       ? {
           id: d.id,
           name: d.name,
+          type: d.type,
           volume: d.volume,
           soloist: d.soloist,
           until: Date.now() + transferMs,

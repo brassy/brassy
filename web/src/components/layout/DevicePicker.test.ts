@@ -184,6 +184,55 @@ describe('DevicePicker', () => {
     w.unmount();
   });
 
+  it('labels a Spotify device whose name is a bare id, with the id as its tooltip', async () => {
+    const fetch = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response('')));
+    vi.stubGlobal('fetch', fetch);
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const id = '0123456789abcdef0123456789abcdef01234567';
+    const state = spotifyState({
+      devices: [
+        sd('sp-1', 'Living room', { active: true }),
+        sd('sp-2', id, { type: 'AVR' }),
+        sd('sp-3', id.toUpperCase(), { type: 'Toaster', soloist: true }),
+      ],
+    });
+    useSpotifyStore().state = state;
+
+    const w = mount(DevicePicker, { global: { plugins: [pinia] }, attachTo: document.body });
+    await w.get('button[aria-haspopup]').trigger('click');
+    const rows = w.findAll('[data-spotify-device]');
+    // The raw type is left out of a labelled row's note; the Soloist tag stays.
+    expect(rows.map((r) => r.text())).toEqual([
+      'Living roomPlaying · Speaker',
+      'Receiver',
+      'Spotify deviceSoloist',
+    ]);
+    expect(rows[1]!.attributes('aria-label')).toBe('Move Spotify to Receiver');
+    expect(rows[1]!.find('[title]').attributes('title')).toBe(id);
+    expect(rows[0]!.find('[title]').exists()).toBe(false);
+
+    await w.get('[data-spotify-device="sp-2"]').trigger('click');
+    await flushPromises();
+    w.unmount();
+  });
+
+  it('labels the device Spotify plays on in the button and keeps the id in its tooltip', () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const id = '0123456789abcdef0123456789abcdef01234567';
+    const state = spotifyState({ devices: [sd('sp-1', id, { active: true, type: 'AVR' })] });
+    state.player!.device = { ...state.player!.device!, name: id, type: 'AVR' };
+    useSpotifyStore().state = state;
+
+    const w = mount(DevicePicker, { global: { plugins: [pinia] }, attachTo: document.body });
+    const button = w.get('button[aria-haspopup]');
+    expect(button.text()).toBe('ReceiverSpotify');
+    expect(button.attributes('aria-label')).toBe('Output device: Receiver');
+    expect(button.find('[title]').attributes('title')).toBe(id);
+    w.unmount();
+  });
+
   describe("the note on musicd's selected player", () => {
     const setup = (select: string | null, online = true) => {
       const pinia = createPinia();
@@ -533,11 +582,25 @@ describe('DevicePicker', () => {
 
       const w = await openPicker();
       const row = w.get('[data-spotify-device=""]');
-      expect(row.text()).toBe('Living roomPlaying');
+      expect(row.text()).toBe('Living roomPlaying · Speaker');
       await row.trigger('click');
       expect(source.kind).toBe('spotify');
       w.unmount();
     }
+  });
+
+  it('labels the row for the playing device the list lacks when its name is a bare id', async () => {
+    setActivePinia(createPinia());
+    const id = '0123456789abcdef0123456789abcdef01234567';
+    const state = spotifyState({ devices: null });
+    state.player!.device = { ...state.player!.device!, name: id, type: 'AVR' };
+    useSpotifyStore().state = state;
+
+    const w = await openPicker();
+    const row = w.get('[data-spotify-device=""]');
+    expect(row.text()).toBe('ReceiverPlaying');
+    expect(row.find('[title]').attributes('title')).toBe(id);
+    w.unmount();
   });
 
   it('adds no outside-click listener when it closes before the listener would be added', () => {

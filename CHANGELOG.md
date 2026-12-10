@@ -123,6 +123,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- The desktop app shows the real name of a Spotify Connect device, such as a WiiM, that Spotify's
+  Web API reports only by its id, by asking the device on the local network.
+- A Spotify device whose name still comes through only as an id shows as its type, such as
+  "Receiver", with the id in its tooltip.
 - The accent colour follows the album artwork while the player bar shows Spotify.
 - The accent colour taken from the artwork no longer comes out nearly white on the dark theme or
   nearly black on the light one, and a colourless cover uses the default accent.

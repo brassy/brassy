@@ -420,6 +420,10 @@ type StreamItem struct {
   `Retry-After` has passed. A
   device is marked as the Soloist when a connected Soloist has reported its name and the device has
   it.
+- A device whose Web API name is its id gets the name its receiver gives on the LAN
+  (`desktop/internal/connectname`): an mDNS browse for `_spotify-connect._tcp` and each
+  receiver's ZeroConf `getInfo`, in the background, at most once every two minutes, with the names
+  kept for the app's lifetime (PROTOCOLS.md §5, "Device names from the LAN").
 
 ## Key flows
 

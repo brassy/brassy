@@ -3,7 +3,12 @@ import { ArrowLeftRight, Check, Laptop, MonitorSpeaker, RefreshCw } from '@lucid
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { api } from '@/api/client';
 import type { Device, SpotifyDevice } from '@/api/types';
-import { deviceIcon, spotifyDeviceIcon } from '@/lib/deviceIcon';
+import {
+  deviceIcon,
+  spotifyDeviceIcon,
+  spotifyDeviceName,
+  spotifyDeviceTitle,
+} from '@/lib/deviceIcon';
 import { usePlayback } from '@/composables/usePlayback';
 import { useSpotifyOutputs } from '@/composables/useSpotifyOutputs';
 import { driverLabel } from '@/lib/format';
@@ -24,7 +29,10 @@ const root = ref<HTMLElement>();
 // plays. The menu marks only that one; musicd's selected player carries a note instead while the
 // bar shows Spotify.
 const onSpotify = computed(() => source.kind === 'spotify');
-const spotifyName = computed(() => spotify.nowPlaying?.deviceName || 'Spotify');
+const spotifyRawName = computed(() => spotify.nowPlaying?.deviceName || 'Spotify');
+const spotifyName = computed(() =>
+  spotifyDeviceName(spotifyRawName.value, spotify.nowPlaying?.deviceType),
+);
 const musicdName = computed(() =>
   devices.isLocalActive ? devices.localLabel : (devices.active?.name ?? 'Unknown player'),
 );
@@ -103,7 +111,9 @@ function pickSpotify(d: SpotifyDevice) {
       @click.stop="toggle"
     >
       <component :is="buttonIcon" class="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span class="truncate">{{ activeName }}</span>
+      <span class="truncate" :title="onSpotify ? spotifyDeviceTitle(spotifyRawName) : undefined">{{
+        activeName
+      }}</span>
       <span v-if="onSpotify" class="shrink-0 text-xs text-zinc-500">Spotify</span>
       <span
         v-else-if="!devices.isBrowserActive && devices.active && !devices.active.online"
@@ -200,7 +210,9 @@ function pickSpotify(d: SpotifyDevice) {
         >
           <component :is="spotifyDeviceIcon(d.type)" class="h-5 w-5 shrink-0" aria-hidden="true" />
           <span class="min-w-0 flex-1 text-left">
-            <span class="block truncate">{{ d.name }}</span>
+            <span class="block truncate"
+              ><span :title="outputs.nameTitle(d)">{{ outputs.shownName(d) }}</span></span
+            >
             <span class="block truncate text-xs text-zinc-500">{{ outputs.note(d) }}</span>
           </span>
           <Check v-if="outputs.selected(d)" class="h-4 w-4 text-accent" aria-hidden="true" />
