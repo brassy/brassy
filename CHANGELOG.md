@@ -11,6 +11,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Added
 
+- Your Spotify recently played and playlists on the Home page.
 - The Spotify home can show older recently played items.
 - On the Spotify page, the sidebar lists Playlists, Liked Songs, Albums, Artists and Podcasts, each
   a full page; narrow windows show them as tabs.

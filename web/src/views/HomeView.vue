@@ -4,10 +4,17 @@ import { computed } from 'vue';
 import { api } from '@/api/client';
 import EmptyState from '@/components/common/EmptyState.vue';
 import AlbumShelf from '@/components/library/AlbumShelf.vue';
+import SpotifyHomeShelves from '@/components/spotify/SpotifyHomeShelves.vue';
+import { desktopPlayerId } from '@/lib/desktop';
 import { formatLongDuration } from '@/lib/format';
 import { useAuthStore } from '@/stores/auth';
+import { useSpotifyStore } from '@/stores/spotify';
 
 const auth = useAuthStore();
+const spotify = useSpotifyStore();
+// Spotify shelves exist only in the desktop app, with a connected account.
+const desktop = !!desktopPlayerId();
+const spotifyOn = computed(() => desktop && !!spotify.account?.connected);
 
 const added = useQuery({ queryKey: ['recent', 'added'], queryFn: () => api.recentlyAdded(20) });
 const played = useQuery({ queryKey: ['recent', 'played'], queryFn: () => api.recentlyPlayed(20) });
@@ -57,5 +64,6 @@ const empty = computed(() => stats.data.value?.tracks === 0);
       <AlbumShelf title="Favourite albums" :albums="starred.data.value?.albums ?? []" />
       <AlbumShelf title="Random albums" :albums="random.data.value?.items ?? []" />
     </template>
+    <SpotifyHomeShelves v-if="spotifyOn" />
   </div>
 </template>

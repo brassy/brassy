@@ -191,6 +191,12 @@ Mix or Discover Weekly, so it may not show (to verify). A row that needs a new s
 "Spotify needs your permission" with **Allow access**, and one that fails shows its error, while
 the others stay. A section Spotify sends nothing for is left out.
 
+With a connected account, the web UI's own Home page also shows **Spotify: recently played** and
+**Spotify: your playlists** (not the ones Spotify owns) after the library's shelves, 20 cards each,
+even when the library is empty. A card opens on the Spotify page, and **Back** there returns to the
+Spotify home; hover it and press **Play** to start it. A shelf that fails shows its error and
+leaves the others.
+
 On the Spotify page, the sidebar lists its sections under **Spotify**: **Home**, **Playlists**,
 **Liked Songs**, **Albums**, **Artists** (your top artists, then the artists you follow) and
 **Podcasts** (your saved shows). Each is a full page with its own

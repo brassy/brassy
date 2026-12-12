@@ -1,8 +1,12 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import type { SpotifyState } from '@/api/types';
+import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useAuthStore } from '@/stores/auth';
+import { useSpotifyStore } from '@/stores/spotify';
 import HomeView from './HomeView.vue';
 
 function respond(body: unknown) {
@@ -94,5 +98,211 @@ describe('HomeView', () => {
     expect(wrapper.text()).toContain('Ask an admin to add a music folder.');
     expect(wrapper.text()).not.toContain('Settings');
     expect(wrapper.findComponent(RouterLinkStub).exists()).toBe(false);
+  });
+
+  describe('Spotify shelves', () => {
+    const id = (n: number) => `spotify:playlist:${String(n).padStart(22, '0')}`;
+    const playlist = (n: number) => ({
+      uri: id(n),
+      name: `Playlist ${n}`,
+      coverUrl: '',
+      owner: 'Listener',
+      ownerId: 'user-1',
+      spotifyOwned: false,
+      collaborative: false,
+      writable: true,
+      total: 10,
+      url: '',
+    });
+    const recentEntry = (n: number) => ({
+      track: {
+        uri: `spotify:track:${String(n).padStart(22, '0')}`,
+        name: `Sine ${n}`,
+        artists: ['Test Artist'],
+        artistUris: [],
+        album: 'Test Album',
+        albumUri: '',
+        coverUrl: '',
+        durationMs: 1,
+        url: '',
+      },
+      playedAt: '2026-01-01T00:00:00Z',
+      context: { uri: id(n), type: 'playlist', name: `Recent ${n}`, coverUrl: '', url: '' },
+    });
+    const state = (connected: boolean) =>
+      ({
+        soloist: {
+          mode: 'off',
+          state: 'off',
+          deviceName: 'Test Mac',
+          remote: false,
+          snapshot: null,
+        },
+        account: {
+          configured: true,
+          connected,
+          user: 'Listener',
+          error: '',
+          redirectUri: '',
+          reconnect: false,
+        },
+        player: null,
+        devices: [],
+      }) as SpotifyState;
+    const libraryAlbum = {
+      id: 1,
+      title: 'Album One',
+      albumArtist: 'Artist',
+      compilation: false,
+      trackCount: 3,
+      discCount: 1,
+      durationMs: 1,
+      addedAt: 0,
+    };
+    const stats = (tracks: number) => ({
+      tracks,
+      albums: tracks,
+      artists: 0,
+      genres: 0,
+      durationMs: 0,
+      sizeBytes: 0,
+      updateId: 1,
+    });
+
+    let meta: HTMLMetaElement | undefined;
+    afterEach(() => {
+      meta?.remove();
+      meta = undefined;
+      useSpotifyBrowse().reset();
+    });
+
+    async function setup(
+      o: {
+        desktop?: boolean;
+        connected?: boolean;
+        tracks?: number;
+        recent?: 'ok' | 'fail';
+        playlists?: 'ok' | 'fail';
+      } = {},
+    ) {
+      if (o.desktop ?? true) {
+        meta = document.createElement('meta');
+        meta.name = 'musicd-desktop-player';
+        meta.content = 'slimproto:00:00:00:00:00:00';
+        document.head.append(meta);
+      }
+      const fetchMock = vi.fn((url: string) => {
+        const u = new URL(url, 'http://localhost');
+        if (u.pathname === '/api/v1/library/stats') return respond(stats(o.tracks ?? 3));
+        if (u.pathname === '/desktop/spotify/recent')
+          return o.recent === 'fail'
+            ? Promise.resolve(new Response('recent down', { status: 502 }))
+            : respond({ unavailable: '', before: '', entries: [recentEntry(1), recentEntry(2)] });
+        if (u.pathname === '/desktop/spotify/playlists')
+          return o.playlists === 'fail'
+            ? Promise.resolve(new Response('playlists down', { status: 502 }))
+            : respond({ items: [playlist(7), playlist(8)], hasMore: false, next: 0 });
+        return respond({ items: o.tracks === 0 ? [] : [libraryAlbum] });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      useSpotifyStore().state = state(o.connected ?? true);
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [
+          { path: '/', name: 'home', component: { template: '<div />' } },
+          { path: '/search', name: 'search', component: { template: '<div />' } },
+          { path: '/spotify', name: 'spotify', component: { template: '<div />' } },
+          { path: '/albums/:id', name: 'album', component: { template: '<div />' } },
+          { path: '/settings', name: 'settings', component: { template: '<div />' } },
+        ],
+      });
+      await router.push('/');
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const wrapper = mount(HomeView, {
+        global: { plugins: [pinia, router, [VueQueryPlugin, { queryClient }]] },
+      });
+      await flushPromises();
+      return { wrapper, router };
+    }
+
+    const headings = (w: ReturnType<typeof mount>) => w.findAll('h2').map((h) => h.text());
+
+    it('shows recently played and your playlists after the library shelves', async () => {
+      const { wrapper } = await setup();
+      const h = headings(wrapper);
+      expect(h.slice(-2)).toEqual(['Spotify: recently played', 'Spotify: your playlists']);
+      expect(wrapper.get('[data-testid="home-spotify-recent"]').text()).toContain('Recent 1');
+      expect(wrapper.get('[data-testid="home-spotify-playlists"]').text()).toContain('Playlist 7');
+    });
+
+    it('shows them when the library is empty', async () => {
+      const { wrapper } = await setup({ tracks: 0 });
+      expect(wrapper.text()).toContain('Your library is empty');
+      expect(headings(wrapper)).toContain('Spotify: your playlists');
+    });
+
+    it('has no Spotify shelves outside the desktop app', async () => {
+      const { wrapper } = await setup({ desktop: false });
+      expect(wrapper.find('[data-testid="home-spotify-recent"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="home-spotify-playlists"]').exists()).toBe(false);
+      expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('/desktop/'))).toBe(
+        false,
+      );
+    });
+
+    it('has no Spotify shelves without a connected account', async () => {
+      const { wrapper } = await setup({ connected: false });
+      expect(wrapper.find('[data-testid="home-spotify-recent"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="home-spotify-playlists"]').exists()).toBe(false);
+    });
+
+    it('opens a card on the Spotify page', async () => {
+      const { wrapper, router } = await setup();
+      await wrapper
+        .get('[data-testid="home-spotify-playlists"] [data-testid="home-spotify-card"] button')
+        .trigger('click');
+      await flushPromises();
+      expect(router.currentRoute.value.name).toBe('spotify');
+      expect(useSpotifyBrowse().current.value?.uri).toBe(id(7));
+    });
+
+    it('starts a fresh stack, so Back returns to the Spotify home', async () => {
+      const { wrapper, router } = await setup();
+      const browse = useSpotifyBrowse();
+      // A detail opened from a search, with the player bar's track shown, then left for the Home.
+      await router.push('/search?q=rock');
+      browse.openArtistByUri('spotify:artist:0000000000000000000009', 'Left Open');
+      browse.openPlaying();
+      await flushPromises();
+      await router.push('/');
+      await wrapper
+        .get('[data-testid="home-spotify-playlists"] [data-testid="home-spotify-card"] button')
+        .trigger('click');
+      await flushPromises();
+      expect(browse.current.value?.uri).toBe(id(7));
+      browse.back();
+      await flushPromises();
+      expect(browse.current.value).toBeUndefined();
+      expect(browse.showPlaying.value).toBe(false);
+      expect(router.currentRoute.value.name).toBe('spotify');
+    });
+
+    it('keeps the other shelf and the library when one fails', async () => {
+      const { wrapper } = await setup({ recent: 'fail' });
+      const recent = wrapper.get('[data-testid="home-spotify-recent"]');
+      expect(recent.get('[role="alert"]').text()).toContain('recent down');
+      expect(wrapper.get('[data-testid="home-spotify-playlists"]').text()).toContain('Playlist 7');
+      expect(headings(wrapper)).toContain('Recently added');
+    });
+
+    it('shows the failure of the playlists shelf alone', async () => {
+      const { wrapper } = await setup({ playlists: 'fail' });
+      expect(wrapper.get('[data-testid="home-spotify-playlists"] [role="alert"]').text()).toContain(
+        'playlists down',
+      );
+      expect(wrapper.get('[data-testid="home-spotify-recent"]').text()).toContain('Recent 1');
+    });
   });
 });
