@@ -5,16 +5,13 @@ import { api } from '@/api/client';
 import EmptyState from '@/components/common/EmptyState.vue';
 import AlbumShelf from '@/components/library/AlbumShelf.vue';
 import SpotifyHomeShelves from '@/components/spotify/SpotifyHomeShelves.vue';
-import { desktopPlayerId } from '@/lib/desktop';
+import { useSearchScope } from '@/composables/useSearchScope';
 import { formatLongDuration } from '@/lib/format';
 import { useAuthStore } from '@/stores/auth';
-import { useSpotifyStore } from '@/stores/spotify';
 
 const auth = useAuthStore();
-const spotify = useSpotifyStore();
-// Spotify shelves exist only in the desktop app, with a connected account.
-const desktop = !!desktopPlayerId();
-const spotifyOn = computed(() => desktop && !!spotify.account?.connected);
+// Spotify shelves exist where the search covers Spotify: the desktop app, with an account.
+const { spotifyOn } = useSearchScope();
 
 const added = useQuery({ queryKey: ['recent', 'added'], queryFn: () => api.recentlyAdded(20) });
 const played = useQuery({ queryKey: ['recent', 'played'], queryFn: () => api.recentlyPlayed(20) });
