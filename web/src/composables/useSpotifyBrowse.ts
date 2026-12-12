@@ -25,15 +25,30 @@ export function useSpotifyBrowse() {
   const router = inject(routerKey, null);
   const search = useSpotifySearch();
   const open = (t: SpotifyBrowseTarget) => {
+    const at = router?.currentRoute.value;
+    // Opened from the search page, Back past the last opened page returns there; a fresh open from
+    // anywhere else forgets an old search, so its Back stays on the Spotify page.
+    if (at?.name === 'search') search.setFrom(at.fullPath);
+    else if (!opened.value.length) search.setFrom(null);
     opened.value.push(t);
     search.show();
-    if (router && router.currentRoute.value.name !== 'spotify')
-      void router.push({ name: 'spotify' });
+    if (router && at?.name !== 'spotify') void router.push({ name: 'spotify' });
   };
   return {
     current,
     open,
-    back: () => opened.value.pop(),
+    /**
+     * Steps back one opened page. Past the last, the page shows its home, section or what plays
+     * again, or goes back to the search the first was opened from.
+     */
+    back: () => {
+      opened.value.pop();
+      if (opened.value.length) return;
+      search.close();
+      const from = search.from.value;
+      search.setFrom(null);
+      if (from && router) void router.push(from);
+    },
     clear: () => (opened.value = []),
     showPlaying: readonly(showPlaying),
     /** The player bar's track: closes the search and shows what plays. */

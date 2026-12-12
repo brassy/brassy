@@ -30,7 +30,6 @@ import {
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { libraryUri, useLibraryState, useSpotifyLibrary } from '@/composables/useSpotifyLibrary';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
-import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { useToastsStore } from '@/stores/toasts';
 import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
@@ -39,13 +38,12 @@ import SpotifyRowMenu from '@/components/spotify/SpotifyRowMenu.vue';
 
 // The album, playlist, Liked Songs, show or artist the track plays from, or the one opened from a search
 // result or a card (target), with its tracks; an artist also has its albums. The playback controls
-// live in the player bar. The Back button is in the search row above.
+// live in the player bar. The Back button is in the row above, on the Spotify page.
 const props = defineProps<{ target?: SpotifyBrowseTarget }>();
 const spotify = useSpotifyStore();
 const toasts = useToastsStore();
 const playback = useSpotifyPlayback();
 const browse = useSpotifyBrowse();
-const search = useSpotifySearch();
 const { openAlbum } = browse;
 const np = computed(() => spotify.nowPlaying);
 const ctx = computed<(SpotifyPlayingContext & { url?: string }) | null>(
@@ -332,8 +330,6 @@ function drop(to: number) {
 function deleted() {
   if (!props.target) return browse.reset();
   browse.back();
-  // As the Back button does: with nothing left to show, the page shows what plays again.
-  if (!search.term.value && !browse.current.value) search.close();
 }
 const keepUri = computed(() => (keep.value ? libraryUri(ctx.value!.uri) : ''));
 const kept = useLibraryState(keepUri);

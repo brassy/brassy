@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { parseScope, withScope } from './searchScope';
+import { cutToBytes, parseScope, withScope } from './searchScope';
 
 describe('parseScope', () => {
   const cases: [string, string, { scope: string; term: string }][] = [
@@ -65,5 +65,18 @@ describe('withScope', () => {
   it('keeps a Spotify URI as the term of a Spotify search', () => {
     const uri = 'spotify:album:0000000000000000000001';
     expect(parseScope(withScope('spotify', uri))).toEqual({ scope: 'spotify', term: uri });
+  });
+});
+
+describe('cutToBytes', () => {
+  it.each([
+    ['short', 'rock', 10, 'rock'],
+    ['ASCII cut', 'abcdef', 4, 'abcd'],
+    ['two-byte characters whole', 'żółw', 5, 'żó'],
+    ['an emoji kept whole or left out', 'ab🎵cd', 5, 'ab'],
+    ['trailing space after the cut', 'ab cd', 3, 'ab'],
+    ['exactly the limit', 'ąę', 4, 'ąę'],
+  ])('%s', (_, term, max, want) => {
+    expect(cutToBytes(term, max)).toBe(want);
   });
 });

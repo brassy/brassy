@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { AudioLines, User } from '@lucide/vue';
 import { useQuery } from '@tanstack/vue-query';
-import { computed, reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import { api } from '@/api/client';
 import type {
   SpotifyAlbumSummary,
@@ -14,7 +14,6 @@ import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 import SpotifyRowMenu from '@/components/spotify/SpotifyRowMenu.vue';
-import { useRecentSearches } from '@/composables/useRecentSearches';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { formatDuration } from '@/lib/format';
@@ -24,15 +23,18 @@ import { useToastsStore } from '@/stores/toasts';
 
 // The Spotify results for a term: songs, albums and artists. A song plays alone on the output the
 // page plays on; each section fetches its next page on its own; an album or artist opens through
-// the browse state. The term is remembered when one of its results is used.
-const props = defineProps<{ term: string }>();
+// the browse state. `used` tells when one of the results is played or opened, so the search page
+// can remember the term, and `empty` whether Spotify found nothing for it. The section headings are
+// `level`, h2 by default.
+const props = withDefaults(defineProps<{ term: string; level?: 2 | 3 }>(), { level: 2 });
+const emit = defineEmits<{ used: []; empty: [nothing: boolean] }>();
+const heading = computed(() => `h${props.level}`);
 const spotify = useSpotifyStore();
 const toasts = useToastsStore();
 const playback = useSpotifyPlayback();
 const connected = computed(() => !!spotify.account?.connected);
 const term = computed(() => props.term);
 const { openAlbum: showAlbum, openArtist: showArtist } = useSpotifyBrowse();
-const recent = useRecentSearches();
 
 const q = useQuery({
   queryKey: computed(() => ['spotify-search', term.value]),
@@ -102,6 +104,7 @@ async function showMore(s: Section) {
 const nothing = computed(
   () => !!data.value && !tracks.value.length && !albums.value.length && !artists.value.length,
 );
+watch(nothing, (v) => emit('empty', v), { immediate: true });
 const failure = computed(() => {
   const e = term.value && connected.value ? q.error.value : null;
   return e ? e.message || "Spotify didn't send the search results." : '';
@@ -119,7 +122,7 @@ const playable = computed(
 
 function play(uri: string) {
   if (!playable.value) return;
-  recent.add(term.value);
+  emit('used');
   void playback.playTrack(uri);
 }
 
@@ -137,16 +140,16 @@ function playRow(e: MouseEvent, uri: string) {
 
 function playAlbum(uri: string) {
   if (!playable.value) return;
-  recent.add(term.value);
+  emit('used');
   void playback.playContext(uri);
 }
 
 function openAlbum(a: Parameters<typeof showAlbum>[0]) {
-  recent.add(term.value);
+  emit('used');
   showAlbum(a);
 }
 function openArtist(a: Parameters<typeof showArtist>[0]) {
-  recent.add(term.value);
+  emit('used');
   showArtist(a);
 }
 </script>
@@ -160,7 +163,9 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
     </p>
     <template v-else-if="data">
       <section v-if="tracks.length" aria-labelledby="spotify-search-songs">
-        <h2 id="spotify-search-songs" class="mb-3 text-lg font-semibold">Songs</h2>
+        <component :is="heading" id="spotify-search-songs" class="mb-3 text-lg font-semibold">
+          Songs
+        </component>
         <ol>
           <li
             v-for="(t, i) in tracks"
@@ -202,7 +207,7 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
                 {{ t.name }}
               </button>
               <p v-else class="truncate text-sm">{{ t.name }}</p>
-              <p class="truncate text-xs text-zinc-500" @click.capture="recent.add(term)">
+              <p class="truncate text-xs text-zinc-500" @click.capture="emit('used')">
                 <SpotifyArtists :names="t.artists" :uris="t.artistUris" /><template v-if="t.album">
                   · <SpotifyAlbumLink :track="t"
                 /></template>
@@ -228,7 +233,9 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
       </section>
 
       <section v-if="albums.length" aria-labelledby="spotify-search-albums">
-        <h2 id="spotify-search-albums" class="mb-3 text-lg font-semibold">Albums</h2>
+        <component :is="heading" id="spotify-search-albums" class="mb-3 text-lg font-semibold">
+          Albums
+        </component>
         <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4">
           <SpotifyAlbumCard
             v-for="(a, i) in albums"
@@ -254,7 +261,9 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
       </section>
 
       <section v-if="artists.length" aria-labelledby="spotify-search-artists">
-        <h2 id="spotify-search-artists" class="mb-3 text-lg font-semibold">Artists</h2>
+        <component :is="heading" id="spotify-search-artists" class="mb-3 text-lg font-semibold">
+          Artists
+        </component>
         <ul>
           <li
             v-for="(a, i) in artists"

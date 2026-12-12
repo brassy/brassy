@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { MonitorSpeaker } from '@lucide/vue';
+import { ArrowLeft, House, MonitorSpeaker } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyDetail from '@/components/spotify/SpotifyDetail.vue';
 import SpotifyHome from '@/components/spotify/SpotifyHome.vue';
 import SpotifyNowPlaying from '@/components/spotify/SpotifyNowPlaying.vue';
-import SpotifySearch from '@/components/spotify/SpotifySearch.vue';
 import SpotifySectionPage from '@/components/spotify/SpotifySectionPage.vue';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useSpotifySearch } from '@/composables/useSpotifySearch';
@@ -27,20 +26,23 @@ const inContext = computed(() => contextTypes.has(spotify.nowPlaying?.context?.t
 // and context after a pause, so what plays is not a reason to show it.
 const search = useSpotifySearch();
 const home = computed(() => !!spotify.account?.connected && !browse.showPlaying.value);
-// Search results or an opened album show in its place; the player bar shows what plays. Without
-// an account there is no search, so a name opened from the player bar can't hide it.
-const searching = computed(() => search.open.value && !!spotify.account?.connected);
+// An opened album or artist shows in its place; the player bar shows what plays. Without an
+// account nothing opens here, so a name opened from the player bar can't hide it.
 const browse = useSpotifyBrowse();
+const searching = computed(
+  () => search.open.value && !!browse.current.value && !!spotify.account?.connected,
+);
 
 // The section the URL names. A change of section, by a link or the browser's Back or Forward,
-// lands on the section itself: the term, the opened pages and what plays are cleared. The view
+// lands on the section itself: the opened pages and what plays are cleared. The view
 // is remounted on every URL (App.vue keys it by the full path), so the instance leaving the old
 // section clears them, before the new one renders. A link to the section already shown, which
 // Vue Router ends as a duplicate navigation, clears them too. The player bar's link to what plays
 // goes to /spotify too, and keeps what it opened.
 const route = useRoute();
 const section = computed(() => spotifySection(route.params.section));
-const offNavigation = useRouter().afterEach((to, from, failure) => {
+const router = useRouter();
+const offNavigation = router.afterEach((to, from, failure) => {
   if (browse.takeToPlaying()) return;
   if (to.name !== 'spotify' || from.name !== 'spotify') return;
   if (failure) {
@@ -50,6 +52,13 @@ const offNavigation = useRouter().afterEach((to, from, failure) => {
   browse.reset();
 });
 onBeforeUnmount(offNavigation);
+
+/** The home: no opened album or artist, what plays hidden again, and no section. */
+function goHome() {
+  search.reset();
+  browse.reset();
+  void router.push({ name: 'spotify' });
+}
 </script>
 
 <template>
@@ -75,8 +84,30 @@ onBeforeUnmount(offNavigation);
     </p>
     <LoadingSpinner v-if="!spotify.state && !spotify.error" />
     <template v-if="spotify.state">
-      <SpotifySearch v-if="spotify.account?.connected" />
-      <template v-if="!searching">
+      <template v-if="searching && browse.current.value">
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-zinc-300 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            aria-label="Spotify home"
+            title="Home"
+            data-testid="spotify-home-button"
+            @click="goHome"
+          >
+            <House class="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-1.5 text-sm whitespace-nowrap hover:bg-zinc-500/10 dark:border-zinc-700"
+            data-testid="spotify-detail-back"
+            @click="browse.back()"
+          >
+            <ArrowLeft class="h-4 w-4" aria-hidden="true" /> Back
+          </button>
+        </div>
+        <SpotifyDetail :key="browse.current.value.uri" :target="browse.current.value" />
+      </template>
+      <template v-else>
         <template v-if="home">
           <SpotifySectionPage v-if="section" :key="section" :section="section" />
           <SpotifyHome v-else />

@@ -37,3 +37,19 @@ export function withScope(scope: SearchScope, term: string): string {
   if (scope === 'library') return `lib:${term}`;
   return term;
 }
+
+/**
+ * The term cut to at most `max` bytes of UTF-8, at a character boundary, then trimmed: the app's
+ * Spotify search refuses a longer one.
+ */
+export function cutToBytes(term: string, max: number): string {
+  const encoder = new TextEncoder();
+  let out = '';
+  let bytes = 0;
+  for (const ch of term) {
+    bytes += encoder.encode(ch).length;
+    if (bytes > max) break;
+    out += ch;
+  }
+  return out.trim();
+}
