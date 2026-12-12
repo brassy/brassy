@@ -679,6 +679,27 @@ describe('SpotifyView opened pages', () => {
     expect(router.currentRoute.value.fullPath).toBe('/search?q=sine');
   });
 
+  it('starts a fresh stack for a name opened from another page, such as the queue', async () => {
+    const { wrapper, router } = await setup(
+      state({ account: connected }),
+      {},
+      Routed,
+      '/search?q=sine',
+    );
+    browse(wrapper).openArtistByUri('spotify:artist:0000000000000000000009', 'Left Open');
+    useSpotifyBrowse().openPlaying();
+    await flushPromises();
+    await router.push('/queue');
+    browse(wrapper).openAlbum(album);
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe('/spotify');
+    await back(wrapper);
+    expect(router.currentRoute.value.fullPath).toBe('/spotify');
+    expect(useSpotifyBrowse().current.value).toBeUndefined();
+    expect(useSpotifyBrowse().showPlaying.value).toBe(false);
+    expect(useSpotifySearch().from.value).toBeNull();
+  });
+
   it('returns to the section, not to an old search, from an album opened there', async () => {
     const { wrapper, router } = await setup(
       state({ account: connected }),

@@ -14,7 +14,7 @@ import { useSpotifyPlayable, useSpotifyPlaylists } from '@/composables/useSpotif
 const shelfLimit = 20;
 const recent = useSpotifyRecent();
 const { items: allPlaylists, error: playlistsError } = useSpotifyPlaylists();
-const { openContext, reset } = useSpotifyBrowse();
+const { openContext } = useSpotifyBrowse();
 const playback = useSpotifyPlayback();
 const playable = useSpotifyPlayable();
 
@@ -29,12 +29,6 @@ const showRecent = computed(
 );
 const showPlaylists = computed(() => playlists.value.length > 0 || !!playlistsError.value);
 
-// A card opened here starts a fresh stack, so Back shows the Spotify home, not a page or the
-// playing track left open earlier (both outlive the Spotify page).
-function fresh(open: () => void) {
-  reset();
-  open();
-}
 function playPlaylist(uri: string) {
   if (!playable.value) return;
   void playback.playContext(uri);
@@ -67,7 +61,7 @@ function playPlaylist(uri: string) {
           :openable="!!e.context"
           :round="e.context?.type === 'artist'"
           data-testid="home-spotify-card"
-          @open="fresh(() => recent.open(e))"
+          @open="recent.open(e)"
           @play="recent.play(e)"
         />
       </div>
@@ -89,7 +83,7 @@ function playPlaylist(uri: string) {
           :playable="playable"
           :uri="p.uri"
           data-testid="home-spotify-card"
-          @open="fresh(() => openContext(p.uri, 'playlist', p.name, p.coverUrl))"
+          @open="openContext(p.uri, 'playlist', p.name, p.coverUrl)"
           @play="playPlaylist(p.uri)"
         />
       </div>

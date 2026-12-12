@@ -26,6 +26,12 @@ export function useSpotifyBrowse() {
   const search = useSpotifySearch();
   const open = (t: SpotifyBrowseTarget) => {
     const at = router?.currentRoute.value;
+    // Opened from another page, such as the Home or the queue, it starts a fresh stack: Back shows
+    // the Spotify home, not a page or the playing track left open earlier (both outlive the page).
+    if (at && at.name !== 'spotify') {
+      opened.value = [];
+      showPlaying.value = false;
+    }
     // Opened from the search page, Back past the last opened page returns there; a fresh open from
     // anywhere else forgets an old search, so its Back stays on the Spotify page.
     if (at?.name === 'search') search.setFrom(at.fullPath);

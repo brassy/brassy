@@ -131,6 +131,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- A Spotify album or artist opened from a name on another page, such as the queue, no longer
+  leaves pages opened earlier behind it, so Back returns to the Spotify home.
 - The desktop app shows the real name of a Spotify Connect device, such as a WiiM, that Spotify's
   Web API reports only by its id, by asking the device on the local network.
 - A Spotify device whose name still comes through only as an id shows as its type, such as
