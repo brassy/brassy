@@ -255,8 +255,9 @@ account's playlists Spotify takes adds to (`writable`: owned or collaborative), 
 `['spotify-playlists']` pages with "Show more" (a failed page is toasted), each with its cover and,
 for one the account owns, its track count; choosing one adds the item (`POST
 /desktop/spotify/playlists/{id}/items`), closes the dialog and refreshes that playlist and the list.
-A name in its "New playlist" field makes a private playlist (`POST /desktop/spotify/playlists`) and
-adds the item to it; a failure keeps the dialog open with the error toasted, and when the playlist
+A name in its "New playlist" field asks for a private playlist (`POST /desktop/spotify/playlists`;
+Spotify has made it public whatever is sent, see the ROADMAP) and adds the item to it; a failure
+keeps the dialog open with the error toasted, and when the playlist
 was made but the add failed, the toast says so, the field clears and the new playlist is listed
 first, so it is picked from the list rather than made twice.
 

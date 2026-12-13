@@ -320,7 +320,8 @@ type StreamItem struct {
   Spotify saves or follows and removes or unfollows; 204), `GET
   /desktop/spotify/library/contains?uris=` (a comma list of the same, 1 to 40; `{saved: [bool]}`
   in the order asked), `POST /desktop/spotify/playlists` (`{name, public?}`, a name of 1 to 100
-  characters; a private playlist unless `public` is true; 201 `{uri, name}`) and `POST
+  characters; a private playlist unless `public` is true, though Spotify has made it public
+  whatever is sent, see the ROADMAP; 201 `{uri, name}`) and `POST
   /desktop/spotify/playlists/{id}/items` (`{uris}`, 1 to 100 track or episode URIs; 204). Four
   more edit a playlist the account owns: `PUT /desktop/spotify/playlists/{id}` (`{name?,
   description?, public?}`, at least one, a name of 1 to 100 characters, `""` clears the
