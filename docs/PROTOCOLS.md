@@ -494,7 +494,7 @@ Squeezelite, then pick the server from the list.
 | Command line and JSON-RPC | **Needed for track info.** With the reply to discovery carrying `JSON`, the WiiM opens TCP 9090 and sends `serverstatus` before its `HELO`; unanswered, it still connects but its app does not list the server. Once answered, it calls `/jsonrpc.js` on the `JSON` port with `GET` requests that carry a body: `mixer volume <its volume>`, `power 1`, `stop` and `mixer volume ?` on connecting, then `status 0 1 tags:acdeIlKsT`, `time ?`, `playlist repeat ?` and `playlist shuffle ?` every 5 s. The WiiM Home app showed the title and artist from `playlist_loop`, and the app (not the WiiM) fetched `artwork_url` from the server. Polls run on a fixed 5 s timer and are not repeated after the WiiM's own commands or when a stream starts: after Next, the WiiM's own `getMetaInfo` changed 3.3 s and 5.1 s later, so the app shows a new track up to about 5 s late. With a queue, the WiiM also asks for `status <playlist_cur_index> 1`. Its app sends `button fwd`, `button rew`, `pause 0|1`, `time N`, `mixer volume N`, `playlist repeat 0|1|2` and `playlist shuffle 0|1`, the last two always as a pair. |
 | `audg` | **Applied.** Raising the new-style gain from 0.15 to 0.5 and back was clearly audible, independently of the WiiM's own volume. |
 | Another input takes over | **Not reported.** With Spotify Connect playing on the WiiM (LinkPlay `mode` 31), its Squeezelite client went on sending `STMt` with an elapsed time that counted on, and no `STMp`, `STMu` or anything else, though only Spotify was heard. Paused from Spotify, the WiiM stayed in mode 31, silent. |
-| Taking it back | A new `strm s` for the current entry was enough: the WiiM switched to mode 34 (Squeezelite) within 2 s and played it, also with Spotify Connect paused in mode 31. `setPlayerCmd:switchmode:wifi` beforehand, with Spotify paused, answered `OK` and changed nothing. |
+| Taking it back | A new `strm s` for the current entry was enough: the WiiM switched to mode 34 (Squeezelite) within 2 s and played it, also with Spotify Connect paused in mode 31. `setPlayerCmd:switchmode:wifi` beforehand, with Spotify paused, answered `OK` and changed nothing. With Spotify playing, none of the LinkPlay commands tried released it either (see [the known limitation](#known-limitation-spotify-connect-stays-connected-after-brassy-takes-the-wiim-back)). |
 | `strm s` replay gain | Works on a WiiM Pro Plus: identical tracks tagged 12 dB apart play at different levels across gapless switches. Brassy's ReplayGain uses this field rather than `audg`, since `audg` takes effect at once rather than when the next track starts. |
 
 ## 3. OpenSubsonic API, milestone M7
@@ -564,7 +564,7 @@ This API is unofficial and undocumented by the vendor, though partially document
 | `getStatusEx` | Device name, firmware, UUID, network info |
 | `getPlayerStatus` | Mode or source, status, volume, current position |
 | `setPlayerCmd:vol:<0-100>` | Volume, as a fallback when RenderingControl misbehaves |
-| `setPlayerCmd:switchmode:<source>` | Not used yet; a candidate for releasing Spotify Connect (see below) |
+| `setPlayerCmd:switchmode:<source>` | Not used: it did not release Spotify Connect when tried (see [the known limitation](#known-limitation-spotify-connect-stays-connected-after-brassy-takes-the-wiim-back)) |
 
 It is used only to enrich UPnP devices that we detect as WiiM or LinkPlay (by manufacturer string or
 model name), and to read the input mode of a Slimproto player whose model matches (see
@@ -577,11 +577,24 @@ back (pressing play in Brassy loads our stream over UPnP and the session re-atta
 but the Spotify app still shows "Playing on WiiM Pro Plus", paused. The WiiM switches to the DLNA
 stream without telling Spotify Connect that it left, so Spotify keeps it as its active device.
 
-An idea to try later, **not verified**: when Brassy takes the player back from another input, send
-`setPlayerCmd:switchmode:wifi` before `SetAVTransportURI`, in case switching the LinkPlay input mode
-makes the WiiM end the Spotify Connect session. The command comes from community documentation of the
-LinkPlay API. Before adopting it, check on hardware that it releases Spotify, that it does not
-interrupt or delay our stream, and that it is harmless when the WiiM is already in network mode.
+No LinkPlay command was found that releases it. Probed on a WiiM Pro Plus (firmware
+`Linkplay.4.8.833841`, release 20261028), with Spotify Connect playing (mode 31 confirmed first) and
+each candidate sent once; every one was a clear failure, so it was not repeated:
+
+| Candidate | `getPlayerStatus` at +0.5 s, +2 s, +5 s | Spotify app afterwards | Result |
+|---|---|---|---|
+| `setPlayerCmd:switchmode:wifi` | mode 31, playing, all three reads | not checked; Spotify audio kept playing | no release |
+| `setPlayerCmd:stop` | mode 31, status stop, all three reads | WiiM still active, paused | stops the audio, no release |
+| UPnP AVTransport `Stop` (answered `StopResponse`) | mode 31, playing, all three reads | not checked | no effect |
+| `switchmode:line-in`, then `switchmode:wifi` | mode 40 after 1 s; back to mode 31 with status stop after `wifi` | WiiM still active, paused | leaves and re-enters the source, no release |
+
+Baseline on the same firmware, play pressed in Brassy with Spotify playing: over Slimproto the mode
+went 31 to 34 and over UPnP 31 to 2, sound after about 2 s both ways, and the Spotify app still showed
+the WiiM as active, paused. Over UPnP there was no burst of Spotify audio.
+
+Not tried, so **to verify**: the candidates with Spotify paused first, AirPlay, TIDAL Connect and other
+firmware. Brassy therefore sends nothing before it takes a WiiM back; the roadmap lists the idea
+under "Not planned".
 
 ## 5. Spotify Soloist (desktop app)
 

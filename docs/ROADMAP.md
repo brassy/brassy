@@ -134,8 +134,6 @@ migrations. No known data-loss bugs.
 
 ## Later or maybe
 
-- Release Spotify Connect when Brassy takes a WiiM back from Spotify (it currently stays listed as
-  connected); an untested idea is in [PROTOCOLS.md](PROTOCOLS.md#known-limitation-spotify-connect-stays-connected-after-brassy-takes-the-wiim-back)
 - Change a Spotify playlist's visibility from the Spotify page. Spotify's update call
   (`PUT /playlists/{id}` with `public`) answers 200 but leaves the flag as it was, in both
   directions, and a playlist made through the API comes out public whatever is sent (seen in
@@ -146,3 +144,10 @@ migrations. No known data-loss bugs.
 - A Chromecast sender
 - Smart playlists (rule-based) and radio streams
 - Optional MusicBrainz metadata enrichment and artist images
+
+## Not planned
+
+- Release Spotify Connect when Brassy takes a WiiM back from Spotify (the WiiM stays listed as
+  connected in the Spotify app). On a WiiM Pro Plus, none of the LinkPlay commands tried
+  (`switchmode`, `stop`, a line-in round trip) nor a UPnP `Stop` released it; see [PROTOCOLS.md](PROTOCOLS.md#known-limitation-spotify-connect-stays-connected-after-brassy-takes-the-wiim-back).
+  Worth trying again only with new information, such as a firmware change.
