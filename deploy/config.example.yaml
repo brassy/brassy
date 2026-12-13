@@ -1,6 +1,6 @@
 # brassyd configuration. Every key can also be set with an environment variable:
 # BRASSY_<KEY>, with nested keys joined by "__" (for example BRASSY_HTTP__LISTEN=:8080).
-server_name: "Home Music"
+server_name: "Brassy"
 music_dirs:
   - /path/to/music
 # Linux default; on macOS: ~/Library/Application Support/brassyd

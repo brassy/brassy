@@ -6,7 +6,8 @@
    many existing music servers and players. Implement protocols from public specifications and
    documentation, never by porting another implementation. See
    [docs/LICENSING.md](docs/LICENSING.md).
-2. **Dependencies** must be MIT, BSD, Apache-2.0, ISC, MPL-2.0 or similarly permissive. CI checks this.
+2. **Dependencies** must be on the license allowlist in [docs/LICENSING.md](docs/LICENSING.md).
+   `make licenses` checks this.
 3. All code is contributed under the project's [MIT license](LICENSE).
 
 ## Commit messages: Conventional Commits 1.0.0
