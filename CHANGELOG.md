@@ -111,7 +111,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 - **Breaking:** the project is now Brassy (`github.com/brassy/brassy`). The server binary is
   `brassyd` (was `musicd`); the systemd unit, launchd label (`io.github.brassy.brassyd`) and
-  container image (`ghcr.io/brassy/brassyd`) are renamed to match.
+  container image (`ghcr.io/brassy/brassyd`) are renamed to match. Env vars use `BRASSY_` (was
+  `MUSICD_`); data lives in `…/brassyd` with `brassy.db`; the default server name is `Brassy`.
+  Sessions, API tokens (`brassy_` prefix) and app passwords from before the rename no longer work:
+  sign in again and create new ones.
 - In the desktop app with Spotify connected, the search box in the top bar searches the library
   and Spotify, with Spotify's results below the library's; the Spotify page no longer has a search
   box of its own, and an album or artist opened from a result opens on it, its Back returning to

@@ -35,7 +35,7 @@ type DB struct {
 func Open(ctx context.Context, path string) (*DB, error) { return open(ctx, path, true) }
 
 // ErrSchemaMismatch is returned by OpenTool when the database schema is not the one this binary expects.
-var ErrSchemaMismatch = errors.New("store: database schema version does not match this musicd")
+var ErrSchemaMismatch = errors.New("store: database schema version does not match this brassyd")
 
 // OpenTool opens the database for a command-line tool that may run next to the server. A database
 // that does not exist yet, or exists but has no tables at all (an empty file from touch or a
@@ -94,7 +94,7 @@ func dsn(path string, readOnly bool) string {
 	q.Add("_pragma", "synchronous(NORMAL)")
 	if path == ":memory:" {
 		// A named shared-cache memory database is visible to both pools.
-		return "file:musicd-mem?mode=memory&cache=shared&" + q.Encode()
+		return "file:brassy-mem?mode=memory&cache=shared&" + q.Encode()
 	}
 	q.Add("_pragma", "journal_mode(WAL)")
 	if readOnly {
@@ -145,8 +145,8 @@ func checkSchema(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("schema version: %w", err)
 	}
 	if current != target {
-		return fmt.Errorf("%w: the database is at version %d, this musicd expects %d; "+
-			"start the matching musicd server once, or use the musicd binary of the running server", ErrSchemaMismatch, current, target)
+		return fmt.Errorf("%w: the database is at version %d, this brassyd expects %d; "+
+			"start the matching brassyd server once, or use the brassyd binary of the running server", ErrSchemaMismatch, current, target)
 	}
 	return nil
 }

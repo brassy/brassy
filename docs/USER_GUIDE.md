@@ -34,8 +34,8 @@ musicd scans the folder, which takes a few seconds for 10,000 tracks, and fills 
 goes. On macOS, allow "Local Network" access when asked; without it musicd cannot see your
 players ([details](TROUBLESHOOTING.md#macos-local-network-permission)).
 
-Everything musicd writes goes to its data directory: `~/Library/Application Support/musicd` on
-macOS, `~/.local/share/musicd` on Linux (or `$XDG_DATA_HOME/musicd`), and `/data` in the
+Everything musicd writes goes to its data directory: `~/Library/Application Support/brassyd` on
+macOS, `~/.local/share/brassyd` on Linux (or `$XDG_DATA_HOME/brassyd`), and `/data` in the
 container. Your music folders are only ever read: tags, artwork and playlists are never written back.
 
 ## Music folders
@@ -287,7 +287,7 @@ A WiiM that is reachable both ways shows once on the Devices page, with a **Prot
 ### Browsing from the WiiM Home app or VLC
 
 musicd is also a UPnP media server. The WiiM Home app (under its media server list) and VLC (under
-Local Network or UPnP) find it by its server name (`server_name`, "musicd" by default) and can
+Local Network or UPnP) find it by its server name (`server_name`, "Brassy" by default) and can
 browse and play from it. In that case the app holds the queue, not musicd.
 
 ## Phone and desktop apps (OpenSubsonic)
@@ -295,7 +295,7 @@ browse and play from it. In that case the app holds the queue, not musicd.
 Apps such as Substreamer (tested), Symfonium and Feishin talk to musicd's OpenSubsonic API, which
 is off by default.
 
-1. Set `subsonic.enabled: true` (or `MUSICD_SUBSONIC__ENABLED=true`).
+1. Set `subsonic.enabled: true` (or `BRASSY_SUBSONIC__ENABLED=true`).
 2. With logins off, also set `subsonic.username` and `subsonic.password`, which the app then uses.
    With logins on, create an **app password** on the Account page instead, and log in with your
    username and that app password.
@@ -333,7 +333,7 @@ without a login. The steps, including the setup code and password resets, are in
 ## Configuration
 
 Settings come from, in rising order: defaults, a config file (`--config /path/to/config.yaml`),
-`MUSICD_*` environment variables, and command-line flags. Every setting is listed with its default
+`BRASSY_*` environment variables, and command-line flags. Every setting is listed with its default
 in [`deploy/config.example.yaml`](../deploy/config.example.yaml), and the flags in
 [DEVELOPMENT.md](DEVELOPMENT.md#sample-config). The ones you are most likely to need:
 
@@ -356,7 +356,7 @@ them. `brassyd -healthcheck` exits 0 when the server answers, for use in monitor
 
 ## Back up and upgrade
 
-Back up the whole data directory with musicd stopped. It holds the database (`musicd.db`, with your
+Back up the whole data directory with musicd stopped. It holds the database (`brassy.db`, with your
 stars, play history, playlists, queues and accounts), `secret.key` and the artwork cache. Keep
 `secret.key` with the database: without it, the app passwords stop working. The database also
 holds your ListenBrainz token, so keep backups private.

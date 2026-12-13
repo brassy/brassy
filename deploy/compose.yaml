@@ -7,9 +7,9 @@ services:
     network_mode: host
     restart: unless-stopped
     environment:
-      MUSICD_SERVER_NAME: "Home Music"
-      # MUSICD_HTTP__LISTEN: ":8080"
-      # MUSICD_ADVERTISE_ADDRESS: "192.168.1.10"  # set if brassyd picks the wrong interface
+      BRASSY_SERVER_NAME: "Home Music"
+      # BRASSY_HTTP__LISTEN: ":8080"
+      # BRASSY_ADVERTISE_ADDRESS: "192.168.1.10"  # set if brassyd picks the wrong interface
     volumes:
       - /path/to/music:/music:ro
       - brassyd-data:/data

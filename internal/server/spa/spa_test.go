@@ -44,7 +44,7 @@ func TestHandler(t *testing.T) {
 func TestPlaceholder(t *testing.T) {
 	rec := httptest.NewRecorder()
 	Handler(nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "musicd") {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Brassy") {
 		t.Fatalf("placeholder: %d %q", rec.Code, rec.Body.String())
 	}
 }

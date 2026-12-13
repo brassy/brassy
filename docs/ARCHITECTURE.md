@@ -79,13 +79,13 @@ flowchart TB
 ## Components
 
 ### Config (`internal/config`)
-- Sources are read in this order: defaults, then `config.yaml`, then env vars (`MUSICD_*`), then flags.
+- Sources are read in this order: defaults, then `config.yaml`, then env vars (`BRASSY_*`), then flags.
 - Key settings: `music_dirs[]`, `data_dir`, `http.listen`, `advertise_address`, `server_name`,
   `scan.watch`, `scan.interval`, `ffmpeg.path`, `upnp.enabled`, `upnp.mediaserver`,
   `slimproto.enabled`, `subsonic.*`, `auth.*`, `lan_only`. Device profiles (`profiles.*`) come
   with transcoding in M5.
-- Data dir defaults are `~/Library/Application Support/musicd` on macOS and
-  `$XDG_DATA_HOME/musicd` on Linux.
+- Data dir defaults are `~/Library/Application Support/brassyd` on macOS and
+  `$XDG_DATA_HOME/brassyd` on Linux.
 
 ### Scanner (`internal/scanner`)
 - Walks the music dirs with `filepath.WalkDir` and a worker pool of size `GOMAXPROCS` for tag parsing.

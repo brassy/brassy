@@ -41,10 +41,10 @@ func (s *Server) description() []byte {
 	doc := xRoot{Major: 1, Minor: 0, Device: xDevice{
 		DeviceType:   mediaServerType,
 		FriendlyName: s.o.Name,
-		Manufacturer: "musicd",
+		Manufacturer: "Brassy",
 		ManufURL:     project,
-		ModelDesc:    "musicd music server",
-		ModelName:    "musicd",
+		ModelDesc:    "Brassy music server",
+		ModelName:    "Brassy",
 		ModelNumber:  s.o.Version,
 		ModelURL:     project,
 		UDN:          s.udn,

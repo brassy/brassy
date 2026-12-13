@@ -104,7 +104,7 @@ func New(o Options) *Server {
 		o.CLIAddr = net.JoinHostPort(host, port)
 	}
 	if o.Name == "" {
-		o.Name = "musicd"
+		o.Name = "Brassy"
 	}
 	id := make([]byte, 16)
 	_, _ = rand.Read(id)

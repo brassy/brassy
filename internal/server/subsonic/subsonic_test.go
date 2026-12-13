@@ -187,7 +187,7 @@ func TestAuth(t *testing.T) {
 	}
 	// The extensions are public.
 	r := okResp(t, s.raw("getOpenSubsonicExtensions", url.Values{"f": {"json"}}))
-	if r["openSubsonic"] != true || r["type"] != "musicd" || r["version"] != APIVersion || r["serverVersion"] != "test" {
+	if r["openSubsonic"] != true || r["type"] != "brassy" || r["version"] != APIVersion || r["serverVersion"] != "test" {
 		t.Errorf("envelope: %v", r)
 	}
 	if exts, _ := r["openSubsonicExtensions"].([]any); len(exts) != 2 {

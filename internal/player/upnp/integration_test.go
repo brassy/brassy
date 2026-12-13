@@ -447,7 +447,7 @@ func TestNewTrackStartsAtZero(t *testing.T) {
 }
 
 func testLog(t *testing.T) zerolog.Logger {
-	if os.Getenv("MUSICD_TEST_LOG") == "" {
+	if os.Getenv("BRASSY_TEST_LOG") == "" {
 		return zerolog.Nop()
 	}
 	return zerolog.New(zerolog.ConsoleWriter{Out: os.Stderr}).Level(zerolog.TraceLevel).With().Timestamp().Logger()

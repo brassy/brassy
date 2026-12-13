@@ -433,7 +433,7 @@ func (s *Service) plays(ctx context.Context, after int64) ([]play, error) {
 			return nil, err
 		}
 		md.Track, md.Artist = strings.TrimSpace(title.String), strings.TrimSpace(artist.String)
-		md.Info.MediaPlayer, md.Info.Client, md.Info.ClientVersion = "musicd", "musicd", s.opts.Version
+		md.Info.MediaPlayer, md.Info.Client, md.Info.ClientVersion = "Brassy", "Brassy", s.opts.Version
 		if trackNo > 0 {
 			md.Info.TrackNumber = strconv.Itoa(trackNo)
 		}

@@ -6,7 +6,7 @@ and logins when `auth.enabled` is on. [API.md](API.md), [DATA_MODEL.md](DATA_MOD
 
 ## Turning logins on
 
-1. Set `auth.enabled: true` in `config.yaml` (or `MUSICD_AUTH__ENABLED=true`) and restart musicd.
+1. Set `auth.enabled: true` in `config.yaml` (or `BRASSY_AUTH__ENABLED=true`) and restart musicd.
 2. Open the web UI. It shows the setup page, which asks for the **setup code** that musicd writes to
    its log at start (`docker logs brassyd` in a container). Enter it, then choose the admin's
    username and password. Or create the admin on the server instead:
@@ -101,7 +101,7 @@ used first and dropped: musicd keeps three fixed values per session and needs th
 fitting a general session store to that took more code than the sessions themselves.
 
 - `POST /api/v1/auth/login` with `{ username, password }` creates a session and sets the cookie
-  `musicd_session`: 32 random bytes, base64url-encoded, with `HttpOnly`, `SameSite=Lax` and `Path=/`.
+  `brassy_session`: 32 random bytes, base64url-encoded, with `HttpOnly`, `SameSite=Lax` and `Path=/`.
   musicd serves plain HTTP, so the cookie gets `Secure` only when a proxy listed in
   `http.trusted_proxies` sends `X-Forwarded-Proto: https`. The header is believed from the same
   proxies as `X-Forwarded-For`, so one setting covers both: behind an HTTPS proxy, list it.
@@ -162,8 +162,8 @@ from outside the home network, use a reverse proxy with TLS.
 
 ## API tokens
 
-- For scripts and other tools: `Authorization: Bearer musicd_<43 base64url chars>` (32 random bytes).
-  The `musicd_` prefix makes leaked tokens easy to find with secret scanners.
+- For scripts and other tools: `Authorization: Bearer brassy_<43 base64url chars>` (32 random bytes).
+  The `brassy_` prefix makes leaked tokens easy to find with secret scanners.
 - The token is shown once, when it is created. The database stores its SHA-256, a name, the
   creation time and the last-used time.
 - A token acts as its user, with the user's role. Tokens are listed and revoked on the account page.
@@ -237,7 +237,7 @@ requires them.
   ```
 
   Without a terminal, the password is read from the first line of standard input. The commands load
-  the same config as the server, so `--config`, `--data` and `MUSICD_*` apply.
+  the same config as the server, so `--config`, `--data` and `BRASSY_*` apply.
 
   The server takes flags only; the one positional argument is `user`, which switches to these
   subcommands. `--config` and `--data` work before or after it (`brassyd --config x user list`).

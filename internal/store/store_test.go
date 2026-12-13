@@ -10,7 +10,7 @@ import (
 
 func TestOpenMigrate(t *testing.T) {
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "musicd.db")
+	path := filepath.Join(t.TempDir(), "brassy.db")
 	db, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +47,7 @@ func TestOpenMigrate(t *testing.T) {
 
 func TestOpenTool(t *testing.T) {
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "musicd.db")
+	path := filepath.Join(t.TempDir(), "brassy.db")
 
 	// A database that does not exist yet is created and migrated.
 	db, err := OpenTool(ctx, path)
@@ -83,7 +83,7 @@ func TestOpenTool(t *testing.T) {
 
 // An empty file (from touch, or a failed first start) is a new database, not a mismatch.
 func TestOpenToolEmptyFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "musicd.db")
+	path := filepath.Join(t.TempDir(), "brassy.db")
 	if err := os.WriteFile(path, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestOpenToolEmptyFile(t *testing.T) {
 // The visibility views (migration 00008) go down and come back up.
 func TestVisibleViewsMigration(t *testing.T) {
 	ctx := context.Background()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "musicd.db"))
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "brassy.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

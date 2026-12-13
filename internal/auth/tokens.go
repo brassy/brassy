@@ -9,7 +9,7 @@ import (
 )
 
 // TokenPrefix starts every API token, so leaked tokens are easy to find with secret scanners.
-const TokenPrefix = "musicd_"
+const TokenPrefix = "brassy_"
 
 // Token is an API token. The secret itself is never stored, only its SHA-256.
 type Token struct {

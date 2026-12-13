@@ -12,10 +12,10 @@ import (
 )
 
 const placeholder = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>musicd</title>
+<html lang="en"><head><meta charset="utf-8"><title>Brassy</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="font-family:system-ui;background:#0b0b0f;color:#e5e5e5;padding:2rem">
-<h1>musicd</h1><p>The web UI was not built into this binary. Run <code>make build</code>.</p>
+<h1>Brassy</h1><p>The web UI was not built into this binary. Run <code>make build</code>.</p>
 </body></html>`
 
 // Handler serves files from assets. Unknown paths get index.html so that

@@ -183,7 +183,7 @@ func (a *API) log(name string, err error) {
 func (a *API) write(w http.ResponseWriter, r *http.Request, resp *response) {
 	resp.Xmlns = "http://subsonic.org/restapi"
 	resp.Version = APIVersion
-	resp.Type = "musicd"
+	resp.Type = "brassy"
 	resp.ServerVersion = a.ServerVersion
 	resp.OpenSubsonic = true
 	var body []byte

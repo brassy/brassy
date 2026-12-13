@@ -142,7 +142,7 @@ func TestAccountLoginLimits(t *testing.T) {
 	okResp(t, f.raw("ping", url.Values{"apiKey": {f.token}, "f": {"json"}}))
 	// Wrong API keys count too.
 	for range auth.LoginLimitIP {
-		f.raw("ping", url.Values{"apiKey": {"musicd_wrong"}, "f": {"json"}})
+		f.raw("ping", url.Values{"apiKey": {"brassy_wrong"}, "f": {"json"}})
 	}
 	if code := errCode(f.raw("ping", url.Values{"apiKey": {f.token}, "f": {"json"}})); code != codeGeneric {
 		t.Errorf("after %d wrong API keys, code = %v", auth.LoginLimitIP, code)

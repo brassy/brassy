@@ -1,10 +1,10 @@
-# musicd configuration. Every key can also be set with an environment variable:
-# MUSICD_<KEY>, with nested keys joined by "__" (for example MUSICD_HTTP__LISTEN=:8080).
+# brassyd configuration. Every key can also be set with an environment variable:
+# BRASSY_<KEY>, with nested keys joined by "__" (for example BRASSY_HTTP__LISTEN=:8080).
 server_name: "Home Music"
 music_dirs:
   - /path/to/music
-# Linux default; on macOS: ~/Library/Application Support/musicd
-data_dir: ~/.local/share/musicd
+# Linux default; on macOS: ~/Library/Application Support/brassyd
+data_dir: ~/.local/share/brassyd
 http:
   listen: ":8080"
   trusted_proxies: []        # reverse proxies whose X-Forwarded-For/-Proto are believed, e.g. ["127.0.0.1"]

@@ -506,7 +506,7 @@ its app passwords, or with an API token as `apiKey` (see [AUTH.md](AUTH.md#opens
 Otherwise set `subsonic.username` and `subsonic.password`, or `subsonic.api_key`, or both: musicd
 will not start with the API on, logins off and no credentials.
 
-**Implemented endpoints** (API version 1.16.1, `openSubsonic: true`, server type `musicd`):
+**Implemented endpoints** (API version 1.16.1, `openSubsonic: true`, server type `brassy`):
 
 | Group | Endpoints |
 |---|---|

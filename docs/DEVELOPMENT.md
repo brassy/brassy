@@ -95,8 +95,8 @@ Dependency direction is `cmd → server/* → playback, library → store`. Driv
 ## Sample config
 
 [`deploy/config.example.yaml`](../deploy/config.example.yaml) lists every setting with its
-default and a short comment. Every key can also be set as a `MUSICD_*` variable, with `__` for
-each level (`MUSICD_AUTH__ENABLED=true`), and the common ones as flags. A flag beats the
+default and a short comment. Every key can also be set as a `BRASSY_*` variable, with `__` for
+each level (`BRASSY_AUTH__ENABLED=true`), and the common ones as flags. A flag beats the
 variable, which beats the file.
 
 | Flag | Sets |
@@ -125,7 +125,7 @@ variable, which beats the file.
   device and another app taking over. It runs in CI without real hardware.
 - **Manual testing without a WiiM:** `go run ./cmd/fakerenderer -listen 127.0.0.1:49200` runs the
   same fake as a standalone renderer that advances tracks in real time. Point musicd at it with
-  `MUSICD_UPNP__RENDERERS=http://127.0.0.1:49200/desc.xml brassyd --advertise 127.0.0.1 --music /path/to/music`.
+  `BRASSY_UPNP__RENDERERS=http://127.0.0.1:49200/desc.xml brassyd --advertise 127.0.0.1 --music /path/to/music`.
   `-name` sets the friendly name, `-no-gapless` stops it offering `SetNextAVTransportURI`,
   `-lag 700ms` delays the effect of commands, and `-wiim` mimics quirks seen on a WiiM Pro Plus
   (a placeholder track URI, the full duration as the position while stopped, `STOPPED` while

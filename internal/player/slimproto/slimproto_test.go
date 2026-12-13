@@ -72,11 +72,11 @@ func TestProto(t *testing.T) {
 		t.Errorf("seconds-only stat: %d", s.ElapsedMS)
 	}
 
-	values := map[string]string{"NAME": "musicd", "IPAD": "192.168.1.10", "JSON": "8080", "VERS": "1.0", "UUID": "u"}
-	if got := string(discoveryReply([]byte("e"), values)); got != "ENAME\x06musicdIPAD\x0c192.168.1.10JSON\x048080VERS\x031.0UUID\x01u" {
+	values := map[string]string{"NAME": "Brassy", "IPAD": "192.168.1.10", "JSON": "8080", "VERS": "1.0", "UUID": "u"}
+	if got := string(discoveryReply([]byte("e"), values)); got != "ENAME\x06BrassyIPAD\x0c192.168.1.10JSON\x048080VERS\x031.0UUID\x01u" {
 		t.Errorf("bare discovery: %q", got)
 	}
-	if got := string(discoveryReply([]byte("eNAME\x00JSON\x00"), values)); got != "ENAME\x06musicdJSON\x048080" {
+	if got := string(discoveryReply([]byte("eNAME\x00JSON\x00"), values)); got != "ENAME\x06BrassyJSON\x048080" {
 		t.Errorf("tagged discovery: %q", got)
 	}
 	if discoveryReply([]byte("d"), values) != nil {

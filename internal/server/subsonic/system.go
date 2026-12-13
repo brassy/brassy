@@ -33,7 +33,7 @@ func (c *call) owner() string {
 	if name := c.api.Config.Username; name != "" {
 		return name
 	}
-	return "musicd"
+	return "brassy"
 }
 
 func (a *API) getUser(c *call) (*response, error) {

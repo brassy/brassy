@@ -38,9 +38,9 @@ import (
 func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 	started := time.Now()
 	log.Info().Str("version", version.Version).Str("data_dir", cfg.DataDir).Strs("music_dirs", cfg.MusicDirs).
-		Msg("starting musicd")
+		Msg("starting brassyd")
 
-	db, err := store.Open(ctx, filepath.Join(cfg.DataDir, "musicd.db"))
+	db, err := store.Open(ctx, filepath.Join(cfg.DataDir, "brassy.db"))
 	if err != nil {
 		return err
 	}
