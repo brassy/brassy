@@ -112,13 +112,8 @@ art. Symfonium can cast to the WiiM.
 
 - Playlists: m3u import, CRUD and export (implemented; browsing and playing them from the WiiM Home app and VLC works)
 - Play history, stars and ratings, and a "most played" view (implemented)
-- ReplayGain (implemented): off, track, album and auto (album gain unless shuffled) modes, a
-  preamp and clipping prevention from the tagged peaks, set on the Settings page. Squeezelite
-  players get it in each `strm s`, which applies at the start of the track, so it holds across
-  gapless switches (a WiiM Pro Plus honours it); the browser player applies it with
-  Web Audio. UPnP renderers play without it: a volume offset would change the volume only after
-  the renderer reports a gapless switch, so track starts would play at the previous level, and
-  the dB size of a WiiM volume step is not known.
+- ReplayGain (implemented) on Squeezelite players and in the browser, not over UPnP
+  ([design](ARCHITECTURE.md#replaygain-internalplaybackreplaygaingo))
 - Multiple library roots with per-root enable and disable (implemented): a switched-off folder is
   hidden from every client but keeps its stars, history and playlist entries. Subsonic apps can
   browse one folder at a time with `musicFolderId`

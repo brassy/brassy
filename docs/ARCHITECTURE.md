@@ -147,6 +147,20 @@ flowchart TB
 - The queue is persisted to SQLite on each change, so it survives a restart and playback can be resumed.
 - Play history and scrobble hooks fire at 50% of the track or 4 minutes, whichever comes first.
 
+### ReplayGain (`internal/playback/replaygain.go`)
+- Modes: off (the default), track, album, and auto, which uses album gain unless the queue is
+  shuffled. A track without the chosen gain falls back to the other one. A preamp of up to ±15 dB
+  is added, and clipping prevention (on by default) caps the gain so the tagged peak stays at full
+  scale. The settings are kept in `kv` under `replaygain` and set on the Settings page.
+- Each track's gain becomes one linear factor that the driver passes on:
+  - Squeezelite players get it in the replay gain field of each `strm s`
+    ([details](PROTOCOLS.md#the-driver-internalplayerslimproto)), which applies from
+    the start of that track, so the level changes exactly at a gapless switch.
+  - The browser player applies it with a Web Audio gain node.
+  - UPnP renderers play without it. A volume offset would change the volume only after the
+    renderer reports a gapless switch, so each track would start at the previous one's level, and
+    the dB size of a WiiM volume step is not known.
+
 ### ListenBrainz (`internal/listenbrainz`)
 - Reads `play_history` after a cursor kept in `kv` (with the token and user name) every 30 s, and
   posts new plays to `/1/submit-listens`, up to 100 a request and at most one request a second.
