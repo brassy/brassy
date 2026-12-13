@@ -160,7 +160,7 @@ function onEscape() {
 
 <template>
   <header class="flex h-14 items-center gap-3 border-b border-zinc-200 px-4 dark:border-zinc-800">
-    <RouterLink to="/" class="mr-2 hidden font-semibold tracking-tight md:block">musicd</RouterLink>
+    <RouterLink to="/" class="mr-2 hidden font-semibold tracking-tight md:block">Brassy</RouterLink>
     <div class="relative max-w-md flex-1">
       <label class="relative block">
         <span class="sr-only">{{

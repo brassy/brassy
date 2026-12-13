@@ -18,7 +18,7 @@ const roots = [
 ];
 const settings = {
   musicDirs: roots,
-  serverName: 'musicd',
+  serverName: 'Brassy',
   upnp: true,
   mediaServer: false,
   slimproto: true,
@@ -54,7 +54,7 @@ function setup(
       });
     if (url.startsWith('/api/v1/scan')) return respond(200, { running: false, errors: [] });
     if (url.startsWith('/api/v1/system'))
-      return respond(200, { version: 'v1.2.0', commit: 'abc1234', serverName: 'musicd' });
+      return respond(200, { version: 'v1.2.0', commit: 'abc1234', serverName: 'Brassy' });
     return respond(200, {});
   });
   vi.stubGlobal('fetch', fetchMock);

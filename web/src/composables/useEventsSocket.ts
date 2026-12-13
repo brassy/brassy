@@ -67,7 +67,7 @@ export function startEventsSocket(queryClient: QueryClient) {
   const playerStore = usePlayerStore();
   const scan = useScanStore();
   const toasts = useToastsStore();
-  // The version of musicd this page was loaded from, from the first hello.
+  // The version of Brassy this page was loaded from, from the first hello.
   let serverVersion: string | null = null;
   const desktop = desktopPlayerId() !== null;
   if (!desktop) {
@@ -79,18 +79,18 @@ export function startEventsSocket(queryClient: QueryClient) {
     hello: (d: { version?: string; devices?: Device[]; sessions?: Session[] }) => {
       if (d.devices) devices.setAll(d.devices);
       if (d.sessions) playerStore.setAll(d.sessions, true);
-      // musicd was restarted with another build: this page still runs the old UI. The
+      // Brassy was restarted with another build: this page still runs the old UI. The
       // desktop app embeds its own UI, which a reload would not replace.
       if (d.version && serverVersion && d.version !== serverVersion) {
         if (desktop) {
           toasts.push(
-            'musicd was updated. Update the desktop app if something stops working.',
+            'Brassy was updated. Update the desktop app if something stops working.',
             'info',
             15_000,
           );
         } else if (playerStore.sessions[devices.browserId]?.state === 'playing') {
           toasts.push(
-            'musicd was updated. Reload the page to use the new version.',
+            'Brassy was updated. Reload the page to use the new version.',
             'info',
             15_000,
           );
@@ -164,7 +164,7 @@ export function startEventsSocket(queryClient: QueryClient) {
             reportUnauthorized();
           }
         },
-        () => !stopped && schedule(), // musicd is unreachable: keep trying
+        () => !stopped && schedule(), // Brassy is unreachable: keep trying
       );
     };
   }

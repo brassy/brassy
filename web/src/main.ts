@@ -40,8 +40,8 @@ watch(
   },
 );
 app.mount('#app');
-// musicd was unreachable at load, so nobody knows yet whether a login is needed: connect anyway,
-// and the socket finds out once musicd answers.
+// Brassy was unreachable at load, so nobody knows yet whether a login is needed: connect anyway,
+// and the socket finds out once Brassy answers.
 void router.isReady().then(() => {
   if (!auth.status) startEventsSocket(queryClient);
 });

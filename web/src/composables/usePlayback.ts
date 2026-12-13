@@ -20,7 +20,7 @@ export function usePlayback() {
   const source = useSourceStore();
 
   /**
-   * Pauses Spotify when it plays, for a start of musicd from this app. Not awaited, and a
+   * Pauses Spotify when it plays, for a start of Brassy from this app. Not awaited, and a
    * failure is a toast. Outside the desktop app there is no Spotify.
    */
   function pauseSpotify() {
@@ -40,8 +40,8 @@ export function usePlayback() {
   }
 
   /**
-   * Runs a start of musicd on player id. Once it succeeded, Spotify pauses and the bar shows
-   * musicd, even if it played already; a failed start leaves both as they were. A start that
+   * Runs a start of Brassy on player id. Once it succeeded, Spotify pauses and the bar shows
+   * Brassy, even if it played already; a failed start leaves both as they were. A start that
    * takes the bar from Spotify says which player it went to, unless announce is false.
    */
   async function start<T>(
@@ -53,7 +53,7 @@ export function usePlayback() {
     const res = await f();
     if (announce && fromSpotify) toasts.push(`Playing on ${playerName(id)}`);
     pauseSpotify();
-    source.select('musicd');
+    source.select('brassy');
     return res;
   }
 
@@ -109,7 +109,7 @@ export function usePlayback() {
       }),
     /**
      * Moves whatever is playing (see transferSource) to target and selects target. The target
-     * starts playing, even from a paused queue, so this is a start of musicd like any other.
+     * starts playing, even from a paused queue, so this is a start of Brassy like any other.
      */
     transferTo: (target: string) =>
       run(async () => {
@@ -121,7 +121,7 @@ export function usePlayback() {
         // Switch to the target straight away, showing it loading at the current
         // position, rather than the source stopping while the target starts.
         const previous = devices.activeId;
-        // The preview shows musicd loading, which takes the bar; a failed move gives it back.
+        // The preview shows Brassy loading, which takes the bar; a failed move gives it back.
         const shown = source.kind;
         const restore = player.previewTransfer(from, target);
         devices.select(target);

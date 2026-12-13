@@ -84,10 +84,10 @@ afterEach(() => {
 const urls = () => fetchMock.mock.calls.map(([url]) => url as string);
 
 describe('useNowPlayingSource', () => {
-  it('shows musicd by default', () => {
+  it('shows Brassy by default', () => {
     usePlayerStore().set(session('paused'));
     const src = useNowPlayingSource();
-    expect(src.state.value.kind).toBe('musicd');
+    expect(src.state.value.kind).toBe('brassy');
     expect(src.state.value.title).toBe('Local');
     expect(src.state.value.to).toEqual({ name: 'now-playing' });
     expect(src.state.value.canMute).toBe(true);
@@ -100,7 +100,7 @@ describe('useNowPlayingSource', () => {
     player.set(session('paused'));
     spotify.state = spotifyState({ playing: false });
     const src = useNowPlayingSource();
-    expect(src.state.value.kind).toBe('musicd');
+    expect(src.state.value.kind).toBe('brassy');
 
     spotify.state = spotifyState();
     await nextTick();
@@ -130,16 +130,16 @@ describe('useNowPlayingSource', () => {
 
     player.set(session('playing'));
     await nextTick();
-    expect(src.state.value.kind).toBe('musicd');
+    expect(src.state.value.kind).toBe('brassy');
   });
 
-  it('prefers musicd when both play at load', () => {
+  it('prefers Brassy when both play at load', () => {
     usePlayerStore().set(session('playing'));
     useSpotifyStore().state = spotifyState();
-    expect(useNowPlayingSource().state.value.kind).toBe('musicd');
+    expect(useNowPlayingSource().state.value.kind).toBe('brassy');
   });
 
-  it('keeps musicd when Spotify first reads playing after musicd', async () => {
+  it('keeps Brassy when Spotify first reads playing after Brassy', async () => {
     const player = usePlayerStore();
     const spotify = useSpotifyStore();
     const src = useNowPlayingSource();
@@ -147,7 +147,7 @@ describe('useNowPlayingSource', () => {
     await nextTick();
     spotify.state = spotifyState();
     await nextTick();
-    expect(src.state.value.kind).toBe('musicd');
+    expect(src.state.value.kind).toBe('brassy');
 
     spotify.state = spotifyState({ playing: false });
     await nextTick();
@@ -156,7 +156,7 @@ describe('useNowPlayingSource', () => {
     expect(src.state.value.kind).toBe('spotify');
   });
 
-  it('takes musicd when its first session plays after Spotify', async () => {
+  it('takes Brassy when its first session plays after Spotify', async () => {
     const player = usePlayerStore();
     const spotify = useSpotifyStore();
     const src = useNowPlayingSource();
@@ -165,10 +165,10 @@ describe('useNowPlayingSource', () => {
     expect(src.state.value.kind).toBe('spotify');
     player.set(session('playing'));
     await nextTick();
-    expect(src.state.value.kind).toBe('musicd');
+    expect(src.state.value.kind).toBe('brassy');
   });
 
-  it("doesn't count a detached musicd session as playing", async () => {
+  it("doesn't count a detached Brassy session as playing", async () => {
     const player = usePlayerStore();
     const spotify = useSpotifyStore();
     spotify.state = spotifyState();
@@ -180,7 +180,7 @@ describe('useNowPlayingSource', () => {
     expect(src.state.value.kind).toBe('spotify');
   });
 
-  it('falls back to musicd when Spotify has no track', async () => {
+  it('falls back to Brassy when Spotify has no track', async () => {
     const spotify = useSpotifyStore();
     spotify.state = spotifyState();
     const src = useNowPlayingSource();
@@ -188,12 +188,12 @@ describe('useNowPlayingSource', () => {
 
     spotify.state = spotifyState({ track: null, playing: false });
     await nextTick();
-    expect(src.state.value.kind).toBe('musicd');
+    expect(src.state.value.kind).toBe('brassy');
 
     // A track that comes back paused doesn't take the bar again.
     spotify.state = spotifyState({ playing: false });
     await nextTick();
-    expect(src.state.value.kind).toBe('musicd');
+    expect(src.state.value.kind).toBe('brassy');
   });
 
   it('waits on a device that takes no commands', () => {
@@ -352,7 +352,7 @@ describe('useNowPlayingSource', () => {
     });
 
     it('unmutes to the level kept from an earlier visit', async () => {
-      localStorage.setItem('musicd.spotify.unmuteVolume', '65');
+      localStorage.setItem('brassy.spotify.unmuteVolume', '65');
       const spotify = useSpotifyStore();
       spotify.state = spotifyState({}, 0);
       await nextTick();
@@ -366,7 +366,7 @@ describe('useNowPlayingSource', () => {
       await nextTick();
       spotify.state = spotifyState({}, 0);
       await nextTick();
-      expect(localStorage.getItem('musicd.spotify.unmuteVolume')).toBe('40');
+      expect(localStorage.getItem('brassy.spotify.unmuteVolume')).toBe('40');
     });
   });
 
@@ -379,14 +379,14 @@ describe('useNowPlayingSource', () => {
     expect(useToastsStore().toasts.map((t) => t.message)).toContain('No active device');
   });
 
-  it('pauses a playing musicd when Spotify resumes from the bar', async () => {
+  it('pauses a playing Brassy when Spotify resumes from the bar', async () => {
     const player = usePlayerStore();
     const spotify = useSpotifyStore();
     spotify.state = spotifyState({ playing: false });
     const src = useNowPlayingSource();
     player.set(session('playing'));
     await nextTick();
-    // Spotify starts from elsewhere and takes the bar, then pauses while musicd plays on.
+    // Spotify starts from elsewhere and takes the bar, then pauses while Brassy plays on.
     spotify.state = spotifyState();
     await nextTick();
     spotify.state = spotifyState({ playing: false });
@@ -400,7 +400,7 @@ describe('useNowPlayingSource', () => {
     expect(src.state.value.kind).toBe('spotify');
   });
 
-  it("doesn't pause musicd when Spotify resumes while musicd is paused or detached", async () => {
+  it("doesn't pause Brassy when Spotify resumes while Brassy is paused or detached", async () => {
     const player = usePlayerStore();
     const spotify = useSpotifyStore();
     spotify.state = spotifyState({ playing: false });
@@ -420,14 +420,14 @@ describe('useNowPlayingSource', () => {
     expect(urls().filter((u) => u.endsWith('/pause'))).toEqual([]);
   });
 
-  it('switches to Spotify on request until musicd starts again', async () => {
+  it('switches to Spotify on request until Brassy starts again', async () => {
     const player = usePlayerStore();
     const spotify = useSpotifyStore();
     player.set(session('playing'));
     spotify.state = spotifyState({ playing: false });
     const src = useNowPlayingSource();
     await nextTick();
-    expect(src.state.value.kind).toBe('musicd');
+    expect(src.state.value.kind).toBe('brassy');
 
     src.select('spotify');
     expect(src.state.value.kind).toBe('spotify');
@@ -437,10 +437,10 @@ describe('useNowPlayingSource', () => {
     await nextTick();
     player.set(session('playing'));
     await nextTick();
-    expect(src.state.value.kind).toBe('musicd');
+    expect(src.state.value.kind).toBe('brassy');
   });
 
-  it('takes the bar back when musicd starts while it already plays', async () => {
+  it('takes the bar back when Brassy starts while it already plays', async () => {
     const player = usePlayerStore();
     const spotify = useSpotifyStore();
     player.set(session('playing'));
@@ -452,10 +452,10 @@ describe('useNowPlayingSource', () => {
 
     // The session stays playing across the start, so no state change would show it.
     await usePlayback().playIndex(0);
-    expect(src.state.value.kind).toBe('musicd');
+    expect(src.state.value.kind).toBe('brassy');
   });
 
-  it('keeps the bar when a start of musicd fails', async () => {
+  it('keeps the bar when a start of Brassy fails', async () => {
     const player = usePlayerStore();
     const spotify = useSpotifyStore();
     player.set(session('paused'));

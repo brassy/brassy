@@ -63,7 +63,7 @@ describe('startEventsSocket', () => {
     mod.stopEventsSocket();
   });
 
-  it('tells the app that musicd was updated instead of reloading', async () => {
+  it('tells the app that Brassy was updated instead of reloading', async () => {
     const meta = document.createElement('meta');
     meta.name = 'musicd-desktop-player';
     meta.content = 'slimproto:02:00:00:00:00:02';
@@ -75,7 +75,7 @@ describe('startEventsSocket', () => {
     FakeSocket.last!.receive('hello', { version: '1.1.0' });
     expect(reload).not.toHaveBeenCalled();
     expect(useToastsStore().toasts.map((t) => t.message)).toEqual([
-      'musicd was updated. Update the desktop app if something stops working.',
+      'Brassy was updated. Update the desktop app if something stops working.',
     ]);
     mod.stopEventsSocket();
   });

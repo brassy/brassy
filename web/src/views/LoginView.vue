@@ -35,7 +35,7 @@ async function submit() {
 <template>
   <main class="flex min-h-dvh items-center justify-center p-4">
     <form class="w-full max-w-sm space-y-4" @submit.prevent="submit">
-      <h1 class="text-2xl font-semibold tracking-tight">Log in to musicd</h1>
+      <h1 class="text-2xl font-semibold tracking-tight">Log in to Brassy</h1>
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-500">Username</span>
         <input v-model="username" class="field" autocomplete="username" required autofocus />
@@ -54,7 +54,7 @@ async function submit() {
       <button class="primary w-full" :disabled="busy">Log in</button>
       <p class="text-xs text-zinc-500">
         Forgot your password? An admin can set a new one on the Users page, or on the server with
-        <code>musicd user passwd &lt;name&gt;</code>.
+        <code>brassyd user passwd &lt;name&gt;</code>.
       </p>
     </form>
   </main>

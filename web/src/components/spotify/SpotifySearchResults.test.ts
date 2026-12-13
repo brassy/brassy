@@ -240,7 +240,7 @@ describe('SpotifySearchResults', () => {
     ]);
   });
 
-  it('pauses a musicd player that plays when a song or an album starts', async () => {
+  it('pauses a Brassy player that plays when a song or an album starts', async () => {
     const { wrapper, fetchMock } = await setup();
     const devices = useDevicesStore();
     devices.activeId = 'dev-1';

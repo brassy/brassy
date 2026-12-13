@@ -17,12 +17,12 @@ export function save(key: string, value: string): void {
 
 /** A stable random id for this browser, used for its "browser:<id>" player. */
 export function clientId(): string {
-  let id = load('musicd.clientId');
+  let id = load('brassy.clientId');
   if (!id || !/^[A-Za-z0-9_-]{4,64}$/.test(id)) {
     const bytes = new Uint8Array(8);
     crypto.getRandomValues(bytes);
     id = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-    save('musicd.clientId', id);
+    save('brassy.clientId', id);
   }
   return id;
 }

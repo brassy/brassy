@@ -21,7 +21,7 @@ onBeforeUnmount(() => unwatch?.());
 const route = useRoute();
 const player = usePlayerStore();
 const source = useNowPlayingSource();
-// On Spotify the accent is sampled from the cover in the browser; musicd's comes with its artwork.
+// On Spotify the accent is sampled from the cover in the browser; Brassy's comes with its artwork.
 const spotifyColor = ref<string | undefined>();
 const coverUrl = computed(() =>
   source.state.value.kind === 'spotify' ? source.state.value.coverUrl : '',
@@ -30,7 +30,7 @@ watch(
   coverUrl,
   async (url) => {
     // Between two Spotify covers the previous accent stays until the new one is read. Coming from
-    // musicd the default shows briefly, as there is no Spotify colour yet.
+    // Brassy the default shows briefly, as there is no Spotify colour yet.
     if (!url) return void (spotifyColor.value = undefined);
     const c = await coverColor(url);
     if (url === coverUrl.value) spotifyColor.value = c ?? undefined;

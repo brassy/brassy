@@ -25,7 +25,7 @@ import { useNowPlayingSource } from '@/composables/useNowPlayingSource';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { formatDuration } from '@/lib/format';
 
-// musicd's selected player, or Spotify while it is what most recently started playing.
+// Brassy's selected player, or Spotify while it is what most recently started playing.
 const src = useNowPlayingSource();
 const m = computed(() => src.state.value);
 const preview = ref<number | null>(null);
@@ -223,7 +223,7 @@ function setVolume(v: number) {
       <div
         class="hidden w-full items-center gap-2 text-xs text-zinc-500 tabular-nums transition-opacity md:flex"
         :class="{ 'opacity-40': reconnecting }"
-        :title="reconnecting ? 'Reconnecting to musicd' : undefined"
+        :title="reconnecting ? 'Reconnecting to Brassy' : undefined"
       >
         <span class="w-10 text-right">{{ formatDuration(shownPos) }}</span>
         <SliderBar

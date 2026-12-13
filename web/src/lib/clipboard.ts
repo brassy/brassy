@@ -1,6 +1,6 @@
 /**
  * Copies text to the clipboard. The Clipboard API only exists on secure pages
- * (https or localhost), and musicd is usually opened over plain http on the LAN,
+ * (https or localhost), and Brassy is usually opened over plain http on the LAN,
  * so a hidden text area and execCommand('copy') are the fallback.
  */
 export async function copyText(text: string): Promise<boolean> {

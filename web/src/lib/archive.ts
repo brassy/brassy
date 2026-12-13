@@ -1,4 +1,4 @@
-// Albums can be stored in zip archives, which musicd browses like folders
+// Albums can be stored in zip archives, which Brassy browses like folders
 // ("Album.zip/01 Track.flac"). These helpers let the UI tell them apart.
 
 const zipRe = /\.zip$/i;

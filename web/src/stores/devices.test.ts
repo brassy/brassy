@@ -100,7 +100,7 @@ describe('devices store, local player', () => {
   });
 
   it('keeps a saved selection in the app', () => {
-    localStorage.setItem('musicd.activeDevice', 'uuid:wiim');
+    localStorage.setItem('brassy.activeDevice', 'uuid:wiim');
     desktopMode();
     expect(useDevicesStore().activeId).toBe('uuid:wiim');
   });

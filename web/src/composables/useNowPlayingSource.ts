@@ -12,7 +12,7 @@ import { useReconnecting } from './useReconnecting';
 export type { NowPlayingKind };
 export type NowPlayingRepeat = 'off' | 'all' | 'one';
 
-/** What the player bar shows, from musicd's selected player or from Spotify. */
+/** What the player bar shows, from Brassy's selected player or from Spotify. */
 export type NowPlayingState = {
   kind: NowPlayingKind;
   /** null when nothing is loaded. */
@@ -20,7 +20,7 @@ export type NowPlayingState = {
   subtitle: string;
   /** A Spotify track whose artist and album names are links, then the suffix; replaces subtitle. */
   linked?: { track: SpotifyTrack; suffix: string };
-  /** One of the two, by kind: musicd's artwork, or Spotify's cover URL. */
+  /** One of the two, by kind: Brassy's artwork, or Spotify's cover URL. */
   artworkId: number | null;
   coverUrl: string;
   to: { name: string };
@@ -40,7 +40,7 @@ export type NowPlayingState = {
   clock: number;
   /** Whether the controls wait. */
   disabled: boolean;
-  /** Whether they wait for musicd or its player to come back. */
+  /** Whether they wait for Brassy or its player to come back. */
   reconnecting: boolean;
 };
 
@@ -55,7 +55,7 @@ const nextSpotify: Record<SpotifyRepeat, SpotifyRepeat> = {
   track: 'off',
 };
 
-/** The player bar's source, musicd or Spotify, with the controls aimed at it. */
+/** The player bar's source, Brassy or Spotify, with the controls aimed at it. */
 export function useNowPlayingSource() {
   const player = usePlayerStore();
   const spotify = useSpotifyStore();
@@ -64,7 +64,7 @@ export function useNowPlayingSource() {
   const reconnecting = useReconnecting();
   const choice = useSourceStore();
 
-  const musicd = (): NowPlayingState => {
+  const brassy = (): NowPlayingState => {
     const s = player.session;
     const t = player.track;
     let suffix = '';
@@ -72,7 +72,7 @@ export function useNowPlayingSource() {
     else if (s?.detached) suffix = ' · another app took over this player';
     else if (s && !s.online && t) suffix = ' · player offline';
     return {
-      kind: 'musicd',
+      kind: 'brassy',
       title: t?.title ?? null,
       subtitle: `${t?.artist ?? ''}${suffix}`,
       artworkId: t?.artwork?.id ?? null,
@@ -130,7 +130,7 @@ export function useNowPlayingSource() {
     };
   };
 
-  const state = computed(() => (choice.kind === 'spotify' ? fromStore() : musicd()));
+  const state = computed(() => (choice.kind === 'spotify' ? fromStore() : brassy()));
   const onSpotify = () => choice.kind === 'spotify';
 
   /** Runs a Spotify command, its failure shown as a toast. */
@@ -142,10 +142,10 @@ export function useNowPlayingSource() {
     }
   }
 
-  /** Spotify's play and pause; a play pauses a musicd player that plays, not waiting for it. */
+  /** Spotify's play and pause; a play pauses a Brassy player that plays, not waiting for it. */
   function toggleSpotify() {
     if (spotify.nowPlaying?.playing) return run(spotify.pause);
-    if (choice.musicdPlaying) void pb.pause();
+    if (choice.brassyPlaying) void pb.pause();
     return run(spotify.play);
   }
 

@@ -115,6 +115,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   `MUSICD_`); data lives in `…/brassyd` with `brassy.db`; the default server name is `Brassy`.
   Sessions, API tokens (`brassy_` prefix) and app passwords from before the rename no longer work:
   sign in again and create new ones.
+- The web UI says Brassy; its saved theme, player choice and recent searches start fresh once.
 - In the desktop app with Spotify connected, the search box in the top bar searches the library
   and Spotify, with Spotify's results below the library's; the Spotify page no longer has a search
   box of its own, and an album or artist opened from a result opens on it, its Back returning to

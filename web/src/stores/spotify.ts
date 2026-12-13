@@ -520,7 +520,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
 
   // Spotify has no mute command: muting sets the volume to 0 and unmuting goes back to the last
   // level heard, kept across reloads so a mute survives one.
-  const UNMUTE_KEY = 'musicd.spotify.unmuteVolume';
+  const UNMUTE_KEY = 'brassy.spotify.unmuteVolume';
   const DEFAULT_UNMUTE = 50;
   const remembered = Number(load(UNMUTE_KEY));
   const lastVolume = ref<number | null>(

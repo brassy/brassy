@@ -48,7 +48,7 @@ const failure = computed(() => {
           }}</span></template
         >
       </p>
-      <p class="text-xs text-zinc-500">musicd's queue shows when the bar is on musicd.</p>
+      <p class="text-xs text-zinc-500">Brassy's queue shows when the bar is on Brassy.</p>
     </header>
     <ol>
       <li class="flex items-center gap-3 rounded-lg px-2 py-1.5 text-accent" aria-current="true">

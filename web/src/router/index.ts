@@ -111,7 +111,7 @@ router.beforeEach(async (to) => {
     try {
       await auth.load();
     } catch {
-      return true; // musicd is unreachable: let the page show its own errors
+      return true; // Brassy is unreachable: let the page show its own errors
     }
   }
   return authRedirect(auth.status!, to) ?? true;

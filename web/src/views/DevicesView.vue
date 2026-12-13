@@ -18,14 +18,14 @@ const toasts = useToastsStore();
 const pb = usePlayback();
 const source = useSourceStore();
 
-// One output is chosen, as in the output picker: musicd's selected player, or Spotify's device
-// while the bar shows Spotify. musicd's selected player then carries a note instead.
+// One output is chosen, as in the output picker: Brassy's selected player, or Spotify's device
+// while the bar shows Spotify. Brassy's selected player then carries a note instead.
 const onSpotify = computed(() => source.kind === 'spotify');
 const chosen = (id: string) => !onSpotify.value && id === devices.activeId;
 const target = (id: string) => onSpotify.value && id === devices.activeId;
 function use(id: string) {
   devices.select(id);
-  source.select('musicd');
+  source.select('brassy');
 }
 const editing = ref<string | null>(null);
 const newName = ref('');
@@ -54,7 +54,7 @@ function endpointsOf(d: Device) {
   );
 }
 const driverHint: Record<string, string> = {
-  slimproto: 'musicd starts each next track itself, for gapless playback',
+  slimproto: 'Brassy starts each next track itself, for gapless playback',
   upnp: 'The player fetches the next track by itself over UPnP',
 };
 
@@ -96,7 +96,7 @@ function stateOf(id: string) {
   return s.state === 'playing' ? `Playing: ${s.track?.title ?? ''}` : s.state;
 }
 function stateLine(id: string) {
-  return [stateOf(id), target(id) && 'musicd plays here'].filter(Boolean).join(' · ');
+  return [stateOf(id), target(id) && 'Brassy plays here'].filter(Boolean).join(' · ');
 }
 </script>
 

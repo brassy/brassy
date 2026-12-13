@@ -83,7 +83,7 @@ let wrapper: VueWrapper | undefined;
 function setup(
   state: SpotifyState | null,
   spotifyQueue: SpotifyTrack[] | string = [],
-  musicdItems: unknown[] = [],
+  brassyItems: unknown[] = [],
 ) {
   const fetchMock = vi.fn((url: string) => {
     if (url === '/desktop/spotify/queue') {
@@ -92,7 +92,7 @@ function setup(
         : respond({ tracks: spotifyQueue });
     }
     if (url.includes('/queue'))
-      return respond({ items: musicdItems, total: musicdItems.length, next: null });
+      return respond({ items: brassyItems, total: brassyItems.length, next: null });
     return respond({});
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -122,8 +122,8 @@ afterEach(() => {
 
 const urls = (m: ReturnType<typeof vi.fn>) => m.mock.calls.map((c) => String(c[0]));
 
-/** Switches the bar to musicd as its switch does, which it offers only with a musicd track. */
-function switchToMusicd() {
+/** Switches the bar to Brassy as its switch does, which it offers only with a Brassy track. */
+function switchToBrassy() {
   usePlayerStore().set({
     deviceId: useDevicesStore().activeId,
     state: 'paused',
@@ -140,7 +140,7 @@ function switchToMusicd() {
     track: { title: 'Local', artist: 'A', codec: 'flac', lossless: true },
     rev: 1,
   } as never);
-  useSourceStore().select('musicd');
+  useSourceStore().select('brassy');
 }
 
 describe('QueueView on Spotify', () => {
@@ -179,8 +179,8 @@ describe('QueueView on Spotify', () => {
   });
 });
 
-describe('QueueView on musicd', () => {
-  it("shows musicd's queue when Spotify has no track", async () => {
+describe('QueueView on Brassy', () => {
+  it("shows Brassy's queue when Spotify has no track", async () => {
     const { wrapper, fetchMock } = setup(null);
     await flushPromises();
     expect(wrapper.text()).toContain('The queue is empty');
@@ -191,18 +191,18 @@ describe('QueueView on musicd', () => {
 });
 
 describe('QueueView switching sources', () => {
-  it("fetches musicd's queue only once the bar goes to musicd", async () => {
+  it("fetches Brassy's queue only once the bar goes to Brassy", async () => {
     const { wrapper, fetchMock } = setup(accountState(), [track(2)]);
     await flushPromises();
     expect(urls(fetchMock).filter((u) => u.includes('/queue'))).toEqual(['/desktop/spotify/queue']);
-    switchToMusicd();
+    switchToBrassy();
     await flushPromises();
     expect(wrapper.find('[data-testid="spotify-queue"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('The queue is empty');
     expect(urls(fetchMock).filter((u) => u.includes('/queue')).length).toBeGreaterThan(1);
   });
 
-  it('closes the save dialog when the bar leaves musicd', async () => {
+  it('closes the save dialog when the bar leaves Brassy', async () => {
     const item = { position: 0, track: { id: 1, title: 'Local', artist: 'A', album: 'B' } };
     const { wrapper } = setup(null, [], [item]);
     await flushPromises();
@@ -214,7 +214,7 @@ describe('QueueView switching sources', () => {
     useSpotifyStore().state = accountState();
     await flushPromises();
     expect(wrapper.find('[data-testid="spotify-queue"]').exists()).toBe(true);
-    switchToMusicd();
+    switchToBrassy();
     await flushPromises();
     expect(wrapper.find('[data-testid="spotify-queue"]').exists()).toBe(false);
     expect(wrapper.findComponent({ name: 'PlaylistNameDialog' }).exists()).toBe(false);
