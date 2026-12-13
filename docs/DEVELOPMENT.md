@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Go 1.27+
-- Node.js 22 LTS with pnpm (or npm)
+- Node.js 22 LTS with pnpm (the version pinned in `web/package.json`)
 - Optional: `ffmpeg` (needed for generating test fixtures with `make fixtures`)
 - Optional: `golangci-lint`, `go-licenses`, `goreleaser`, `git-cliff`
 - For the desktop app (`desktop/`, macOS 13 or later): the Xcode Command Line Tools, for cgo, and
