@@ -177,7 +177,7 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
             }"
             :aria-current="i === playingIndex ? 'true' : undefined"
             data-testid="spotify-search-track"
-            @click="playRow($event, t.uri)"
+            @click="playRow($event, t.linkedFrom || t.uri)"
           >
             <div
               class="relative h-10 w-10 shrink-0 overflow-hidden rounded bg-zinc-200 dark:bg-zinc-800"
@@ -202,7 +202,7 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
                 type="button"
                 class="block w-full truncate text-left text-sm"
                 :aria-label="`Play ${t.name}`"
-                @click="play(t.uri)"
+                @click="play(t.linkedFrom || t.uri)"
               >
                 {{ t.name }}
               </button>
@@ -217,7 +217,7 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
               formatDuration(t.durationMs)
             }}</span>
             <div class="w-8 shrink-0">
-              <SpotifyRowMenu :uri="t.uri" :label="t.name" />
+              <SpotifyRowMenu :uri="t.linkedFrom || t.uri" :label="t.name" />
             </div>
           </li>
         </ol>

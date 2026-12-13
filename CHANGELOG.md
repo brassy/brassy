@@ -140,6 +140,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- On the Spotify search results, a relinked track plays and queues as the track it was found as.
 - With `lan_only` on, Brassy refuses UPnP event notifications from outside the local network,
   as it already did for streams, artwork, UPnP browsing and Slimproto.
 - A Spotify album or artist opened from a name on another page, such as the queue, no longer
