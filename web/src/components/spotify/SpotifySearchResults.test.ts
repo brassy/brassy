@@ -1,7 +1,7 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import type {
   SpotifyAlbumSummary,
   SpotifyArtistSummary,
@@ -11,12 +11,11 @@ import type {
 } from '@/api/types';
 import { useRecentSearches } from '@/composables/useRecentSearches';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
-import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
-import SpotifySearch from './SpotifySearch.vue';
+import SpotifySearchResults from './SpotifySearchResults.vue';
 
 const id = (n: number) => String(n).padStart(22, '0');
 
@@ -93,18 +92,12 @@ function results(): SpotifySearchResult {
 
 let wrapper: VueWrapper | undefined;
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-});
-
 afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
-  useSpotifySearch().reset();
   useSpotifyBrowse().reset();
   useRecentSearches().clear();
   localStorage.clear();
-  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -124,9 +117,6 @@ async function setup(
       if ('status' in r) return Promise.resolve(new Response(r.text, { status: r.status }));
       return respond(200, r);
     }
-    if (url.startsWith('/desktop/spotify/artist-albums?')) {
-      return respond(200, { items: range(1, 3).map(album), total: 3, hasMore: false, next: 3 });
-    }
     return respond(404);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -134,7 +124,8 @@ async function setup(
   setActivePinia(pinia);
   useSpotifyStore().state = current;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  wrapper = mount(SpotifySearch, {
+  wrapper = mount(SpotifySearchResults, {
+    props: { term: '' },
     global: { plugins: [pinia, [VueQueryPlugin, { queryClient }]] },
   });
   const searches = () =>
@@ -149,66 +140,20 @@ async function setup(
   return { wrapper, searches, posts, fetchMock };
 }
 
-/** Lets the debounce run out and the answers arrive. */
+/** Lets the answers arrive. */
 async function settle() {
-  await vi.advanceTimersByTimeAsync(300);
-  await flushPromises();
-  await vi.advanceTimersByTimeAsync(0);
   await flushPromises();
 }
 
+/** Sets the term the results are for, as the page does once the typing pauses. */
 async function type(w: VueWrapper, text: string) {
-  await w.get('input[type="search"]').setValue(text);
+  await w.setProps({ term: text.trim() });
 }
 
 const names = (w: VueWrapper, testid: string) =>
   w.findAll(`[data-testid="${testid}"]`).map((r) => r.text());
 
-describe('SpotifySearch', () => {
-  it('sends one request for a term typed in bursts, once the typing pauses', async () => {
-    const { wrapper, searches } = await setup();
-    await type(wrapper, 's');
-    await vi.advanceTimersByTimeAsync(100);
-    await type(wrapper, 'si');
-    await vi.advanceTimersByTimeAsync(100);
-    await type(wrapper, ' sine ');
-    await vi.advanceTimersByTimeAsync(299);
-    expect(searches()).toEqual([]);
-    await settle();
-    expect(searches()).toEqual([{ q: 'sine' }]);
-    expect(wrapper.get('input').attributes('placeholder')).toBe('Search Spotify');
-  });
-
-  it('clears the term, the results and what the player bar opened when the home button is clicked', async () => {
-    const { wrapper, searches } = await setup();
-    await type(wrapper, 'sine');
-    await settle();
-    expect(useSpotifySearch().open.value).toBe(true);
-    await wrapper.get('[data-testid="spotify-home-button"]').trigger('click');
-    await settle();
-    expect(useSpotifySearch().open.value).toBe(false);
-    expect(useSpotifySearch().term.value).toBe('');
-    expect((wrapper.get('input').element as HTMLInputElement).value).toBe('');
-    expect(useSpotifyBrowse().showPlaying.value).toBe(false);
-    expect(searches()).toEqual([{ q: 'sine' }]);
-  });
-
-  it('keeps text typed within the debounce as the term when the page unmounts', async () => {
-    const { wrapper } = await setup();
-    await type(wrapper, 'sine');
-    wrapper.unmount();
-    expect(useSpotifySearch().text.value).toBe('sine');
-    expect(useSpotifySearch().term.value).toBe('sine');
-  });
-
-  it('sends nothing for an empty or blank term', async () => {
-    const { wrapper, searches } = await setup();
-    await type(wrapper, '   ');
-    await settle();
-    expect(searches()).toEqual([]);
-    expect(wrapper.find('section section').exists()).toBe(false);
-  });
-
+describe('SpotifySearchResults', () => {
   it('shows songs, albums and artists', async () => {
     const { wrapper } = await setup();
     await type(wrapper, 'sine');
@@ -419,249 +364,5 @@ describe('SpotifySearch', () => {
       "Spotify didn't send the search results",
     ]);
     expect(wrapper.get('button.more').attributes('disabled')).toBeUndefined();
-  });
-
-  it("opens a song's artist or album from its name without playing the song", async () => {
-    const { wrapper, posts } = await setup();
-    await type(wrapper, 'sine');
-    await settle();
-    const row = wrapper.get('[data-testid="spotify-search-track"]');
-    await row.get('[data-testid="spotify-artist-link"]').trigger('click');
-    await settle();
-    expect(wrapper.get('[data-testid="spotify-detail"]').attributes('aria-label')).toBe(
-      'Test Artist',
-    );
-    await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
-    await row.get('[data-testid="spotify-album-link"]').trigger('click');
-    await settle();
-    expect(wrapper.get('[data-testid="spotify-detail"]').attributes('aria-label')).toBe(
-      'Test Album',
-    );
-    expect(posts()).toEqual([]);
-  });
-
-  it('opens an album from an artist, and Back steps back one view at a time', async () => {
-    const { wrapper } = await setup();
-    await type(wrapper, 'sine');
-    await settle();
-    await wrapper.get('[data-testid="spotify-search-artist"]').trigger('click');
-    await settle();
-    await wrapper.findAll('[data-testid="spotify-detail-album"]')[2]!.trigger('click');
-    await settle();
-    expect(wrapper.get('[data-testid="spotify-detail"]').attributes('aria-label')).toBe('Album 3');
-
-    await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
-    expect(wrapper.get('[data-testid="spotify-detail"]').attributes('aria-label')).toBe('Artist 1');
-    await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
-    expect(wrapper.find('[data-testid="spotify-detail"]').exists()).toBe(false);
-    expect(names(wrapper, 'spotify-search-album')).toHaveLength(2);
-  });
-
-  it('returns from Back to the results with the term kept, without searching again', async () => {
-    const { wrapper, searches } = await setup();
-    await type(wrapper, 'sine');
-    await settle();
-    await wrapper.get('[data-testid="spotify-search-album"]').trigger('click');
-    await settle();
-    await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
-    await settle();
-    expect((wrapper.get('input').element as HTMLInputElement).value).toBe('sine');
-    expect(names(wrapper, 'spotify-search-track')).toHaveLength(10);
-    expect(searches()).toHaveLength(1);
-  });
-
-  describe('recent searches', () => {
-    const recent = () => useRecentSearches().items.value;
-    const rows = (w: VueWrapper) =>
-      w.findAll('[data-testid="spotify-recent-search"]').map((r) => r.text());
-    const shown = (w: VueWrapper) =>
-      (w.get('[data-testid="spotify-recent-searches"]').element as HTMLElement).style.display !==
-      'none';
-
-    it('remembers a term on Enter and searches at once, without the debounce', async () => {
-      const { wrapper, searches } = await setup();
-      const input = wrapper.get('input');
-      await input.setValue(' sine ');
-      await input.trigger('keydown', { key: 'Enter' });
-      await flushPromises();
-      expect(recent()).toEqual(['sine']);
-      expect(useSpotifySearch().term.value).toBe('sine');
-      expect(searches()).toEqual([{ q: 'sine' }]);
-    });
-
-    it('remembers nothing for typing alone, or an Enter on a blank box', async () => {
-      const { wrapper } = await setup();
-      await type(wrapper, 'sine');
-      await settle();
-      expect(recent()).toEqual([]);
-      await type(wrapper, '  ');
-      await wrapper.get('input').trigger('keydown', { key: 'Enter' });
-      expect(recent()).toEqual([]);
-    });
-
-    it('remembers the term when a song is played or an album or artist is opened', async () => {
-      const { wrapper } = await setup();
-      await type(wrapper, 'sine');
-      await settle();
-      await wrapper.findAll('[data-testid="spotify-search-track"]')[0]!.trigger('click');
-      expect(recent()).toEqual(['sine']);
-      useRecentSearches().clear();
-      await wrapper.get('[data-testid="spotify-search-album"]').trigger('click');
-      expect(recent()).toEqual(['sine']);
-      useRecentSearches().clear();
-      useSpotifyBrowse().clear();
-      await settle();
-      await wrapper.get('[data-testid="spotify-search-artist"]').trigger('click');
-      expect(recent()).toEqual(['sine']);
-    });
-
-    it("remembers the term when a result song's artist or album name is opened", async () => {
-      const { wrapper } = await setup();
-      await type(wrapper, 'sine');
-      await settle();
-      const row = wrapper.get('[data-testid="spotify-search-track"]');
-      await row.get('[data-testid="spotify-artist-link"]').trigger('click');
-      expect(recent()).toEqual(['sine']);
-      useRecentSearches().clear();
-      await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
-      await row.get('[data-testid="spotify-album-link"]').trigger('click');
-      expect(recent()).toEqual(['sine']);
-    });
-
-    it('leaves the arrows to the caret while the box holds text', async () => {
-      useRecentSearches().add('one');
-      const { wrapper } = await setup();
-      const input = wrapper.get('input');
-      await input.trigger('focus');
-      await input.setValue('t');
-      const down = new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true });
-      input.element.dispatchEvent(down);
-      expect(down.defaultPrevented).toBe(false);
-      await input.setValue('');
-      const up = new KeyboardEvent('keydown', { key: 'ArrowUp', cancelable: true });
-      input.element.dispatchEvent(up);
-      expect(up.defaultPrevented).toBe(true);
-    });
-
-    it('lists the terms when the empty box is focused, and not when it holds text', async () => {
-      useRecentSearches().add('one');
-      useRecentSearches().add('two');
-      const { wrapper } = await setup();
-      const input = wrapper.get('input');
-      expect(shown(wrapper)).toBe(false);
-      await input.trigger('focus');
-      expect(shown(wrapper)).toBe(true);
-      expect(rows(wrapper)).toEqual(['two', 'one']);
-      expect(input.attributes('aria-expanded')).toBe('true');
-      await input.setValue('t');
-      expect(shown(wrapper)).toBe(false);
-    });
-
-    it('stays closed without terms', async () => {
-      const { wrapper } = await setup();
-      await wrapper.get('input').trigger('focus');
-      expect(shown(wrapper)).toBe(false);
-    });
-
-    it('searches a clicked term at once', async () => {
-      useRecentSearches().add('one');
-      useRecentSearches().add('two');
-      const { wrapper, searches } = await setup();
-      await wrapper.get('input').trigger('focus');
-      await wrapper.findAll('[data-testid="spotify-recent-search"]')[1]!.trigger('click');
-      await flushPromises();
-      expect((wrapper.get('input').element as HTMLInputElement).value).toBe('one');
-      expect(useSpotifySearch().term.value).toBe('one');
-      expect(searches()).toEqual([{ q: 'one' }]);
-      expect(recent()).toEqual(['one', 'two']);
-      expect(shown(wrapper)).toBe(false);
-    });
-
-    it('picks with ArrowDown and Enter', async () => {
-      useRecentSearches().add('one');
-      useRecentSearches().add('two');
-      const { wrapper, searches } = await setup();
-      const input = wrapper.get('input');
-      await input.trigger('focus');
-      await input.trigger('keydown', { key: 'ArrowDown' });
-      await input.trigger('keydown', { key: 'ArrowDown' });
-      expect(input.attributes('aria-activedescendant')).toBe(
-        wrapper.findAll('[data-testid="spotify-recent-search"]')[1]!.attributes('id'),
-      );
-      await input.trigger('keydown', { key: 'Enter' });
-      await flushPromises();
-      expect(searches()).toEqual([{ q: 'one' }]);
-    });
-
-    it('removes one term with its X, and clears all', async () => {
-      useRecentSearches().add('one');
-      useRecentSearches().add('two');
-      const { wrapper } = await setup();
-      await wrapper.get('input').trigger('focus');
-      await wrapper.get('[aria-label="Remove two"]').trigger('click');
-      expect(recent()).toEqual(['one']);
-      expect(rows(wrapper)).toEqual(['one']);
-      await wrapper.get('[data-testid="spotify-recent-clear"]').trigger('click');
-      expect(recent()).toEqual([]);
-      expect(shown(wrapper)).toBe(false);
-    });
-
-    it('keeps the list when Enter follows the X of a term that was active', async () => {
-      for (const t of ['one', 'two', 'three']) useRecentSearches().add(t);
-      const { wrapper } = await setup();
-      const input = wrapper.get('input');
-      await input.trigger('focus');
-      for (let i = 0; i < 3; i++) await input.trigger('keydown', { key: 'ArrowDown' });
-      await wrapper.get('[aria-label="Remove one"]').trigger('click');
-      await input.trigger('keydown', { key: 'Enter' });
-      expect(recent()).toEqual(['three', 'two']);
-    });
-
-    it('closes on Escape and opens again with ArrowDown', async () => {
-      useRecentSearches().add('one');
-      const { wrapper } = await setup();
-      const input = wrapper.get('input');
-      await input.trigger('focus');
-      await input.trigger('keydown', { key: 'Escape' });
-      expect(shown(wrapper)).toBe(false);
-      await input.trigger('keydown', { key: 'ArrowDown' });
-      expect(shown(wrapper)).toBe(true);
-      expect(input.attributes('aria-activedescendant')).toBe(
-        wrapper.findAll('[data-testid="spotify-recent-search"]')[0]!.attributes('id'),
-      );
-    });
-
-    it('opens on its last term with ArrowUp, never on "Clear recent searches"', async () => {
-      useRecentSearches().add('one');
-      useRecentSearches().add('two');
-      const { wrapper } = await setup();
-      const input = wrapper.get('input');
-      await input.trigger('focus');
-      await input.trigger('keydown', { key: 'Escape' });
-      await input.trigger('keydown', { key: 'ArrowUp' });
-      expect(input.attributes('aria-activedescendant')).toBe(
-        wrapper.findAll('[data-testid="spotify-recent-search"]')[1]!.attributes('id'),
-      );
-    });
-
-    it('stays closed when Escape empties a box that held text', async () => {
-      useRecentSearches().add('one');
-      const { wrapper } = await setup();
-      const input = wrapper.get('input');
-      await input.setValue('sine');
-      await input.trigger('focus');
-      await input.trigger('keydown', { key: 'Escape' });
-      await input.setValue('');
-      expect(shown(wrapper)).toBe(false);
-    });
-
-    it('closes when the box loses focus', async () => {
-      useRecentSearches().add('one');
-      const { wrapper } = await setup();
-      const input = wrapper.get('input');
-      await input.trigger('focus');
-      await input.trigger('blur');
-      expect(shown(wrapper)).toBe(false);
-    });
   });
 });

@@ -4,7 +4,8 @@ import { Pause, Play } from '@lucide/vue';
 // The round Play button over the bottom right of an album card. Idle, it shows on hover or focus.
 // While the card's album plays it is a Pause button, and while it is paused a Resume button; both
 // stay visible, so the card shows it is the current album. The parent places it and decides what
-// a click does.
+// a click does; `data-card-start` marks the click that starts the album, which a search page
+// counts as using its result.
 defineProps<{ name: string; state: 'idle' | 'playing' | 'paused' }>();
 const emit = defineEmits<{ click: [event: MouseEvent] }>();
 </script>
@@ -12,6 +13,7 @@ const emit = defineEmits<{ click: [event: MouseEvent] }>();
 <template>
   <button
     type="button"
+    :data-card-start="state === 'idle' ? '' : undefined"
     class="absolute flex h-10 w-10 items-center justify-center rounded-full bg-accent text-zinc-950 shadow-lg transition"
     :class="
       state === 'idle'

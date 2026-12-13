@@ -11,6 +11,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Added
 
+- Your Spotify recently played and playlists on the Home page.
 - The Spotify home can show older recently played items.
 - On the Spotify page, the sidebar lists Playlists, Liked Songs, Albums, Artists and Podcasts, each
   a full page; narrow windows show them as tabs.
@@ -36,10 +37,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   covers playlists, artists and recently played too.
 - The player bar's speaker button mutes and unmutes Spotify too, by setting its volume to 0 and
   back to the last level.
-- The Spotify search box lists your recent searches when focused empty; a search is remembered when
-  you press Enter or use one of its results.
-- On the Spotify page, a home button before the search box returns to the home from search results,
-  an opened album or artist, or what plays.
+- In the desktop app with Spotify connected, the search box lists your recent searches when
+  focused empty, each with where it searched; a search is remembered when you press Enter or use
+  one of its results.
+- On the Spotify page, a home button beside an opened album or artist returns to the home.
+- In the desktop app with Spotify connected, the search page has All, Library and Spotify buttons
+  to pick where to search, and a search that starts with `spotify:` or `lib:` searches only
+  Spotify or only the library.
 - On the Spotify page, the artist and album names in a song, the queue, the playing context and
   the now-playing track open that artist or album.
 - A user guide (`docs/USER_GUIDE.md`) and a troubleshooting page (`docs/TROUBLESHOOTING.md`).
@@ -71,8 +75,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - In the desktop app, the Spotify page lists an artist's popular tracks while Soloist plays them,
   from the tracks Soloist reports as played and queued (to verify); Spotify gives apps no such
   list. The rows only show; they don't play.
-- Search Spotify for songs, albums and artists on the Spotify page of the desktop app; a song
-  plays on the picked output.
+- In the desktop app, search Spotify for songs, albums and artists; a song plays on the picked
+  output.
 - Open an album or artist from a Spotify search result and play it: an album lists its tracks, an
   artist its albums.
 - Spotify albums in search results and in an artist's albums show a Play button on hover, like
@@ -105,9 +109,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Changed
 
+- In the desktop app with Spotify connected, the search box in the top bar searches the library
+  and Spotify, with Spotify's results below the library's; the Spotify page no longer has a search
+  box of its own, and an album or artist opened from a result opens on it, its Back returning to
+  the search.
 - In the desktop app, the Soloist the app runs is named "This computer" by default, not the
   Mac's hostname. A name you saved is kept.
-- On the Spotify page, a search or an opened album no longer shows the playing context under it;
+- On the Spotify page, an opened album no longer shows the playing context under it;
   the playing song is marked in the list, and the player bar's track opens the playing context.
 - An album, playlist, Liked Songs or artist opened on the Spotify page now looks like the one that
   plays: the same header with its owner, track count and running time, plus a Play button when it
@@ -123,6 +131,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Fixed
 
+- A Spotify album or artist opened from a name on another page, such as the queue, no longer
+  leaves pages opened earlier behind it, so Back returns to the Spotify home.
 - The desktop app shows the real name of a Spotify Connect device, such as a WiiM, that Spotify's
   Web API reports only by its id, by asking the device on the local network.
 - A Spotify device whose name still comes through only as an id shows as its type, such as
@@ -132,8 +142,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   nearly black on the light one, and a colourless cover uses the default accent.
 - On the Spotify page, an artist opened from a name, or listed in Recently played, shows its
   own image and name instead of a blank placeholder.
-- Leaving the Spotify page right after typing a search no longer brings back the new text over
-  the old results.
 - On a WiiM's Squeezelite side, musicd notices when Spotify Connect or another input takes the
   WiiM, and lets go of it as it does on the UPnP side. It used to show its track still playing,
   silently, until the end of the track, and starting it again on the WiiM did nothing. A WiiM

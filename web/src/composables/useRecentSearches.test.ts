@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-const key = 'musicd.spotify.recentSearches';
+const key = 'musicd.recentSearches';
+const spotifyKey = 'musicd.spotify.recentSearches';
 
 // The list is module state loaded once, so each test loads a fresh copy of the module.
 async function fresh() {
@@ -61,5 +62,20 @@ describe('useRecentSearches', () => {
   it('drops entries that are not strings', async () => {
     localStorage.setItem(key, JSON.stringify(['ok', 3, null, '  ']));
     expect((await fresh()).items.value).toEqual(['ok']);
+  });
+
+  it("seeds the list once from the Spotify box's terms, as Spotify searches", async () => {
+    localStorage.setItem(spotifyKey, JSON.stringify(['sine', 'square']));
+    const r = await fresh();
+    expect(r.items.value).toEqual(['sp:sine', 'sp:square']);
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(['sp:sine', 'sp:square']);
+    r.clear();
+    expect((await fresh()).items.value).toEqual([]);
+  });
+
+  it('keeps its own list over the old terms', async () => {
+    localStorage.setItem(key, JSON.stringify(['rock']));
+    localStorage.setItem(spotifyKey, JSON.stringify(['sine']));
+    expect((await fresh()).items.value).toEqual(['rock']);
   });
 });

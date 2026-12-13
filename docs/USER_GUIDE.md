@@ -191,34 +191,50 @@ Mix or Discover Weekly, so it may not show (to verify). A row that needs a new s
 "Spotify needs your permission" with **Allow access**, and one that fails shows its error, while
 the others stay. A section Spotify sends nothing for is left out.
 
+With a connected account, the web UI's own Home page also shows **Spotify: recently played** and
+**Spotify: your playlists** (not the ones Spotify owns) after the library's shelves, 20 cards each,
+even when the library is empty. A card opens on the Spotify page, and **Back** there returns to the
+Spotify home; hover it and press **Play** to start it. A shelf that fails shows its error and
+leaves the others.
+
 On the Spotify page, the sidebar lists its sections under **Spotify**: **Home**, **Playlists**,
 **Liked Songs**, **Albums**, **Artists** (your top artists, then the artists you follow) and
 **Podcasts** (your saved shows). Each is a full page with its own
 address, so Back and reload return to it; on a narrow window the sections are tabs at the top of
-the page. Choosing a section closes the search and anything opened, and the home button beside
-the search box goes back to **Home**.
+the page. Choosing a section closes anything opened, and the home button beside an opened album
+or artist goes back to **Home**.
 
 Click a show in **Podcasts** to see its episodes, newest first. Click an episode to play it on its
 own, or **Play** to play the newest; the heart saves the show to your library or removes it. An
 episode's "…" menu adds it to the queue or to a playlist. Whether Spotify accepts these calls for
 your account is to verify.
 
-With a connected account, the box at the top of the Spotify page searches Spotify. It shows up
-to 10 songs, albums and artists, and **Show more** under a section adds more of them. Click a song,
-or press Enter on it, to play it on its own: where your account plays, or, with nothing playing,
-on the device marked "Starts here". With no device to start on, or while your account plays on a
-device that takes no commands from other apps, songs are only shown.
+With a connected account, the search box at the top of every page searches your library and
+Spotify. The search page shows the library's results first, then Spotify's under **Spotify**.
+The **All**, **Library** and **Spotify** buttons above the results pick where to search, and so
+does starting the search with `spotify:` (or `sp:`) for Spotify alone or `lib:` (or `library:`)
+for the library alone: the prefix leaves the box and the matching button is chosen. A pasted
+Spotify link such as `spotify:album:…` is searched as it is. Focus the empty box to see your
+recent searches, each with where it searched; a search is remembered when you press Enter or use
+one of its results. Without Spotify, in a browser or with no connected account, the box searches
+the library alone, as before.
 
-Click an album to see its tracks: click a track to play it within the album, or **Play** to play
-the album from its start. Click an artist to see its albums, and click one to open it; **Play**
-plays the artist, and Spotify picks what it starts with. An artist shows albums, not tracks,
-because Spotify no longer lets apps list an artist's tracks. An album or artist that already plays
-has no **Play**: while paused it shows **Resume**, which continues it where it stopped, and the
-player bar pauses it. **Back** returns to the results.
+Spotify shows up to 10 songs, albums and artists, and **Show more** under a section adds more of
+them. Click a song, or press Enter on it, to play it on its own: where your account plays, or,
+with nothing playing, on the device marked "Starts here". With no device to start on, or while
+your account plays on a device that takes no commands from other apps, songs are only shown.
 
-While the results or an opened album show, they take the place of what plays; the song that
-plays is marked in them. Click the track in the player bar to see what plays again: your search
-stays in the box, and clicking or typing in it brings the results back.
+An album or artist opens on the Spotify page. Click an album to see its tracks: click a track to
+play it within the album, or **Play** to play the album from its start. Click an artist to see
+its albums, and click one to open it; **Play** plays the artist, and Spotify picks what it starts
+with. An artist shows albums, not tracks, because Spotify no longer lets apps list an artist's
+tracks. An album or artist that already plays has no **Play**: while paused it shows **Resume**,
+which continues it where it stopped, and the player bar pauses it. **Back** returns to the search
+results, and the home button to the Spotify home.
+
+An opened album or artist takes the place of what plays on the Spotify page; the song that plays
+is marked in the results and the album. Click the track in the player bar to see what plays
+again.
 
 Spotify's devices are outputs, like musicd's players: the **Devices** page lists them under
 **Spotify Connect**, below musicd's **Players**, and so does the output picker. **Use** on a

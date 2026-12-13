@@ -1,14 +1,11 @@
 <script setup lang="ts">
-import type { InfiniteData } from '@tanstack/vue-query';
-import { useInfiniteQuery, useQueries, useQueryClient } from '@tanstack/vue-query';
 import { computed } from 'vue';
-import { api } from '@/api/client';
-import type { SpotifyRecent, SpotifyRecentEntry } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import SpotifyHomeSection from '@/components/spotify/SpotifyHomeSection.vue';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
+import { useSpotifyRecent } from '@/composables/useSpotifyRecent';
 import {
   useShowMore,
   useSpotifyPlayable,
@@ -25,28 +22,19 @@ import { useSpotifyStore } from '@/stores/spotify';
 // hold any (to verify what Spotify still shares with apps).
 const spotify = useSpotifyStore();
 const playback = useSpotifyPlayback();
-const { openAlbum, openArtist, openContext, openArtistByUri } = useSpotifyBrowse();
+const { openAlbum, openArtist, openContext } = useSpotifyBrowse();
 const connected = computed(() => !!spotify.account?.connected);
-const staleTime = 5 * 60_000;
 
-// Coming back to the home refetches what played last, and a refetch of an infinite query reads
-// every loaded page again, so the older pages are dropped first: "Show more" reads them anew.
-const queryClient = useQueryClient();
-queryClient.setQueryData<InfiniteData<SpotifyRecent, string>>(
-  ['spotify-recent'],
-  (d) => d && { pages: d.pages.slice(0, 1), pageParams: d.pageParams.slice(0, 1) },
-);
-// Older plays come by the cursor each answer carries (`before`), empty when Spotify has no more.
-const recent = useInfiniteQuery({
-  queryKey: ['spotify-recent'],
-  queryFn: ({ pageParam }) => api.spotifyRecent(pageParam),
-  initialPageParam: '',
-  getNextPageParam: (last) => last.before || undefined,
-  enabled: connected,
-  staleTime,
-  // What played last changes while the home is away, and nothing else tells it.
-  refetchOnMount: 'always',
-});
+const {
+  query: recent,
+  entries: recentEntries,
+  error: recentError,
+  reconnect: recentReconnect,
+  card: recentCard,
+  subtitle: recentSubtitle,
+  open: openRecent,
+  play: playRecent,
+} = useSpotifyRecent();
 const { query: playlists, items: allPlaylists, error: playlistsError } = useSpotifyPlaylists();
 const { query: savedAlbums, items: albums, error: albumsError } = useSpotifySavedAlbums();
 const {
@@ -56,54 +44,10 @@ const {
   reconnect: artistsReconnect,
 } = useSpotifyTopArtists();
 
-// A page of older plays can repeat a context an earlier page shows, so the later one is dropped.
-// A track played from no context is never dropped.
-const recentEntries = computed(() => {
-  const seen = new Set<string>();
-  return (recent.data.value?.pages ?? [])
-    .flatMap((p) => p.entries)
-    .filter((e) => {
-      if (!e.context) return true;
-      if (seen.has(e.context.uri)) return false;
-      seen.add(e.context.uri);
-      return true;
-    });
-});
-
-// A recently played artist comes with no image or name of its own (the context's cover is the
-// track's album), so each one's context is fetched, under the key the opened page uses.
-const artistUris = computed(() => [
-  ...new Set(
-    recentEntries.value.filter((e) => e.context?.type === 'artist').map((e) => e.context!.uri),
-  ),
-]);
-const artistContexts = useQueries({
-  queries: computed(() =>
-    artistUris.value.map((uri) => ({
-      queryKey: ['spotify-context', uri],
-      queryFn: () => api.spotifyContext(uri),
-      enabled: connected.value,
-      staleTime,
-    })),
-  ),
-});
-const artistInfo = computed(
-  () => new Map(artistUris.value.map((uri, i) => [uri, artistContexts.value[i]?.data] as const)),
-);
-
 const playable = useSpotifyPlayable();
 
-const message = (e: Error | null, fallback: string) => (e ? e.message || fallback : '');
 const madeForYou = computed(() => allPlaylists.value.filter((p) => p.spotifyOwned));
 const yourPlaylists = computed(() => allPlaylists.value.filter((p) => !p.spotifyOwned));
-
-// A refetch that fails keeps the cards the row already has, as the other rows do.
-const recentError = computed(() =>
-  recentEntries.value.length
-    ? ''
-    : message(recent.error.value, "Spotify didn't send what played last."),
-);
-const recentReconnect = computed(() => recent.data.value?.pages[0]?.unavailable === 'reconnect');
 
 // A row shows with cards, a failure or the reconnect notice; with none of them it is left out.
 const showRecent = computed(
@@ -136,47 +80,6 @@ const empty = computed(
     !showArtists.value,
 );
 
-const kindLabels = {
-  album: 'Album',
-  playlist: 'Playlist',
-  artist: 'Artist',
-  collection: 'Liked Songs',
-};
-const names = (e: SpotifyRecentEntry) => e.track.artists?.join(', ') ?? '';
-// A context Spotify didn't name shows as its kind; a track from none shows as itself.
-const recentCard = (e: SpotifyRecentEntry) => {
-  const c = e.context;
-  if (!c) return { name: e.track.name, coverUrl: e.track.coverUrl };
-  // The cover of an artist context is the track's album, which isn't the artist's.
-  if (c.type === 'artist') {
-    const info = artistInfo.value.get(c.uri);
-    return { name: info?.name || c.name || kindLabels.artist, coverUrl: info?.coverUrl ?? '' };
-  }
-  return { name: c.name || kindLabels[c.type], coverUrl: c.coverUrl || e.track.coverUrl };
-};
-
-function openRecent(e: SpotifyRecentEntry) {
-  const c = e.context;
-  if (!c) return;
-  const card = recentCard(e);
-  if (c.type === 'album')
-    openAlbum({
-      uri: c.uri,
-      name: card.name,
-      artists: e.track.artists ?? [],
-      artistUris: e.track.artistUris ?? [],
-      coverUrl: card.coverUrl,
-      year: '',
-      type: 'album',
-      url: c.url,
-    });
-  else if (c.type === 'artist') openArtistByUri(c.uri, card.name);
-  else openContext(c.uri, c.type, card.name, card.coverUrl);
-}
-function playRecent(e: SpotifyRecentEntry) {
-  if (!playable.value) return;
-  void (e.context ? playback.playContext(e.context.uri) : playback.playTrack(e.track.uri));
-}
 function playContext(uri: string) {
   if (!playable.value) return;
   void playback.playContext(uri);
@@ -201,7 +104,7 @@ const more = useShowMore();
         v-for="(e, i) in recentEntries"
         :key="`${i}-${e.context?.uri ?? e.track.uri}`"
         :album="recentCard(e)"
-        :subtitle="e.context ? kindLabels[e.context.type] : names(e)"
+        :subtitle="recentSubtitle(e)"
         :playable="playable"
         :uri="e.context?.uri"
         :openable="!!e.context"
