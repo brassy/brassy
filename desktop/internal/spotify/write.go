@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/rs/zerolog/log"
 )
 
 // Limits of the write routes, which are Spotify's.
@@ -362,6 +364,8 @@ var stale = &PlayerError{Reason: "PLAYLIST_CHANGED", Message: "The playlist chan
 func staleSnapshot(err error, snapshotID string) error {
 	var se *statusError
 	if snapshotID != "" && errors.As(err, &se) && (se.status == http.StatusBadRequest || se.status == http.StatusConflict) {
+		// A 400 may have another cause, so Spotify's answer is kept in the log.
+		log.Warn().Err(err).Msg("spotify: playlist edit refused with a snapshot id, taken as a stale list")
 		return stale
 	}
 	return err
