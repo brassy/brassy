@@ -1,6 +1,6 @@
 GO        ?= go
 PNPM      ?= pnpm
-BIN       ?= bin/musicd
+BIN       ?= bin/brassyd
 VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT    ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE      ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -22,8 +22,8 @@ web: web-deps
 	$(PNPM) -C web build
 
 build: web
-	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/musicd
-	@ln -sf $(BIN) musicd
+	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/brassyd
+	@ln -sf $(BIN) brassyd
 
 # The desktop app (desktop/, macOS only) is its own module with cgo; see docs/DEVELOPMENT.md.
 # macOS 13 is the floor because Go 1.27 needs it.
@@ -83,7 +83,7 @@ dev:
 	@echo "UI on http://localhost:5173 (proxied to :8080)"
 	@trap 'kill 0' EXIT; \
 	$(PNPM) -C web dev & \
-	$(GO) run ./cmd/musicd $(ARGS)
+	$(GO) run ./cmd/brassyd $(ARGS)
 
 test: test-go test-web
 
@@ -124,4 +124,4 @@ release-snapshot:
 	goreleaser release --snapshot --clean
 
 clean:
-	rm -rf bin musicd web/dist/app dist
+	rm -rf bin brassyd web/dist/app dist

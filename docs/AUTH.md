@@ -8,10 +8,10 @@ and logins when `auth.enabled` is on. [API.md](API.md), [DATA_MODEL.md](DATA_MOD
 
 1. Set `auth.enabled: true` in `config.yaml` (or `MUSICD_AUTH__ENABLED=true`) and restart musicd.
 2. Open the web UI. It shows the setup page, which asks for the **setup code** that musicd writes to
-   its log at start (`docker logs musicd` in a container). Enter it, then choose the admin's
+   its log at start (`docker logs brassyd` in a container). Enter it, then choose the admin's
    username and password. Or create the admin on the server instead:
-   `musicd user add <name> --admin`.
-3. Add accounts for other people on the **Users** page, or with `musicd user add <name>`.
+   `brassyd user add <name> --admin`.
+3. Add accounts for other people on the **Users** page, or with `brassyd user add <name>`.
 4. Subsonic apps (Symfonium, Substreamer, Feishin): create an **app password** for each app on the
    **Account** page and log in with your username and that app password. The
    `subsonic.username`, `subsonic.password` and `subsonic.api_key` settings are ignored once logins
@@ -23,7 +23,7 @@ Network players need nothing: UPnP renderers, Slimproto players and the WiiM Hom
 without a login (see [What needs a login](#what-needs-a-login)). Behind a reverse proxy, set
 `http.trusted_proxies` (see [Client IP behind a reverse proxy](#client-ip-behind-a-reverse-proxy)),
 and use TLS for access from outside the home network ([Plain HTTP](#plain-http)). A forgotten
-password is reset by an admin on the Users page, or with `musicd user passwd <name>`.
+password is reset by an admin on the Users page, or with `brassyd user passwd <name>`.
 
 ## Goals
 
@@ -230,17 +230,17 @@ requires them.
 - **CLI**, which writes to the database directly and works while the server runs, including in a container with `docker exec`:
 
   ```sh
-  musicd user add <name> [--admin]    # prompts for the password twice
-  musicd user passwd <name>           # sets a new password and signs out all sessions
-  musicd user list
-  musicd user delete <name>
+  brassyd user add <name> [--admin]    # prompts for the password twice
+  brassyd user passwd <name>           # sets a new password and signs out all sessions
+  brassyd user list
+  brassyd user delete <name>
   ```
 
   Without a terminal, the password is read from the first line of standard input. The commands load
   the same config as the server, so `--config`, `--data` and `MUSICD_*` apply.
 
   The server takes flags only; the one positional argument is `user`, which switches to these
-  subcommands. `--config` and `--data` work before or after it (`musicd --config x user list`).
+  subcommands. `--config` and `--data` work before or after it (`brassyd --config x user list`).
   The CLI never creates `secret.key`; only the server does, so a `docker exec` as another user
   cannot leave a key file the server cannot read.
 

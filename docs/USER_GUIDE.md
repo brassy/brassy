@@ -7,18 +7,18 @@ app. If something doesn't work, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 musicd is one binary for macOS and Linux (amd64 and arm64). Pick one of these:
 
-- **Release archive:** download `musicd_<version>_<os>_<arch>.tar.gz` from the GitHub releases page
-  and put `musicd` somewhere on your `PATH`, such as `/usr/local/bin`. The archive also holds a
+- **Release archive:** download `brassyd_<version>_<os>_<arch>.tar.gz` from the GitHub releases page
+  and put `brassyd` somewhere on your `PATH`, such as `/usr/local/bin`. The archive also holds a
   sample config and the service files described in [Run it as a service](#run-it-as-a-service).
-- **Container:** `ghcr.io/tallica/musicd`, run on the host network:
+- **Container:** `ghcr.io/brassy/brassyd`, run on the host network:
 
   ```sh
-  docker run -d --name musicd --network host \
-    -v /path/to/music:/music:ro -v musicd:/data ghcr.io/tallica/musicd
+  docker run -d --name brassyd --network host \
+    -v /path/to/music:/music:ro -v brassyd:/data ghcr.io/brassy/brassyd
   ```
 
   `deploy/compose.yaml` does the same with Docker Compose or Podman Compose.
-- **From source:** `make build` (needs Go and pnpm), which writes `bin/musicd`.
+- **From source:** `make build` (needs Go and pnpm), which writes `bin/brassyd`.
 
 musicd must run on the same network as your players, because it finds them, and they find it,
 with multicast and broadcast. That is why the container needs `--network host`.
@@ -26,7 +26,7 @@ with multicast and broadcast. That is why the container needs `--network host`.
 ## First run
 
 ```sh
-musicd --music /path/to/music
+brassyd --music /path/to/music
 ```
 
 Then open `http://<server-ip>:8080` in a browser (`http://localhost:8080` on the same machine).
@@ -349,10 +349,10 @@ in [`deploy/config.example.yaml`](../deploy/config.example.yaml), and the flags 
 
 ## Run it as a service
 
-The release archive includes a systemd unit for Linux (`deploy/musicd.service`), a launchd agent for
-macOS (`deploy/io.github.tallica.musicd.plist`) and a Compose file. Each one has its install
+The release archive includes a systemd unit for Linux (`deploy/brassyd.service`), a launchd agent for
+macOS (`deploy/io.github.brassy.brassyd.plist`) and a Compose file. Each one has its install
 steps in a comment at the top, and [DEVELOPMENT.md](DEVELOPMENT.md#running-on-a-server) summarises
-them. `musicd -healthcheck` exits 0 when the server answers, for use in monitoring.
+them. `brassyd -healthcheck` exits 0 when the server answers, for use in monitoring.
 
 ## Back up and upgrade
 

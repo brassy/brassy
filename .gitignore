@@ -1,6 +1,6 @@
 # Build output
 /bin/
-/musicd
+/brassyd
 /dist/
 web/dist/*
 !web/dist/.gitkeep

@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  launchd agent for musicd on macOS. It runs as your user, so macOS can ask for
+  launchd agent for brassyd on macOS. It runs as your user, so macOS can ask for
   Local Network access, and stores its data in ~/Library/Application Support/musicd.
 
-    1. Set the musicd path and your music folder below (launchd does not expand ~).
-    2. cp deploy/io.github.tallica.musicd.plist ~/Library/LaunchAgents/
-    3. launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.tallica.musicd.plist
+    1. Set the brassyd path and your music folder below (launchd does not expand ~).
+    2. cp deploy/io.github.brassy.brassyd.plist ~/Library/LaunchAgents/
+    3. launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.brassy.brassyd.plist
 
-  Stop it with: launchctl bootout gui/$(id -u)/io.github.tallica.musicd
+  Stop it with: launchctl bootout gui/$(id -u)/io.github.brassy.brassyd
 -->
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>io.github.tallica.musicd</string>
+	<string>io.github.brassy.brassyd</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/usr/local/bin/musicd</string>
+		<string>/usr/local/bin/brassyd</string>
 		<string>--music</string>
 		<string>/path/to/music</string>
 	</array>
@@ -28,6 +28,6 @@
 		<false/>
 	</dict>
 	<key>StandardErrorPath</key>
-	<string>/tmp/musicd.log</string>
+	<string>/tmp/brassyd.log</string>
 </dict>
 </plist>

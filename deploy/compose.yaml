@@ -1,7 +1,7 @@
-# Run musicd with Docker Compose or Podman Compose: docker compose -f deploy/compose.yaml up -d
+# Run brassyd with Docker Compose or Podman Compose: docker compose -f deploy/compose.yaml up -d
 services:
-  musicd:
-    image: ghcr.io/tallica/musicd:latest
+  brassyd:
+    image: ghcr.io/brassy/brassyd:latest
     # SSDP (UPnP) and Slimproto discovery use multicast and broadcast, which only
     # reach the LAN on the host network. Port mappings do not apply in this mode.
     network_mode: host
@@ -9,10 +9,10 @@ services:
     environment:
       MUSICD_SERVER_NAME: "Home Music"
       # MUSICD_HTTP__LISTEN: ":8080"
-      # MUSICD_ADVERTISE_ADDRESS: "192.168.1.10"  # set if musicd picks the wrong interface
+      # MUSICD_ADVERTISE_ADDRESS: "192.168.1.10"  # set if brassyd picks the wrong interface
     volumes:
       - /path/to/music:/music:ro
-      - musicd-data:/data
+      - brassyd-data:/data
 
 volumes:
-  musicd-data:
+  brassyd-data:

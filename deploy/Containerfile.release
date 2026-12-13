@@ -1,16 +1,16 @@
 # Used by goreleaser: the binary is built outside the image.
 FROM alpine:3.22
 ARG TARGETPLATFORM
-# ffmpeg is a separate program with its own license (LGPL/GPL); it is never linked into musicd.
+# ffmpeg is a separate program with its own license (LGPL/GPL); it is never linked into brassyd.
 RUN apk add --no-cache ffmpeg ca-certificates tzdata \
- && adduser -D -H -u 1000 musicd \
- && mkdir -p /data && chown musicd /data
-COPY $TARGETPLATFORM/musicd /usr/local/bin/musicd
-USER musicd
+ && adduser -D -H -u 1000 brassyd \
+ && mkdir -p /data && chown brassyd /data
+COPY $TARGETPLATFORM/brassyd /usr/local/bin/brassyd
+USER brassyd
 ENV MUSICD_DATA_DIR=/data MUSICD_MUSIC_DIRS=/music
 VOLUME ["/data"]
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
-  CMD ["/usr/local/bin/musicd", "-healthcheck"]
+  CMD ["/usr/local/bin/brassyd", "-healthcheck"]
 # Run with --network host so SSDP multicast reaches the LAN.
-ENTRYPOINT ["/usr/local/bin/musicd"]
+ENTRYPOINT ["/usr/local/bin/brassyd"]

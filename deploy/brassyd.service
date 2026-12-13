@@ -1,0 +1,43 @@
+# systemd unit for brassyd.
+#
+#   sudo useradd --system --no-create-home --shell /usr/sbin/nologin brassyd
+#   sudo install -m 0755 brassyd /usr/local/bin/brassyd
+#   sudo install -D -m 0644 deploy/config.example.yaml /etc/brassyd/config.yaml
+#   sudo install -m 0644 deploy/brassyd.service /etc/systemd/system/brassyd.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now brassyd
+#
+# Edit music_dirs in /etc/brassyd/config.yaml first. The brassyd user must be able
+# to read the music folders. The database and artwork cache go in /var/lib/brassyd.
+
+[Unit]
+Description=brassyd music server
+Documentation=https://github.com/brassy/brassy
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=brassyd
+Group=brassyd
+StateDirectory=brassyd
+ExecStart=/usr/local/bin/brassyd --config /etc/brassyd/config.yaml --data ${STATE_DIRECTORY}
+Restart=on-failure
+RestartSec=5
+
+# Every port brassyd uses (8080, 1900, 3483, 9090) is above 1024, so no capabilities are needed.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

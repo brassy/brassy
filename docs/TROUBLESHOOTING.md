@@ -1,7 +1,7 @@
 # Troubleshooting
 
-Start with the log. musicd logs to standard error (`journalctl -u musicd` under systemd,
-`docker logs musicd` in a container, `/tmp/musicd.log` with the sample launchd agent). For more
+Start with the log. musicd logs to standard error (`journalctl -u brassyd` under systemd,
+`docker logs brassyd` in a container, `/tmp/brassyd.log` with the sample launchd agent). For more
 detail, restart with `--log-level debug`, or `--log-level trace` to see every message to and from
 the players. Trace logs contain your players' addresses and MAC addresses, so scrub them before
 sharing.
@@ -81,7 +81,7 @@ finds nothing and players can't be reached, even though the web UI works on `loc
 ## The library is empty or incomplete
 
 - **Nothing at all:** check that a music folder is set (`music_dirs`, `--music` or Settings) and
-  that the user musicd runs as can read it. The systemd unit runs as the `musicd` user, and the
+  that the user musicd runs as can read it. The systemd unit runs as the `brassyd` user, and the
   container needs the folder mounted (`-v /path/to/music:/music:ro`).
 - **A folder shows "Not found":** musicd can't see it, for example because a drive or share isn't
   mounted, or a folder given with `--music` or `music_dirs` doesn't exist (the log says
@@ -126,6 +126,6 @@ A lost admin password, a lost setup code and turning logins off again are covere
 
 ## Reporting a problem
 
-Open an issue with the musicd version (`musicd -version`), the OS, how you run it (binary,
+Open an issue with the musicd version (`brassyd -version`), the OS, how you run it (binary,
 container, service), the player model and firmware, and the relevant part of a debug log. Replace
 IP addresses, MAC addresses, device IDs and names in the log first.

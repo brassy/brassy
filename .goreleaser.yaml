@@ -1,5 +1,5 @@
 version: 2
-project_name: musicd
+project_name: brassyd
 
 before:
   hooks:
@@ -7,9 +7,9 @@ before:
     - pnpm -C web build
 
 builds:
-  - id: musicd
-    main: ./cmd/musicd
-    binary: musicd
+  - id: brassyd
+    main: ./cmd/brassyd
+    binary: brassyd
     env: [CGO_ENABLED=0]
     goos: [linux, darwin]
     goarch: [amd64, arm64]
@@ -28,14 +28,14 @@ archives:
       - CHANGELOG.md
       - deploy/config.example.yaml
       - deploy/compose.yaml
-      - deploy/musicd.service
-      - deploy/io.github.tallica.musicd.plist
+      - deploy/brassyd.service
+      - deploy/io.github.brassy.brassyd.plist
 
 checksum:
   name_template: checksums.txt
 
 dockers_v2:
-  - images: ["ghcr.io/tallica/musicd"]
+  - images: ["ghcr.io/brassy/brassyd"]
     tags: ["{{ .Version }}", "latest"]
     dockerfile: deploy/Containerfile.release
     platforms: [linux/amd64, linux/arm64]

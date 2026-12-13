@@ -74,10 +74,10 @@ Dependency direction is `cmd → server/* → playback, library → store`. Driv
 
 | Target | Does |
 |---|---|
-| `make dev` | Runs `vp dev` (port 5173, with a proxy) and `go run ./cmd/musicd`. Pass server flags with `ARGS="--music /path/to/music"` |
+| `make dev` | Runs `vp dev` (port 5173, with a proxy) and `go run ./cmd/brassyd`. Pass server flags with `ARGS="--music /path/to/music"` |
 | `make web` | `pnpm -C web build` (`vp build`), which produces `web/dist/app` |
-| `make build` | `make web`, then a `CGO_ENABLED=0` `go build -trimpath` of `./cmd/musicd` into `bin/musicd`, with the version in the ldflags, and a `musicd` symlink to it |
-| `make run` | `make build`, then runs `bin/musicd`, which serves the built UI on port 8080. Pass server flags with `ARGS="--music /path/to/music"` |
+| `make build` | `make web`, then a `CGO_ENABLED=0` `go build -trimpath` of `./cmd/brassyd` into `bin/brassyd`, with the version in the ldflags, and a `brassyd` symlink to it |
+| `make run` | `make build`, then runs `bin/brassyd`, which serves the built UI on port 8080. Pass server flags with `ARGS="--music /path/to/music"` |
 | `make test` | `make test-go` (`go test -race ./...`) and `make test-web` (`pnpm -C web test`, `vp test`) |
 | `make lint` | `go vet`, `golangci-lint run`, `vp check` (Oxfmt + Oxlint) and `vue-tsc` |
 | `make licenses` | `make licenses-go` (`go-licenses check`) and `make licenses-web` (the web license checker) |
@@ -125,7 +125,7 @@ variable, which beats the file.
   device and another app taking over. It runs in CI without real hardware.
 - **Manual testing without a WiiM:** `go run ./cmd/fakerenderer -listen 127.0.0.1:49200` runs the
   same fake as a standalone renderer that advances tracks in real time. Point musicd at it with
-  `MUSICD_UPNP__RENDERERS=http://127.0.0.1:49200/desc.xml musicd --advertise 127.0.0.1 --music /path/to/music`.
+  `MUSICD_UPNP__RENDERERS=http://127.0.0.1:49200/desc.xml brassyd --advertise 127.0.0.1 --music /path/to/music`.
   `-name` sets the friendly name, `-no-gapless` stops it offering `SetNextAVTransportURI`,
   `-lag 700ms` delays the effect of commands, and `-wiim` mimics quirks seen on a WiiM Pro Plus
   (a placeholder track URI, the full duration as the position while stopped, `STOPPED` while
@@ -153,16 +153,16 @@ variable, which beats the file.
 
 Release archives include the files below, and each one has install steps in its header comment.
 
-- **Linux:** `deploy/musicd.service` is a systemd unit that runs musicd as the system user `musicd`,
-  reads `/etc/musicd/config.yaml` and keeps its data in `/var/lib/musicd`. It needs no
+- **Linux:** `deploy/brassyd.service` is a systemd unit that runs brassyd as the system user `brassyd`,
+  reads `/etc/brassyd/config.yaml` and keeps its data in `/var/lib/brassyd`. It needs no
   capabilities or root, because every port used (8080, 1900, 3483, and 9090 when the CLI is on) is above 1024.
-- **macOS:** `deploy/io.github.tallica.musicd.plist` is a launchd agent for `~/Library/LaunchAgents`.
+- **macOS:** `deploy/io.github.brassy.brassyd.plist` is a launchd agent for `~/Library/LaunchAgents`.
   It runs as your user, so allow "Local Network" access when macOS asks.
-- **Containers:** `deploy/compose.yaml` runs the `ghcr.io/tallica/musicd` image with Docker Compose
-  or Podman Compose, or use `docker run --network host -v /path/to/music:/music:ro -v musicd:/data
-  ghcr.io/tallica/musicd`. The host network is required for discovery. The image's `HEALTHCHECK`
-  runs `musicd -healthcheck`, which requests `/healthz` on the configured `http.listen` port.
-  To build the image from source, run `docker build -f deploy/Containerfile -t musicd .`;
+- **Containers:** `deploy/compose.yaml` runs the `ghcr.io/brassy/brassyd` image with Docker Compose
+  or Podman Compose, or use `docker run --network host -v /path/to/music:/music:ro -v brassyd:/data
+  ghcr.io/brassy/brassyd`. The host network is required for discovery. The image's `HEALTHCHECK`
+  runs `brassyd -healthcheck`, which requests `/healthz` on the configured `http.listen` port.
+  To build the image from source, run `docker build -f deploy/Containerfile -t brassyd .`;
   `deploy/Containerfile.release` is the variant goreleaser uses.
 
 ## Commit and changelog workflow

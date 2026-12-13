@@ -6,7 +6,7 @@
 
 ## What it is
 
-- **One binary** (`musicd`) for macOS and Linux, amd64 and arm64. Raspberry Pi should work too (to verify).
+- **One binary** (`brassyd`) for macOS and Linux, amd64 and arm64. Raspberry Pi should work too (to verify).
 - You point it at one or more music folders. It scans them (including zip downloads from
   Bandcamp, played straight from the archive), reads tags and artwork, and builds a
   searchable library in SQLite.
@@ -30,7 +30,7 @@
 ## Goals
 
 1. Bit-perfect playback of local lossless files on a WiiM, with gapless playback.
-2. Zero-config start: `musicd --music ~/Music` and it works.
+2. Zero-config start: `brassyd --music ~/Music` and it works.
 3. A fast library for 100k+ tracks, with incremental rescans and folder watching.
 4. Clean architecture: protocol-agnostic core, with protocols as plug-ins.
 5. MIT licensed and built clean-room: protocols are implemented from public specifications only.
@@ -67,7 +67,7 @@
 
 ```sh
 make build
-./musicd --music ~/Music
+./brassyd --music ~/Music
 # open http://localhost:8080, pick your player (or "This browser") in the device menu, press play
 ```
 

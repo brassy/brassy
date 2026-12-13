@@ -3,10 +3,10 @@
 // control point's commands, reports a transport state, advances tracks when
 // their duration has elapsed and supports gapless handoff.
 //
-// Point musicd at it with the upnp.renderers setting, for example:
+// Point brassyd at it with the upnp.renderers setting, for example:
 //
 //	fakerenderer -listen 127.0.0.1:49200
-//	MUSICD_UPNP__RENDERERS=http://127.0.0.1:49200/desc.xml musicd --advertise 127.0.0.1
+//	MUSICD_UPNP__RENDERERS=http://127.0.0.1:49200/desc.xml brassyd --advertise 127.0.0.1
 package main
 
 import (

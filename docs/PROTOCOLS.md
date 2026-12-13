@@ -354,7 +354,7 @@ player) while doing so.**
 
 ### The driver (`internal/player/slimproto`)
 
-On by default; turn it off with `slimproto.enabled: false` or `musicd --no-slimproto`. musicd
+On by default; turn it off with `slimproto.enabled: false` or `brassyd --no-slimproto`. musicd
 answers discovery and accepts players on UDP and TCP 3483.
 
 - **Identity:** each player is a device `slimproto:<mac>`, named after its model. A player at the
