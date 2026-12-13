@@ -36,9 +36,9 @@ when the files are unmodified), 0BSD for web packages, and Unlicense for the des
 
 **Not allowed:** GPL, AGPL, SSPL, or any dependency without a license.
 
-CI runs `go-licenses check ./... --allowed_licenses=MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,MPL-2.0`
-and `license-checker-rseidelsohn --onlyAllow "MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0;0BSD;MPL-2.0"`
-for `web/` (both via `make licenses`). MPL-2.0 is allowed for build tools such as `lightningcss`, used unmodified.
+`make licenses` checks the Go modules with `go-licenses` and `web/` with
+`license-checker-rseidelsohn`, against the `Makefile` lists. MPL-2.0 is allowed for build tools
+such as `lightningcss`, used unmodified.
 
 `rsvg-convert` (librsvg, LGPL) is used unmodified by `make desktop-icon` only, to redraw the
 desktop app's icon. It is a developer tool, not a dependency: only its output, the icon images,

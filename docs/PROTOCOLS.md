@@ -732,4 +732,5 @@ The decision for each track is:
 | 3483/tcp + udp | Slimproto | Squeezebox players (M6) |
 | 9090/tcp | Command line | Squeezebox server command line, with Slimproto; a WiiM needs it to show track info. JSON-RPC (`/jsonrpc.js`) and covers (`/music/…`) are on the HTTP port |
 
-On Docker this needs `network_mode: host`, because SSDP and Slimproto discovery require multicast and broadcast.
+SSDP and Slimproto discovery need multicast and broadcast, so a container needs the host network
+([details](TROUBLESHOOTING.md#no-players-in-the-device-menu)).

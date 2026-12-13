@@ -95,9 +95,8 @@ Dependency direction is `cmd → server/* → playback, library → store`. Driv
 ## Sample config
 
 [`deploy/config.example.yaml`](../deploy/config.example.yaml) lists every setting with its
-default and a short comment. Every key can also be set as a `BRASSY_*` variable, with `__` for
-each level (`BRASSY_AUTH__ENABLED=true`), and the common ones as flags. A flag beats the
-variable, which beats the file.
+default and a short comment. How environment variables are named, and which source wins, is in
+the [user guide](USER_GUIDE.md#configuration). The flags:
 
 | Flag | Sets |
 |---|---|
@@ -155,12 +154,12 @@ Release archives include the files below, and each one has install steps in its 
 
 - **Linux:** `deploy/brassyd.service` is a systemd unit that runs brassyd as the system user `brassyd`,
   reads `/etc/brassyd/config.yaml` and keeps its data in `/var/lib/brassyd`. It needs no
-  capabilities or root, because every port used (8080, 1900, 3483, and 9090 when the CLI is on) is above 1024.
+  capabilities or root, because every port it uses ([ports](PROTOCOLS.md#ports-summary)) is above 1024.
 - **macOS:** `deploy/io.github.brassy.brassyd.plist` is a launchd agent for `~/Library/LaunchAgents`.
   It runs as your user, so allow "Local Network" access when macOS asks.
 - **Containers:** `deploy/compose.yaml` runs the `ghcr.io/brassy/brassyd` image with Docker Compose
-  or Podman Compose, or use `docker run --network host -v /path/to/music:/music:ro -v brassyd:/data
-  ghcr.io/brassy/brassyd`. The host network is required for discovery. The image's `HEALTHCHECK`
+  or Podman Compose; the `docker run` command is in the [user guide](USER_GUIDE.md#install). The
+  image's `HEALTHCHECK`
   runs `brassyd -healthcheck`, which requests `/healthz` on the configured `http.listen` port.
   To build the image from source, run `docker build -f deploy/Containerfile -t brassyd .`;
   `deploy/Containerfile.release` is the variant goreleaser uses.

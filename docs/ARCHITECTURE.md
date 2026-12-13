@@ -79,13 +79,11 @@ flowchart TB
 ## Components
 
 ### Config (`internal/config`)
-- Sources are read in this order: defaults, then `config.yaml`, then env vars (`BRASSY_*`), then flags.
-- Key settings: `music_dirs[]`, `data_dir`, `http.listen`, `advertise_address`, `server_name`,
-  `scan.watch`, `scan.interval`, `ffmpeg.path`, `upnp.enabled`, `upnp.mediaserver`,
-  `slimproto.enabled`, `subsonic.*`, `auth.*`, `lan_only`. Device profiles (`profiles.*`) come
-  with transcoding in M5.
-- Data dir defaults are `~/Library/Application Support/brassyd` on macOS and
-  `$XDG_DATA_HOME/brassyd` on Linux.
+- Merges defaults, `config.yaml`, `BRASSY_*` variables and flags with koanf. The precedence and
+  the variable names are in the [user guide](USER_GUIDE.md#configuration), every setting with
+  its default in [`deploy/config.example.yaml`](../deploy/config.example.yaml), and the data
+  directory's location in [First run](USER_GUIDE.md#first-run). Device profiles (`profiles.*`)
+  come with transcoding in M5.
 
 ### Scanner (`internal/scanner`)
 - Walks the music dirs with `filepath.WalkDir` and a worker pool of size `GOMAXPROCS` for tag parsing.
@@ -503,7 +501,8 @@ stop accepting connections, unsubscribe GENA, send `BYE` to players, and checkpo
 
 - `advertise_address` is auto-detected as the first private IPv4 address on an up, non-loopback
   interface, trying Ethernet and Wi-Fi first and Docker, VPN and Tailscale last. It can be overridden in config. It is used in every URL we hand to a device.
-- Multicast needs the host network. Docker must run with `--network host`, and VMs need bridged networking.
+- Discovery needs multicast and broadcast, so containers and VMs need the host's network
+  ([details](TROUBLESHOOTING.md#no-players-in-the-device-menu)).
 - On macOS, the first run prompts for "Local Network" permission. The docs and the launchd plist
   mention this.
 
