@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -44,5 +45,27 @@ func TestTokens(t *testing.T) {
 	}
 	if _, _, err := s.TokenUser(ctx, secret); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("revoked token err = %v", err)
+	}
+}
+
+// A token stored before the prefix changed, as from an old database, no longer authenticates.
+func TestTokenUserNeedsPrefix(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := newTest(t)
+	u := mustUser(t, s, "heidi", false)
+	old := "musicd_" + strings.Repeat("A", 43)
+	if _, err := s.db.W.ExecContext(ctx, `INSERT INTO api_token(token_hash, user_id, name, created_at)
+		VALUES (?, ?, 'old', 0)`, hashToken(old), u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.TokenUser(ctx, old); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("old-prefix token err = %v", err)
+	}
+	secret, _, err := s.CreateToken(ctx, u.ID, "new")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := s.TokenUser(ctx, secret); err != nil || got.ID != u.ID {
+		t.Fatalf("new token = %+v %v", got, err)
 	}
 }
