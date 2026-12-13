@@ -69,7 +69,7 @@ desktop-icon:
 
 # go-licenses is run as in licenses-go. The desktop module's own packages are ignored: they are
 # this repository's code, under its LICENSE, which go-licenses doesn't find from desktop/.
-# Unlicense is allowed here only, for music-client's FLAC decoder (docs/LICENSING.md).
+# Unlicense is allowed here only, for brassy/player's FLAC decoder (docs/LICENSING.md).
 desktop-check:
 	cd desktop && $(DESKTOP_ENV) $(GO) vet ./...
 	cd desktop && $(DESKTOP_ENV) golangci-lint run

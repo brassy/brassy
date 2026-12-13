@@ -77,7 +77,7 @@ support their format (FLAC works in current Chrome, Firefox and Safari).
 The desktop app, for macOS 13 or later, shows the web UI in its own window and plays through a
 player built into the app. There is no download yet: build it with `make desktop-app` (see
 [DEVELOPMENT.md](DEVELOPMENT.md#make-targets)) and open `bin/musicd Desktop.app`. Its player
-library, music-client, is private for now, so building the app needs access to that repository
+library, brassy/player, is private for now, so building the app needs access to that repository
 (see [DEVELOPMENT.md](DEVELOPMENT.md#prerequisites)).
 
 On first start, the app finds musicd on the network by itself. If it finds none, or the saved

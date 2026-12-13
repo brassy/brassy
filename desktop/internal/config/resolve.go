@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/tallica/music-client/slim"
+	"github.com/brassy/player/slim"
 )
 
 // Discover finds Slimproto servers: by broadcast when to is the zero address, otherwise by asking

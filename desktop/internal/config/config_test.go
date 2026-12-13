@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/tallica/music-client/slim"
+	"github.com/brassy/player/slim"
 )
 
 func TestLoadFirstRunCreatesMACAndPort(t *testing.T) {

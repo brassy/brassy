@@ -16,7 +16,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/tallica/music-client/slim"
+	"github.com/brassy/player/slim"
 )
 
 // DefaultPort is the proxy's loopback port when none is saved.

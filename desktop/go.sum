@@ -1,3 +1,5 @@
+github.com/brassy/player v0.1.0 h1:K+s5OAUdiA7UFI5R2PDRc3HkGfSvAiZRyYstVCv5rAY=
+github.com/brassy/player v0.1.0/go.mod h1:Mq/GBJa6uRkJwGDhpwerHPJWiaGmquapIc5R4ijyH9M=
 github.com/coder/websocket v1.8.14 h1:9L0p0iKiNOibykf283eHkKUHHrpG7f65OE3BhhO7v9g=
 github.com/coder/websocket v1.8.14/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
 github.com/coreos/go-systemd/v22 v22.5.0/go.mod h1:Y58oyj3AT4RCenI/lSvhwexgC+NSVTIJ3seZv2GcEnc=
@@ -48,8 +50,6 @@ github.com/rs/zerolog v1.34.0 h1:k43nTLIwcTVQAncfCw4KZ2VY6ukYoZaBPNOE8txlOeY=
 github.com/rs/zerolog v1.34.0/go.mod h1:bJsvje4Z08ROH4Nhs5iH600c3IkWhwp44iRc54W6wYQ=
 github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu7U=
 github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
-github.com/tallica/music-client v0.0.0-20261209104852-13a47a28d648 h1:94rpWTa9maZHLaR9y22TUqyLmpDoYjV3oXEGI7ugLKk=
-github.com/tallica/music-client v0.0.0-20261209104852-13a47a28d648/go.mod h1:AR6a+NmvMtW0Yh9Vqv0mzK07bGAw9PburYgp5OjEbxw=
 github.com/wailsapp/wails/v3 v3.1.0 h1:ld0AXSicXiTTsIvmTq3qNn9FzCP8vIHRSJdkRLgaAo8=
 github.com/wailsapp/wails/v3 v3.1.0/go.mod h1:tzDY3W1jzN3ksSqfGalTt7K3PwnGfIqtl+IgIXlXz0I=
 golang.org/x/mod v0.41.0 h1:qJmnOUb4YB+FsEuM3HcWucdZASCPGhsX6uljO6pog0c=

@@ -22,9 +22,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/brassy/player/slim"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
-	"github.com/tallica/music-client/slim"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/brassy/brassy/desktop/internal/config"

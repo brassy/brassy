@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tallica/music-client/slim"
+	"github.com/brassy/player/slim"
 
 	"github.com/brassy/brassy/desktop/internal/config"
 )

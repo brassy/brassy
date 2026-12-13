@@ -29,7 +29,7 @@ PRs that touch protocol implementations include a short "Sources consulted" note
 
 **Allowed:** MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, MPL-2.0 (file-level copyleft; OK
 when the files are unmodified), 0BSD for web packages, and Unlicense for the desktop app only
-(`make desktop-check`), for music-client's FLAC decoder. The lists in the `Makefile`
+(`make desktop-check`), for brassy/player's FLAC decoder. The lists in the `Makefile`
 (`ALLOWED_GO_LICENSES`, `ALLOWED_WEB_LICENSES`) are the ones enforced; change them and this list together.
 
 **Needs review:** LGPL. It is acceptable only for dynamically loaded or WASM-embedded libraries, with a documented rationale.
@@ -74,10 +74,10 @@ dependencies:
 | Dependency | Purpose | License |
 |---|---|---|
 | `github.com/wailsapp/wails/v3` | Native window and menus | MIT |
-| `github.com/tallica/music-client` | Slimproto player and audio output | MIT |
-| `github.com/hajimehoshi/go-mp3` (through music-client) | MP3 decoding | Apache-2.0 |
-| `github.com/jfreymuth/oggvorbis` (through music-client) | Ogg Vorbis decoding | MIT |
-| `github.com/mewkiz/flac`, `github.com/mewkiz/pkg/errutil`, `github.com/mewpkg/term` (through music-client) | FLAC decoding | Unlicense |
+| `github.com/brassy/player` | Slimproto player and audio output | MIT |
+| `github.com/hajimehoshi/go-mp3` (through brassy/player) | MP3 decoding | Apache-2.0 |
+| `github.com/jfreymuth/oggvorbis` (through brassy/player) | Ogg Vorbis decoding | MIT |
+| `github.com/mewkiz/flac`, `github.com/mewkiz/pkg/errutil`, `github.com/mewpkg/term` (through brassy/player) | FLAC decoding | Unlicense |
 | `golang.org/x/oauth2` | Spotify sign-in (PKCE) and token refresh | BSD-3-Clause |
 | `github.com/hashicorp/mdns` | Finding Spotify Connect receivers on the LAN, for their names | MIT |
 | `github.com/miekg/dns` (through `hashicorp/mdns`) | DNS messages for mDNS | BSD-3-Clause |

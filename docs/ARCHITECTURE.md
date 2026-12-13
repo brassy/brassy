@@ -209,12 +209,12 @@ type StreamItem struct {
 ### Desktop app (`desktop/`)
 - A macOS app, separate from musicd and its own Go module, so its cgo and Wails v3 stay out of
   musicd's build. It is macOS only, because its player outputs through AudioQueue.
-- It plays through music-client's Slimproto player in the same process. musicd sees it as any
+- It plays through the brassy/player Slimproto player in the same process. musicd sees it as any
   Squeezelite player, `slimproto:<mac>`, and needs no change for it.
 - Why Slimproto and not OpenSubsonic: musicd owns the queue and controls a Slimproto player, so
   the app is one more device that the web UI's device picker, playback transfer and, later,
   multi-room sync work with. An OpenSubsonic client owns its own queue, and musicd only serves it
-  files. music-client's player also gives gapless, bit-perfect output (to verify) and shares the ReplayGain,
+  files. brassy/player also gives gapless, bit-perfect output (to verify) and shares the ReplayGain,
   seek and format handling of the WiiM path. The cost is that the app works on the LAN only
   (port 3483, no logins on Slimproto). Remote and phone use is left to third-party OpenSubsonic
   apps.
