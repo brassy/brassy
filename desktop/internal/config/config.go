@@ -44,18 +44,17 @@ type Overrides struct {
 	Port   int
 }
 
-// Path returns where the config is saved: musicd-desktop/config.json in the user's config
-// directory.
+// Path returns where the config is saved: Brassy/config.json in the user's config directory.
 func Path() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "musicd-desktop", "config.json"), nil
+	return filepath.Join(dir, "Brassy", "config.json"), nil
 }
 
 // ErrRunning means another copy of the app holds the lock.
-var ErrRunning = errors.New("musicd desktop is already running")
+var ErrRunning = errors.New("another copy of Brassy is already running")
 
 // Lock takes the lock that lets one copy of the app run at a time: an exclusive flock on the file
 // lock beside the config at path, whatever port each copy uses. The lock is held until the file

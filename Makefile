@@ -27,8 +27,8 @@ build: web
 
 # The desktop app (desktop/, macOS only) is its own module with cgo; see docs/DEVELOPMENT.md.
 # macOS 13 is the floor because Go 1.27 needs it.
-DESKTOP_BIN := bin/musicd-desktop
-DESKTOP_APP := bin/musicd Desktop.app
+DESKTOP_BIN := bin/brassy-desktop
+DESKTOP_APP := bin/Brassy.app
 DESKTOP_ICON := desktop/build
 DESKTOP_ENV := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0 \
 	CGO_CFLAGS=-mmacosx-version-min=13.0 CGO_LDFLAGS=-mmacosx-version-min=13.0
@@ -38,16 +38,16 @@ desktop: web
 
 desktop-app: desktop
 	mkdir -p "$(DESKTOP_APP)/Contents/MacOS" "$(DESKTOP_APP)/Contents/Resources"
-	cp $(DESKTOP_BIN) "$(DESKTOP_APP)/Contents/MacOS/musicd-desktop"
+	cp $(DESKTOP_BIN) "$(DESKTOP_APP)/Contents/MacOS/Brassy"
 	cp $(DESKTOP_ICON)/AppIcon.icns "$(DESKTOP_APP)/Contents/Resources/AppIcon.icns"
 	printf '%s\n' \
 	  '<?xml version="1.0" encoding="UTF-8"?>' \
 	  '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
 	  '<plist version="1.0"><dict>' \
-	  '<key>CFBundleExecutable</key><string>musicd-desktop</string>' \
+	  '<key>CFBundleExecutable</key><string>Brassy</string>' \
 	  '<key>CFBundleIconFile</key><string>AppIcon</string>' \
-	  '<key>CFBundleIdentifier</key><string>com.github.tallica.musicd-desktop</string>' \
-	  '<key>CFBundleName</key><string>musicd</string>' \
+	  '<key>CFBundleIdentifier</key><string>io.github.brassy.Brassy</string>' \
+	  '<key>CFBundleName</key><string>Brassy</string>' \
 	  '<key>CFBundlePackageType</key><string>APPL</string>' \
 	  '<key>LSMinimumSystemVersion</key><string>13.0</string>' \
 	  '<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>' \

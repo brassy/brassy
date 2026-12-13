@@ -168,7 +168,7 @@ describe('SettingsView ListenBrainz', () => {
 describe('SettingsView About', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-    document.head.querySelector('meta[name="musicd-desktop-version"]')?.remove();
+    document.head.querySelector('meta[name="brassy-desktop-version"]')?.remove();
   });
 
   it('shows the server version only in a browser', async () => {
@@ -181,7 +181,7 @@ describe('SettingsView About', () => {
 
   it('shows the desktop app version beside the server one in the app', async () => {
     const meta = document.createElement('meta');
-    meta.name = 'musicd-desktop-version';
+    meta.name = 'brassy-desktop-version';
     meta.content = 'v1.3.0 (def5678)';
     document.head.append(meta);
     const { wrapper } = setup(true);
@@ -219,7 +219,7 @@ describe('SettingsView Spotify', () => {
     extra?: (url: string, init?: RequestInit) => Promise<Response> | undefined,
   ) {
     const meta = document.createElement('meta');
-    meta.name = 'musicd-desktop-player';
+    meta.name = 'brassy-desktop-player';
     meta.content = 'slimproto:00:00:00:00:00:00';
     document.head.append(meta);
     return setup(true, undefined, settings, (url, init) => {
@@ -233,7 +233,7 @@ describe('SettingsView Spotify', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    document.head.querySelectorAll('meta[name="musicd-desktop-player"]').forEach((m) => m.remove());
+    document.head.querySelectorAll('meta[name="brassy-desktop-player"]').forEach((m) => m.remove());
     window.history.replaceState(null, '', '/');
     vi.mocked(desktopNavigate).mockClear();
   });

@@ -73,7 +73,7 @@ async function setup(
 ) {
   localStorage.clear();
   const meta = document.createElement('meta');
-  meta.name = 'musicd-desktop-player';
+  meta.name = 'brassy-desktop-player';
   meta.content = 'slimproto:00:00:00:00:00:00';
   document.head.append(meta);
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -129,7 +129,7 @@ afterEach(() => {
   bodies = {};
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  document.head.querySelectorAll('meta[name="musicd-desktop-player"]').forEach((m) => m.remove());
+  document.head.querySelectorAll('meta[name="brassy-desktop-player"]').forEach((m) => m.remove());
 });
 
 describe('Devices page: Soloist', () => {
@@ -1151,7 +1151,7 @@ describe('/spotify route', () => {
 
   it('opens in the desktop app', async () => {
     const meta = document.createElement('meta');
-    meta.name = 'musicd-desktop-player';
+    meta.name = 'brassy-desktop-player';
     meta.content = 'slimproto:00:00:00:00:00:00';
     document.head.append(meta);
     expect(await open()).toBe('spotify');

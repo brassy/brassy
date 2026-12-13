@@ -56,11 +56,11 @@ describe('devices store, local player', () => {
     localStorage.clear();
     setActivePinia(createPinia());
   });
-  afterEach(() => document.head.querySelector('meta[name="musicd-desktop-player"]')?.remove());
+  afterEach(() => document.head.querySelector('meta[name="brassy-desktop-player"]')?.remove());
 
   function desktopMode(id = desktopId) {
     const meta = document.createElement('meta');
-    meta.name = 'musicd-desktop-player';
+    meta.name = 'brassy-desktop-player';
     meta.content = id;
     document.head.append(meta);
   }

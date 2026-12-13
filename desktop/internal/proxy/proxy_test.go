@@ -23,7 +23,7 @@ const (
 	testPort   = 47800
 	testPlayer = "slimproto:02:00:00:00:00:01"
 	ownOrigin  = "http://localhost:47800"
-	indexHTML  = "<!doctype html><html><head><title>musicd</title></head><body></body></html>"
+	indexHTML  = "<!doctype html><html><head><title>Brassy</title></head><body></body></html>"
 	assetJS    = "console.log('</head>')"
 )
 
@@ -240,7 +240,7 @@ func TestWebSocket(t *testing.T) {
 func TestCookiesAndLocation(t *testing.T) {
 	var target string
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.SetCookie(w, &http.Cookie{Name: "musicd_session", Value: "abc", Path: "/",
+		http.SetCookie(w, &http.Cookie{Name: "brassy_session", Value: "abc", Path: "/",
 			Domain: "music.example", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 		http.SetCookie(w, &http.Cookie{Name: "other", Value: "x"})
 		switch r.URL.Path {
@@ -259,7 +259,7 @@ func TestCookiesAndLocation(t *testing.T) {
 
 	resp := do(t, pu, http.MethodGet, "/api/own", nil)
 	cookies := resp.header.Values("Set-Cookie")
-	want := []string{"musicd_session=abc; Path=/; HttpOnly; SameSite=Lax", "other=x"}
+	want := []string{"brassy_session=abc; Path=/; HttpOnly; SameSite=Lax", "other=x"}
 	if strings.Join(cookies, "\n") != strings.Join(want, "\n") {
 		t.Errorf("Set-Cookie %q, want %q", cookies, want)
 	}
@@ -280,7 +280,7 @@ func TestCookiesAndLocation(t *testing.T) {
 
 func TestMetaIsInjected(t *testing.T) {
 	pu := newProxy(t, okUpstream(), testUI)
-	meta := `<meta name="musicd-desktop-player" content="slimproto:02:00:00:00:00:01"></head>`
+	meta := `<meta name="brassy-desktop-player" content="slimproto:02:00:00:00:00:01"></head>`
 	for _, path := range []string{"/", "/index.html", "/albums/12", "/folders/1/Mr. Bungle"} {
 		resp := do(t, pu, http.MethodGet, path, nil)
 		if got := resp.body; resp.status != http.StatusOK || !strings.Contains(got, meta) {
@@ -314,8 +314,8 @@ func TestVersionMeta(t *testing.T) {
 	t.Cleanup(srv.Close)
 	pu, _ := url.Parse(srv.URL)
 	got := do(t, pu, http.MethodGet, "/", nil).body
-	want := `<meta name="musicd-desktop-version" content="v1.2.0 (abc1234) &lt;b&gt;">` +
-		`<meta name="musicd-desktop-player" content="slimproto:02:00:00:00:00:01"></head>`
+	want := `<meta name="brassy-desktop-version" content="v1.2.0 (abc1234) &lt;b&gt;">` +
+		`<meta name="brassy-desktop-player" content="slimproto:02:00:00:00:00:01"></head>`
 	if !strings.Contains(got, want) {
 		t.Errorf("body %q, want the escaped version meta before the player meta", got)
 	}
@@ -333,7 +333,7 @@ func TestBuiltUIGetsMeta(t *testing.T) {
 	t.Cleanup(srv.Close)
 	pu, _ := url.Parse(srv.URL)
 	got := do(t, pu, http.MethodGet, "/", nil).body
-	if !strings.Contains(got, `<meta name="musicd-desktop-player" content="slimproto:02:00:00:00:00:01"></head>`) {
+	if !strings.Contains(got, `<meta name="brassy-desktop-player" content="slimproto:02:00:00:00:00:01"></head>`) {
 		t.Errorf("the built index.html did not get the meta: %q", got)
 	}
 }
@@ -373,7 +373,7 @@ func TestBeforeTargetIsSet(t *testing.T) {
 	t.Cleanup(up.Close)
 	u, _ := url.Parse(up.URL)
 	px.SetTarget(u)
-	if got := do(t, pu, http.MethodGet, "/", nil); !strings.Contains(got.body, "<title>musicd</title>") {
+	if got := do(t, pu, http.MethodGet, "/", nil); !strings.Contains(got.body, "<title>Brassy</title>") {
 		t.Errorf("/ after SetTarget: %q, want the UI", got.body)
 	}
 	if got := do(t, pu, http.MethodGet, "/api/v1/ping", nil); got.body != "upstream /api/v1/ping" {

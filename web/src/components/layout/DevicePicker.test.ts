@@ -432,7 +432,7 @@ describe('DevicePicker', () => {
 
   it("asks for the page's Spotify state while it is open, so the devices are fresh", async () => {
     const meta = document.createElement('meta');
-    meta.name = 'musicd-desktop-player';
+    meta.name = 'brassy-desktop-player';
     meta.content = 'desktop:test';
     document.head.append(meta);
     const fetch = vi.fn((_url: string) => Promise.resolve(new Response('{}')));

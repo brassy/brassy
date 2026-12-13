@@ -76,7 +76,7 @@ support their format (FLAC works in current Chrome, Firefox and Safari).
 
 The desktop app, for macOS 13 or later, shows the web UI in its own window and plays through a
 player built into the app. There is no download yet: build it with `make desktop-app` (see
-[DEVELOPMENT.md](DEVELOPMENT.md#make-targets)) and open `bin/musicd Desktop.app`. Its player
+[DEVELOPMENT.md](DEVELOPMENT.md#make-targets)) and open `bin/Brassy.app`. Its player
 library, brassy/player, is private for now, so building the app needs access to that repository
 (see [DEVELOPMENT.md](DEVELOPMENT.md#prerequisites)).
 
@@ -85,10 +85,10 @@ server doesn't answer, the window says so and tries again, after 10, then 20, th
 (and every 30 seconds after that). You can also type the server's address there (`<server-ip>`, or
 `http://<server-ip>:8080` if the server doesn't answer discovery) or search the network again. The
 app remembers the server it connects to. You can also name it at start with
-`open "bin/musicd Desktop.app" --args -server <server-ip>`, adding `-http http://<server-ip>:8080`
+`open bin/Brassy.app --args -server <server-ip>`, adding `-http http://<server-ip>:8080`
 as above. `-name` sets the player's name and `-debug` logs at debug level. Its player is listed as **This computer** in the device menu and is the one selected. musicd sends it
 audio over Slimproto, so the app needs the server's port 3483 and works within your network only.
-Settings are kept in `~/Library/Application Support/musicd-desktop/config.json`. Only one copy of
+Settings are kept in `~/Library/Application Support/Brassy/config.json`. Only one copy of
 the app runs at a time: a second one says in its window that the app is already running. The
 window's page is served on port 47800; if another program uses it, the app says so, and `-port`
 picks another.
@@ -132,7 +132,7 @@ again starts it, also when it replaced the old one at the same path.
 To run Soloist yourself, start it with `--ws <address>:<port>` so the app can reach it, for
 example `--ws 127.0.0.1:9000` on this Mac. Soloist's WebSocket has no password: on an address other
 than loopback, anyone on your network can control it. The app keeps
-these settings in `~/Library/Application Support/musicd-desktop/spotify.json`, readable by your
+these settings in `~/Library/Application Support/Brassy/spotify.json`, readable by your
 user only. The API key in it is sealed with a key tied to this Mac, so a copy of the file, in a
 backup or a bug report, doesn't reveal it. This doesn't protect it from programs running as you
 on this Mac. On another Mac, such as after restoring a backup, enter the API key again.

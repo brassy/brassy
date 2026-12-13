@@ -22,11 +22,11 @@ import (
 
 // MetaName is the name of the meta tag that tells the UI it runs in the desktop app; its content
 // is the app's player id.
-const MetaName = "musicd-desktop-player"
+const MetaName = "brassy-desktop-player"
 
 // VersionMetaName is the name of the meta tag that carries the app's own version, which the UI
-// shows in About beside musicd's.
-const VersionMetaName = "musicd-desktop-version"
+// shows in About beside the server's.
+const VersionMetaName = "brassy-desktop-version"
 
 // Meta is what the proxy tells the UI about the app, in meta tags of index.html.
 type Meta struct {
@@ -74,9 +74,9 @@ func New(ui fs.FS, meta Meta, port int, setup http.Handler) *Proxy {
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			if !errors.Is(err, context.Canceled) {
-				log.Warn().Err(err).Str("path", r.URL.Path).Msg("musicd unreachable")
+				log.Warn().Err(err).Str("path", r.URL.Path).Msg("server unreachable")
 			}
-			http.Error(w, "musicd is unreachable", http.StatusBadGateway)
+			http.Error(w, "the Brassy server is unreachable", http.StatusBadGateway)
 		},
 	}
 	return px
@@ -104,7 +104,7 @@ func (px *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	target := px.target.Load()
 	switch {
 	case upstream(r.URL.Path) && target == nil:
-		http.Error(w, "not connected to musicd", http.StatusServiceUnavailable)
+		http.Error(w, "not connected to a Brassy server", http.StatusServiceUnavailable)
 	case upstream(r.URL.Path):
 		info := reqInfo{host: r.Host, target: target}
 		px.forward.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), reqKey{}, info)))

@@ -40,14 +40,14 @@ afterEach(() => {
   localStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  document.head.querySelectorAll('meta[name="musicd-desktop-player"]').forEach((m) => m.remove());
+  document.head.querySelectorAll('meta[name="brassy-desktop-player"]').forEach((m) => m.remove());
 });
 
 /** Where: 'spotify' the desktop app with a connected account, 'desktop' with none, 'browser'. */
 async function setup(at = '/', where: 'spotify' | 'desktop' | 'browser' = 'spotify') {
   if (where !== 'browser') {
     const meta = document.createElement('meta');
-    meta.name = 'musicd-desktop-player';
+    meta.name = 'brassy-desktop-player';
     meta.content = 'slimproto:00:00:00:00:00:00';
     document.head.append(meta);
   }

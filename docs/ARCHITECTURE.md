@@ -207,8 +207,8 @@ type StreamItem struct {
   latest state snapshot (coalescing).
 
 ### Desktop app (`desktop/`)
-- A macOS app, separate from musicd and its own Go module, so its cgo and Wails v3 stay out of
-  musicd's build. It is macOS only, because its player outputs through AudioQueue.
+- A macOS app, `Brassy.app`, separate from musicd and its own Go module, so its cgo and Wails v3
+  stay out of musicd's build. It is macOS only, because its player outputs through AudioQueue.
 - It plays through the brassy/player Slimproto player in the same process. musicd sees it as any
   Squeezelite player, `slimproto:<mac>`, and needs no change for it.
 - Why Slimproto and not OpenSubsonic: musicd owns the queue and controls a Slimproto player, so
@@ -223,9 +223,9 @@ type StreamItem struct {
   server can't carry the events WebSocket, so the proxy forwards `/api/`, `/art/`, `/stream/` and
   `/healthz` to musicd instead, and the page, its REST calls and the socket share one origin. The
   proxy refuses other Hosts and foreign Origins, rewrites Origin and Host to musicd's so its
-  cross-origin checks pass, and adds a `musicd-desktop-player` meta tag with the player id to
+  cross-origin checks pass, and adds a `brassy-desktop-player` meta tag with the player id to
   `index.html`, which puts the UI in desktop mode (see [WEB_UI.md](WEB_UI.md)), and a
-  `musicd-desktop-version` tag with the app's own version, which Settings → About shows beside
+  `brassy-desktop-version` tag with the app's own version, which Settings → About shows beside
   musicd's.
 - The window opens whether or not musicd is found. `desktop/internal/connect` finds the server
   (the saved one, Slimproto discovery, or an address typed in) and checks that `/healthz` answers.
@@ -236,7 +236,7 @@ type StreamItem struct {
   starting (it is already running, the port is taken, the config is unreadable) show in a window
   of their own.
 - Its settings (server, HTTP URL, player name and id, port) are JSON in the user's config
-  directory, `musicd-desktop/config.json`. An exclusive flock on `musicd-desktop/lock`, taken
+  directory, `Brassy/config.json`. An exclusive flock on `Brassy/lock`, taken
   before the config is read and held while the app runs, keeps a second copy from starting with
   the same player id, whatever port it is given.
 - It can be a Spotify Connect speaker, or control one, through Spotify Soloist
@@ -250,7 +250,7 @@ type StreamItem struct {
   Soloist pushes, the upcoming tracks; the app asks for it once Soloist reports a sign-in, so the
   snapshot has one before the queue first changes. For a launched Soloist it also carries the
   format of the stream playing, read from Soloist's log (PROTOCOLS.md §5).
-- `desktop/internal/spotify` keeps those settings in `musicd-desktop/spotify.json` beside
+- `desktop/internal/spotify` keeps those settings in `Brassy/spotify.json` beside
   `config.json`, written readable by the user only since it holds the Soloist API key and the
   Spotify account's token, and serves them on the proxy under `/desktop/spotify/`, whether or not
   musicd is connected: `GET /desktop/spotify/state` (the runner's status, whether a client ID is
@@ -260,13 +260,13 @@ type StreamItem struct {
   settings), and `POST /desktop/spotify/soloist` (one Soloist command, from the commands in
   [PROTOCOLS.md](PROTOCOLS.md) §5 only). Changes take JSON only. A saved change to the Soloist
   settings replaces the runner; the new one starts once the old Soloist has exited. A
-  launched Soloist keeps its data in `musicd-desktop/soloist/` and its cache in the user's cache
+  launched Soloist keeps its data in `Brassy/soloist/` and its cache in the user's cache
   directory, and the device name defaults to "This computer". `spotify.json` also keeps the
   last volume a launched Soloist reported (`soloist.volume`), which the next launch starts at. An
   unreadable `spotify.json` stops the app from starting, as an unreadable `config.json` does.
 - The secrets in `spotify.json`, the Soloist API key and the account's token, are sealed in its
   `sealed` field (`desktop/internal/secrets`): `{"v":1,"nonce":…,"data":…}`, AES-256-GCM over the
-  JSON `{"apiKey":…,"token":…}` with the additional data `musicd-desktop spotify.json v1`. The
+  JSON `{"apiKey":…,"token":…}` with the additional data `brassy-desktop spotify.json v1`. The
   key is derived with HKDF-SHA256 from this Mac's hardware UUID, `IOPlatformUUID`, read with
   `/usr/sbin/ioreg` once at start, so a copy of the file reveals nothing and is useless on another
   Mac. It doesn't protect against programs running as the user on this Mac. The other settings

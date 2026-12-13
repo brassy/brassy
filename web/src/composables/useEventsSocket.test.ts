@@ -39,7 +39,7 @@ describe('startEventsSocket', () => {
   });
   afterEach(() => {
     vi.unstubAllGlobals();
-    document.head.querySelector('meta[name="musicd-desktop-player"]')?.remove();
+    document.head.querySelector('meta[name="brassy-desktop-player"]')?.remove();
   });
 
   it('registers a browser player in a browser', async () => {
@@ -52,7 +52,7 @@ describe('startEventsSocket', () => {
 
   it('registers no browser player in the desktop app', async () => {
     const meta = document.createElement('meta');
-    meta.name = 'musicd-desktop-player';
+    meta.name = 'brassy-desktop-player';
     meta.content = 'slimproto:02:00:00:00:00:02';
     document.head.append(meta);
     const { mod, params } = await start();
@@ -65,7 +65,7 @@ describe('startEventsSocket', () => {
 
   it('tells the app that Brassy was updated instead of reloading', async () => {
     const meta = document.createElement('meta');
-    meta.name = 'musicd-desktop-player';
+    meta.name = 'brassy-desktop-player';
     meta.content = 'slimproto:02:00:00:00:00:02';
     document.head.append(meta);
     const reload = vi.fn();

@@ -26,7 +26,7 @@ import (
 const SettingsFile = "spotify.json"
 
 // sealedAD is the additional data the secrets box is sealed with.
-const sealedAD = "musicd-desktop spotify.json v1"
+const sealedAD = "brassy-desktop spotify.json v1"
 
 // errNoSecretsKey is a save of settings with secrets when there is no key to seal them with.
 var errNoSecretsKey = errors.New("no key to seal the Spotify secrets with")

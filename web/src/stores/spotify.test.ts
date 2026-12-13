@@ -80,7 +80,7 @@ let visibility: DocumentVisibilityState;
 
 function inApp() {
   const meta = document.createElement('meta');
-  meta.name = 'musicd-desktop-player';
+  meta.name = 'brassy-desktop-player';
   meta.content = 'slimproto:00:00:00:00:00:00';
   document.head.append(meta);
 }
@@ -128,7 +128,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  document.head.querySelectorAll('meta[name="musicd-desktop-player"]').forEach((m) => m.remove());
+  document.head.querySelectorAll('meta[name="brassy-desktop-player"]').forEach((m) => m.remove());
 });
 
 describe('spotify store polling', () => {

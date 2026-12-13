@@ -12,7 +12,7 @@ import (
 )
 
 func TestLoadFirstRunCreatesMACAndPort(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "musicd-desktop", "config.json")
+	path := filepath.Join(t.TempDir(), "Brassy", "config.json")
 	c, changed, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
@@ -253,7 +253,7 @@ func TestApplyNewServerDropsTheOldOnesOtherHalf(t *testing.T) {
 }
 
 func TestLockAllowsOneHolder(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "musicd-desktop", "config.json")
+	path := filepath.Join(t.TempDir(), "Brassy", "config.json")
 	first, err := Lock(path)
 	if err != nil {
 		t.Fatal(err)

@@ -82,8 +82,8 @@ Dependency direction is `cmd → server/* → playback, library → store`. Driv
 | `make lint` | `go vet`, `golangci-lint run`, `vp check` (Oxfmt + Oxlint) and `vue-tsc` |
 | `make licenses` | `make licenses-go` (`go-licenses check`) and `make licenses-web` (the web license checker) |
 | `make check` | lint, test and licenses (the same checks CI runs) |
-| `make desktop` | `make web`, then builds the desktop app with cgo into `bin/musicd-desktop` |
-| `make desktop-app` | `make desktop`, then wraps it as `bin/musicd Desktop.app` with its icon |
+| `make desktop` | `make web`, then builds the desktop app with cgo into `bin/brassy-desktop` |
+| `make desktop-app` | `make desktop`, then wraps it as `bin/Brassy.app` with its icon |
 | `make desktop-icon` | Redraws the app icon (`desktop/build/AppIcon.icns` and `appicon.png`) from `desktop/build/icon.svg`. Needs `rsvg-convert` (`brew install librsvg`); the outputs are committed, so other targets don't |
 | `make desktop-check` | `go vet`, `golangci-lint run`, `go test -race` and `go-licenses check` inside `desktop/`. CI doesn't run it, since it needs macOS and brassy/player |
 | `make web-deps` | Installs the web dependencies |

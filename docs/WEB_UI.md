@@ -123,7 +123,7 @@ expands into a full-screen player.
 - `useDevicesStore`: the device list and the **active device ID**, which is persisted in `localStorage` per browser.
   The local player, listed first as "This browser", is the browser's own `browser:<clientId>`.
   In the desktop app, whose loopback proxy adds
-  `<meta name="musicd-desktop-player" content="slimproto:<mac>">` to `index.html`, it is
+  `<meta name="brassy-desktop-player" content="slimproto:<mac>">` to `index.html`, it is
   the app's own Squeezelite player instead, listed as "This computer". The local player is the
   default active device.
 - `usePlayerStore`: the active session's state, kept up to date from WebSocket `player.state`.

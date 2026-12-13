@@ -77,12 +77,12 @@ describe('MobileNav', () => {
 describe('Spotify entry', () => {
   function inApp() {
     const meta = document.createElement('meta');
-    meta.name = 'musicd-desktop-player';
+    meta.name = 'brassy-desktop-player';
     meta.content = 'slimproto:00:00:00:00:00:00';
     document.head.append(meta);
   }
   afterEach(() =>
-    document.head.querySelectorAll('meta[name="musicd-desktop-player"]').forEach((m) => m.remove()),
+    document.head.querySelectorAll('meta[name="brassy-desktop-player"]').forEach((m) => m.remove()),
   );
 
   it('is in the sidebar and under More only in the desktop app', async () => {

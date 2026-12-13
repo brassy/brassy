@@ -31,15 +31,13 @@ func servePage(w http.ResponseWriter, fatal string) {
 	_ = page.Execute(w, struct{ Fatal string }{fatal})
 }
 
-// sentence capitalises msg, an error message, and ends it with a full stop. The name musicd stays
-// lower case.
+// sentence capitalises msg, an error message, and ends it with a full stop.
 func sentence(msg string) string {
 	if msg == "" {
 		return msg
 	}
-	if r, n := utf8.DecodeRuneInString(msg); !strings.HasPrefix(msg, "musicd") {
-		msg = string(unicode.ToUpper(r)) + msg[n:]
-	}
+	r, n := utf8.DecodeRuneInString(msg)
+	msg = string(unicode.ToUpper(r)) + msg[n:]
 	if !strings.HasSuffix(msg, ".") {
 		msg += "."
 	}
