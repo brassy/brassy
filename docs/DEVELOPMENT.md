@@ -80,6 +80,8 @@ Dependency direction is `cmd → server/* → playback, library → store`. Driv
 | `make run` | `make build`, then runs `bin/brassyd`, which serves the built UI on port 8080. Pass server flags with `ARGS="--music /path/to/music"` |
 | `make test` | `make test-go` (`go test -race ./...`) and `make test-web` (`pnpm -C web test`, `vp test`) |
 | `make lint` | `go vet`, `golangci-lint run`, `vp check` (Oxfmt + Oxlint) and `vue-tsc` |
+| `make fmt` | Formats Go (`golangci-lint fmt`: gofmt and goimports, also in `desktop/`) and `web/` (`vp fmt`) |
+| `make fmt-check` | The same formatters, changing nothing: fails when a file needs formatting |
 | `make licenses` | `make licenses-go` (`go-licenses check`) and `make licenses-web` (the web license checker) |
 | `make check` | lint, test and licenses (the same checks CI runs) |
 | `make desktop` | `make web`, then builds the desktop app with cgo into `bin/brassy-desktop` |

@@ -11,7 +11,7 @@ LDFLAGS   := -s -w \
 ALLOWED_GO_LICENSES  := MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,MPL-2.0
 ALLOWED_WEB_LICENSES := MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0;0BSD;MPL-2.0
 
-.PHONY: all dev run web web-deps build desktop desktop-app desktop-icon desktop-check test test-go test-web lint licenses licenses-go licenses-web check fixtures changelog-draft release-snapshot clean
+.PHONY: all dev run web web-deps build desktop desktop-app desktop-icon desktop-check test test-go test-web lint fmt fmt-check licenses licenses-go licenses-web check fixtures changelog-draft release-snapshot clean
 
 all: build
 
@@ -98,6 +98,19 @@ lint:
 	golangci-lint run
 	$(PNPM) -C web exec vp check
 	$(PNPM) -C web typecheck
+
+# Go through the formatters .golangci.yml enables (gofmt, goimports), so `make lint` agrees;
+# web/ through vite-plus (Oxfmt), with the settings in web/vite.config.ts. fmt-check changes
+# nothing and fails when a file needs formatting.
+fmt:
+	golangci-lint fmt
+	cd desktop && golangci-lint fmt
+	$(PNPM) -C web exec vp fmt
+
+fmt-check:
+	golangci-lint fmt --diff
+	cd desktop && golangci-lint fmt --diff
+	$(PNPM) -C web exec vp fmt --check
 
 GO_LICENSES_VERSION     := v2.0.1
 LICENSE_CHECKER_VERSION := 5.0.1
