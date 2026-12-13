@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/tallica/music-server/internal/netutil"
-	"github.com/tallica/music-server/internal/player/slimproto"
-	"github.com/tallica/music-server/internal/version"
+	"github.com/brassy/brassy/internal/netutil"
+	"github.com/brassy/brassy/internal/player/slimproto"
+	"github.com/brassy/brassy/internal/version"
 )
 
 func init() {

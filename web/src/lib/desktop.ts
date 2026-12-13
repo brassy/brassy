@@ -4,7 +4,7 @@
  */
 export function desktopPlayerId(): string | null {
   const id = document
-    .querySelector<HTMLMetaElement>('meta[name="musicd-desktop-player"]')
+    .querySelector<HTMLMetaElement>('meta[name="brassy-desktop-player"]')
     ?.content.trim();
   return id || null;
 }
@@ -15,7 +15,7 @@ export function desktopPlayerId(): string | null {
  */
 export function desktopVersion(): string | null {
   const v = document
-    .querySelector<HTMLMetaElement>('meta[name="musicd-desktop-version"]')
+    .querySelector<HTMLMetaElement>('meta[name="brassy-desktop-version"]')
     ?.content.trim();
   return v || null;
 }

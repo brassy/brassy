@@ -1,4 +1,4 @@
-// Package config holds the desktop app's saved settings: the musicd it plays from, the player's
+// Package config holds the desktop app's saved settings: the Brassy it plays from, the player's
 // name and id, and the loopback port of the proxy.
 package config
 
@@ -16,7 +16,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/tallica/music-client/slim"
+	"github.com/brassy/player/slim"
 )
 
 // DefaultPort is the proxy's loopback port when none is saved.
@@ -24,9 +24,9 @@ const DefaultPort = 47800
 
 // Config is the saved settings. Server and HTTP are empty until a server is found or given.
 type Config struct {
-	// Server is the musicd host, or host:port, for Slimproto.
+	// Server is the Brassy host, or host:port, for Slimproto.
 	Server string `json:"server,omitempty"`
-	// HTTP is musicd's base URL, http(s)://host:port.
+	// HTTP is Brassy's base URL, http(s)://host:port.
 	HTTP string `json:"http,omitempty"`
 	// Name is the player name; empty means the computer's name.
 	Name string `json:"name,omitempty"`
@@ -44,18 +44,17 @@ type Overrides struct {
 	Port   int
 }
 
-// Path returns where the config is saved: musicd-desktop/config.json in the user's config
-// directory.
+// Path returns where the config is saved: Brassy/config.json in the user's config directory.
 func Path() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "musicd-desktop", "config.json"), nil
+	return filepath.Join(dir, "Brassy", "config.json"), nil
 }
 
 // ErrRunning means another copy of the app holds the lock.
-var ErrRunning = errors.New("musicd desktop is already running")
+var ErrRunning = errors.New("another copy of Brassy is already running")
 
 // Lock takes the lock that lets one copy of the app run at a time: an exclusive flock on the file
 // lock beside the config at path, whatever port each copy uses. The lock is held until the file
@@ -201,7 +200,7 @@ func (c Config) validate() error {
 	return nil
 }
 
-// ParseHTTP parses musicd's base URL, which must be http or https with a host and no path.
+// ParseHTTP parses Brassy's base URL, which must be http or https with a host and no path.
 func ParseHTTP(s string) (*url.URL, error) {
 	u, err := url.Parse(s)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||

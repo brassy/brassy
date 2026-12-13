@@ -29,11 +29,11 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/tallica/music-server/internal/netutil"
+	"github.com/brassy/brassy/internal/netutil"
 )
 
 func main() {
-	name := flag.String("name", "musicd", "server name sent in discovery replies")
+	name := flag.String("name", "Brassy", "server name sent in discovery replies")
 	httpPort := flag.Int("http-port", 8080, "HTTP port sent in discovery replies")
 	addr := flag.String("advertise", "", "IP address sent in discovery replies (default: auto)")
 	play := flag.String("play", "", "comma-separated http:// URLs of FLAC files to play gaplessly on the first player that connects")

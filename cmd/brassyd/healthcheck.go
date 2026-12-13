@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// healthcheck asks the musicd listening on listen for /healthz. It is meant for
-// container health checks, so it needs nothing but the musicd binary itself.
+// healthcheck asks the brassyd listening on listen for /healthz. It is meant for
+// container health checks, so it needs nothing but the brassyd binary itself.
 func healthcheck(ctx context.Context, listen string) error {
 	url, err := healthURL(listen)
 	if err != nil {

@@ -8,12 +8,12 @@ export const useDevicesStore = defineStore('devices', () => {
   const devices = ref<Device[]>([]);
   const browserId = `browser:${clientId()}`;
   // In the desktop app, its own Squeezelite player stands in for the browser's player. It
-  // may be missing from the device list until it has connected to musicd.
+  // may be missing from the device list until it has connected to Brassy.
   const desktopId = desktopPlayerId();
   const localId = desktopId ?? browserId;
   const localLabel = desktopId ? 'This computer' : 'This browser';
-  const activeId = ref(load('musicd.activeDevice') ?? localId);
-  watch(activeId, (id) => save('musicd.activeDevice', id));
+  const activeId = ref(load('brassy.activeDevice') ?? localId);
+  watch(activeId, (id) => save('brassy.activeDevice', id));
 
   const active = computed(() => devices.value.find((d) => d.id === activeId.value));
   const local = computed(() => devices.value.find((d) => d.id === localId));

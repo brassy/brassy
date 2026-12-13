@@ -9,7 +9,7 @@ import (
 )
 
 // TokenPrefix starts every API token, so leaked tokens are easy to find with secret scanners.
-const TokenPrefix = "musicd_"
+const TokenPrefix = "brassy_"
 
 // Token is an API token. The secret itself is never stored, only its SHA-256.
 type Token struct {
@@ -40,9 +40,12 @@ func (s *Service) CreateToken(ctx context.Context, userID int64, name string) (s
 	return secret, t, nil
 }
 
-// TokenUser returns the token for secret and its user. An unknown secret returns ErrNotFound.
-// Use is recorded at most once an hour.
+// TokenUser returns the token for secret and its user. An unknown secret, or one without
+// TokenPrefix, returns ErrNotFound. Use is recorded at most once an hour.
 func (s *Service) TokenUser(ctx context.Context, secret string) (User, Token, error) {
+	if !IsToken(secret) {
+		return User{}, Token{}, ErrNotFound
+	}
 	t := Token{}
 	var created int64
 	var used sql.NullInt64

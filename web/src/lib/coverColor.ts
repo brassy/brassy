@@ -6,7 +6,7 @@ const hex = (r: number, g: number, b: number) =>
 
 /**
  * An accent colour (#rrggbb) for a cover image, favouring saturated, mid-brightness pixels, as
- * the server does for musicd's own artwork. Null when the image can't be read: a host that
+ * the server does for Brassy's own artwork. Null when the image can't be read: a host that
  * sends no CORS headers taints the canvas, and then the default accent applies.
  */
 export function coverColor(url: string): Promise<string | null> {

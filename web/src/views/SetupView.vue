@@ -36,7 +36,7 @@ async function submit() {
       <h1 class="text-2xl font-semibold tracking-tight">Create the admin account</h1>
       <p class="text-sm text-zinc-500">
         Logins are on and there is no account yet. Enter the setup code from the server log (for a
-        container, <code>docker logs musicd</code>) and choose your username and password.
+        container, <code>docker logs brassyd</code>) and choose your username and password.
       </p>
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-500">Setup code</span>

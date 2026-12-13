@@ -17,16 +17,16 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/oauth2"
 
-	"github.com/tallica/music-server/desktop/internal/config"
-	"github.com/tallica/music-server/desktop/internal/secrets"
-	"github.com/tallica/music-server/desktop/internal/soloist"
+	"github.com/brassy/brassy/desktop/internal/config"
+	"github.com/brassy/brassy/desktop/internal/secrets"
+	"github.com/brassy/brassy/desktop/internal/soloist"
 )
 
 // SettingsFile is the settings' file name, beside the app's config.json.
 const SettingsFile = "spotify.json"
 
 // sealedAD is the additional data the secrets box is sealed with.
-const sealedAD = "musicd-desktop spotify.json v1"
+const sealedAD = "brassy-desktop spotify.json v1"
 
 // errNoSecretsKey is a save of settings with secrets when there is no key to seal them with.
 var errNoSecretsKey = errors.New("no key to seal the Spotify secrets with")

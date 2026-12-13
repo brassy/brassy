@@ -9,15 +9,15 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/tallica/music-client/slim"
+	"github.com/brassy/player/slim"
 )
 
 // Discover finds Slimproto servers: by broadcast when to is the zero address, otherwise by asking
 // to only. slim.Discover with a fixed wait fits it; tests pass a fake.
 type Discover func(ctx context.Context, to netip.Addr) ([]slim.Server, error)
 
-// ErrNoServer means discovery found no musicd.
-var ErrNoServer = errors.New("no musicd found on the network")
+// ErrNoServer means discovery found no Brassy server.
+var ErrNoServer = errors.New("no Brassy server found on the network")
 
 // Resolve fills in Server and HTTP when either is missing and reports whether it changed them.
 // With neither, the first server discovery finds gives both. With HTTP only, Server is its host.
@@ -47,7 +47,7 @@ func (c *Config) Resolve(ctx context.Context, discover Discover) (changed bool, 
 	}
 	if len(found) == 0 {
 		if to.IsValid() {
-			return false, fmt.Errorf("musicd at %s didn't answer discovery; give its http://host:port address instead", c.Server)
+			return false, fmt.Errorf("the Brassy server at %s didn't answer discovery; give its http://host:port address instead", c.Server)
 		}
 		return false, ErrNoServer
 	}

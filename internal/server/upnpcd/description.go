@@ -37,14 +37,14 @@ func (s *Server) description() []byte {
 		Minor   int      `xml:"specVersion>minor"`
 		Device  xDevice  `xml:"device"`
 	}
-	const project = "https://github.com/tallica/music-server"
+	const project = "https://github.com/brassy/brassy"
 	doc := xRoot{Major: 1, Minor: 0, Device: xDevice{
 		DeviceType:   mediaServerType,
 		FriendlyName: s.o.Name,
-		Manufacturer: "musicd",
+		Manufacturer: "Brassy",
 		ManufURL:     project,
-		ModelDesc:    "musicd music server",
-		ModelName:    "musicd",
+		ModelDesc:    "Brassy music server",
+		ModelName:    "Brassy",
 		ModelNumber:  s.o.Version,
 		ModelURL:     project,
 		UDN:          s.udn,

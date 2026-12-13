@@ -1,4 +1,4 @@
-module github.com/tallica/music-server
+module github.com/brassy/brassy
 
 go 1.27.0
 

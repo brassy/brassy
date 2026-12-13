@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tallica/music-server/internal/netutil"
+	"github.com/brassy/brassy/internal/netutil"
 )
 
 // SSDP advertisement (UPnP Device Architecture 1.1, section 1).
@@ -48,7 +48,7 @@ func (s *Server) targets() []target {
 }
 
 func (s *Server) serverHeader() string {
-	return fmt.Sprintf("%s/1.0 UPnP/1.0 musicd/%s", runtime.GOOS, s.o.Version)
+	return fmt.Sprintf("%s/1.0 UPnP/1.0 brassyd/%s", runtime.GOOS, s.o.Version)
 }
 
 // advertise announces the device, answers searches and says goodbye when ctx ends.

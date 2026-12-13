@@ -1,19 +1,19 @@
-# music-server
+# Brassy
 
-> Working title. A self-hosted, MIT-licensed music server written in Go. It turns a folder of
-> FLAC/MP3/etc. into a browsable library and plays it on network streamers. The first target is **WiiM**
-> streamers; it is developed and tested on a **WiiM Pro Plus**.
+> A self-hosted, MIT-licensed music server written in Go. It turns a folder of FLAC/MP3/etc. into a
+> browsable library and plays it on network streamers. The first target is **WiiM** streamers; it is
+> developed and tested on a **WiiM Pro Plus**.
 
 ## What it is
 
-- **One binary** (`musicd`) for macOS and Linux, amd64 and arm64. Raspberry Pi should work too (to verify).
+- **One binary** (`brassyd`) for macOS and Linux, amd64 and arm64. Raspberry Pi should work too (to verify).
 - You point it at one or more music folders. It scans them (including zip downloads from
   Bandcamp, played straight from the archive), reads tags and artwork, and builds a
   searchable library in SQLite.
 - It comes with a **web UI** (Vue 3 + Tailwind) for browsing the library and running playback.
 - A **macOS desktop app** (13 or later, built with `make desktop-app`) shows the web UI in its own
   window and plays through a built-in player, gapless, with FLAC and MP3 heard on a Mac. See the
-  [user guide](docs/USER_GUIDE.md#desktop-app-macos). Its player library, music-client, is
+  [user guide](docs/USER_GUIDE.md#desktop-app-macos). Its player library, brassy/player, is
   private for now, so building it needs access to that repository (see
   [DEVELOPMENT.md](docs/DEVELOPMENT.md#prerequisites)).
 - It **drives WiiM streamers**. The queue lives on the server, playback is gapless, the original
@@ -23,14 +23,14 @@
   [docs/PROTOCOLS.md](docs/PROTOCOLS.md)):
   - UPnP AV / DLNA: a MediaServer, plus a control point that drives renderers (MVP)
   - Slimproto (Squeezebox protocol), for players with a built-in Squeezebox client such as
-    WiiM's Squeezelite mode, with gapless playback that musicd controls
+    WiiM's Squeezelite mode, with gapless playback that Brassy controls
   - OpenSubsonic API, for mobile and desktop apps such as Substreamer (tested), Symfonium or
     Feishin (to verify)
 
 ## Goals
 
 1. Bit-perfect playback of local lossless files on a WiiM, with gapless playback.
-2. Zero-config start: `musicd --music ~/Music` and it works.
+2. Zero-config start: `brassyd --music ~/Music` and it works.
 3. A fast library for 100k+ tracks, with incremental rescans and folder watching.
 4. Clean architecture: protocol-agnostic core, with protocols as plug-ins.
 5. MIT licensed and built clean-room: protocols are implemented from public specifications only.
@@ -38,7 +38,7 @@
 
 ## Non-goals (for now)
 
-- Streaming Spotify, TIDAL or Qobuz audio to musicd's players. The WiiM plays them natively; the
+- Streaming Spotify, TIDAL or Qobuz audio to Brassy's players. The WiiM plays them natively; the
   desktop app controls Spotify and can run Spotify's own Soloist receiver.
 - Internet radio, podcasts and a plugin ecosystem.
 - DSP and room correction. Leave that to the device.
@@ -67,11 +67,11 @@
 
 ```sh
 make build
-./musicd --music ~/Music
+./brassyd --music ~/Music
 # open http://localhost:8080, pick your player (or "This browser") in the device menu, press play
 ```
 
-Network players are found with SSDP, so musicd must run on the same network as them (on Docker,
+Network players are found with SSDP, so Brassy must run on the same network as them (on Docker,
 use `--network host`). Playback has been tested on a WiiM Pro Plus, but not yet on a WiiM Pro: see
 the capability table in [docs/PROTOCOLS.md](docs/PROTOCOLS.md#wiim-capabilities-partly-verified-on-hardware).
 The [user guide](docs/USER_GUIDE.md) covers the rest of the setup, and

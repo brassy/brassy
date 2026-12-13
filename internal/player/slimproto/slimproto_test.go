@@ -18,8 +18,8 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/playback"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/playback"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // helo builds a HELO like a WiiM's: device 12, a MAC, zero UUID and the rest, then capabilities.
@@ -72,11 +72,11 @@ func TestProto(t *testing.T) {
 		t.Errorf("seconds-only stat: %d", s.ElapsedMS)
 	}
 
-	values := map[string]string{"NAME": "musicd", "IPAD": "192.168.1.10", "JSON": "8080", "VERS": "1.0", "UUID": "u"}
-	if got := string(discoveryReply([]byte("e"), values)); got != "ENAME\x06musicdIPAD\x0c192.168.1.10JSON\x048080VERS\x031.0UUID\x01u" {
+	values := map[string]string{"NAME": "Brassy", "IPAD": "192.168.1.10", "JSON": "8080", "VERS": "1.0", "UUID": "u"}
+	if got := string(discoveryReply([]byte("e"), values)); got != "ENAME\x06BrassyIPAD\x0c192.168.1.10JSON\x048080VERS\x031.0UUID\x01u" {
 		t.Errorf("bare discovery: %q", got)
 	}
-	if got := string(discoveryReply([]byte("eNAME\x00JSON\x00"), values)); got != "ENAME\x06musicdJSON\x048080" {
+	if got := string(discoveryReply([]byte("eNAME\x00JSON\x00"), values)); got != "ENAME\x06BrassyJSON\x048080" {
 		t.Errorf("tagged discovery: %q", got)
 	}
 	if discoveryReply([]byte("d"), values) != nil {
@@ -470,7 +470,7 @@ func statFull(event string, elapsedMS uint32) []byte {
 	return b
 }
 
-// A player still playing when it connects (after a musicd restart) is reported as
+// A player still playing when it connects (after a Brassy restart) is reported as
 // playing once its elapsed time moves, and as paused when it stands still.
 func TestPlayingBeforeConnecting(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -527,7 +527,7 @@ func statWiiM(elapsedMS uint32) []byte {
 }
 
 // restartHarness is a server whose single player connected while still playing
-// from before a restart, after musicd sent it stream d.
+// from before a restart, after Brassy sent it stream d.
 type restartHarness struct {
 	f   *fakePlayer
 	p   playback.Player

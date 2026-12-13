@@ -148,7 +148,7 @@ func (s *Service) serveAuthorize(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveCallback finishes a sign-in: Spotify sends the browser here with a code, or an error. It
-// sends the page back to the app's Settings on the origin that holds the musicd session.
+// sends the page back to the app's Settings on the origin that holds the Brassy session.
 func (s *Service) serveCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	pending, ok := s.signIns.take(q.Get("state"))

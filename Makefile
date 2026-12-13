@@ -1,13 +1,13 @@
 GO        ?= go
 PNPM      ?= pnpm
-BIN       ?= bin/musicd
+BIN       ?= bin/brassyd
 VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT    ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE      ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS   := -s -w \
-	-X github.com/tallica/music-server/internal/version.Version=$(VERSION) \
-	-X github.com/tallica/music-server/internal/version.Commit=$(COMMIT) \
-	-X github.com/tallica/music-server/internal/version.Date=$(DATE)
+	-X github.com/brassy/brassy/internal/version.Version=$(VERSION) \
+	-X github.com/brassy/brassy/internal/version.Commit=$(COMMIT) \
+	-X github.com/brassy/brassy/internal/version.Date=$(DATE)
 ALLOWED_GO_LICENSES  := MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,MPL-2.0
 ALLOWED_WEB_LICENSES := MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0;0BSD;MPL-2.0
 
@@ -22,13 +22,13 @@ web: web-deps
 	$(PNPM) -C web build
 
 build: web
-	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/musicd
-	@ln -sf $(BIN) musicd
+	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/brassyd
+	@ln -sf $(BIN) brassyd
 
 # The desktop app (desktop/, macOS only) is its own module with cgo; see docs/DEVELOPMENT.md.
 # macOS 13 is the floor because Go 1.27 needs it.
-DESKTOP_BIN := bin/musicd-desktop
-DESKTOP_APP := bin/musicd Desktop.app
+DESKTOP_BIN := bin/brassy-desktop
+DESKTOP_APP := bin/Brassy.app
 DESKTOP_ICON := desktop/build
 DESKTOP_ENV := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0 \
 	CGO_CFLAGS=-mmacosx-version-min=13.0 CGO_LDFLAGS=-mmacosx-version-min=13.0
@@ -38,16 +38,16 @@ desktop: web
 
 desktop-app: desktop
 	mkdir -p "$(DESKTOP_APP)/Contents/MacOS" "$(DESKTOP_APP)/Contents/Resources"
-	cp $(DESKTOP_BIN) "$(DESKTOP_APP)/Contents/MacOS/musicd-desktop"
+	cp $(DESKTOP_BIN) "$(DESKTOP_APP)/Contents/MacOS/Brassy"
 	cp $(DESKTOP_ICON)/AppIcon.icns "$(DESKTOP_APP)/Contents/Resources/AppIcon.icns"
 	printf '%s\n' \
 	  '<?xml version="1.0" encoding="UTF-8"?>' \
 	  '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
 	  '<plist version="1.0"><dict>' \
-	  '<key>CFBundleExecutable</key><string>musicd-desktop</string>' \
+	  '<key>CFBundleExecutable</key><string>Brassy</string>' \
 	  '<key>CFBundleIconFile</key><string>AppIcon</string>' \
-	  '<key>CFBundleIdentifier</key><string>com.github.tallica.musicd-desktop</string>' \
-	  '<key>CFBundleName</key><string>musicd</string>' \
+	  '<key>CFBundleIdentifier</key><string>io.github.brassy.Brassy</string>' \
+	  '<key>CFBundleName</key><string>Brassy</string>' \
 	  '<key>CFBundlePackageType</key><string>APPL</string>' \
 	  '<key>LSMinimumSystemVersion</key><string>13.0</string>' \
 	  '<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>' \
@@ -69,12 +69,12 @@ desktop-icon:
 
 # go-licenses is run as in licenses-go. The desktop module's own packages are ignored: they are
 # this repository's code, under its LICENSE, which go-licenses doesn't find from desktop/.
-# Unlicense is allowed here only, for music-client's FLAC decoder (docs/LICENSING.md).
+# Unlicense is allowed here only, for brassy/player's FLAC decoder (docs/LICENSING.md).
 desktop-check:
 	cd desktop && $(DESKTOP_ENV) $(GO) vet ./...
 	cd desktop && $(DESKTOP_ENV) golangci-lint run
 	cd desktop && $(DESKTOP_ENV) $(GO) test -race ./...
-	cd desktop && $(DESKTOP_ENV) GOTOOLCHAIN=local "$$($(GO) env GOROOT)/bin/go" run github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION) check ./... --allowed_licenses=$(ALLOWED_GO_LICENSES),Unlicense --ignore github.com/tallica/music-server/desktop
+	cd desktop && $(DESKTOP_ENV) GOTOOLCHAIN=local "$$($(GO) env GOROOT)/bin/go" run github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION) check ./... --allowed_licenses=$(ALLOWED_GO_LICENSES),Unlicense --ignore github.com/brassy/brassy/desktop
 
 run: build
 	./$(BIN) $(ARGS)
@@ -83,7 +83,7 @@ dev:
 	@echo "UI on http://localhost:5173 (proxied to :8080)"
 	@trap 'kill 0' EXIT; \
 	$(PNPM) -C web dev & \
-	$(GO) run ./cmd/musicd $(ARGS)
+	$(GO) run ./cmd/brassyd $(ARGS)
 
 test: test-go test-web
 
@@ -124,4 +124,4 @@ release-snapshot:
 	goreleaser release --snapshot --clean
 
 clean:
-	rm -rf bin musicd web/dist/app dist
+	rm -rf bin brassyd web/dist/app dist

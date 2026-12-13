@@ -12,8 +12,8 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/events"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/events"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // DeviceSettings are user preferences stored per device.
@@ -24,7 +24,7 @@ type DeviceSettings struct {
 	// Twin is the same physical player reached through another driver, such as a
 	// WiiM's UPnP renderer and its Squeezelite (Slimproto) player.
 	Twin string `json:"twin,omitempty"`
-	// Volume is the last volume of a player whose volume musicd applies itself
+	// Volume is the last volume of a player whose volume Brassy applies itself
 	// (Slimproto), restored when it connects again.
 	Volume *int `json:"volume,omitempty"`
 	// Delivered is how far the last stream sent to a Slimproto player got, to
@@ -47,7 +47,7 @@ type Endpoint struct {
 }
 
 // DefaultTwinDriver is the driver used for a player reachable through two, unless
-// the user picks another: Slimproto, where musicd starts each next track itself.
+// the user picks another: Slimproto, where Brassy starts each next track itself.
 const DefaultTwinDriver = "slimproto"
 
 // Device is a known player, online or not.
@@ -71,9 +71,9 @@ type deviceEntry struct {
 }
 
 // twinGrace is how long the preferred twin stays the one shown after it went
-// offline, before the other twin stands in. twinStartGrace is the same after musicd
+// offline, before the other twin stands in. twinStartGrace is the same after Brassy
 // starts, when players reconnect at their own pace: a WiiM Pro Plus's Squeezelite
-// player connected 20 to 28 s after musicd started, well after its UPnP renderer
+// player connected 20 to 28 s after Brassy started, well after its UPnP renderer
 // was found.
 var (
 	twinGrace      = 8 * time.Second
@@ -474,7 +474,7 @@ func (r *Registry) visibleTwin(a, b *deviceEntry) string {
 }
 
 // inGrace reports whether a player that is offline may still come back soon: it
-// went offline less than twinGrace ago, or has not been seen since musicd started
+// went offline less than twinGrace ago, or has not been seen since Brassy started
 // less than twinStartGrace ago. Called with r.mu held.
 func (r *Registry) inGrace(e *deviceEntry) bool {
 	if e.offlineAt.After(r.started) {

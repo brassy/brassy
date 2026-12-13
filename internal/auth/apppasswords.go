@@ -89,7 +89,7 @@ func createKey(path string) ([]byte, error) {
 
 // appPasswordAD binds a ciphertext to its row, so it cannot be moved to another row or user.
 func appPasswordAD(userID, id int64) []byte {
-	return []byte("musicd app_password v1 user=" + strconv.FormatInt(userID, 10) + " id=" + strconv.FormatInt(id, 10))
+	return []byte("brassy app_password v1 user=" + strconv.FormatInt(userID, 10) + " id=" + strconv.FormatInt(id, 10))
 }
 
 // CreateAppPassword generates an app password for the user and returns it, to be shown once.

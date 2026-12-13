@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/tallica/music-server/internal/library"
+	"github.com/brassy/brassy/internal/library"
 )
 
 func (a *API) registerPlaylists(h func(string, func(http.ResponseWriter, *http.Request) error)) {

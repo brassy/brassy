@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>musicd</title>
+<title>Brassy</title>
 <style>
   :root {
     color-scheme: dark;
@@ -53,18 +53,19 @@
 </head>
 <body>
 <main>
-  <div class="brand">musicd</div>
+  <div class="brand">Brassy</div>
 {{if .Fatal}}
   <h1>The app can't start</h1>
   <p class="error">{{.Fatal}}</p>
   <p>Close this window to quit.</p>
 {{else}}
   <section id="searching">
-    <h1><span class="spinner"></span><span id="searching-title">Looking for musicd</span></h1>
-    <p id="searching-text">Searching your network for a musicd server.</p>
+    <h1><span class="spinner"></span><span id="searching-title">Looking for a Brassy server…</span>
+    </h1>
+    <p id="searching-text">Searching your network for a Brassy server.</p>
   </section>
   <section id="failed" hidden>
-    <h1>Can't reach musicd</h1>
+    <h1>Can't reach the Brassy server</h1>
     <p class="error" id="error"></p>
     <p class="retry" id="retry"><span id="retry-text"></span><span class="spinner"></span></p>
     <form id="form" autocomplete="off">
@@ -74,8 +75,8 @@
         <button type="submit" class="primary" id="connect">Connect</button>
         <button type="button" id="search">Search the network</button>
       </div>
-      <p class="hint">Make sure musicd is running on a computer in this network. Its address is
-        the one you open the web UI at.</p>
+      <p class="hint">Make sure the Brassy server is running on a computer in this network. Its
+        address is the one you open the web UI at.</p>
     </form>
   </section>
 <script>
@@ -118,10 +119,12 @@
     $('searching').hidden = s.state !== 'searching';
     $('failed').hidden = s.state !== 'failed';
     if (s.state === 'searching') {
-      $('searching-title').textContent = s.server ? 'Connecting to musicd' : 'Looking for musicd';
+      $('searching-title').textContent = s.server
+        ? 'Connecting to the Brassy server…'
+        : 'Looking for a Brassy server…';
       $('searching-text').textContent = s.server
         ? 'Trying ' + s.server + '.'
-        : 'Searching your network for a musicd server.';
+        : 'Searching your network for a Brassy server.';
     }
     if (s.state === 'failed') {
       $('error').textContent = sentence(s.error || '');
@@ -131,10 +134,10 @@
   }
 
   // sentence capitalises an error message and ends it with a full stop, as sentence in page.go
-  // does; the name musicd stays lower case.
+  // does.
   function sentence(msg) {
     if (!msg) return msg;
-    if (!msg.startsWith('musicd')) msg = msg[0].toUpperCase() + msg.slice(1);
+    msg = msg[0].toUpperCase() + msg.slice(1);
     return msg.endsWith('.') ? msg : msg + '.';
   }
 

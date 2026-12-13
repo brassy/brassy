@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/tallica/music-server/internal/stream"
+	"github.com/brassy/brassy/internal/stream"
 )
 
 // sourceMIMEs are the content types the scanner records for audio files.

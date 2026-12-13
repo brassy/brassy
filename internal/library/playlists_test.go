@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // newTestLibrary returns a library with tracks 1..n of 60 s each.

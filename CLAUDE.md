@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Go music server (`musicd`) with a Vue 3 + Tailwind web UI, serving a local library to network players
+Go music server (`brassyd`) with a Vue 3 + Tailwind web UI, serving a local library to network players
 (WiiM Pro first) over UPnP/DLNA, Slimproto and OpenSubsonic. Design docs are in `docs/`, starting with
 `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
 

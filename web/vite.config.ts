@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite-plus';
 
-const backend = process.env.MUSICD_URL ?? 'http://localhost:8080';
+const backend = process.env.BRASSY_URL ?? 'http://localhost:8080';
 
 export default defineConfig({
   plugins: [vue(), tailwindcss()],

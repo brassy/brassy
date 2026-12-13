@@ -59,8 +59,8 @@ export function useSpotifyOutputs() {
 
   /**
    * The one option of the picker's listbox that is selected: the device the bar shows Spotify on,
-   * else, with no Soloist track to show, the start device. Musicd's own player is selected while
-   * the bar shows musicd; the start device then only says "Starts here".
+   * else, with no Soloist track to show, the start device. Brassy's own player is selected while
+   * the bar shows Brassy; the start device then only says "Starts here".
    */
   const selected = (d: SpotifyDevice) =>
     onSpotify.value && (d.active || holds(d) || (isStart(d) && !rows.value.some(holds)));
@@ -89,11 +89,11 @@ export function useSpotifyOutputs() {
     return notes.filter(Boolean).join(' · ');
   }
 
-  // The device Spotify plays on only takes the bar, as picking musicd's selected player does; even
+  // The device Spotify plays on only takes the bar, as picking Brassy's selected player does; even
   // a restricted one, whose playback the bar can still show. Another one takes the playback, which
-  // keeps playing or paused as it was: picking an output never starts anything, for musicd or
+  // keeps playing or paused as it was: picking an output never starts anything, for Brassy or
   // Spotify. Spotify's own "keep the state" pauses a moved playback, so play is sent as it was.
-  // When Spotify plays, musicd pauses once the transfer went through. With no playback, a pick
+  // When Spotify plays, Brassy pauses once the transfer went through. With no playback, a pick
   // only makes the device the start device, and the Soloist holding a paused track takes the bar.
   async function pick(d: SpotifyDevice) {
     if (idle.value) {
@@ -109,7 +109,7 @@ export function useSpotifyOutputs() {
       toasts.push(e instanceof Error ? e.message : String(e), 'error');
       return;
     }
-    if (playing && source.musicdPlaying) void pb.pause();
+    if (playing && source.brassyPlaying) void pb.pause();
     source.select('spotify');
   }
 

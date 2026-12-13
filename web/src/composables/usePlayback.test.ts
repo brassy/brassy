@@ -108,7 +108,7 @@ describe('usePlayback pausing Spotify', () => {
     expect(pause).toHaveBeenCalledOnce();
   });
 
-  it('pauses Spotify when a move starts musicd on another player, and shows musicd', async () => {
+  it('pauses Spotify when a move starts Brassy on another player, and shows Brassy', async () => {
     const pause = playingSpotify();
     const devices = useDevicesStore();
     devices.setAll([
@@ -120,7 +120,7 @@ describe('usePlayback pausing Spotify', () => {
     expect(pause).toHaveBeenCalledOnce();
     expect(urls().at(-1)).toMatch(/\/transfer$/);
     expect(devices.activeId).toBe('slimproto:wiim');
-    expect(useSourceStore().kind).toBe('musicd');
+    expect(useSourceStore().kind).toBe('brassy');
   });
 
   it('leaves Spotify playing and the bar on it when a move fails', async () => {
@@ -143,7 +143,7 @@ describe('usePlayback pausing Spotify', () => {
     expect(useToastsStore().toasts).toHaveLength(1);
   });
 
-  it('pauses Spotify when toggle resumes musicd, not when it pauses', async () => {
+  it('pauses Spotify when toggle resumes Brassy, not when it pauses', async () => {
     const pause = playingSpotify();
     const player = usePlayerStore();
     player.set(session('paused'));
@@ -173,7 +173,7 @@ describe('usePlayback pausing Spotify', () => {
     expect(paused).not.toHaveBeenCalled();
   });
 
-  it('toasts a failed Spotify pause and still starts musicd', async () => {
+  it('toasts a failed Spotify pause and still starts Brassy', async () => {
     const pause = playingSpotify();
     pause.mockRejectedValue(new Error('No active device'));
     await usePlayback().playIndex(1);
@@ -182,7 +182,7 @@ describe('usePlayback pausing Spotify', () => {
     expect(useToastsStore().toasts.map((t) => t.message)).toContain('No active device');
   });
 
-  it('says which player musicd starts on, as its owner named it, when it takes the bar from Spotify', async () => {
+  it('says which player Brassy starts on, as its owner named it, when it takes the bar from Spotify', async () => {
     playingSpotify();
     useDevicesStore().setAll([
       {
@@ -207,9 +207,9 @@ describe('usePlayback pausing Spotify', () => {
     ]);
   });
 
-  it("doesn't say it when the bar already showed musicd", async () => {
+  it("doesn't say it when the bar already showed Brassy", async () => {
     await usePlayback().enqueue(source, 'replace');
-    expect(useSourceStore().kind).toBe('musicd');
+    expect(useSourceStore().kind).toBe('brassy');
     expect(useToastsStore().toasts).toHaveLength(0);
   });
 
@@ -235,7 +235,7 @@ describe('usePlayback pausing Spotify', () => {
     ] as never);
     usePlayerStore().set(session('paused'));
     await usePlayback().transferTo('slimproto:wiim');
-    expect(useSourceStore().kind).toBe('musicd');
+    expect(useSourceStore().kind).toBe('brassy');
     expect(useToastsStore().toasts).toHaveLength(0);
   });
 

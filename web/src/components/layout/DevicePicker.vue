@@ -25,29 +25,29 @@ const pb = usePlayback();
 const open = ref(false);
 const root = ref<HTMLElement>();
 
-// One choice for what the player bar controls: a musicd player, or the Spotify device that
-// plays. The menu marks only that one; musicd's selected player carries a note instead while the
+// One choice for what the player bar controls: a Brassy player, or the Spotify device that
+// plays. The menu marks only that one; Brassy's selected player carries a note instead while the
 // bar shows Spotify.
 const onSpotify = computed(() => source.kind === 'spotify');
 const spotifyRawName = computed(() => spotify.nowPlaying?.deviceName || 'Spotify');
 const spotifyName = computed(() =>
   spotifyDeviceName(spotifyRawName.value, spotify.nowPlaying?.deviceType),
 );
-const musicdName = computed(() =>
+const brassyName = computed(() =>
   devices.isLocalActive ? devices.localLabel : (devices.active?.name ?? 'Unknown player'),
 );
-const activeName = computed(() => (onSpotify.value ? spotifyName.value : musicdName.value));
+const activeName = computed(() => (onSpotify.value ? spotifyName.value : brassyName.value));
 // The bar button shows the icon of the device that plays: Spotify's, this computer or a player.
 const buttonIcon = computed(() => {
   if (onSpotify.value) return spotifyDeviceIcon(spotifyRows.value.find((d) => d.active)?.type);
   if (devices.isLocalActive) return Laptop;
   return devices.active ? deviceIcon(devices.active) : MonitorSpeaker;
 });
-const musicdChosen = (id: string) => !onSpotify.value && id === devices.activeId;
-const musicdTarget = (id: string) => onSpotify.value && id === devices.activeId;
-const NOTE = 'musicd plays here';
-function musicdNote(d: Device) {
-  const target = musicdTarget(d.id);
+const brassyChosen = (id: string) => !onSpotify.value && id === devices.activeId;
+const brassyTarget = (id: string) => onSpotify.value && id === devices.activeId;
+const NOTE = 'Brassy plays here';
+function brassyNote(d: Device) {
+  const target = brassyTarget(d.id);
   let text: string;
   if (!d.online) text = target ? `Offline · ${NOTE}` : 'Offline';
   else if (playingOn(d.id)) text = target ? `Playing · ${NOTE}` : 'Playing';
@@ -80,7 +80,7 @@ onBeforeUnmount(close);
 
 function pick(id: string) {
   devices.select(id);
-  source.select('musicd');
+  source.select('brassy');
   close();
 }
 function move(id: string) {
@@ -127,11 +127,11 @@ function pickSpotify(d: SpotifyDevice) {
       role="listbox"
       aria-label="Output devices"
     >
-      <p v-if="showSpotify" class="section-label">musicd</p>
+      <p v-if="showSpotify" class="section-label">Brassy</p>
       <div class="flex">
         <button
           role="option"
-          :aria-selected="musicdChosen(devices.localId)"
+          :aria-selected="brassyChosen(devices.localId)"
           class="device-row"
           @click="pick(devices.localId)"
         >
@@ -139,13 +139,13 @@ function pickSpotify(d: SpotifyDevice) {
           <span class="min-w-0 flex-1 text-left">
             <span class="block truncate">{{ devices.localLabel }}</span>
             <span
-              v-if="musicdTarget(devices.localId)"
+              v-if="brassyTarget(devices.localId)"
               class="block truncate text-xs text-zinc-500"
               >{{ NOTE }}</span
             >
           </span>
           <Check
-            v-if="musicdChosen(devices.localId)"
+            v-if="brassyChosen(devices.localId)"
             class="h-4 w-4 text-accent"
             aria-hidden="true"
           />
@@ -163,7 +163,7 @@ function pickSpotify(d: SpotifyDevice) {
       <div v-for="d in devices.pickable" :key="d.id" class="flex">
         <button
           role="option"
-          :aria-selected="musicdChosen(d.id)"
+          :aria-selected="brassyChosen(d.id)"
           class="device-row"
           :class="{ 'opacity-50': !d.online }"
           @click="pick(d.id)"
@@ -172,10 +172,10 @@ function pickSpotify(d: SpotifyDevice) {
           <span class="min-w-0 flex-1 text-left">
             <span class="block truncate">{{ d.name }}</span>
             <span class="block truncate text-xs text-zinc-500">
-              {{ musicdNote(d) }}
+              {{ brassyNote(d) }}
             </span>
           </span>
-          <Check v-if="musicdChosen(d.id)" class="h-4 w-4 text-accent" aria-hidden="true" />
+          <Check v-if="brassyChosen(d.id)" class="h-4 w-4 text-accent" aria-hidden="true" />
         </button>
         <button
           v-if="d.online && player.transferSource(d.id)"

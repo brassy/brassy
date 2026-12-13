@@ -24,8 +24,8 @@ import (
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp" // register decoder
 
-	"github.com/tallica/music-server/internal/scanner/meta"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/scanner/meta"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // Sizes are the resized variants that can be requested; other sizes snap to the next one up.

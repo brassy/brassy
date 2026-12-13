@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/tallica/music-server/internal/library"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // ReplayGain modes.

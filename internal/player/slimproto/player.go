@@ -14,8 +14,8 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/playback"
-	"github.com/tallica/music-server/internal/player/linkplay"
+	"github.com/brassy/brassy/internal/playback"
+	"github.com/brassy/brassy/internal/player/linkplay"
 )
 
 // IDPrefix prefixes the device id of Slimproto players, followed by the MAC address.
@@ -76,7 +76,7 @@ type Player struct {
 	volume      int
 	muted       bool
 	// orphan is playback the player was already doing when it connected (after a
-	// musicd restart): it plays on from its buffer, and reports no stream of ours.
+	// Brassy restart): it plays on from its buffer, and reports no stream of ours.
 	orphan        bool
 	orphanSeen    bool // one report seen; a second tells playing from paused
 	orphanElapsed time.Duration
@@ -350,7 +350,7 @@ func (p *Player) continueOrphan(item playback.StreamItem) error {
 	if p.volumes == nil {
 		return errors.New("no record of the streams sent")
 	}
-	// musicd recorded how far the last stream to this player got; the player's own
+	// Brassy recorded how far the last stream to this player got; the player's own
 	// counters cover only its current stream, which may not be the one that was cut.
 	d, ok := p.volumes.LastDelivered(p.id)
 	if !ok || d.TrackID != item.TrackID {

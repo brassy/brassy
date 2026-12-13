@@ -14,16 +14,16 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/tallica/music-server/internal/auth"
-	"github.com/tallica/music-server/internal/config"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/auth"
+	"github.com/brassy/brassy/internal/config"
+	"github.com/brassy/brassy/internal/store"
 )
 
 const userUsage = `Usage:
-  musicd user add <name> [--admin]   create an account (prompts for the password twice)
-  musicd user passwd <name>          set a new password and sign out all sessions
-  musicd user list                   list accounts
-  musicd user delete <name>          delete an account
+  brassyd user add <name> [--admin]   create an account (prompts for the password twice)
+  brassyd user passwd <name>          set a new password and sign out all sessions
+  brassyd user list                   list accounts
+  brassyd user delete <name>          delete an account
 
 Without a terminal, the password is read from the first line of standard input.
 
@@ -38,9 +38,9 @@ type userIO struct {
 	readPassword func(prompt string) (string, error)
 }
 
-// runUser runs "musicd user ...". It opens the database directly, so it works while the server runs.
+// runUser runs "brassyd user ...". It opens the database directly, so it works while the server runs.
 func runUser(ctx context.Context, args []string, uio userIO, environ []string) error {
-	fs := flag.NewFlagSet("musicd user", flag.ContinueOnError)
+	fs := flag.NewFlagSet("brassyd user", flag.ContinueOnError)
 	fs.SetOutput(uio.stderr)
 	cfgFile := fs.String("config", "", "path to config.yaml")
 	dataDir := fs.String("data", "", "data directory (database, artwork cache)")
@@ -89,7 +89,7 @@ func runUser(ctx context.Context, args []string, uio userIO, environ []string) e
 	if err != nil {
 		return err
 	}
-	db, err := store.OpenTool(ctx, filepath.Join(cfg.DataDir, "musicd.db"))
+	db, err := store.OpenTool(ctx, filepath.Join(cfg.DataDir, "brassy.db"))
 	if err != nil {
 		return err
 	}
@@ -145,7 +145,7 @@ func runUser(ctx context.Context, args []string, uio userIO, environ []string) e
 			return err
 		}
 		if len(users) == 0 {
-			fmt.Fprintln(uio.stdout, "No accounts. Create one with: musicd user add <name> --admin")
+			fmt.Fprintln(uio.stdout, "No accounts. Create one with: brassyd user add <name> --admin")
 			return nil
 		}
 		tw := tabwriter.NewWriter(uio.stdout, 0, 4, 2, ' ', 0)

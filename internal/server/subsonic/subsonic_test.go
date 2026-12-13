@@ -18,13 +18,13 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/artwork"
-	"github.com/tallica/music-server/internal/config"
-	"github.com/tallica/music-server/internal/events"
-	"github.com/tallica/music-server/internal/library"
-	"github.com/tallica/music-server/internal/scanner"
-	"github.com/tallica/music-server/internal/store"
-	"github.com/tallica/music-server/internal/stream"
+	"github.com/brassy/brassy/internal/artwork"
+	"github.com/brassy/brassy/internal/config"
+	"github.com/brassy/brassy/internal/events"
+	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/scanner"
+	"github.com/brassy/brassy/internal/store"
+	"github.com/brassy/brassy/internal/stream"
 )
 
 type testServer struct {
@@ -187,7 +187,7 @@ func TestAuth(t *testing.T) {
 	}
 	// The extensions are public.
 	r := okResp(t, s.raw("getOpenSubsonicExtensions", url.Values{"f": {"json"}}))
-	if r["openSubsonic"] != true || r["type"] != "musicd" || r["version"] != APIVersion || r["serverVersion"] != "test" {
+	if r["openSubsonic"] != true || r["type"] != "brassy" || r["version"] != APIVersion || r["serverVersion"] != "test" {
 		t.Errorf("envelope: %v", r)
 	}
 	if exts, _ := r["openSubsonicExtensions"].([]any); len(exts) != 2 {

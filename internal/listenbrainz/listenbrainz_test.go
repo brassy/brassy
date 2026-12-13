@@ -13,7 +13,7 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // fakeLB is a ListenBrainz API that accepts the token "good".
@@ -148,7 +148,7 @@ func TestSubmit(t *testing.T) {
 	l := sub.Payload[0]
 	if sub.Type != "import" || l.ListenedAt != 1700000002 || l.Track.Artist != "Band" || l.Track.Release != "Record" ||
 		l.Track.Info.DurationMS != 61000 || l.Track.Info.TrackNumber != "2" || l.Track.Info.RecordingMBID != "rec-mbid" ||
-		l.Track.Info.ReleaseMBID != "rel-mbid" || l.Track.Info.Client != "musicd" || l.Track.Info.ClientVersion != "1.2.3" {
+		l.Track.Info.ReleaseMBID != "rel-mbid" || l.Track.Info.Client != "Brassy" || l.Track.Info.ClientVersion != "1.2.3" {
 		t.Errorf("submission: %+v", sub)
 	}
 

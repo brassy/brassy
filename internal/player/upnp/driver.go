@@ -12,7 +12,7 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/playback"
+	"github.com/brassy/brassy/internal/playback"
 )
 
 // Options configure the control point driver.

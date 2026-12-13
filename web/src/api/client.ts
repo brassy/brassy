@@ -114,7 +114,7 @@ async function request<T>(
 
 /**
  * Calls the desktop app's own routes. They answer errors as plain text, not the API's JSON
- * envelope, and a 401 here is never a musicd session ending.
+ * envelope, and a 401 here is never a Brassy session ending.
  */
 async function desktopRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch('/desktop/spotify' + path, {

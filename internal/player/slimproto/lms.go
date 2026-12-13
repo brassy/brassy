@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tallica/music-server/internal/playback"
+	"github.com/brassy/brassy/internal/playback"
 )
 
 // A WiiM's Squeezelite player only registers once the server answers serverstatus
@@ -254,7 +254,7 @@ func control(ctx context.Context, sess transport, st playback.PlayerStatus, cmd 
 	case cmd[0] == "play":
 		return true, sess.Play(ctx, nil)
 	case cmd[0] == "power" && arg(1) == "0":
-		// Switching the player off pauses what it plays; musicd has no off state.
+		// Switching the player off pauses what it plays; Brassy has no off state.
 		if st.State == playback.StatePlaying || st.State == playback.StateLoading {
 			return true, sess.Pause(ctx)
 		}
@@ -427,7 +427,7 @@ func statusResult(p *Player, st playback.PlayerStatus, item *playback.StreamItem
 	return res
 }
 
-// CoverPath is where a player's controller fetches artwork id; musicd serves it
+// CoverPath is where a player's controller fetches artwork id; Brassy serves it
 // at /music/{id}/{file}.
 func CoverPath(id int64) string { return "/music/" + strconv.FormatInt(id, 10) + "/cover.jpg" }
 

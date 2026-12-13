@@ -1,8 +1,8 @@
-// Command musicd-desktop is a macOS app that shows the musicd web UI in its own window and plays
-// through a built-in Slimproto player, which musicd lists as "This computer".
+// Command brassy-desktop is Brassy.app, a macOS app that shows the Brassy web UI in its own window
+// and plays through a built-in Slimproto player, which the server lists as "This computer".
 //
 // The window loads the UI from a proxy on loopback (internal/proxy), which forwards the API and
-// the events WebSocket to musicd.
+// the events WebSocket to the server.
 package main
 
 import (
@@ -22,21 +22,21 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/brassy/player/slim"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
-	"github.com/tallica/music-client/slim"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"github.com/tallica/music-server/desktop/internal/config"
-	"github.com/tallica/music-server/desktop/internal/connect"
-	"github.com/tallica/music-server/desktop/internal/proxy"
-	"github.com/tallica/music-server/desktop/internal/secrets"
-	"github.com/tallica/music-server/desktop/internal/spotify"
-	"github.com/tallica/music-server/internal/version"
-	"github.com/tallica/music-server/web"
+	"github.com/brassy/brassy/desktop/internal/config"
+	"github.com/brassy/brassy/desktop/internal/connect"
+	"github.com/brassy/brassy/desktop/internal/proxy"
+	"github.com/brassy/brassy/desktop/internal/secrets"
+	"github.com/brassy/brassy/desktop/internal/spotify"
+	"github.com/brassy/brassy/internal/version"
+	"github.com/brassy/brassy/web"
 )
 
-const appName = "musicd"
+const appName = "Brassy"
 
 // soloistDeviceName is the Soloist device name when none is saved.
 const soloistDeviceName = "This computer"
@@ -55,8 +55,8 @@ const firstWait = time.Second
 
 func main() {
 	var o config.Overrides
-	flag.StringVar(&o.Server, "server", "", "musicd host[:port] for Slimproto (default: the saved one, or discovery)")
-	flag.StringVar(&o.HTTP, "http", "", "musicd base URL, http(s)://host:port (default: the saved one, or discovery)")
+	flag.StringVar(&o.Server, "server", "", "Brassy server host[:port] for Slimproto (default: the saved one, or discovery)")
+	flag.StringVar(&o.HTTP, "http", "", "Brassy server base URL, http(s)://host:port (default: the saved one, or discovery)")
 	flag.StringVar(&o.Name, "name", "", "player name (default: the saved one, or the computer name)")
 	flag.IntVar(&o.Port, "port", 0, "loopback port of the UI (default: the saved one, or "+strconv.Itoa(config.DefaultPort)+")")
 	debug := flag.Bool("debug", false, "log at debug level")
@@ -70,7 +70,7 @@ func main() {
 		Level(level).With().Timestamp().Logger()
 
 	if err := run(o); err != nil {
-		log.Error().Err(err).Msg("musicd-desktop")
+		log.Error().Err(err).Msg("brassy-desktop")
 		if !errors.As(err, new(appError)) {
 			showError(err.Error())
 		}
@@ -118,20 +118,20 @@ func run(o config.Overrides) error {
 	}, func(c config.Config) {
 		target, err := config.ParseHTTP(c.HTTP)
 		if err != nil { // Resolve gave or checked it
-			log.Error().Err(err).Msg("musicd address")
+			log.Error().Err(err).Msg("server address")
 			return
 		}
 		px.SetTarget(target)
 		client := slim.New(slim.Config{Server: c.Server, Name: name, MAC: mac})
 		players.Go(func() { client.Run(ctx) })
-		log.Info().Str("musicd", c.HTTP).Str("player", playerID).Int("port", c.Port).Msg("connected")
+		log.Info().Str("server", c.HTTP).Str("player", playerID).Int("port", c.Port).Msg("connected")
 	})
 	sp, err := newSpotify(ctx, path, cfg.Port)
 	if err != nil {
 		return err
 	}
 	defer sp.Stop()
-	// The Spotify routes answer whether or not musicd is connected.
+	// The Spotify routes answer whether or not Brassy is connected.
 	desktop := http.NewServeMux()
 	desktop.Handle("/desktop/spotify/", sp)
 	desktop.Handle("/", conn)
@@ -283,7 +283,7 @@ func newSpotify(ctx context.Context, path string, port int) (*spotify.Service, e
 	}
 	opts.SecretsKey = key
 	if dir, err := os.UserCacheDir(); err == nil {
-		opts.CacheDir = filepath.Join(dir, "musicd-desktop", "soloist")
+		opts.CacheDir = filepath.Join(dir, "Brassy", "soloist")
 	}
 	return spotify.New(ctx, opts)
 }

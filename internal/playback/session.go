@@ -11,8 +11,8 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/events"
-	"github.com/tallica/music-server/internal/library"
+	"github.com/brassy/brassy/internal/events"
+	"github.com/brassy/brassy/internal/library"
 )
 
 // Repeat modes.
@@ -362,7 +362,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 
 	// Another controller or input took over the player. That includes an idle
 	// session: an app playing on the player (for example the WiiM Home app playing
-	// from musicd's own MediaServer, whose URLs carry no session token) must not
+	// from Brassy's own MediaServer, whose URLs carry no session token) must not
 	// show up as this session playing its current entry.
 	// Only real URIs count: renderers report placeholders like "THIRD-DLNA" too.
 	foreign := hasScheme(st.URI) && !s.ourURL(st.URI) && (st.State == StatePlaying || st.State == StatePaused)
@@ -383,7 +383,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		return
 	}
 
-	// A player still playing from before musicd restarted, which reports no URI (a
+	// A player still playing from before Brassy restarted, which reports no URI (a
 	// Slimproto player plays on from its buffer, but the stream it was fetching was
 	// cut): continue the current entry there, so the rest streams from this server.
 	// The persisted position is used when the player's elapsed time is far behind it,
@@ -402,7 +402,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 			return
 		}
 		// A session that was not playing when its player went away (offline, or
-		// musicd stopped) is not started again: a player that went silent when its
+		// Brassy stopped) is not started again: a player that went silent when its
 		// stream was cut (a WiiM) still reports playing, with its elapsed time running
 		// on, and so does a WiiM whose Squeezelite client reconnects while Spotify
 		// plays on it, which a start of ours would take back. Play starts it from the
@@ -467,7 +467,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	// really plays that entry (for example after a failed load), so adopt it
 	// rather than ignoring the player forever. With no stream of our own yet (after
 	// a restart), a renderer playing or paused on one of our URLs is followed too:
-	// it may have moved on by itself while musicd was down.
+	// it may have moved on by itself while Brassy was down.
 	adopted := false
 	active := st.State == StatePlaying || st.State == StatePaused
 	if st.URI != "" && !SameStream(st.URI, s.curURL) && s.ourURL(st.URI) && (s.curURL != "" || active) {

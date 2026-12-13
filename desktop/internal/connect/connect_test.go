@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tallica/music-client/slim"
+	"github.com/brassy/player/slim"
 
-	"github.com/tallica/music-server/desktop/internal/config"
+	"github.com/brassy/brassy/desktop/internal/config"
 )
 
 const testMAC = "02:00:00:00:00:01"
@@ -48,7 +48,7 @@ func newFixture(t *testing.T, cfg config.Config, dirty bool) *fixture {
 	})
 	f.c.probe = func(_ context.Context, base string) error {
 		if f.down[base] {
-			return errors.New("musicd at " + base + " isn't answering")
+			return errors.New("the Brassy server at " + base + " isn't answering")
 		}
 		return nil
 	}
@@ -115,7 +115,7 @@ func TestNothingFoundThenSearchAgain(t *testing.T) {
 	if err := f.c.Connect(Request{}); err == nil {
 		t.Fatal("Connect with nothing found = nil")
 	}
-	if s := f.c.Status(); s.State != Failed || s.Error != "no musicd answered on this network" {
+	if s := f.c.Status(); s.State != Failed || s.Error != "no Brassy server answered on this network" {
 		t.Errorf("status = %+v", s)
 	}
 	if _, ok := f.saved(t); ok {
@@ -197,7 +197,7 @@ func TestHTTP(t *testing.T) {
 		return resp.StatusCode
 	}
 
-	if code, body := get("/albums/1"); code != http.StatusOK || !strings.Contains(body, "Looking for musicd") {
+	if code, body := get("/albums/1"); code != http.StatusOK || !strings.Contains(body, "Looking for a Brassy server") {
 		t.Errorf("page: %d %q", code, body)
 	}
 	if code, _ := get("/desktop/nope"); code != http.StatusNotFound {
@@ -242,10 +242,10 @@ func TestErrorPageEscapes(t *testing.T) {
 
 func TestSentence(t *testing.T) {
 	for in, want := range map[string]string{
-		"":                          "",
-		"port 1 is in use":          "Port 1 is in use.",
-		"musicd desktop is running": "musicd desktop is running.",
-		"already ends with a stop.": "Already ends with a stop.",
+		"":                 "",
+		"port 1 is in use": "Port 1 is in use.",
+		"another copy of Brassy is already running": "Another copy of Brassy is already running.",
+		"already ends with a stop.":                 "Already ends with a stop.",
 	} {
 		if got := sentence(in); got != want {
 			t.Errorf("sentence(%q) = %q, want %q", in, got, want)

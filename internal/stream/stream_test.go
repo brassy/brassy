@@ -18,9 +18,9 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/library"
-	"github.com/tallica/music-server/internal/mp4seek"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/mp4seek"
+	"github.com/brassy/brassy/internal/store"
 )
 
 func TestStream(t *testing.T) {

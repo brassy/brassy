@@ -28,7 +28,7 @@ export const usePlayerStore = defineStore('player', () => {
     const s = external.value ?? session.value;
     if (!s) return 0;
     let pos = s.positionMs;
-    // While musicd is unreachable nothing is known about the player: hold the
+    // While Brassy is unreachable nothing is known about the player: hold the
     // position where the connection dropped rather than guess.
     const at = connected.value || !disconnectedAt.value ? now.value : disconnectedAt.value;
     if (s.state === 'playing' && s.positionAt > 0) pos += Math.max(0, at - s.positionAt);

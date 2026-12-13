@@ -43,7 +43,7 @@ const empty = computed(() => stats.data.value?.tracks === 0);
       title="Your library is empty"
       :message="
         auth.isAdmin
-          ? 'Add a music folder in Settings, or start musicd with --music /path/to/music.'
+          ? 'Add a music folder in Settings, or start brassyd with --music /path/to/music.'
           : 'Ask an admin to add a music folder.'
       "
     >

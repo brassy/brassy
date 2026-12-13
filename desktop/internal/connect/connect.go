@@ -1,4 +1,4 @@
-// Package connect finds the musicd the desktop app plays from, and serves the page the window
+// Package connect finds the Brassy the desktop app plays from, and serves the page the window
 // shows until it is found: what the app is trying, why it failed, and a field for an address.
 package connect
 
@@ -15,10 +15,10 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/tallica/music-server/desktop/internal/config"
+	"github.com/brassy/brassy/desktop/internal/config"
 )
 
-// probeTimeout is how long musicd has to answer the check that it is running.
+// probeTimeout is how long Brassy has to answer the check that it is running.
 const probeTimeout = 3 * time.Second
 
 // State is where the connector is.
@@ -121,7 +121,7 @@ func (c *Connector) finish(next config.Config, r Request) error {
 	c.busy = false
 	if err != nil {
 		c.status = Status{State: Failed, Server: c.status.Server, Error: err.Error()}
-		log.Warn().Err(err).Msg("musicd not found")
+		log.Warn().Err(err).Msg("server not found")
 		return err
 	}
 	c.cfg, c.dirty = next, false
@@ -152,7 +152,7 @@ func (c *Connector) attempt(cfg *config.Config, r Request) error {
 	}
 	resolved, err := cfg.Resolve(c.ctx, c.discover)
 	if errors.Is(err, config.ErrNoServer) {
-		return errors.New("no musicd answered on this network")
+		return errors.New("no Brassy server answered on this network")
 	}
 	if err != nil {
 		return err
@@ -168,7 +168,7 @@ func (c *Connector) attempt(cfg *config.Config, r Request) error {
 	return nil
 }
 
-// Probe checks that musicd answers at base, its http(s)://host:port URL.
+// Probe checks that the Brassy server answers at base, its http(s)://host:port URL.
 func Probe(ctx context.Context, base string) error {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
@@ -178,7 +178,7 @@ func Probe(ctx context.Context, base string) error {
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("musicd at %s isn't answering", base)
+		return fmt.Errorf("the Brassy server at %s isn't answering", base)
 	}
 	_ = resp.Body.Close()
 	return nil

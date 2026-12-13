@@ -1,4 +1,4 @@
-// Package logging builds the zerolog logger used across musicd.
+// Package logging builds the zerolog logger used across Brassy.
 package logging
 
 import (

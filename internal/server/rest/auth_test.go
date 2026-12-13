@@ -15,7 +15,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/tallica/music-server/internal/netutil"
+	"github.com/brassy/brassy/internal/netutil"
 )
 
 // client is an HTTP client with a cookie jar that sends what a browser sends for same-origin requests.
@@ -234,7 +234,7 @@ func TestAPITokens(t *testing.T) {
 	b := login(t, s, "bob", "bob's long password")
 	r := b.want("POST", "/me/tokens", nameBody{"script"}, 201)
 	secret, _ := r.body["secret"].(string)
-	if !strings.HasPrefix(secret, "musicd_") {
+	if !strings.HasPrefix(secret, "brassy_") {
 		t.Fatalf("token = %v", r.body)
 	}
 	if list := b.want("GET", "/me/tokens", nil, 200).body["items"].([]any); len(list) != 1 || list[0].(map[string]any)["secret"] != nil {
@@ -249,7 +249,7 @@ func TestAPITokens(t *testing.T) {
 	if r := api.do("GET", "/albums", nil); len((&http.Response{Header: r.header}).Cookies()) != 0 {
 		t.Error("a token request got a cookie")
 	}
-	api.header.Set("Authorization", "Bearer musicd_wrong")
+	api.header.Set("Authorization", "Bearer brassy_wrong")
 	if r := api.want("GET", "/albums", nil, 401); r.code() != "unauthorized" {
 		t.Fatalf("bad token = %v", r.body)
 	}
@@ -400,7 +400,7 @@ func TestNoFraming(t *testing.T) {
 	}
 }
 
-// An account created outside the API (musicd user add) ends setup without a restart.
+// An account created outside the API (brassyd user add) ends setup without a restart.
 func TestSetupEndsWhenAccountAppears(t *testing.T) {
 	s := newTestServerAuth(t)
 	b := newBrowser(t, s)

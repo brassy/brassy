@@ -19,7 +19,7 @@ const devices = useDevicesStore();
 const player = usePlayerStore();
 const toasts = useToastsStore();
 const pb = usePlayback();
-// While the bar shows Spotify, the page lists Spotify's queue and musicd's isn't fetched.
+// While the bar shows Spotify, the page lists Spotify's queue and Brassy's isn't fetched.
 const source = useNowPlayingSource();
 const onSpotify = computed(() => source.state.value.kind === 'spotify');
 const q = useInfiniteQuery({
@@ -68,7 +68,7 @@ async function saveAsPlaylist(name: string) {
   await playlists.create(name, { trackIds: ids });
 }
 
-// The edit state belongs to the musicd list: a swap to Spotify's list ends it.
+// The edit state belongs to the Brassy list: a swap to Spotify's list ends it.
 watch(onSpotify, () => {
   saving.value = false;
   dragFrom.value = dragOver.value = null;

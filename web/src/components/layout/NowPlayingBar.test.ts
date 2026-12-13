@@ -99,7 +99,7 @@ describe('NowPlayingBar', () => {
     connected.value = true;
     const pinia = createPinia();
     setActivePinia(pinia);
-    // A paused musicd track, whose format badge the bar would show.
+    // A paused Brassy track, whose format badge the bar would show.
     usePlayerStore().set({
       deviceId: useDevicesStore().activeId,
       state: 'paused',
@@ -139,7 +139,7 @@ describe('NowPlayingBar', () => {
 
   it.each([
     ['closes', 'Spotify', true],
-    ['keeps', 'musicd', false],
+    ['keeps', 'brassy', false],
   ])('%s the Spotify search on a click on the track of %s', async (_, __, spotifyPlays) => {
     const pinia = createPinia();
     setActivePinia(pinia);

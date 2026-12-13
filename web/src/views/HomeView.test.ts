@@ -187,7 +187,7 @@ describe('HomeView', () => {
     ) {
       if (o.desktop ?? true) {
         meta = document.createElement('meta');
-        meta.name = 'musicd-desktop-player';
+        meta.name = 'brassy-desktop-player';
         meta.content = 'slimproto:00:00:00:00:00:00';
         document.head.append(meta);
       }

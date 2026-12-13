@@ -1,5 +1,5 @@
-// Package config loads musicd configuration from defaults, a YAML file,
-// MUSICD_* environment variables and command-line flags, in that order.
+// Package config loads brassyd configuration from defaults, a YAML file,
+// BRASSY_* environment variables and command-line flags, in that order.
 package config
 
 import (
@@ -16,13 +16,13 @@ import (
 	"github.com/knadh/koanf/providers/file"
 	"github.com/knadh/koanf/v2"
 
-	"github.com/tallica/music-server/internal/netutil"
+	"github.com/brassy/brassy/internal/netutil"
 )
 
 // EnvPrefix is the prefix of environment variables read by Load.
-const EnvPrefix = "MUSICD_"
+const EnvPrefix = "BRASSY_"
 
-// Config is the full musicd configuration.
+// Config is the full brassyd configuration.
 type Config struct {
 	ServerName       string   `koanf:"server_name"`
 	MusicDirs        []string `koanf:"music_dirs"`
@@ -105,7 +105,7 @@ type PlaybackConfig struct {
 // Defaults returns the built-in configuration.
 func Defaults() map[string]any {
 	return map[string]any{
-		"server_name":                 "musicd",
+		"server_name":                 "Brassy",
 		"music_dirs":                  []string{},
 		"data_dir":                    DefaultDataDir(),
 		"advertise_address":           "",
@@ -134,16 +134,16 @@ func Defaults() map[string]any {
 	}
 }
 
-// DefaultDataDir returns the platform's default data directory for musicd.
+// DefaultDataDir returns the platform's default data directory for brassyd.
 func DefaultDataDir() string {
 	home, _ := os.UserHomeDir()
 	if runtime.GOOS == "darwin" {
-		return filepath.Join(home, "Library", "Application Support", "musicd")
+		return filepath.Join(home, "Library", "Application Support", "brassyd")
 	}
 	if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
-		return filepath.Join(xdg, "musicd")
+		return filepath.Join(xdg, "brassyd")
 	}
-	return filepath.Join(home, ".local", "share", "musicd")
+	return filepath.Join(home, ".local", "share", "brassyd")
 }
 
 // Options are the inputs to Load besides the environment.
@@ -193,7 +193,7 @@ var listKeys = map[string]bool{
 	"music_dirs": true, "scan.artist_separators": true, "upnp.renderers": true, "http.trusted_proxies": true,
 }
 
-// envMap converts MUSICD_FOO__BAR=baz into {"foo.bar": "baz"}.
+// envMap converts BRASSY_FOO__BAR=baz into {"foo.bar": "baz"}.
 func envMap(environ []string) map[string]any {
 	out := map[string]any{}
 	for _, kv := range environ {

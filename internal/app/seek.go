@@ -7,13 +7,13 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/tallica/music-server/internal/flacseek"
-	"github.com/tallica/music-server/internal/library"
-	"github.com/tallica/music-server/internal/mp4seek"
-	"github.com/tallica/music-server/internal/oggseek"
-	"github.com/tallica/music-server/internal/pcmseek"
-	"github.com/tallica/music-server/internal/player/slimproto"
-	"github.com/tallica/music-server/internal/zipfs"
+	"github.com/brassy/brassy/internal/flacseek"
+	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/mp4seek"
+	"github.com/brassy/brassy/internal/oggseek"
+	"github.com/brassy/brassy/internal/pcmseek"
+	"github.com/brassy/brassy/internal/player/slimproto"
+	"github.com/brassy/brassy/internal/zipfs"
 )
 
 // seeker finds where to start a stream to play from a position, for players that

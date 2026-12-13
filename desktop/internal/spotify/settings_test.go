@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/tallica/music-server/desktop/internal/soloist"
+	"github.com/brassy/brassy/desktop/internal/soloist"
 )
 
 const testKey = "<soloist-api-key>"
@@ -22,14 +22,14 @@ const testKey = "<soloist-api-key>"
 var testSecretsKey = bytes.Repeat([]byte{7}, 32)
 
 func TestSettingsPathIsBesideConfig(t *testing.T) {
-	got := SettingsPath(filepath.Join("/path/to", "musicd-desktop", "config.json"))
-	if want := filepath.Join("/path/to", "musicd-desktop", "spotify.json"); got != want {
+	got := SettingsPath(filepath.Join("/path/to", "Brassy", "config.json"))
+	if want := filepath.Join("/path/to", "Brassy", "spotify.json"); got != want {
 		t.Errorf("SettingsPath = %q, want %q", got, want)
 	}
 }
 
 func TestSaveIsUserOnly(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "musicd-desktop", SettingsFile)
+	path := filepath.Join(t.TempDir(), "Brassy", SettingsFile)
 	s := Settings{Soloist: SoloistSettings{Mode: soloist.ModeLaunch, APIKey: testKey}}
 	if err := s.Save(path, testSecretsKey); err != nil {
 		t.Fatal(err)

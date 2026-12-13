@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/tallica/music-server/internal/events"
-	"github.com/tallica/music-server/internal/library"
+	"github.com/brassy/brassy/internal/events"
+	"github.com/brassy/brassy/internal/library"
 )
 
 var kindOf = map[string]library.Kind{

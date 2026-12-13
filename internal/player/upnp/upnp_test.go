@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tallica/music-server/internal/playback"
+	"github.com/brassy/brassy/internal/playback"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")

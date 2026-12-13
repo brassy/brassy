@@ -7,17 +7,17 @@
 - Optional: `ffmpeg` (needed for generating test fixtures with `make fixtures`)
 - Optional: `golangci-lint`, `go-licenses`, `goreleaser`, `git-cliff`
 - For the desktop app (`desktop/`, macOS 13 or later): the Xcode Command Line Tools, for cgo, and
-  read access to `github.com/tallica/music-client`, which is private for now. Set
-  `GOPRIVATE=github.com/tallica/*` so Go fetches it from GitHub rather than the module proxy, and
+  read access to `github.com/brassy/player`, which is private for now. Set
+  `GOPRIVATE=github.com/brassy/*` so Go fetches it from GitHub rather than the module proxy, and
   give git credentials for it, for example `gh auth setup-git`, or
   `git config --global url.git@github.com:.insteadOf https://github.com/` to fetch over SSH
 
 ## Repository layout
 
 ```
-music-server/
+brassy/
 ├── cmd/
-│   ├── musicd/              # main: flags, signal handling
+│   ├── brassyd/             # main: flags, signal handling
 │   ├── fakerenderer/        # simulated UPnP renderer for development
 │   └── slimprobe/           # logs what Squeezebox-protocol players send (M6 research)
 ├── internal/
@@ -74,18 +74,18 @@ Dependency direction is `cmd → server/* → playback, library → store`. Driv
 
 | Target | Does |
 |---|---|
-| `make dev` | Runs `vp dev` (port 5173, with a proxy) and `go run ./cmd/musicd`. Pass server flags with `ARGS="--music /path/to/music"` |
+| `make dev` | Runs `vp dev` (port 5173, with a proxy) and `go run ./cmd/brassyd`. Pass server flags with `ARGS="--music /path/to/music"` |
 | `make web` | `pnpm -C web build` (`vp build`), which produces `web/dist/app` |
-| `make build` | `make web`, then a `CGO_ENABLED=0` `go build -trimpath` of `./cmd/musicd` into `bin/musicd`, with the version in the ldflags, and a `musicd` symlink to it |
-| `make run` | `make build`, then runs `bin/musicd`, which serves the built UI on port 8080. Pass server flags with `ARGS="--music /path/to/music"` |
+| `make build` | `make web`, then a `CGO_ENABLED=0` `go build -trimpath` of `./cmd/brassyd` into `bin/brassyd`, with the version in the ldflags, and a `brassyd` symlink to it |
+| `make run` | `make build`, then runs `bin/brassyd`, which serves the built UI on port 8080. Pass server flags with `ARGS="--music /path/to/music"` |
 | `make test` | `make test-go` (`go test -race ./...`) and `make test-web` (`pnpm -C web test`, `vp test`) |
 | `make lint` | `go vet`, `golangci-lint run`, `vp check` (Oxfmt + Oxlint) and `vue-tsc` |
 | `make licenses` | `make licenses-go` (`go-licenses check`) and `make licenses-web` (the web license checker) |
 | `make check` | lint, test and licenses (the same checks CI runs) |
-| `make desktop` | `make web`, then builds the desktop app with cgo into `bin/musicd-desktop` |
-| `make desktop-app` | `make desktop`, then wraps it as `bin/musicd Desktop.app` with its icon |
+| `make desktop` | `make web`, then builds the desktop app with cgo into `bin/brassy-desktop` |
+| `make desktop-app` | `make desktop`, then wraps it as `bin/Brassy.app` with its icon |
 | `make desktop-icon` | Redraws the app icon (`desktop/build/AppIcon.icns` and `appicon.png`) from `desktop/build/icon.svg`. Needs `rsvg-convert` (`brew install librsvg`); the outputs are committed, so other targets don't |
-| `make desktop-check` | `go vet`, `golangci-lint run`, `go test -race` and `go-licenses check` inside `desktop/`. CI doesn't run it, since it needs macOS and music-client |
+| `make desktop-check` | `go vet`, `golangci-lint run`, `go test -race` and `go-licenses check` inside `desktop/`. CI doesn't run it, since it needs macOS and brassy/player |
 | `make web-deps` | Installs the web dependencies |
 | `make clean` | Removes the build output |
 | `make fixtures` | Generates short sine-wave test files in every format and rate with ffmpeg, then tags them |
@@ -95,8 +95,8 @@ Dependency direction is `cmd → server/* → playback, library → store`. Driv
 ## Sample config
 
 [`deploy/config.example.yaml`](../deploy/config.example.yaml) lists every setting with its
-default and a short comment. Every key can also be set as a `MUSICD_*` variable, with `__` for
-each level (`MUSICD_AUTH__ENABLED=true`), and the common ones as flags. A flag beats the
+default and a short comment. Every key can also be set as a `BRASSY_*` variable, with `__` for
+each level (`BRASSY_AUTH__ENABLED=true`), and the common ones as flags. A flag beats the
 variable, which beats the file.
 
 | Flag | Sets |
@@ -111,7 +111,7 @@ variable, which beats the file.
 | `-no-upnp` | turns off `upnp.enabled` and `upnp.mediaserver` |
 | `-no-slimproto` | turns off `slimproto.enabled` |
 | `-no-watch` | turns off `scan.watch` |
-| `-healthcheck` | asks a running musicd for `/healthz`, then exits 0 or 1 |
+| `-healthcheck` | asks a running Brassy for `/healthz`, then exits 0 or 1 |
 | `-version` | prints the version and exits |
 
 ## Testing strategy
@@ -124,8 +124,8 @@ variable, which beats the file.
   records the actions it receives, and simulates track end, gapless handoff, volume changes on the
   device and another app taking over. It runs in CI without real hardware.
 - **Manual testing without a WiiM:** `go run ./cmd/fakerenderer -listen 127.0.0.1:49200` runs the
-  same fake as a standalone renderer that advances tracks in real time. Point musicd at it with
-  `MUSICD_UPNP__RENDERERS=http://127.0.0.1:49200/desc.xml musicd --advertise 127.0.0.1 --music /path/to/music`.
+  same fake as a standalone renderer that advances tracks in real time. Point Brassy at it with
+  `BRASSY_UPNP__RENDERERS=http://127.0.0.1:49200/desc.xml brassyd --advertise 127.0.0.1 --music /path/to/music`.
   `-name` sets the friendly name, `-no-gapless` stops it offering `SetNextAVTransportURI`,
   `-lag 700ms` delays the effect of commands, and `-wiim` mimics quirks seen on a WiiM Pro Plus
   (a placeholder track URI, the full duration as the position while stopped, `STOPPED` while
@@ -140,7 +140,7 @@ variable, which beats the file.
   `-name`, `-http-port` and `-advertise` set what discovery replies announce, and `-prepare` sends
   `aude`, `strm q` and `strm f` before playing; `-h` lists every flag.
   Its logs contain the player's MAC address: don't commit them.
-- **Hardware tests (manual, checklist per release):** run against a real WiiM (musicd is tested on
+- **Hardware tests (manual, checklist per release):** run against a real WiiM (Brassy is tested on
   a WiiM Pro Plus).
   1. Discovery. 2. Play, pause, seek, next. 3. Gapless album. 4. Hi-res 24/192 FLAC.
   5. Volume and mute sync both ways (change volume in the WiiM app and check that the UI updates).
@@ -153,16 +153,16 @@ variable, which beats the file.
 
 Release archives include the files below, and each one has install steps in its header comment.
 
-- **Linux:** `deploy/musicd.service` is a systemd unit that runs musicd as the system user `musicd`,
-  reads `/etc/musicd/config.yaml` and keeps its data in `/var/lib/musicd`. It needs no
+- **Linux:** `deploy/brassyd.service` is a systemd unit that runs brassyd as the system user `brassyd`,
+  reads `/etc/brassyd/config.yaml` and keeps its data in `/var/lib/brassyd`. It needs no
   capabilities or root, because every port used (8080, 1900, 3483, and 9090 when the CLI is on) is above 1024.
-- **macOS:** `deploy/io.github.tallica.musicd.plist` is a launchd agent for `~/Library/LaunchAgents`.
+- **macOS:** `deploy/io.github.brassy.brassyd.plist` is a launchd agent for `~/Library/LaunchAgents`.
   It runs as your user, so allow "Local Network" access when macOS asks.
-- **Containers:** `deploy/compose.yaml` runs the `ghcr.io/tallica/musicd` image with Docker Compose
-  or Podman Compose, or use `docker run --network host -v /path/to/music:/music:ro -v musicd:/data
-  ghcr.io/tallica/musicd`. The host network is required for discovery. The image's `HEALTHCHECK`
-  runs `musicd -healthcheck`, which requests `/healthz` on the configured `http.listen` port.
-  To build the image from source, run `docker build -f deploy/Containerfile -t musicd .`;
+- **Containers:** `deploy/compose.yaml` runs the `ghcr.io/brassy/brassyd` image with Docker Compose
+  or Podman Compose, or use `docker run --network host -v /path/to/music:/music:ro -v brassyd:/data
+  ghcr.io/brassy/brassyd`. The host network is required for discovery. The image's `HEALTHCHECK`
+  runs `brassyd -healthcheck`, which requests `/healthz` on the configured `http.listen` port.
+  To build the image from source, run `docker build -f deploy/Containerfile -t brassyd .`;
   `deploy/Containerfile.release` is the variant goreleaser uses.
 
 ## Commit and changelog workflow

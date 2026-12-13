@@ -3,7 +3,7 @@
 // Plays are read from the play history, which every player and Subsonic app
 // writes to, after a stored cursor. A play is sent once ListenBrainz accepts it,
 // so plays made while ListenBrainz or the network is down are sent later.
-// The API is one JSON POST with a user token, so musicd talks to it directly
+// The API is one JSON POST with a user token, so Brassy talks to it directly
 // instead of through a client library.
 package listenbrainz
 
@@ -23,7 +23,7 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // DefaultURL is the ListenBrainz API.
@@ -433,7 +433,7 @@ func (s *Service) plays(ctx context.Context, after int64) ([]play, error) {
 			return nil, err
 		}
 		md.Track, md.Artist = strings.TrimSpace(title.String), strings.TrimSpace(artist.String)
-		md.Info.MediaPlayer, md.Info.Client, md.Info.ClientVersion = "musicd", "musicd", s.opts.Version
+		md.Info.MediaPlayer, md.Info.Client, md.Info.ClientVersion = "Brassy", "Brassy", s.opts.Version
 		if trackNo > 0 {
 			md.Info.TrackNumber = strconv.Itoa(trackNo)
 		}

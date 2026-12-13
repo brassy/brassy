@@ -59,7 +59,7 @@ jobs:
         with:
           version: v2.14.0
       - run: go test -race ./...
-      - run: CGO_ENABLED=0 go build -o bin/musicd ./cmd/musicd
+      - run: CGO_ENABLED=0 go build -o bin/brassyd ./cmd/brassyd
       - name: Go dependency licenses
         run: make licenses-go
 

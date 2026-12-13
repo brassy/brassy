@@ -15,8 +15,8 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/library"
-	"github.com/tallica/music-server/internal/zipfs"
+	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/zipfs"
 )
 
 // DLNA flags for a seekable, original-bytes stream: streaming transfer mode,
@@ -43,7 +43,7 @@ type Handler struct {
 	Library *library.Service
 	Log     zerolog.Logger
 	// OnDone, if set, is told how far each GET stream got when it ends, finished or
-	// cut off (by the player, or by musicd shutting down).
+	// cut off (by the player, or by Brassy shutting down).
 	OnDone func(Delivery)
 }
 

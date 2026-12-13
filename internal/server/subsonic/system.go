@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/tallica/music-server/internal/scanner"
+	"github.com/brassy/brassy/internal/scanner"
 )
 
 func (a *API) ping(*call) (*response, error) { return ok(), nil }
@@ -33,7 +33,7 @@ func (c *call) owner() string {
 	if name := c.api.Config.Username; name != "" {
 		return name
 	}
-	return "musicd"
+	return "brassy"
 }
 
 func (a *API) getUser(c *call) (*response, error) {

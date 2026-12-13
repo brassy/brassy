@@ -1,13 +1,13 @@
-module github.com/tallica/music-server/desktop
+module github.com/brassy/brassy/desktop
 
 go 1.27.4
 
 require (
+	github.com/brassy/brassy v0.0.0
+	github.com/brassy/player v0.1.0
 	github.com/coder/websocket v1.8.14
 	github.com/hashicorp/mdns v1.0.7
 	github.com/rs/zerolog v1.34.0
-	github.com/tallica/music-client v0.0.0-20261209104852-13a47a28d648
-	github.com/tallica/music-server v0.0.0
 	github.com/wailsapp/wails/v3 v3.1.0
 	golang.org/x/oauth2 v0.38.0
 )
@@ -34,4 +34,4 @@ require (
 	golang.org/x/tools v0.49.0 // indirect
 )
 
-replace github.com/tallica/music-server => ../
+replace github.com/brassy/brassy => ../

@@ -10,7 +10,7 @@ import (
 
 func TestOpenMigrate(t *testing.T) {
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "musicd.db")
+	path := filepath.Join(t.TempDir(), "brassy.db")
 	db, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +47,7 @@ func TestOpenMigrate(t *testing.T) {
 
 func TestOpenTool(t *testing.T) {
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "musicd.db")
+	path := filepath.Join(t.TempDir(), "brassy.db")
 
 	// A database that does not exist yet is created and migrated.
 	db, err := OpenTool(ctx, path)
@@ -57,7 +57,7 @@ func TestOpenTool(t *testing.T) {
 	if _, err := db.W.Exec(`SELECT count(*) FROM user`); err != nil {
 		t.Fatalf("not migrated: %v", err)
 	}
-	// A database from a newer musicd is refused rather than written to.
+	// A database from a newer Brassy is refused rather than written to.
 	if _, err := db.W.Exec(`INSERT INTO goose_db_version(version_id, is_applied) VALUES (9999, 1)`); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestOpenTool(t *testing.T) {
 		t.Fatalf("newer schema err = %v", err)
 	}
 
-	// A database from an older musicd is refused too, not migrated.
+	// A database from an older Brassy is refused too, not migrated.
 	path2 := filepath.Join(t.TempDir(), "old.db")
 	db, err = Open(ctx, path2)
 	if err != nil {
@@ -83,7 +83,7 @@ func TestOpenTool(t *testing.T) {
 
 // An empty file (from touch, or a failed first start) is a new database, not a mismatch.
 func TestOpenToolEmptyFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "musicd.db")
+	path := filepath.Join(t.TempDir(), "brassy.db")
 	if err := os.WriteFile(path, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestOpenToolEmptyFile(t *testing.T) {
 // The visibility views (migration 00008) go down and come back up.
 func TestVisibleViewsMigration(t *testing.T) {
 	ctx := context.Background()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "musicd.db"))
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "brassy.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

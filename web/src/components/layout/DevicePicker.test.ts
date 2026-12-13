@@ -63,8 +63,8 @@ function spotifyState(
   } as never;
 }
 
-/** musicd playing on the selected player, this browser. */
-function musicdPlaying() {
+/** Brassy playing on the selected player, this browser. */
+function brassyPlaying() {
   usePlayerStore().set({
     deviceId: useDevicesStore().activeId,
     state: 'playing',
@@ -157,7 +157,7 @@ describe('DevicePicker', () => {
     expect(source.kind).toBe('spotify');
     expect(w.get('button[aria-haspopup]').text()).toBe('Living roomSpotify');
     await w.get('button[aria-haspopup]').trigger('click');
-    // One mark only: the Spotify device, not musicd's selected player.
+    // One mark only: the Spotify device, not Brassy's selected player.
     expect(w.findAll('[aria-selected="true"]')).toHaveLength(1);
     const rows = w.findAll('[data-spotify-device]');
     expect(rows.map((r) => r.text())).toEqual([
@@ -176,10 +176,10 @@ describe('DevicePicker', () => {
     expect(JSON.parse(String(init.body))).toEqual({ deviceId: 'sp-2', play: true });
     expect(w.find('[role="listbox"]').exists()).toBe(false);
 
-    // Picking a musicd player hands the bar back to musicd.
+    // Picking a Brassy player hands the bar back to Brassy.
     await w.get('button[aria-haspopup]').trigger('click');
     await w.get('[role="option"]').trigger('click');
-    expect(source.kind).toBe('musicd');
+    expect(source.kind).toBe('brassy');
     expect(w.get('button[aria-haspopup]').text()).not.toContain('Spotify');
     w.unmount();
   });
@@ -233,7 +233,7 @@ describe('DevicePicker', () => {
     w.unmount();
   });
 
-  describe("the note on musicd's selected player", () => {
+  describe("the note on Brassy's selected player", () => {
     const setup = (select: string | null, online = true) => {
       const pinia = createPinia();
       setActivePinia(pinia);
@@ -246,35 +246,35 @@ describe('DevicePicker', () => {
       return { devices, source: useSourceStore() };
     };
 
-    it('says musicd plays on the selected network player while the bar shows Spotify', async () => {
+    it('says Brassy plays on the selected network player while the bar shows Spotify', async () => {
       setup('slimproto:a');
       const w = await openPicker();
       const rows = w.findAll('[role="option"]:not([data-spotify-device])');
       const kitchen = rows.find((r) => r.text().includes('Kitchen'))!;
-      expect(kitchen.text()).toContain('musicd plays here');
+      expect(kitchen.text()).toContain('Brassy plays here');
       expect(kitchen.attributes('aria-selected')).toBe('false');
       expect(w.findAll('[aria-selected="true"]')).toHaveLength(1);
       expect(w.get('[data-spotify-device="sp-1"]').attributes('aria-selected')).toBe('true');
       w.unmount();
     });
 
-    it("puts the note on the local row when that is musicd's player", async () => {
+    it("puts the note on the local row when that is Brassy's player", async () => {
       const { devices } = setup(null);
       devices.select(devices.localId);
       const w = await openPicker();
       const local = w.findAll('[role="option"]')[0]!;
       expect(local.text()).toContain(devices.localLabel);
-      expect(local.text()).toContain('musicd plays here');
+      expect(local.text()).toContain('Brassy plays here');
       const kitchen = w.findAll('[role="option"]').find((r) => r.text().includes('Kitchen'))!;
-      expect(kitchen.text()).not.toContain('musicd plays here');
+      expect(kitchen.text()).not.toContain('Brassy plays here');
       w.unmount();
     });
 
-    it('shows no note while the bar is on musicd', async () => {
+    it('shows no note while the bar is on Brassy', async () => {
       const { source } = setup('slimproto:a');
-      source.select('musicd');
+      source.select('brassy');
       const w = await openPicker();
-      expect(w.text()).not.toContain('musicd plays here');
+      expect(w.text()).not.toContain('Brassy plays here');
       const kitchen = w.findAll('[role="option"]').find((r) => r.text().includes('Kitchen'))!;
       expect(kitchen.attributes('aria-selected')).toBe('true');
       w.unmount();
@@ -283,7 +283,7 @@ describe('DevicePicker', () => {
     it('keeps Offline next to the note', async () => {
       setup('slimproto:a', false);
       const w = await openPicker();
-      expect(w.text()).toContain('Offline · musicd plays here');
+      expect(w.text()).toContain('Offline · Brassy plays here');
       w.unmount();
     });
   });
@@ -304,7 +304,7 @@ describe('DevicePicker', () => {
     const row = (id: string) => w.get(`[data-spotify-device="${id}"]`);
     // The Soloist until another device is picked.
     expect(row('sp-4').text()).toBe('Test MacStarts here · Speaker · Soloist');
-    // The bar shows musicd, whose player is the one selected option; the start device only says so.
+    // The bar shows Brassy, whose player is the one selected option; the start device only says so.
     expect(row('sp-4').attributes('aria-selected')).toBe('false');
     expect(w.findAll('[aria-selected="true"]')).toHaveLength(1);
     expect(row('sp-2').attributes('aria-label')).toBe('Start Spotify on Kitchen');
@@ -432,7 +432,7 @@ describe('DevicePicker', () => {
 
   it("asks for the page's Spotify state while it is open, so the devices are fresh", async () => {
     const meta = document.createElement('meta');
-    meta.name = 'musicd-desktop-player';
+    meta.name = 'brassy-desktop-player';
     meta.content = 'desktop:test';
     document.head.append(meta);
     const fetch = vi.fn((_url: string) => Promise.resolve(new Response('{}')));
@@ -464,7 +464,7 @@ describe('DevicePicker', () => {
     w.unmount();
   });
 
-  it('pauses musicd once a picked Spotify device took the playback', async () => {
+  it('pauses Brassy once a picked Spotify device took the playback', async () => {
     const state = spotifyState({
       playing: true,
       devices: [sd('sp-1', 'Living room', { active: true }), sd('sp-2', 'Kitchen')],
@@ -477,10 +477,10 @@ describe('DevicePicker', () => {
     );
     vi.stubGlobal('fetch', fetch);
     setActivePinia(createPinia());
-    musicdPlaying();
+    brassyPlaying();
     useSpotifyStore().state = state;
     const source = useSourceStore();
-    expect(source.kind).toBe('musicd');
+    expect(source.kind).toBe('brassy');
 
     const w = await openPicker();
     await w.get('[data-spotify-device="sp-2"]').trigger('click');
@@ -506,7 +506,7 @@ describe('DevicePicker', () => {
     );
     vi.stubGlobal('fetch', fetch);
     setActivePinia(createPinia());
-    musicdPlaying();
+    brassyPlaying();
     useSpotifyStore().state = state;
 
     const w = await openPicker();
@@ -515,13 +515,13 @@ describe('DevicePicker', () => {
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/desktop/spotify/transfer');
     expect(JSON.parse(String(init.body))).toEqual({ deviceId: 'sp-2', play: false });
-    // Spotify stays paused, so musicd isn't paused either.
+    // Spotify stays paused, so Brassy isn't paused either.
     expect(fetch.mock.calls.map(([u]) => u).filter((u) => u.endsWith('/pause'))).toEqual([]);
     expect(useSourceStore().kind).toBe('spotify');
     w.unmount();
   });
 
-  it('leaves musicd and the bar alone when a Spotify transfer fails', async () => {
+  it('leaves Brassy and the bar alone when a Spotify transfer fails', async () => {
     const state = spotifyState({
       playing: false,
       devices: [sd('sp-1', 'Living room', { active: true }), sd('sp-2', 'Kitchen')],
@@ -535,14 +535,14 @@ describe('DevicePicker', () => {
     );
     vi.stubGlobal('fetch', fetch);
     setActivePinia(createPinia());
-    musicdPlaying();
+    brassyPlaying();
     useSpotifyStore().state = state;
 
     const w = await openPicker();
     await w.get('[data-spotify-device="sp-2"]').trigger('click');
     await flushPromises();
     expect(fetch.mock.calls.map(([u]) => u).filter((u) => u.endsWith('/pause'))).toEqual([]);
-    expect(useSourceStore().kind).toBe('musicd');
+    expect(useSourceStore().kind).toBe('brassy');
     expect(useToastsStore().toasts.map((t) => t.message)).toContain('Device not found');
     w.unmount();
   });
@@ -556,7 +556,7 @@ describe('DevicePicker', () => {
       devices: [sd('sp-1', 'Car', { active: true, restricted: true })],
     });
     const source = useSourceStore();
-    source.select('musicd');
+    source.select('brassy');
 
     const w = await openPicker();
     const row = w.get('[data-spotify-device="sp-1"]');
@@ -578,7 +578,7 @@ describe('DevicePicker', () => {
       setActivePinia(createPinia());
       useSpotifyStore().state = spotifyState({ devices });
       const source = useSourceStore();
-      source.select('musicd');
+      source.select('brassy');
 
       const w = await openPicker();
       const row = w.get('[data-spotify-device=""]');

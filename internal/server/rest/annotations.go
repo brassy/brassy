@@ -3,8 +3,8 @@ package rest
 import (
 	"net/http"
 
-	"github.com/tallica/music-server/internal/events"
-	"github.com/tallica/music-server/internal/library"
+	"github.com/brassy/brassy/internal/events"
+	"github.com/brassy/brassy/internal/library"
 )
 
 func (a *API) registerAnnotations(h func(string, func(http.ResponseWriter, *http.Request) error)) {

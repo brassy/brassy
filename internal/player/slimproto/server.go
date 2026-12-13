@@ -16,8 +16,8 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/netutil"
-	"github.com/tallica/music-server/internal/playback"
+	"github.com/brassy/brassy/internal/netutil"
+	"github.com/brassy/brassy/internal/playback"
 )
 
 // SeekPoint is where a track's stream must start to play from a position.
@@ -71,7 +71,7 @@ type Options struct {
 	Session func(id string) (*playback.Session, error)
 }
 
-// volumeStore remembers each player's volume; musicd applies it as gain, so the
+// volumeStore remembers each player's volume; Brassy applies it as gain, so the
 // player does not keep it. The registry implements it.
 type volumeStore interface {
 	SavedVolume(id string) (int, bool)
@@ -104,7 +104,7 @@ func New(o Options) *Server {
 		o.CLIAddr = net.JoinHostPort(host, port)
 	}
 	if o.Name == "" {
-		o.Name = "musicd"
+		o.Name = "Brassy"
 	}
 	id := make([]byte, 16)
 	_, _ = rand.Read(id)
@@ -252,7 +252,7 @@ func (s *Server) serve(ctx context.Context, c net.Conn) {
 		Int("maxSampleRate", h.MaxSampleRate()).Msg("player connected")
 
 	// The volume set before, or full volume for a new player: its own volume control
-	// sets the level, and the stream stays bit-perfect until musicd's volume is
+	// sets the level, and the stream stays bit-perfect until Brassy's volume is
 	// turned down.
 	if s.o.Registry != nil {
 		p.volumes = s.o.Registry

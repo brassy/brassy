@@ -11,11 +11,11 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/auth"
-	"github.com/tallica/music-server/internal/netutil"
+	"github.com/brassy/brassy/internal/auth"
+	"github.com/brassy/brassy/internal/netutil"
 )
 
-// Accounts turns on logins with musicd accounts (auth.enabled; docs/AUTH.md, "OpenSubsonic").
+// Accounts turns on logins with Brassy accounts (auth.enabled; docs/AUTH.md, "OpenSubsonic").
 // Apps log in with the account's username and one of its app passwords, or with an API token as
 // apiKey. API.Accounts is nil when logins are off, and the subsonic.* settings are used instead.
 type Accounts struct {

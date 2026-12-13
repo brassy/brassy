@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: musicd API
+  title: Brassy API
   version: 0.1.0
   description: |
     JSON API used by the bundled web UI. Real-time updates are delivered over the
@@ -738,7 +738,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/Credentials" }
       responses:
-        "204": { description: Logged in; the musicd_session cookie is set }
+        "204": { description: Logged in; the brassy_session cookie is set }
         "401": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
   /auth/logout:
@@ -885,8 +885,8 @@ paths:
 
 components:
   securitySchemes:
-    session: { type: apiKey, in: cookie, name: musicd_session, description: "Set by POST /auth/login or /auth/setup" }
-    token: { type: http, scheme: bearer, description: "An API token (musicd_…) from POST /me/tokens" }
+    session: { type: apiKey, in: cookie, name: brassy_session, description: "Set by POST /auth/login or /auth/setup" }
+    token: { type: http, scheme: bearer, description: "An API token (brassy_…) from POST /me/tokens" }
   requestBodies:
     Name:
       required: true

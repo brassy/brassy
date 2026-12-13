@@ -47,7 +47,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - On the Spotify page, the artist and album names in a song, the queue, the playing context and
   the now-playing track open that artist or album.
 - A user guide (`docs/USER_GUIDE.md`) and a troubleshooting page (`docs/TROUBLESHOOTING.md`).
-- A music folder that comes back, such as a drive mounted after musicd started, is scanned and
+- A music folder that comes back, such as a drive mounted after Brassy started, is scanned and
   watched within about 30 seconds, without a manual rescan.
 - Plays can be sent to ListenBrainz: paste a user token under Settings → ListenBrainz. Every play
   is sent, from players, the browser and Subsonic apps, and plays made while offline are sent later.
@@ -55,7 +55,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   and search lists take a `musicFolderId`.
 - A macOS desktop app (`make desktop-app`), with its own icon, that shows the web UI in its own
   window and plays through a built-in Slimproto player, listed as "This computer". When it can't
-  find musicd, or the saved server doesn't answer, its window says so, keeps trying and takes a
+  find Brassy, or the saved server doesn't answer, its window says so, keeps trying and takes a
   server address. Settings → About shows the app's version beside the server's. It plays FLAC,
   WAV, AIFF, MP3, Ogg Vorbis, AAC and ALAC.
 - The desktop app can run Spotify Soloist, Spotify's Connect receiver, so this Mac shows up in the
@@ -87,7 +87,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   artists. Click one to open it, or hover and press Play. What plays shows after a click on the
   player bar's Spotify track. Reconnect Spotify to allow reading what played and your top artists.
 - In the desktop app, the Devices page lists your Spotify Connect devices, such as the WiiM, below
-  musicd's players, and moves Spotify's playback between them. The Soloist's state shows on its
+  Brassy's players, and moves Spotify's playback between them. The Soloist's state shows on its
   device row. With nothing playing on Spotify, it and the output picker mark the device Spotify
   starts on, Soloist unless you pick another one; a paused Soloist track shows on the Spotify page,
   and picking Soloist puts it in the player bar.
@@ -95,10 +95,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - In the desktop app, the queue page shows what plays next on Spotify while the player bar shows
   Spotify.
 - In the desktop app, the output picker also lists your Spotify Connect devices. It marks one
-  choice, which the player bar controls: picking a musicd player shows musicd in the bar, and
+  choice, which the player bar controls: picking a Brassy player shows Brassy in the bar, and
   picking a Spotify device moves Spotify's playback there, playing or paused as it was, and shows
-  Spotify. While it shows Spotify, musicd's player says that musicd plays there.
-- In the desktop app, starting musicd while the player bar shows Spotify says which player it
+  Spotify. While it shows Spotify, Brassy's player says that Brassy plays there.
+- In the desktop app, starting Brassy while the player bar shows Spotify says which player it
   plays on.
 - In the desktop app, the player bar shows the quality of what plays on a Soloist the app runs,
   such as `FLAC 44.1` or `OGG 160k`, from Soloist's log.
@@ -109,6 +109,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 
 ### Changed
 
+- **Breaking:** the project is now Brassy (`github.com/brassy/brassy`). The server binary is
+  `brassyd` (was `musicd`); the systemd unit, launchd label (`io.github.brassy.brassyd`) and
+  container image (`ghcr.io/brassy/brassyd`) are renamed to match. Env vars use `BRASSY_` (was
+  `MUSICD_`); data lives in `…/brassyd` with `brassy.db`; the default server name is `Brassy`.
+  Sessions, API tokens (`brassy_` prefix) and app passwords from before the rename no longer work:
+  sign in again and create new ones.
+- The web UI says Brassy; its saved theme, player choice and recent searches start fresh once.
+- **Breaking:** the desktop app is now Brassy.app (`io.github.brassy.Brassy`). Its settings live in
+  `~/Library/Application Support/Brassy`; connect it to the server and link Spotify again once.
 - In the desktop app with Spotify connected, the search box in the top bar searches the library
   and Spotify, with Spotify's results below the library's; the Spotify page no longer has a search
   box of its own, and an album or artist opened from a result opens on it, its Back returning to
@@ -123,7 +132,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   artist that plays also lists its albums.
 - Album cards highlight on mouse hover, like artist, folder and track rows.
 - Players and Spotify Connect devices show an icon for their kind (computer, phone, speaker,
-  streamer and so on) in the Devices page and the output picker. For musicd's own players the
+  streamer and so on) in the Devices page and the output picker. For Brassy's own players the
   kind is guessed from the name, model and manufacturer.
 - The desktop app seals the Spotify sign-in and the Soloist API key in `spotify.json` with a key
   tied to this Mac, so a copy of the file doesn't reveal them. After moving to another Mac,
@@ -142,28 +151,28 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
   nearly black on the light one, and a colourless cover uses the default accent.
 - On the Spotify page, an artist opened from a name, or listed in Recently played, shows its
   own image and name instead of a blank placeholder.
-- On a WiiM's Squeezelite side, musicd notices when Spotify Connect or another input takes the
+- On a WiiM's Squeezelite side, Brassy notices when Spotify Connect or another input takes the
   WiiM, and lets go of it as it does on the UPnP side. It used to show its track still playing,
   silently, until the end of the track, and starting it again on the WiiM did nothing. A WiiM
   whose Squeezelite client reconnects while Spotify plays on it is no longer taken back from
   Spotify.
-- In the desktop app, starting musicd pauses Spotify (moving musicd's playback to another player
+- In the desktop app, starting Brassy pauses Spotify (moving Brassy's playback to another player
   included), and playing Spotify from the player bar, or moving playing Spotify in the output
-  picker, pauses musicd, so the two no longer play at once.
-- A player that was paused when musicd stopped no longer starts playing when it reconnects. A
+  picker, pauses Brassy, so the two no longer play at once.
+- A player that was paused when Brassy stopped no longer starts playing when it reconnects. A
   WiiM reports playing after a restart even when it had been paused.
 - Stopping playback just after a player reconnects holds. The player's report of what it still
   played before used to start the track again.
-- After a musicd restart, the player bar no longer switches to a WiiM's UPnP side, showing its
-  old track, before the WiiM's Squeezelite player reconnects. musicd now waits 45 s after
+- After a Brassy restart, the player bar no longer switches to a WiiM's UPnP side, showing its
+  old track, before the WiiM's Squeezelite player reconnects. Brassy now waits 45 s after
   starting, not 8 s, before the UPnP side stands in.
-- After a musicd restart, a WiiM in Squeezelite mode starts the track again where its sound
+- After a Brassy restart, a WiiM in Squeezelite mode starts the track again where its sound
   stopped, instead of staying silent for as long as it had buffered and then skipping ahead. A
   WiiM goes silent as soon as its stream is cut, but reports playing on.
 - A track start or seek on a Squeezebox-protocol player is no longer sent twice. The resend
   meant for a player that ignores a start could fire milliseconds after the start, so the player
   stopped and started the stream twice.
-- musicd starts when a music folder given with `--music` or `music_dirs` doesn't exist, such as a
+- Brassy starts when a music folder given with `--music` or `music_dirs` doesn't exist, such as a
   drive that mounts late. The folder shows as "Not found" in Settings until it is back.
 - On the Albums and Genre pages, an album's Play button no longer covers its title on hover.
 - Home no longer tells a user who isn't an admin to add a music folder in Settings, which only an
@@ -530,16 +539,16 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how commit types map to the sections 
 - `log.level` accepts `trace`, which logs every status report from the players.
 - `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.
 
-[Unreleased]: https://github.com/tallica/music-server/compare/v0.12.0...master
-[0.12.0]: https://github.com/tallica/music-server/compare/v0.11.0...v0.12.0
-[0.11.0]: https://github.com/tallica/music-server/compare/v0.10.0...v0.11.0
-[0.10.0]: https://github.com/tallica/music-server/compare/v0.9.0...v0.10.0
-[0.9.0]: https://github.com/tallica/music-server/compare/v0.8.0...v0.9.0
-[0.8.0]: https://github.com/tallica/music-server/compare/v0.7.0...v0.8.0
-[0.7.0]: https://github.com/tallica/music-server/compare/v0.6.0...v0.7.0
-[0.6.0]: https://github.com/tallica/music-server/compare/v0.5.0...v0.6.0
-[0.5.0]: https://github.com/tallica/music-server/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/tallica/music-server/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/tallica/music-server/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/tallica/music-server/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/tallica/music-server/releases/tag/v0.1.0
+[Unreleased]: https://github.com/brassy/brassy/compare/v0.12.0...master
+[0.12.0]: https://github.com/brassy/brassy/compare/v0.11.0...v0.12.0
+[0.11.0]: https://github.com/brassy/brassy/compare/v0.10.0...v0.11.0
+[0.10.0]: https://github.com/brassy/brassy/compare/v0.9.0...v0.10.0
+[0.9.0]: https://github.com/brassy/brassy/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/brassy/brassy/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/brassy/brassy/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/brassy/brassy/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/brassy/brassy/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/brassy/brassy/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/brassy/brassy/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/brassy/brassy/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/brassy/brassy/releases/tag/v0.1.0

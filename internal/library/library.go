@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // Service answers read queries against the library.

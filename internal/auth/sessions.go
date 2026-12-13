@@ -9,7 +9,7 @@ import (
 )
 
 // SessionCookie is the name of the web UI session cookie.
-const SessionCookie = "musicd_session"
+const SessionCookie = "brassy_session"
 
 // Session is a web UI login. The cookie holds a random token; the database stores only its
 // SHA-256, so a copy of the database cannot be used to log in.

@@ -3,7 +3,7 @@ package subsonic
 import (
 	"strings"
 
-	"github.com/tallica/music-server/internal/library"
+	"github.com/brassy/brassy/internal/library"
 )
 
 // albumListPage returns the albums getAlbumList and getAlbumList2 ask for.
@@ -222,7 +222,7 @@ func (a *API) getStarred2(c *call) (*response, error) {
 	return r, nil
 }
 
-// getNowPlaying is empty: musicd does not track what Subsonic clients are playing.
+// getNowPlaying is empty: Brassy does not track what Subsonic clients are playing.
 func (a *API) getNowPlaying(*call) (*response, error) {
 	r := ok()
 	r.NowPlaying = &nowPlaying{Entries: []child{}}

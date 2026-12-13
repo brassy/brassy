@@ -1,5 +1,5 @@
 version: 2
-project_name: musicd
+project_name: brassyd
 
 before:
   hooks:
@@ -7,18 +7,18 @@ before:
     - pnpm -C web build
 
 builds:
-  - id: musicd
-    main: ./cmd/musicd
-    binary: musicd
+  - id: brassyd
+    main: ./cmd/brassyd
+    binary: brassyd
     env: [CGO_ENABLED=0]
     goos: [linux, darwin]
     goarch: [amd64, arm64]
     flags: [-trimpath]
     ldflags:
       - -s -w
-      - -X github.com/tallica/music-server/internal/version.Version={{.Version}}
-      - -X github.com/tallica/music-server/internal/version.Commit={{.ShortCommit}}
-      - -X github.com/tallica/music-server/internal/version.Date={{.Date}}
+      - -X github.com/brassy/brassy/internal/version.Version={{.Version}}
+      - -X github.com/brassy/brassy/internal/version.Commit={{.ShortCommit}}
+      - -X github.com/brassy/brassy/internal/version.Date={{.Date}}
 
 archives:
   - formats: [tar.gz]
@@ -28,19 +28,19 @@ archives:
       - CHANGELOG.md
       - deploy/config.example.yaml
       - deploy/compose.yaml
-      - deploy/musicd.service
-      - deploy/io.github.tallica.musicd.plist
+      - deploy/brassyd.service
+      - deploy/io.github.brassy.brassyd.plist
 
 checksum:
   name_template: checksums.txt
 
 dockers_v2:
-  - images: ["ghcr.io/tallica/musicd"]
+  - images: ["ghcr.io/brassy/brassyd"]
     tags: ["{{ .Version }}", "latest"]
     dockerfile: deploy/Containerfile.release
     platforms: [linux/amd64, linux/arm64]
     labels:
-      org.opencontainers.image.source: https://github.com/tallica/music-server
+      org.opencontainers.image.source: https://github.com/brassy/brassy
       org.opencontainers.image.licenses: MIT
 
 changelog:

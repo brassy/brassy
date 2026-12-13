@@ -16,7 +16,7 @@ import {
 import type { Device } from '@/api/types';
 
 // Spotify's Connect device types, lowercased: the Web API sends them as "Computer", "AVR", ….
-// musicd's own players are sorted into the same kinds, so a player shows one icon on both lists.
+// Brassy's own players are sorted into the same kinds, so a player shows one icon on both lists.
 const icons: Record<string, LucideIcon> = {
   computer: Laptop,
   smartphone: Smartphone,
@@ -85,7 +85,7 @@ const kinds: [string, RegExp][] = [
   ['speaker', /\b(sonos|speaker|homepod|soundbar|echo)\b/],
 ];
 
-/** The icon for one of musicd's players: a browser tab, or a kind guessed from its names. */
+/** The icon for one of Brassy's players: a browser tab, or a kind guessed from its names. */
 export function deviceIcon(
   d: Pick<Device, 'driver' | 'name' | 'model' | 'manufacturer'>,
 ): LucideIcon {

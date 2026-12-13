@@ -30,7 +30,7 @@ func MachineKey(ctx context.Context) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return hkdf.Key(sha256.New, []byte(uuid), []byte("musicd-desktop"), "spotify.json secrets v1", 32)
+	return hkdf.Key(sha256.New, []byte(uuid), []byte("brassy-desktop"), "spotify.json secrets v1", 32)
 }
 
 // parsePlatformUUID returns the IOPlatformUUID in ioreg's output.

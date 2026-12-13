@@ -85,7 +85,7 @@ func (c *Client) Command(ctx context.Context, cmd string) ([]byte, error) {
 	return nil, lastErr
 }
 
-// DeviceInfo is the subset of getStatusEx that musicd uses.
+// DeviceInfo is the subset of getStatusEx that Brassy uses.
 type DeviceInfo struct {
 	Name     string `json:"DeviceName"`
 	Firmware string `json:"firmware"`
@@ -106,7 +106,7 @@ func (c *Client) StatusEx(ctx context.Context) (*DeviceInfo, error) {
 	return &d, nil
 }
 
-// PlayerStatus is the subset of getPlayerStatus that musicd uses.
+// PlayerStatus is the subset of getPlayerStatus that Brassy uses.
 type PlayerStatus struct {
 	Mode    int
 	Status  string // play | pause | stop | load

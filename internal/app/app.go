@@ -1,4 +1,4 @@
-// Package app wires the musicd components together and runs them.
+// Package app wires the Brassy components together and runs them.
 package app
 
 import (
@@ -15,32 +15,32 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/artwork"
-	"github.com/tallica/music-server/internal/auth"
-	"github.com/tallica/music-server/internal/config"
-	"github.com/tallica/music-server/internal/events"
-	"github.com/tallica/music-server/internal/library"
-	"github.com/tallica/music-server/internal/listenbrainz"
-	"github.com/tallica/music-server/internal/netutil"
-	"github.com/tallica/music-server/internal/playback"
-	"github.com/tallica/music-server/internal/scanner"
-	"github.com/tallica/music-server/internal/server"
-	"github.com/tallica/music-server/internal/server/rest"
-	"github.com/tallica/music-server/internal/server/spa"
-	"github.com/tallica/music-server/internal/server/subsonic"
-	"github.com/tallica/music-server/internal/store"
-	"github.com/tallica/music-server/internal/stream"
-	"github.com/tallica/music-server/internal/version"
-	"github.com/tallica/music-server/web"
+	"github.com/brassy/brassy/internal/artwork"
+	"github.com/brassy/brassy/internal/auth"
+	"github.com/brassy/brassy/internal/config"
+	"github.com/brassy/brassy/internal/events"
+	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/listenbrainz"
+	"github.com/brassy/brassy/internal/netutil"
+	"github.com/brassy/brassy/internal/playback"
+	"github.com/brassy/brassy/internal/scanner"
+	"github.com/brassy/brassy/internal/server"
+	"github.com/brassy/brassy/internal/server/rest"
+	"github.com/brassy/brassy/internal/server/spa"
+	"github.com/brassy/brassy/internal/server/subsonic"
+	"github.com/brassy/brassy/internal/store"
+	"github.com/brassy/brassy/internal/stream"
+	"github.com/brassy/brassy/internal/version"
+	"github.com/brassy/brassy/web"
 )
 
 // Run starts every component and blocks until ctx is cancelled.
 func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 	started := time.Now()
 	log.Info().Str("version", version.Version).Str("data_dir", cfg.DataDir).Strs("music_dirs", cfg.MusicDirs).
-		Msg("starting musicd")
+		Msg("starting brassyd")
 
-	db, err := store.Open(ctx, filepath.Join(cfg.DataDir, "musicd.db"))
+	db, err := store.Open(ctx, filepath.Join(cfg.DataDir, "brassy.db"))
 	if err != nil {
 		return err
 	}

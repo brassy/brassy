@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tallica/music-server/internal/player/upnp"
+	"github.com/brassy/brassy/internal/player/upnp"
 )
 
 // seed fills the library: two albums by two album artists, a guest artist on one

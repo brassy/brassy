@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/netip"
 
-	"github.com/tallica/music-server/internal/netutil"
-	"github.com/tallica/music-server/internal/player/upnp"
+	"github.com/brassy/brassy/internal/netutil"
+	"github.com/brassy/brassy/internal/player/upnp"
 )
 
 func init() {

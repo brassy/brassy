@@ -14,12 +14,12 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/events"
-	"github.com/tallica/music-server/internal/library"
-	"github.com/tallica/music-server/internal/playback"
-	"github.com/tallica/music-server/internal/player/upnp"
-	"github.com/tallica/music-server/internal/player/upnp/upnptest"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/events"
+	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/playback"
+	"github.com/brassy/brassy/internal/player/upnp"
+	"github.com/brassy/brassy/internal/player/upnp/upnptest"
+	"github.com/brassy/brassy/internal/store"
 )
 
 type rig struct {
@@ -447,7 +447,7 @@ func TestNewTrackStartsAtZero(t *testing.T) {
 }
 
 func testLog(t *testing.T) zerolog.Logger {
-	if os.Getenv("MUSICD_TEST_LOG") == "" {
+	if os.Getenv("BRASSY_TEST_LOG") == "" {
 		return zerolog.Nop()
 	}
 	return zerolog.New(zerolog.ConsoleWriter{Out: os.Stderr}).Level(zerolog.TraceLevel).With().Timestamp().Logger()

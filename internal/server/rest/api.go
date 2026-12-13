@@ -11,12 +11,12 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/config"
-	"github.com/tallica/music-server/internal/events"
-	"github.com/tallica/music-server/internal/library"
-	"github.com/tallica/music-server/internal/listenbrainz"
-	"github.com/tallica/music-server/internal/playback"
-	"github.com/tallica/music-server/internal/scanner"
+	"github.com/brassy/brassy/internal/config"
+	"github.com/brassy/brassy/internal/events"
+	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/listenbrainz"
+	"github.com/brassy/brassy/internal/playback"
+	"github.com/brassy/brassy/internal/scanner"
 )
 
 // Prefix is the mount point of the API.

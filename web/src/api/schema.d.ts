@@ -2981,7 +2981,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Logged in; the musicd_session cookie is set */
+            /** @description Logged in; the brassy_session cookie is set */
             204: {
                 headers: {
                     [name: string]: unknown;

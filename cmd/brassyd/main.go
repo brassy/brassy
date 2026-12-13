@@ -1,4 +1,4 @@
-// Command musicd is a self-hosted music server for network players.
+// Command brassyd is a self-hosted music server for network players.
 package main
 
 import (
@@ -12,10 +12,10 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/tallica/music-server/internal/app"
-	"github.com/tallica/music-server/internal/config"
-	"github.com/tallica/music-server/internal/logging"
-	"github.com/tallica/music-server/internal/version"
+	"github.com/brassy/brassy/internal/app"
+	"github.com/brassy/brassy/internal/config"
+	"github.com/brassy/brassy/internal/logging"
+	"github.com/brassy/brassy/internal/version"
 )
 
 // multiFlag collects a repeatable string flag.
@@ -29,13 +29,13 @@ func main() {
 		if errors.Is(err, flag.ErrHelp) {
 			os.Exit(0)
 		}
-		fmt.Fprintln(os.Stderr, "musicd:", err)
+		fmt.Fprintln(os.Stderr, "brassyd:", err)
 		os.Exit(1)
 	}
 }
 
 func run(args []string, stderr io.Writer) error {
-	fs := flag.NewFlagSet("musicd", flag.ContinueOnError)
+	fs := flag.NewFlagSet("brassyd", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var (
 		cfgFile   = fs.String("config", "", "path to config.yaml")
@@ -50,7 +50,7 @@ func run(args []string, stderr io.Writer) error {
 		noWatch   = fs.Bool("no-watch", false, "disable watching music folders for changes")
 		noSlim    = fs.Bool("no-slimproto", false, "disable the Slimproto server for Squeezebox-protocol players")
 		showVer   = fs.Bool("version", false, "print the version and exit")
-		health    = fs.Bool("healthcheck", false, "check that a running musicd answers on /healthz, then exit 0 or 1")
+		health    = fs.Bool("healthcheck", false, "check that a running brassyd answers on /healthz, then exit 0 or 1")
 	)
 	fs.Var(&music, "music", "music folder (repeatable)")
 	if err := fs.Parse(args); err != nil {
@@ -59,7 +59,7 @@ func run(args []string, stderr io.Writer) error {
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	// The only positional argument is the "user" subcommand. Flags before it that it also
-	// understands (--config, --data) are passed on, so "musicd --config x user list" works.
+	// understands (--config, --data) are passed on, so "brassyd --config x user list" works.
 	if fs.NArg() > 0 {
 		if fs.Arg(0) != "user" {
 			return fmt.Errorf("unexpected argument %q (the only subcommand is \"user\")", fs.Arg(0))
@@ -75,7 +75,7 @@ func run(args []string, stderr io.Writer) error {
 		return runUser(context.Background(), userArgs, userIO{stdin: os.Stdin, stdout: os.Stdout, stderr: stderr}, os.Environ())
 	}
 	if *showVer {
-		fmt.Fprintf(stderr, "musicd %s (%s, %s)\n", version.Version, version.Commit, version.Date)
+		fmt.Fprintf(stderr, "brassyd %s (%s, %s)\n", version.Version, version.Commit, version.Date)
 		return nil
 	}
 
