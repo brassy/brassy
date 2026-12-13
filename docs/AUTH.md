@@ -52,7 +52,7 @@ per-user stars, ratings, history and playlists (see [Open questions](#open-quest
 | WebSocket `/api/v1/events` | Session cookie or API token, checked on upgrade |
 | OpenSubsonic `/rest/*` | App password or API token (see [OpenSubsonic](#opensubsonic)) |
 | `/stream/{id}`, `/art/{id}` | **Open**, with `lan_only` as today. Renderers and the browser's `<audio>` element cannot send credentials |
-| UPnP (`/desc.xml`, `/ctl/*`, `/upnp/event/*`, MediaServer) | **Open**, with `lan_only` (MediaServer HTTP and SSDP). Control points and renderers have no way to log in |
+| UPnP (MediaServer `/upnp/ms/desc.xml` and `/upnp/ms/ctl/*`, GENA callbacks `/upnp/event/*`) | **Open**, with `lan_only` (MediaServer HTTP and SSDP, and the renderers' event callbacks). Control points and renderers have no way to log in |
 | Slimproto (`/jsonrpc.js`, `/music/{id}/{file}`, TCP and UDP 3483, TCP 9090) | **Open**, with `lan_only`. The WiiM Home app and players cannot log in |
 | `/healthz` | **Open** |
 

@@ -25,6 +25,7 @@ func runUPnP(ctx context.Context, env driverEnv) error {
 		Log:            env.log,
 		Registry:       env.reg,
 		Mux:            env.mux,
+		LANOnly:        env.cfg.LANOnly,
 		SearchInterval: env.cfg.UPnP.SearchEvery,
 		Static:         env.cfg.UPnP.Renderers,
 		CallbackBase: func(remote netip.Addr) string {

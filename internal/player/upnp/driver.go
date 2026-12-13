@@ -12,6 +12,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/brassy/brassy/internal/netutil"
 	"github.com/brassy/brassy/internal/playback"
 )
 
@@ -21,6 +22,8 @@ type Options struct {
 	Registry *playback.Registry
 	// Mux receives the GENA callback handler at EventPath.
 	Mux *http.ServeMux
+	// LANOnly refuses GENA notifications from clients outside the local network.
+	LANOnly bool
 	// CallbackBase returns this server's base URL (http://ip:port) as reachable from remote.
 	CallbackBase func(remote netip.Addr) string
 	// SearchInterval is how often to re-send M-SEARCH (default 5 minutes).
@@ -78,7 +81,7 @@ func NewDriver(o Options) *Driver {
 		renderers: map[string]*entry{}, pending: map[string]bool{}, failing: map[string]bool{}, searchNow: make(chan struct{}, 1),
 	}
 	if o.Mux != nil {
-		o.Mux.Handle("NOTIFY "+EventPath+"{udn}/{service}", d.hub)
+		o.Mux.Handle("NOTIFY "+EventPath+"{udn}/{service}", netutil.LANOnly(o.LANOnly, d.hub))
 	}
 	if o.Registry != nil {
 		o.Registry.AddDiscoverer(func(context.Context) { d.Discover() })

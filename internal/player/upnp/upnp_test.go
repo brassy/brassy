@@ -184,3 +184,25 @@ func TestPickURI(t *testing.T) {
 		t.Error("placeholders and times must not count as URIs")
 	}
 }
+
+func TestEventCallbackLANOnly(t *testing.T) {
+	mux := http.NewServeMux()
+	NewDriver(Options{Mux: mux, LANOnly: true, DisableListen: true})
+	for _, tc := range []struct {
+		remote string
+		want   int
+	}{
+		{"203.0.113.5:4000", http.StatusForbidden},
+		{"100.64.0.7:4000", http.StatusForbidden},
+		// A LAN sender reaches the hub, which refuses the unknown subscription.
+		{"192.168.1.20:4000", http.StatusPreconditionFailed},
+	} {
+		req := httptest.NewRequest("NOTIFY", EventPath+"uuid:00000000-0000-0000-0000-000000000001/avt", nil)
+		req.RemoteAddr = tc.remote
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("NOTIFY from %s = %d, want %d", tc.remote, rec.Code, tc.want)
+		}
+	}
+}
