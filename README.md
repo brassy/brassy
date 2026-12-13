@@ -6,7 +6,7 @@
 
 ## What it is
 
-- **One binary** (`brassyd`) for macOS and Linux, amd64 and arm64. Raspberry Pi should work too (to verify).
+- **One binary** (`brassyd`) for macOS and Linux, amd64 and arm64. That includes a Raspberry Pi running 64-bit Raspberry Pi OS; 32-bit builds aren't made.
 - You point it at one or more music folders. It scans them (including zip downloads from
   Bandcamp, played straight from the archive), reads tags and artwork, and builds a
   searchable library in SQLite.

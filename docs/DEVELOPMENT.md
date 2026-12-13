@@ -88,7 +88,7 @@ Dependency direction is `cmd → server/* → playback, library → store`. Driv
 | `make desktop-check` | `go vet`, `golangci-lint run`, `go test -race` and `go-licenses check` inside `desktop/`. CI doesn't run it, since it needs macOS and brassy/player |
 | `make web-deps` | Installs the web dependencies |
 | `make clean` | Removes the build output |
-| `make fixtures` | Generates short sine-wave test files in every format and rate with ffmpeg, then tags them |
+| `make fixtures` | Generates short sine-wave test albums with ffmpeg and tags them: 4 albums by default, in FLAC, MP3, M4A, WAV, AIFF and Ogg, at 44.1 kHz except every second FLAC album at 96 kHz |
 | `make changelog-draft` | `git cliff --unreleased`. Paste the edited output into CHANGELOG.md |
 | `make release-snapshot` | `goreleaser release --snapshot --clean` |
 

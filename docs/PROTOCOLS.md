@@ -360,7 +360,7 @@ answers discovery and accepts players on UDP and TCP 3483.
 - **Identity:** each player is a device `slimproto:<mac>`, named after its model. A player at the
   same IP address as an online UPnP renderer is linked to it as its *twin* (both keep the link in
   their settings) and takes the renderer's name. Lists show one entry per physical player: the
-  preferred driver (Squeezelite by default) when it is online, else the other, but only once the
+  preferred driver (Slimproto by default) when it is online, else the other, but only once the
   preferred one has been offline for 8 s, or, if it has not been seen since Brassy started, once
   Brassy has been running for 45 s. A Squeezelite player reconnects at its own pace after a
   restart: a WiiM Pro Plus's connected 20 to 28 s after Brassy started, while its UPnP renderer

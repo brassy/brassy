@@ -346,6 +346,14 @@ in [`deploy/config.example.yaml`](../deploy/config.example.yaml), and the flags 
 | `upnp.renderers` | | Players to add by URL when discovery is blocked |
 | `auth.enabled` | | Logins |
 | `subsonic.enabled` | | The OpenSubsonic API for apps |
+| `scan.on_start` | | Scan the library when Brassy starts (default on) |
+| `playback.restore` | | Reload each player's queue, paused, when Brassy starts (default on) |
+
+An environment variable is `BRASSY_` plus the key in capitals, with nested keys joined by `__`:
+`BRASSY_DATA_DIR=/data`, `BRASSY_AUTH__ENABLED=true`. List settings (`music_dirs`,
+`scan.artist_separators`, `upnp.renderers`, `http.trusted_proxies`) take comma-separated values,
+as in `BRASSY_MUSIC_DIRS=/music,/more-music`. The container image sets `BRASSY_DATA_DIR=/data`
+and `BRASSY_MUSIC_DIRS=/music`.
 
 ## Run it as a service
 

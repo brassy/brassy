@@ -51,7 +51,7 @@ flowchart TB
   end
 
   FS[(Music folders)]
-  FF[[ffmpeg<br/>optional subprocess]]
+  FF[[ffmpeg<br/>planned for M5]]
   WIIM[WiiM]
 
   WEB --> REST
@@ -66,7 +66,7 @@ flowchart TB
   LP -->|HTTPS| WIIM
   WIIM -->|HTTP GET /stream| STR
   STR --> FS
-  STR --> FF
+  STR -.->|transcode, not built| FF
   SCAN --> FS
   SCAN --> DB
   LIB --> DB

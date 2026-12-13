@@ -139,7 +139,7 @@ expands into a full-screen player.
   Each names the device it is given, else, with no account playback, the start device, and
   otherwise none, so Spotify plays where the account plays. `addToQueue` follows the same device
   rule for the account's queue and refreshes nothing, since it changes no playback.
-- `useSpotifyLibrary`: a composable for what changes the account: the queue (`addToQueue`), Liked
+- `useSpotifyLibrary` (in `composables/`, not a store): for what changes the account: the queue (`addToQueue`), Liked
   Songs (`setTrackSaved`, `isSaved`), album saves and follows (`setItemSaved`) and the account's
   playlists (`addToPlaylist`, `createPlaylistWith`, `updatePlaylist`, `deletePlaylist`,
   `removeFromPlaylist`, `movePlaylistItem`). Each change toasts its outcome and then invalidates
@@ -200,8 +200,10 @@ web/
 │   │   ├── layout/     # TopBar, AppSidebar, MobileNav, NowPlayingBar, DevicePicker
 │   │   ├── library/    # AlbumCard, AlbumGrid, TrackList, ArtistChips, FileInfoDialog
 │   │   ├── account/    # CredentialList (API tokens and app passwords)
+│   │   ├── playlists/  # AddToPlaylistDialog, PlaylistNameDialog
 │   │   ├── spotify/    # the desktop app's Spotify page, Devices section and Settings section
 │   │   └── common/     # IconButton, SelectMenu, ModalDialog, SliderBar, FormatBadge, CopyButton
+│   ├── lib/            # plain helpers: formatting, colours, storage, desktop detection, …
 │   ├── views/          # one per route
 │   └── styles/main.css # @import "tailwindcss"; theme tokens
 └── embed.go            # package web; //go:embed all:dist
