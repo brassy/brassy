@@ -1,4 +1,4 @@
-// Package server runs the musicd HTTP server.
+// Package server runs the Brassy HTTP server.
 package server
 
 import (

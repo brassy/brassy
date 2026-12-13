@@ -1,18 +1,18 @@
 # Troubleshooting
 
-Start with the log. musicd logs to standard error (`journalctl -u brassyd` under systemd,
+Start with the log. Brassy logs to standard error (`journalctl -u brassyd` under systemd,
 `docker logs brassyd` in a container, `/tmp/brassyd.log` with the sample launchd agent). For more
 detail, restart with `--log-level debug`, or `--log-level trace` to see every message to and from
 the players. Trace logs contain your players' addresses and MAC addresses, so scrub them before
 sharing.
 
-At start, musicd logs the address it gives players (`advertising advertise_address=…`). Most
+At start, Brassy logs the address it gives players (`advertising advertise_address=…`). Most
 network problems come down to that address, or to multicast not getting through.
 
 ## No players in the device menu
 
-musicd finds UPnP players such as a WiiM with SSDP, which uses multicast on UDP 1900. Squeezelite
-players find musicd by broadcast on UDP 3483. Both only work within one network segment.
+Brassy finds UPnP players such as a WiiM with SSDP, which uses multicast on UDP 1900. Squeezelite
+players find Brassy by broadcast on UDP 3483. Both only work within one network segment.
 
 - **Same network:** the server and the player must be on the same LAN and subnet. Guest Wi-Fi,
   separate VLANs and "client isolation" or "AP isolation" settings on the router keep them apart.
@@ -36,21 +36,21 @@ players find musicd by broadcast on UDP 3483. Both only work within one network 
 A player that was found once but has gone quiet is searched for again after 10, 30 and 60
 seconds, and every 5 minutes after that (`upnp.search_interval`).
 
-To tell a network problem apart from a musicd problem, test discovery from the server with another
+To tell a network problem apart from a Brassy problem, test discovery from the server with another
 tool, such as `gssdp-discover` on Linux. If that finds nothing either, the network or a firewall
 is the cause.
 
 ## Players are found but don't play
 
 The player fetches each track from `http://<advertise-address>:8080/stream/…`. If the server has
-more than one network interface (Ethernet and Wi-Fi, Docker bridges, a VPN), musicd may advertise
+more than one network interface (Ethernet and Wi-Fi, Docker bridges, a VPN), Brassy may advertise
 an address the player can't reach. It prefers Ethernet and Wi-Fi interfaces and ranks Docker, VPN
 and Tailscale ones last (they are still a fallback), and it answers each player with an address on that player's subnet where it has
 one.
 
 - Check the `advertising` line at start. If it is the wrong address, set `advertise_address` (or
   `--advertise 192.168.1.10`) to the server's address on the players' network.
-- `no advertise address; network players will not be able to stream` means musicd found no private
+- `no advertise address; network players will not be able to stream` means Brassy found no private
   IPv4 address at all. Set `advertise_address`.
 - Check that the player can reach the port: `curl -I http://<advertise-address>:8080/healthz`
   from another machine on the same network.
@@ -59,7 +59,7 @@ one.
 
 ## Streams or covers answer "forbidden"
 
-With `lan_only: true` (the default), musicd refuses streams, artwork, UPnP and Squeezelite requests
+With `lan_only: true` (the default), Brassy refuses streams, artwork, UPnP and Squeezelite requests
 from addresses that are not loopback, private (`10.x`, `172.16–31.x`, `192.168.x`) or link-local.
 Tailscale addresses (`100.64.0.0/10`) and anything from the internet count as outside. To play
 through a VPN or from outside the house, set `lan_only: false`, and turn on logins first
@@ -70,22 +70,22 @@ through a VPN or from outside the house, set `lan_only: false`, and turn on logi
 macOS asks before an app may talk to devices on the local network. Until it is allowed, discovery
 finds nothing and players can't be reached, even though the web UI works on `localhost`.
 
-- The prompt appears the first time musicd looks for players. If you clicked **Don't Allow**, turn
+- The prompt appears the first time Brassy looks for players. If you clicked **Don't Allow**, turn
   it on in **System Settings → Privacy & Security → Local Network**.
-- The permission belongs to the app that started musicd. Run from a terminal, that is the terminal
-  app (Terminal, iTerm and so on), so allow that one. Under launchd, it is musicd itself.
+- The permission belongs to the app that started Brassy. Run from a terminal, that is the terminal
+  app (Terminal, iTerm and so on), so allow that one. Under launchd, it is `brassyd` itself.
 - After replacing the binary with a new build, macOS may ask again or silently keep the old answer.
   If discovery stops after an upgrade, switch the entry off and on in Local Network, or remove it
-  and start musicd again.
+  and start Brassy again.
 
 ## The library is empty or incomplete
 
 - **Nothing at all:** check that a music folder is set (`music_dirs`, `--music` or Settings) and
-  that the user musicd runs as can read it. The systemd unit runs as the `brassyd` user, and the
+  that the user Brassy runs as can read it. The systemd unit runs as the `brassyd` user, and the
   container needs the folder mounted (`-v /path/to/music:/music:ro`).
-- **A folder shows "Not found":** musicd can't see it, for example because a drive or share isn't
+- **A folder shows "Not found":** Brassy can't see it, for example because a drive or share isn't
   mounted, or a folder given with `--music` or `music_dirs` doesn't exist (the log says
-  `music folder not found`). Its tracks are kept. Once it is back, musicd notices within about
+  `music folder not found`). Its tracks are kept. Once it is back, Brassy notices within about
   30 seconds and scans it. The log says `music folder is back; scanning it`.
 - **Some files are missing:** Settings lists, for admins, the files the last scan couldn't read. Files in other formats,
   such as DSF, DFF, APE and WavPack, are not scanned yet.
@@ -102,7 +102,7 @@ finds nothing and players can't be reached, even though the web UI works on `loc
 - With logins on, the app needs your username and an **app password** from the Account page. The
   account password is refused on `/rest`.
 - With logins off, the app uses `subsonic.username` and `subsonic.password` from the config.
-- Use `http://`, not `https://`, unless musicd is behind a reverse proxy with TLS. Some apps need
+- Use `http://`, not `https://`, unless Brassy is behind a reverse proxy with TLS. Some apps need
   "allow insecure connections" or similar switched on for plain HTTP.
 
 ## Spotify Soloist in the desktop app
@@ -126,6 +126,6 @@ A lost admin password, a lost setup code and turning logins off again are covere
 
 ## Reporting a problem
 
-Open an issue with the musicd version (`brassyd -version`), the OS, how you run it (binary,
+Open an issue with the Brassy version (`brassyd -version`), the OS, how you run it (binary,
 container, service), the player model and firmware, and the relevant part of a debug log. Replace
 IP addresses, MAC addresses, device IDs and names in the log first.

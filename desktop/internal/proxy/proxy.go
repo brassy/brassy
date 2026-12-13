@@ -1,4 +1,4 @@
-// Package proxy serves the embedded web UI on loopback and forwards its API calls to musicd, so
+// Package proxy serves the embedded web UI on loopback and forwards its API calls to Brassy, so
 // that the page, its REST calls and its events WebSocket share one origin.
 package proxy
 
@@ -34,7 +34,7 @@ type Meta struct {
 	Version  string // the app's version; no tag when empty
 }
 
-// upstreamPrefixes are the paths musicd serves to the UI. Everything else is the UI itself.
+// upstreamPrefixes are the paths Brassy serves to the UI. Everything else is the UI itself.
 var upstreamPrefixes = []string{"/api/", "/art/", "/stream/"}
 
 // Proxy is the handler of the loopback server.
@@ -47,7 +47,7 @@ type Proxy struct {
 }
 
 // New returns the handler for the proxy listening on loopback port port. It serves ui, with the
-// desktop meta tags from meta in index.html, once SetTarget names musicd, and forwards the API
+// desktop meta tags from meta in index.html, once SetTarget names Brassy, and forwards the API
 // there. Until then, setup serves every path but the API. setup always serves /desktop/.
 func New(ui fs.FS, meta Meta, port int, setup http.Handler) *Proxy {
 	p := strconv.Itoa(port)
@@ -82,7 +82,7 @@ func New(ui fs.FS, meta Meta, port int, setup http.Handler) *Proxy {
 	return px
 }
 
-// SetTarget sets musicd's base URL. The UI is served from then on.
+// SetTarget sets Brassy's base URL. The UI is served from then on.
 func (px *Proxy) SetTarget(target *url.URL) {
 	px.target.Store(target)
 }
@@ -137,7 +137,7 @@ func upstream(p string) bool {
 }
 
 // rewriteCookies drops Secure and Domain from each Set-Cookie: the page is plain http on
-// loopback, where the WebView would refuse a Secure cookie or one for musicd's domain.
+// loopback, where the WebView would refuse a Secure cookie or one for Brassy's domain.
 func rewriteCookies(h http.Header) {
 	lines := h.Values("Set-Cookie")
 	if len(lines) == 0 {
@@ -156,7 +156,7 @@ func rewriteCookies(h http.Header) {
 	}
 }
 
-// rewriteLocation points a redirect to musicd's own host back at the proxy.
+// rewriteLocation points a redirect to Brassy's own host back at the proxy.
 func rewriteLocation(h http.Header, target *url.URL, origin string) {
 	loc, err := url.Parse(h.Get("Location"))
 	if err != nil || loc.Host == "" || !strings.EqualFold(loc.Host, target.Host) {

@@ -2,17 +2,17 @@
 
 Recipes for inspecting and fixing FLAC tags with `metaflac`, the command-line tool that ships with
 the reference FLAC package (`brew install flac`, `apt install flac`). They are for tag problems that
-show up in musicd as duplicate or misplaced artists and albums.
+show up in Brassy as duplicate or misplaced artists and albums.
 
 The examples are written for zsh or bash and run inside an album folder. Back up files before
 rewriting tags in bulk.
 
-## How musicd reads tags
+## How Brassy reads tags
 
 - Artists come from `ARTIST`, and album artists from `ALBUMARTIST` (`ALBUM ARTIST` and
   `ALBUM_ARTIST` are read as aliases). Without an album artist, the track artists are used.
 - Names are compared ignoring case, Unicode normalization and repeated spaces, so `DŻEM`, `dżem` and
-  `Dżem` are one artist, shown with the first spelling musicd found. Spelling differences such as
+  `Dżem` are one artist, shown with the first spelling Brassy found. Spelling differences such as
   `Dzem` and `Dżem` never match, and they become separate artists.
 - An incremental scan only re-reads files whose size or modification time changed. If you keep
   modification times (`--preserve-modtime`), start a full rescan from the settings page afterwards.
@@ -54,7 +54,7 @@ metaflac --remove-tag=ALBUMARTIST --set-tag=ALBUMARTIST=$'Dżem' "04 - Track.fla
 ## Find and fix decomposed characters
 
 A letter with a diacritic can be stored precomposed (`ż`, U+017C) or as a base letter followed by a
-combining mark (`z` + U+0307). Both look identical. Taggers on macOS often write the second form. musicd
+combining mark (`z` + U+0307). Both look identical. Taggers on macOS often write the second form. Brassy
 normalizes tags to NFC when it reads them, so this no longer causes duplicates, but other players and
 tools may still treat the two forms as different.
 

@@ -1,4 +1,4 @@
-// Package connect finds the musicd the desktop app plays from, and serves the page the window
+// Package connect finds the Brassy the desktop app plays from, and serves the page the window
 // shows until it is found: what the app is trying, why it failed, and a field for an address.
 package connect
 
@@ -18,7 +18,7 @@ import (
 	"github.com/brassy/brassy/desktop/internal/config"
 )
 
-// probeTimeout is how long musicd has to answer the check that it is running.
+// probeTimeout is how long Brassy has to answer the check that it is running.
 const probeTimeout = 3 * time.Second
 
 // State is where the connector is.

@@ -15,9 +15,9 @@
 ## Repository layout
 
 ```
-music-server/
+brassy/
 ├── cmd/
-│   ├── musicd/              # main: flags, signal handling
+│   ├── brassyd/             # main: flags, signal handling
 │   ├── fakerenderer/        # simulated UPnP renderer for development
 │   └── slimprobe/           # logs what Squeezebox-protocol players send (M6 research)
 ├── internal/
@@ -111,7 +111,7 @@ variable, which beats the file.
 | `-no-upnp` | turns off `upnp.enabled` and `upnp.mediaserver` |
 | `-no-slimproto` | turns off `slimproto.enabled` |
 | `-no-watch` | turns off `scan.watch` |
-| `-healthcheck` | asks a running musicd for `/healthz`, then exits 0 or 1 |
+| `-healthcheck` | asks a running Brassy for `/healthz`, then exits 0 or 1 |
 | `-version` | prints the version and exits |
 
 ## Testing strategy
@@ -124,7 +124,7 @@ variable, which beats the file.
   records the actions it receives, and simulates track end, gapless handoff, volume changes on the
   device and another app taking over. It runs in CI without real hardware.
 - **Manual testing without a WiiM:** `go run ./cmd/fakerenderer -listen 127.0.0.1:49200` runs the
-  same fake as a standalone renderer that advances tracks in real time. Point musicd at it with
+  same fake as a standalone renderer that advances tracks in real time. Point Brassy at it with
   `BRASSY_UPNP__RENDERERS=http://127.0.0.1:49200/desc.xml brassyd --advertise 127.0.0.1 --music /path/to/music`.
   `-name` sets the friendly name, `-no-gapless` stops it offering `SetNextAVTransportURI`,
   `-lag 700ms` delays the effect of commands, and `-wiim` mimics quirks seen on a WiiM Pro Plus
@@ -140,7 +140,7 @@ variable, which beats the file.
   `-name`, `-http-port` and `-advertise` set what discovery replies announce, and `-prepare` sends
   `aude`, `strm q` and `strm f` before playing; `-h` lists every flag.
   Its logs contain the player's MAC address: don't commit them.
-- **Hardware tests (manual, checklist per release):** run against a real WiiM (musicd is tested on
+- **Hardware tests (manual, checklist per release):** run against a real WiiM (Brassy is tested on
   a WiiM Pro Plus).
   1. Discovery. 2. Play, pause, seek, next. 3. Gapless album. 4. Hi-res 24/192 FLAC.
   5. Volume and mute sync both ways (change volume in the WiiM app and check that the UI updates).

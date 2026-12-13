@@ -27,7 +27,7 @@ var DefaultParams = Params{Memory: 19 * 1024, Time: 2, Threads: 1, SaltLen: 16, 
 
 // maxMemory bounds the memory a stored hash may ask for: 16 times the default (304 MiB), room
 // to raise the defaults later. A damaged or hand-edited password_hash with a huge m would
-// otherwise make every login for that account allocate that much, and could crash musicd.
+// otherwise make every login for that account allocate that much, and could crash Brassy.
 var maxMemory = 16 * DefaultParams.Memory
 
 var errBadHash = errors.New("auth: malformed password hash")

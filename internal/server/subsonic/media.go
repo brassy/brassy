@@ -18,7 +18,7 @@ func (a *API) trackFile(c *call) (int64, error) {
 	return id, nil
 }
 
-// stream serves a song's original file. musicd does not transcode yet, so format
+// stream serves a song's original file. Brassy does not transcode yet, so format
 // and maxBitRate are ignored and apps get the original format, which they read from
 // the response's Content-Type.
 func (a *API) stream(w http.ResponseWriter, c *call) error {

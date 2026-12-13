@@ -1,11 +1,11 @@
 # User guide
 
-How to install musicd, point it at your music and play it on a WiiM, in a browser or from a phone
+How to install Brassy, point it at your music and play it on a WiiM, in a browser or from a phone
 app. If something doesn't work, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ## Install
 
-musicd is one binary for macOS and Linux (amd64 and arm64). Pick one of these:
+Brassy is one binary for macOS and Linux (amd64 and arm64). Pick one of these:
 
 - **Release archive:** download `brassyd_<version>_<os>_<arch>.tar.gz` from the GitHub releases page
   and put `brassyd` somewhere on your `PATH`, such as `/usr/local/bin`. The archive also holds a
@@ -20,7 +20,7 @@ musicd is one binary for macOS and Linux (amd64 and arm64). Pick one of these:
   `deploy/compose.yaml` does the same with Docker Compose or Podman Compose.
 - **From source:** `make build` (needs Go and pnpm), which writes `bin/brassyd`.
 
-musicd must run on the same network as your players, because it finds them, and they find it,
+Brassy must run on the same network as your players, because it finds them, and they find it,
 with multicast and broadcast. That is why the container needs `--network host`.
 
 ## First run
@@ -30,11 +30,11 @@ brassyd --music /path/to/music
 ```
 
 Then open `http://<server-ip>:8080` in a browser (`http://localhost:8080` on the same machine).
-musicd scans the folder, which takes a few seconds for 10,000 tracks, and fills in the library as it
-goes. On macOS, allow "Local Network" access when asked; without it musicd cannot see your
+Brassy scans the folder, which takes a few seconds for 10,000 tracks, and fills in the library as it
+goes. On macOS, allow "Local Network" access when asked; without it Brassy cannot see your
 players ([details](TROUBLESHOOTING.md#macos-local-network-permission)).
 
-Everything musicd writes goes to its data directory: `~/Library/Application Support/brassyd` on
+Everything Brassy writes goes to its data directory: `~/Library/Application Support/brassyd` on
 macOS, `~/.local/share/brassyd` on Linux (or `$XDG_DATA_HOME/brassyd`), and `/data` in the
 container. Your music folders are only ever read: tags, artwork and playlists are never written back.
 
@@ -48,7 +48,7 @@ container. Your music folders are only ever read: tags, artwork and playlists ar
   embedded or folder artwork (`cover.jpg`, `folder.png` and the like). Zip archives, such as
   Bandcamp downloads, are scanned like folders and played straight from the archive. `.m3u` and
   `.m3u8` files become read-only playlists.
-- **Keeping up to date:** musicd watches the folders and picks up changes within seconds. Network
+- **Keeping up to date:** Brassy watches the folders and picks up changes within seconds. Network
   shares often don't report changes, so there is also a full rescan every 6 hours
   (`scan.interval`), and **Rescan** in Settings starts one at once.
 - **Switching a folder off:** the switch next to a folder in Settings hides its tracks from every
@@ -63,7 +63,7 @@ Album grouping, compilations and multi-artist tags follow the rules in
 
 ## Play music
 
-The queue lives in musicd, not in the player. You choose a player in the **device menu** at the
+The queue lives in Brassy, not in the player. You choose a player in the **device menu** at the
 top of the web UI, then play an album, a playlist or a track. The **Devices** page lists every
 player found, and **Move playback here** moves what is playing to another player.
 
@@ -80,13 +80,13 @@ player built into the app. There is no download yet: build it with `make desktop
 library, brassy/player, is private for now, so building the app needs access to that repository
 (see [DEVELOPMENT.md](DEVELOPMENT.md#prerequisites)).
 
-On first start, the app finds musicd on the network by itself. If it finds none, or the saved
+On first start, the app finds Brassy on the network by itself. If it finds none, or the saved
 server doesn't answer, the window says so and tries again, after 10, then 20, then 30 seconds
 (and every 30 seconds after that). You can also type the server's address there (`<server-ip>`, or
 `http://<server-ip>:8080` if the server doesn't answer discovery) or search the network again. The
 app remembers the server it connects to. You can also name it at start with
 `open bin/Brassy.app --args -server <server-ip>`, adding `-http http://<server-ip>:8080`
-as above. `-name` sets the player's name and `-debug` logs at debug level. Its player is listed as **This computer** in the device menu and is the one selected. musicd sends it
+as above. `-name` sets the player's name and `-debug` logs at debug level. Its player is listed as **This computer** in the device menu and is the one selected. Brassy sends it
 audio over Slimproto, so the app needs the server's port 3483 and works within your network only.
 Settings are kept in `~/Library/Application Support/Brassy/config.json`. Only one copy of
 the app runs at a time: a second one says in its window that the app is already running. The
@@ -113,7 +113,7 @@ Limits of this first version:
 
 The app can make this Mac a Spotify Connect speaker by running Spotify Soloist, Spotify's own
 Connect receiver, or connect to a Soloist you run elsewhere, such as on a Raspberry Pi with a DAC.
-Soloist's sound plays on the machine it runs on, not on musicd's players; a WiiM is a Spotify
+Soloist's sound plays on the machine it runs on, not on Brassy's players; a WiiM is a Spotify
 Connect speaker of its own. Soloist is not part of the app: download it yourself from
 [Spotify](https://github.com/spotify/soloist). Running it on this Mac needs Apple Silicon and
 Soloist 2.0.0.1 or newer: the app gives it the API key with `setup-api-key`, which older builds lack.
@@ -236,8 +236,8 @@ An opened album or artist takes the place of what plays on the Spotify page; the
 is marked in the results and the album. Click the track in the player bar to see what plays
 again.
 
-Spotify's devices are outputs, like musicd's players: the **Devices** page lists them under
-**Spotify Connect**, below musicd's **Players**, and so does the output picker. **Use** on a
+Spotify's devices are outputs, like Brassy's players: the **Devices** page lists them under
+**Spotify Connect**, below Brassy's **Players**, and so does the output picker. **Use** on a
 Spotify device moves the playback there, playing or paused as it was, and shows Spotify in the
 player bar; greyed-out devices don't take commands from other apps. With nothing playing on
 Spotify, there is no playback to move: the device Spotify starts on is marked "Starts here",
@@ -247,52 +247,52 @@ as "Ready"; a **Soloist** notice appears there only when something needs doing, 
 in the Spotify app or downloading a new build.
 
 While Spotify plays, the player bar at the bottom of every page shows and controls it instead of
-musicd's player, and so do the keyboard shortcuts; it goes back to musicd once a musicd player
+Brassy's player, and so do the keyboard shortcuts; it goes back to Brassy once a Brassy player
 starts playing. Its track links to the Spotify page. On a Soloist the app runs, the bar shows the
 stream's quality, such as `FLAC 44.1` with Spotify's Lossless quality or `OGG 160k` without;
 Spotify reports no quality for other devices. Each device's quality, Lossless included, is set in
 the Spotify app's device menu; the app can't set it, because neither Spotify's Web API nor Soloist
-offers a way to. Starting musicd from the app, or moving its playback to another player, pauses
-Spotify (not on a device that takes no commands), and playing Spotify from the bar pauses musicd;
+offers a way to. Starting Brassy from the app, or moving its playback to another player, pauses
+Spotify (not on a device that takes no commands), and playing Spotify from the bar pauses Brassy;
 starts made elsewhere, such as from your phone, pause nothing.
-The output picker at the top lists your Spotify Connect devices under **Spotify**, below musicd's
-players, and marks the one choice the bar and the shortcuts control. Picking a musicd player hands
-the bar to musicd. Picking the device Spotify plays on hands the bar to Spotify; picking another
+The output picker at the top lists your Spotify Connect devices under **Spotify**, below Brassy's
+players, and marks the one choice the bar and the shortcuts control. Picking a Brassy player hands
+the bar to Brassy. Picking the device Spotify plays on hands the bar to Spotify; picking another
 one moves Spotify's playback there, playing or paused as it was, and hands the bar to Spotify;
-if Spotify plays, musicd pauses. Picking never starts playback. The next start takes the bar
-again. While the bar shows Spotify, musicd's selected player reads "musicd plays here":
+if Spotify plays, Brassy pauses. Picking never starts playback. The next start takes the bar
+again. While the bar shows Spotify, Brassy's selected player reads "Brassy plays here":
 a start from the library plays there, and a toast names the player when it starts.
 While the bar shows Spotify, the queue page (and the bar's queue button) lists what plays next on
-Spotify, read-only; musicd's queue shows again when the bar goes back to musicd.
+Spotify, read-only; Brassy's queue shows again when the bar goes back to Brassy.
 
 The steps above were followed with Soloist 2.0.0.1 on macOS and a real Spotify account. A later
 Soloist release may change what the app reads from its log, such as the quality badge.
 
 ### On a WiiM over UPnP
 
-Nothing to set up: the WiiM shows in the device menu within a few seconds of musicd starting.
-musicd sends it the original file bytes, gapless when the WiiM supports it, and the WiiM Home app
+Nothing to set up: the WiiM shows in the device menu within a few seconds of Brassy starting.
+Brassy sends it the original file bytes, gapless when the WiiM supports it, and the WiiM Home app
 shows the track and its cover. Starting Spotify or another source on the WiiM takes it over;
-playing from musicd again takes it back.
+playing from Brassy again takes it back.
 
 ### On a WiiM in Squeezelite mode
 
-A WiiM with the Squeezelite client can also play through musicd as a Squeezebox player. In the
-WiiM Home app, open the device's settings, turn on **Squeezelite** and pick your musicd server from
+A WiiM with the Squeezelite client can also play through Brassy as a Squeezebox player. In the
+WiiM Home app, open the device's settings, turn on **Squeezelite** and pick your Brassy server from
 the list. The WiiM then appears in the device menu, and its buttons, volume and the WiiM Home app
-control musicd's queue. musicd also applies ReplayGain in this mode, which it can't do over UPnP.
+control Brassy's queue. Brassy also applies ReplayGain in this mode, which it can't do over UPnP.
 
 A WiiM that is reachable both ways shows once on the Devices page, with a **Protocol** switch.
 
 ### Browsing from the WiiM Home app or VLC
 
-musicd is also a UPnP media server. The WiiM Home app (under its media server list) and VLC (under
+Brassy is also a UPnP media server. The WiiM Home app (under its media server list) and VLC (under
 Local Network or UPnP) find it by its server name (`server_name`, "Brassy" by default) and can
-browse and play from it. In that case the app holds the queue, not musicd.
+browse and play from it. In that case the app holds the queue, not Brassy.
 
 ## Phone and desktop apps (OpenSubsonic)
 
-Apps such as Substreamer (tested), Symfonium and Feishin talk to musicd's OpenSubsonic API, which
+Apps such as Substreamer (tested), Symfonium and Feishin talk to Brassy's OpenSubsonic API, which
 is off by default.
 
 1. Set `subsonic.enabled: true` (or `BRASSY_SUBSONIC__ENABLED=true`).
@@ -307,7 +307,7 @@ An app can browse one music folder at a time if it offers a folder picker. Detai
 
 ## ListenBrainz
 
-musicd can send what you play to [ListenBrainz](https://listenbrainz.org). Copy your user token
+Brassy can send what you play to [ListenBrainz](https://listenbrainz.org). Copy your user token
 from [listenbrainz.org/settings](https://listenbrainz.org/settings/), paste it under
 **Settings → ListenBrainz** and choose **Connect** (admins only). From then on, every play is sent:
 from the WiiM, other players, the browser, and Subsonic apps that report plays. A play counts at
@@ -316,11 +316,11 @@ and neither are plays made between **Disconnect** and connecting again.
 
 Plays are sent within about 30 seconds. If ListenBrainz or the internet can't be reached, they wait
 and go later, in order. If ListenBrainz stops accepting the token, Settings says so, and the
-plays wait until you connect again with a new token for the same user, and are then sent. musicd sends one account's plays: plays from every account
+plays wait until you connect again with a new token for the same user, and are then sent. Brassy sends one account's plays: plays from every account
 and player go to the same ListenBrainz user.
 
 Subsonic apps that send plays to ListenBrainz themselves count them twice, so turn that off in
-the app. This is the only feature that makes musicd connect to the internet, and only after you
+the app. This is the only feature that makes Brassy connect to the internet, and only after you
 connect it.
 
 ## Logins
@@ -342,7 +342,7 @@ in [`deploy/config.example.yaml`](../deploy/config.example.yaml), and the flags 
 | `music_dirs` | `--music` | Your music folders |
 | `server_name` | `--name` | The name players and apps show |
 | `http.listen` | `--listen` | Another port than `:8080` |
-| `advertise_address` | `--advertise` | The address players use to reach musicd, if it picks the wrong network ([details](TROUBLESHOOTING.md#players-are-found-but-dont-play)) |
+| `advertise_address` | `--advertise` | The address players use to reach Brassy, if it picks the wrong network ([details](TROUBLESHOOTING.md#players-are-found-but-dont-play)) |
 | `upnp.renderers` | | Players to add by URL when discovery is blocked |
 | `auth.enabled` | | Logins |
 | `subsonic.enabled` | | The OpenSubsonic API for apps |
@@ -356,10 +356,10 @@ them. `brassyd -healthcheck` exits 0 when the server answers, for use in monitor
 
 ## Back up and upgrade
 
-Back up the whole data directory with musicd stopped. It holds the database (`brassy.db`, with your
+Back up the whole data directory with Brassy stopped. It holds the database (`brassy.db`, with your
 stars, play history, playlists, queues and accounts), `secret.key` and the artwork cache. Keep
 `secret.key` with the database: without it, the app passwords stop working. The database also
 holds your ListenBrainz token, so keep backups private.
 
-To upgrade, replace the binary or pull the new image and restart. musicd updates the database
+To upgrade, replace the binary or pull the new image and restart. Brassy updates the database
 schema on start. Check [CHANGELOG.md](../CHANGELOG.md) first for anything that changed.

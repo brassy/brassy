@@ -1,4 +1,4 @@
-// Package app wires the musicd components together and runs them.
+// Package app wires the Brassy components together and runs them.
 package app
 
 import (

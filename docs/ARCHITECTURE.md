@@ -22,7 +22,7 @@ flowchart TB
     UPNPAPP[UPnP control apps<br/>WiiM Home / BubbleUPnP]
   end
 
-  subgraph musicd
+  subgraph Brassy
     subgraph Frontends["Frontends (inbound)"]
       REST[REST /api/v1<br/>+ WebSocket events]
       SUB[OpenSubsonic /rest]
@@ -95,7 +95,7 @@ flowchart TB
   (an unmounted drive or share), is skipped with a scan error and keeps its tracks, so their stars,
   play counts and playlist entries survive. A folder the scan can't read (permissions, I/O errors) keeps its tracks too.
   A missing subfolder of a present folder is a real deletion. A folder in `music_dirs` that
-  doesn't exist at start is registered anyway, with a warning, so musicd still starts.
+  doesn't exist at start is registered anyway, with a warning, so Brassy still starts.
 - **Watch mode:** fsnotify watches every directory of the switched-on music folders, and starts or
   stops watching a folder when it is added, removed, or switched on or off. Every 30 s it checks
   the switched-on folders: one that has gone (an unmounted drive) is no longer watched, and one
@@ -207,13 +207,13 @@ type StreamItem struct {
   latest state snapshot (coalescing).
 
 ### Desktop app (`desktop/`)
-- A macOS app, `Brassy.app`, separate from musicd and its own Go module, so its cgo and Wails v3
-  stay out of musicd's build. It is macOS only, because its player outputs through AudioQueue.
-- It plays through the brassy/player Slimproto player in the same process. musicd sees it as any
+- A macOS app, `Brassy.app`, separate from `brassyd` and its own Go module, so its cgo and Wails v3
+  stay out of the `brassyd` build. It is macOS only, because its player outputs through AudioQueue.
+- It plays through the brassy/player Slimproto player in the same process. Brassy sees it as any
   Squeezelite player, `slimproto:<mac>`, and needs no change for it.
-- Why Slimproto and not OpenSubsonic: musicd owns the queue and controls a Slimproto player, so
+- Why Slimproto and not OpenSubsonic: Brassy owns the queue and controls a Slimproto player, so
   the app is one more device that the web UI's device picker, playback transfer and, later,
-  multi-room sync work with. An OpenSubsonic client owns its own queue, and musicd only serves it
+  multi-room sync work with. An OpenSubsonic client owns its own queue, and Brassy only serves it
   files. brassy/player also gives gapless, bit-perfect output (to verify) and shares the ReplayGain,
   seek and format handling of the WiiM path. The cost is that the app works on the LAN only
   (port 3483, no logins on Slimproto). Remote and phone use is left to third-party OpenSubsonic
@@ -221,13 +221,13 @@ type StreamItem struct {
 - Its window shows the web UI embedded from `web/dist/app`, served by a proxy on
   `http://localhost:<port>` (`desktop/internal/proxy`, port 47800 by default). The Wails asset
   server can't carry the events WebSocket, so the proxy forwards `/api/`, `/art/`, `/stream/` and
-  `/healthz` to musicd instead, and the page, its REST calls and the socket share one origin. The
-  proxy refuses other Hosts and foreign Origins, rewrites Origin and Host to musicd's so its
+  `/healthz` to Brassy instead, and the page, its REST calls and the socket share one origin. The
+  proxy refuses other Hosts and foreign Origins, rewrites Origin and Host to Brassy's so its
   cross-origin checks pass, and adds a `brassy-desktop-player` meta tag with the player id to
   `index.html`, which puts the UI in desktop mode (see [WEB_UI.md](WEB_UI.md)), and a
   `brassy-desktop-version` tag with the app's own version, which Settings → About shows beside
-  musicd's.
-- The window opens whether or not musicd is found. `desktop/internal/connect` finds the server
+  the server's.
+- The window opens whether or not Brassy is found. `desktop/internal/connect` finds the server
   (the saved one, Slimproto discovery, or an address typed in) and checks that `/healthz` answers.
   Until it does, the proxy serves the connect page in place of the UI and answers the API with
   503; the page polls `GET /desktop/status` and retries through `POST /desktop/connect`, which
@@ -253,7 +253,7 @@ type StreamItem struct {
 - `desktop/internal/spotify` keeps those settings in `Brassy/spotify.json` beside
   `config.json`, written readable by the user only since it holds the Soloist API key and the
   Spotify account's token, and serves them on the proxy under `/desktop/spotify/`, whether or not
-  musicd is connected: `GET /desktop/spotify/state` (the runner's status, whether a client ID is
+  Brassy is connected: `GET /desktop/spotify/state` (the runner's status, whether a client ID is
   set and an account connected, and the account's playback and devices), `GET` and `PUT /desktop/spotify/settings` (the Soloist's mode,
   binary path, device name and address, and the account's client ID; the key is never sent back,
   only `hasApiKey`, a `PUT` without `apiKey` keeps it, and a section left out of a `PUT` keeps its
@@ -283,7 +283,7 @@ type StreamItem struct {
   Spotify's consent page; its `state` is good for one callback within 10 minutes. Spotify sends
   the browser back to `GET /desktop/spotify/callback` on `http://127.0.0.1:<port>`, the proxy's
   port, since Spotify allows plain http only on a loopback IP. The app exchanges the code and
-  redirects to `http://localhost:<port>/settings#spotify`, the origin that holds the musicd
+  redirects to `http://localhost:<port>/settings#spotify`, the origin that holds the Brassy
   session, adding `spotify_error` when the sign-in failed. The scopes asked for are the playback
   ones (`user-read-playback-state`, `user-modify-playback-state`, `user-read-currently-playing`) and
   `playlist-read-private`, `playlist-read-collaborative`, `user-library-read`,
@@ -510,7 +510,7 @@ stop accepting connections, unsubscribe GENA, send `BYE` to players, and checkpo
 ## Security
 
 - Logins are optional (`auth.enabled`, off by default for trusted LANs). When on, the web UI,
-  `/api/v1` and `/rest` need a musicd account: argon2id password hashes, session cookies stored as
+  `/api/v1` and `/rest` need a Brassy account: argon2id password hashes, session cookies stored as
   SHA-256 hashes in `login_session`, API tokens, and per-app passwords for Subsonic apps (encrypted
   with `secret.key`, because the token login needs the plain password). Cookie requests pass
   `http.CrossOriginProtection`, failed logins are rate-limited per IP and username, and the first
@@ -520,8 +520,8 @@ stop accepting connections, unsubscribe GENA, send `BYE` to players, and checkpo
   discovery and command-line connections from addresses that are not loopback, private or
   link-local) limit exposure.
 - Never serve paths outside `music_dirs`. Tracks are always resolved by ID, never by a client-supplied path.
-- The music folders are read-only to musicd: files and zip archives are only opened for reading,
-  and tags, artwork and playlists are never written back. Everything musicd writes (the database
+- The music folders are read-only to Brassy: files and zip archives are only opened for reading,
+  and tags, artwork and playlists are never written back. Everything Brassy writes (the database
   and the artwork cache) goes to `data_dir`.
 
 ## Repository layout

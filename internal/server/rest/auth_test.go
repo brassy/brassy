@@ -400,7 +400,7 @@ func TestNoFraming(t *testing.T) {
 	}
 }
 
-// An account created outside the API (musicd user add) ends setup without a restart.
+// An account created outside the API (brassyd user add) ends setup without a restart.
 func TestSetupEndsWhenAccountAppears(t *testing.T) {
 	s := newTestServerAuth(t)
 	b := newBrowser(t, s)

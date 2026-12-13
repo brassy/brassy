@@ -29,14 +29,14 @@ A DLNA setup normally has a "3-box" model: server, renderer and a separate contr
 The control point is tested in CI against a fake renderer (`internal/player/upnp/upnptest`) and has
 been used on a **WiiM Pro Plus** with firmware 4.8.827634 (released August 28, 2026). The "Result" column records what
 those sessions showed; everything still marked "to verify" is an expectation, not a fact. The WiiM Pro Plus is
-the device musicd is tested on; other WiiM models (such as the WiiM Pro) are expected to behave
+the device Brassy is tested on; other WiiM models (such as the WiiM Pro) are expected to behave
 similarly but have not been tested. Fill in the remaining rows, with the firmware version, from
 the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
 
 | Item | Expected | Verify how | Result |
 |---|---|---|---|
 | UPnP MediaRenderer | Yes (AVTransport:1, RenderingControl:1, ConnectionManager:1) | Device Spy or `gssdp-discover` | WiiM Pro Plus: yes, discovered and driven over AVTransport and RenderingControl |
-| Appears in the device picker within 5 s | Yes (M-SEARCH is sent 3 times at start-up, then again after 10, 30 and 60 s while a known renderer is missing) | Start musicd, open the device menu | WiiM Pro Plus: usually found 0.2–2 s after start-up. It occasionally ignores the whole start-up burst; the 10 s retry then gets a reply |
+| Appears in the device picker within 5 s | Yes (M-SEARCH is sent 3 times at start-up, then again after 10, 30 and 60 s while a known renderer is missing) | Start Brassy, open the device menu | WiiM Pro Plus: usually found 0.2–2 s after start-up. It occasionally ignores the whole start-up burst; the 10 s retry then gets a reply |
 | `SetNextAVTransportURI` | Expected to work, but gapless behaviour varies by firmware | Play a gapless album and listen at the track boundaries | WiiM Pro Plus: yes, no audible gap between tracks |
 | GENA `LastChange` events | Expected for AVTransport and RenderingControl | Debug log shows no "polling only" message | to verify |
 | FLAC | Up to 24-bit/192 kHz | `GetProtocolInfo` sink list (shown on the Devices page), then play test files | WiiM Pro Plus: 16-bit/44.1 kHz plays; hi-res to verify |
@@ -44,23 +44,23 @@ the hardware checklist in [DEVELOPMENT.md](DEVELOPMENT.md#testing-strategy).
 | DSD (DSF/DFF), APE, WavPack, Opus | Uncertain or unlikely | Transcode to FLAC if they aren't in the sink list | WiiM Pro Plus sink list has APE, not DSD, WavPack or Opus; playback to verify |
 | Max sample rate | 192 kHz | Test files at 352.8/384 kHz should be downsampled | to verify |
 | Volume range | 0–100 on RenderingControl `Master` | Compare UI and WiiM Home app | WiiM Pro Plus: reported and set over RenderingControl; comparison with the WiiM Home app to verify |
-| Switching to Spotify detaches the session | `CurrentTrackURI` changes to a foreign URI | Start Spotify Connect while musicd plays | WiiM Pro Plus: yes. It pauses, stops, reports a `spotify:track:…` URI, and the session detaches once that plays |
-| Now-playing metadata and art in the WiiM Home app | From the DIDL-Lite sent with each URI | Check the app while musicd plays | WiiM Pro Plus: yes, track info and album art shown correctly |
-| Browse and play from musicd's MediaServer in the WiiM Home app | Lists UPnP media servers and plays from them | Open the app's media server list, browse, play | WiiM Pro Plus with the iOS app: yes; the server is listed once it has content, browsing and art work, and the WiiM streams from musicd |
+| Switching to Spotify detaches the session | `CurrentTrackURI` changes to a foreign URI | Start Spotify Connect while Brassy plays | WiiM Pro Plus: yes. It pauses, stops, reports a `spotify:track:…` URI, and the session detaches once that plays |
+| Now-playing metadata and art in the WiiM Home app | From the DIDL-Lite sent with each URI | Check the app while Brassy plays | WiiM Pro Plus: yes, track info and album art shown correctly |
+| Browse and play from Brassy's MediaServer in the WiiM Home app | Lists UPnP media servers and plays from them | Open the app's media server list, browse, play | WiiM Pro Plus with the iOS app: yes; the server is listed once it has content, browsing and art work, and the WiiM streams from Brassy |
 | Slimproto client | Present on recent firmware (check yours) | WiiM Home app settings, or the player appearing on TCP 3483 | WiiM Pro Plus: yes, a squeezelite 1.9.9 build; connects, plays gaplessly, pauses and resumes, and applies `audg` gain; it ignores a `strm s` sent right after connecting (see [Slimproto](#observed-on-a-wiim-pro-plus-firmware-48827634)) |
 | LinkPlay HTTP API | `https://<ip>/httpapi.asp?command=getStatusEx` | `curl -k` | The driver calls it; what a WiiM answers: to verify |
-| LinkPlay `getPlayerStatus` `mode` values | 31 = Spotify Connect, 40 = line in, 43 = optical (community docs) | Switch inputs and compare | WiiM Pro Plus: 31 while Spotify Connect plays and while it is paused, 34 while its Squeezelite client plays musicd; 40 and 43 still to verify |
+| LinkPlay `getPlayerStatus` `mode` values | 31 = Spotify Connect, 40 = line in, 43 = optical (community docs) | Switch inputs and compare | WiiM Pro Plus: 31 while Spotify Connect plays and while it is paused, 34 while its Squeezelite client plays Brassy; 40 and 43 still to verify |
 
 ### Observed WiiM Pro Plus behaviour
 
-Seen in trace logs (`--log-level trace`) while testing musicd on a WiiM Pro Plus with firmware
+Seen in trace logs (`--log-level trace`) while testing Brassy on a WiiM Pro Plus with firmware
 4.8.827634; other firmware versions may behave differently. Each is handled
 by the session or the UPnP driver, and reproduced by `fakerenderer -wiim` and the integration tests.
 
-| Behaviour | How musicd handles it |
+| Behaviour | How Brassy handles it |
 |---|---|
 | Reports `THIRD-DLNA` as `CurrentTrackURI` and `TrackURI` while playing our stream | Non-URI values are ignored; `AVTransportURI` or `GetMediaInfo` gives the real URI |
-| Reports the track's full duration as `RelTime` whenever stopped, even mid-track, and briefly as `PLAYING` at that position while another app takes over | End of track is judged from musicd's own position estimate; a `PLAYING` report at the very end that musicd did not start is ignored |
+| Reports the track's full duration as `RelTime` whenever stopped, even mid-track, and briefly as `PLAYING` at that position while another app takes over | End of track is judged from Brassy's own position estimate; a `PLAYING` report at the very end that Brassy did not start is ignored |
 | Reports `STOPPED` for a moment while seeking, and the old position, 0:00 or the duration first | Contradicting reports are ignored until a position near the target arrives |
 | Right after a track switch, reports the new URI with the previous track's position | After every load, far-off positions are ignored until the start position is confirmed |
 | Ignores `Seek` sent while stopped before `Play` | The resume position is sought again once it reports `PLAYING`, muted until then |
@@ -132,7 +132,7 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
 - The token and the last sequence number are saved with the session, so after a restart the
   renderer's current URI is still recognized. If the renderer is playing or paused on another of
   the session's queue entries (a gapless renderer moves on to the preloaded track by itself while
-  musicd is down), the session follows it and preloads the next entry. Sequence numbers resume
+  Brassy is down), the session follows it and preloads the next entry. Sequence numbers resume
   1000 higher than the saved one, because they are saved lazily and new URLs must not repeat any
   the renderer still holds.
 - "Ended" means the renderer reported `STOPPED` while we were playing, with our position estimate
@@ -143,15 +143,15 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
 - If the WiiM's input is switched to another source (Spotify, TIDAL, optical), `CurrentTrackURI`
   no longer carries our session token. We mark the session as "detached" and stop driving it.
   This applies to an idle session too, so another app playing on the renderer (including the
-  WiiM Home app playing from musicd's own MediaServer, whose URLs carry no session token) is
+  WiiM Home app playing from Brassy's own MediaServer, whose URLs carry no session token) is
   never shown as the session playing its own current entry. When that app plays a stream from
   this server (`/stream/{id}` on the address the session uses for the renderer, with or without
   a token), the session reports it as `external` (track, state, position and duration), so the
   web UI shows what is really playing. Position updates are sent when the state changes or the
   report strays more than 2 s from the running estimate; clients interpolate in between. Volume
-  changes are still shown. Pressing play again in musicd reclaims the renderer. For LinkPlay devices,
+  changes are still shown. Pressing play again in Brassy reclaims the renderer. For LinkPlay devices,
   `getPlayerStatus` reporting a non-network input mode also detaches (mode values 40 and 43 still to verify). That
-  mode is polled less often and lags behind: after musicd takes a WiiM Pro Plus back from Spotify,
+  mode is polled less often and lags behind: after Brassy takes a WiiM Pro Plus back from Spotify,
   it can still report Spotify while our stream plays. So it is ignored while a load is in progress
   or when the renderer reports one of our stream URIs, and a new load clears it.
 - If a renderer rejects `SetNextAVTransportURI`, or its SCPD doesn't list it, gapless is turned off
@@ -314,7 +314,7 @@ URLs in `upnp.renderers`. These are added at start-up and re-checked on every se
     subscription cannot aim event messages at another host.
   - Tested with the WiiM Home app (iOS), VLC on iOS and VLC on macOS: all three find the server,
     browse it, show album art and play from it (the WiiM Home app plays on the WiiM, which
-    streams from musicd). The WiiM Home app appears to list a server only once it has content.
+    streams from Brassy). The WiiM Home app appears to list a server only once it has content.
     None of them used `Search` or subscribed to events; both are covered by tests only.
 
 ### HTTP stream requirements (shared by all protocols)
@@ -354,16 +354,16 @@ player) while doing so.**
 
 ### The driver (`internal/player/slimproto`)
 
-On by default; turn it off with `slimproto.enabled: false` or `brassyd --no-slimproto`. musicd
+On by default; turn it off with `slimproto.enabled: false` or `brassyd --no-slimproto`. Brassy
 answers discovery and accepts players on UDP and TCP 3483.
 
 - **Identity:** each player is a device `slimproto:<mac>`, named after its model. A player at the
   same IP address as an online UPnP renderer is linked to it as its *twin* (both keep the link in
   their settings) and takes the renderer's name. Lists show one entry per physical player: the
   preferred driver (Squeezelite by default) when it is online, else the other, but only once the
-  preferred one has been offline for 8 s, or, if it has not been seen since musicd started, once
-  musicd has been running for 45 s. A Squeezelite player reconnects at its own pace after a
-  restart: a WiiM Pro Plus's connected 20 to 28 s after musicd started, while its UPnP renderer
+  preferred one has been offline for 8 s, or, if it has not been seen since Brassy started, once
+  Brassy has been running for 45 s. A Squeezelite player reconnects at its own pace after a
+  restart: a WiiM Pro Plus's connected 20 to 28 s after Brassy started, while its UPnP renderer
   was found within a few seconds. Until then, a web page would switch to the UPnP twin and show
   its session instead. The Devices page
   switches between them, moving a queue in progress along.
@@ -394,11 +394,11 @@ answers discovery and accepts players on UDP and TCP 3483.
   AIFF `internal/pcmseek` finds the sample frame, and the range starts there. For Ogg Vorbis
   `internal/oggseek` finds the page by binary search over the pages' granule positions; a Vorbis
   decoder needs the three header packets first, so the request is
-  `/stream/{id}?…&head=<header length>&from=<page offset>` without a `Range`, and musicd sends
+  `/stream/{id}?…&head=<header length>&from=<page offset>` without a `Range`, and Brassy sends
   the header pages followed by the pages from there. The position counts from the end of the page
   before, which is up to a page (about 0.2 s) before the target. For M4A, whose frames are found
   through the index, `internal/mp4seek` finds the sample (an AAC or ALAC frame) at the position
-  from the `stts` table; the request is `/stream/{id}?…&mp4sample=<n>`, and musicd sends the
+  from the `stts` table; the request is `/stream/{id}?…&mp4sample=<n>`, and Brassy sends the
   `ftyp` box, a `moov` whose sample tables (`stts`, `stsz`, `stsc`, `stco`/`co64`) start at that
   sample with the chunk offsets moved to match, an `mdat` header, and the file's audio from that
   sample to the end of its `mdat`. The edit list and the sample-group tables are left out, and the
@@ -410,9 +410,9 @@ answers discovery and accepts players on UDP and TCP 3483.
   this way, and play on cleanly from the position.
 - **Position:** the frame's start time plus the elapsed time in `STAT`. The first report after
   `STMr` is ignored, since its elapsed time can include the pause.
-- **Volume:** `audg` on a 50 dB scale; 100 is unity gain. The player does not keep it, so musicd
+- **Volume:** `audg` on a 50 dB scale; 100 is unity gain. The player does not keep it, so Brassy
   saves each player's last volume (`settings.volume`) and sends it when the player connects. A new
-  player gets full volume, so the stream stays bit-perfect until musicd's volume is turned down,
+  player gets full volume, so the stream stays bit-perfect until Brassy's volume is turned down,
   and the WiiM's own volume sets the level.
 - **ReplayGain:** sent in the replay gain field of each `strm s` (bytes 14–17, 16.16 fixed point,
   0 for none), which the player applies on top of the `audg` volume from the moment that track
@@ -422,7 +422,7 @@ answers discovery and accepts players on UDP and TCP 3483.
 - **Track info for the player's app:** a WiiM only registers once the server answers
   `serverstatus` on the command line (TCP 9090), and then asks what plays over JSON-RPC
   (`slim.request` on `/jsonrpc.js`) on the HTTP port from the discovery `JSON` field, which is
-  musicd's own. musicd answers from the driver's state: `status` (state, position, volume and the
+  Brassy's own. Brassy answers from the driver's state: `status` (state, position, volume and the
   playing track as a one-entry `playlist_loop` with title, artist, album, duration, `coverid`
   and `artwork_url`), plus `time ?`, `mode ?`, `mixer volume ?`, `power ?`, `playlist repeat ?`
   and `playlist shuffle ?`; other command-line requests are echoed with no results. The modes,
@@ -432,12 +432,12 @@ answers discovery and accepts players on UDP and TCP 3483.
   track, all), `playlist shuffle 0|1`, and `mixer volume N` (also `+N` and `-N`) and
   `mixer muting [0|1]`, which set the session's volume and so the `audg` gain, and `power 0`,
   which pauses. A WiiM sends its
-  own volume when it connects, which becomes musicd's volume. Whether a WiiM also applies that
+  own volume when it connects, which becomes Brassy's volume. Whether a WiiM also applies that
   volume itself, which would lower it twice, is not known yet (to verify). `stop` and `power 1`
   are ignored, since a WiiM sends them when it is pointed at the server. Covers are served at
   `/music/{artworkId}/cover.jpg`
   (`cover_WxH.jpg` resizes); the WiiM Home app fetches them itself. If port 9090 is taken (by a
-  Lyrion Music Server, for example), musicd logs a warning and players play without track info.
+  Lyrion Music Server, for example), Brassy logs a warning and players play without track info.
 - **Shutdown** closes player connections at once.
 - **Other inputs (WiiM):** the Squeezelite client of a WiiM keeps reporting our stream as playing
   after Spotify Connect or another input takes the WiiM, and its elapsed time counts on, though
@@ -451,12 +451,12 @@ answers discovery and accepts players on UDP and TCP 3483.
   reports playing as after a restart; so a WiiM's leftover playback is reported only once its
   input mode has been read and is not another source, and otherwise as detached. A read that
   fails is tried again 5 s later, not on each of the client's reports.
-- **Restarts:** a player plays on from its buffer while musicd is down, but the stream it was
+- **Restarts:** a player plays on from its buffer while Brassy is down, but the stream it was
   fetching was cut. When it reconnects still playing (buffered output and an elapsed time that
   moves across two reports), the driver reports it playing with no URI, and the restored session
   loads its current entry again at that position (or at the persisted one, if the elapsed time
   is more than 5 s behind it). It does so only if the session was playing when the player went
-  away, offline or because musicd stopped (`session.playing`), and only on that return: a WiiM
+  away, offline or because Brassy stopped (`session.playing`), and only on that return: a WiiM
   reports playing after it reconnects even when it had been paused, or when Spotify plays on it.
   An elapsed time past the end of the entry is ignored: a WiiM left
   idle at the end of its queue can report one. The driver does not restart the player. The stream handler
@@ -487,23 +487,23 @@ Squeezelite, then pick the server from the list.
 | `STAT` | 53 bytes, laid out as documented (event, buffer and output sizes and fullness, bytes received, signal 65535, jiffies, elapsed seconds and milliseconds, the echoed `strm t` timestamp). Sent every second while playing. |
 | Playback | `strm s` with an HTTP request for `/stream/{id}` (a FLAC stored in a zip archive): `STMf`, `STMc`, then `STMs` 1.9 s after the command. |
 | Pause and resume | `strm p` confirmed by `STMp` in 7 ms, `strm u` by `STMr` in 17 ms. Right after resuming, elapsed time includes the pause for one report, then is corrected. |
-| Gapless | `STMd` came when the whole track was decoded, about 20 s before its end (the output buffer holds about 40 s of 44.1 kHz audio). The next `strm s` sent at once started without an underrun, exactly at the end of the first track. `STMu` marks the end of the last track. Heard as seamless, through musicd's queue and web UI. |
+| Gapless | `STMd` came when the whole track was decoded, about 20 s before its end (the output buffer holds about 40 s of 44.1 kHz audio). The next `strm s` sent at once started without an underrun, exactly at the end of the first track. `STMu` marks the end of the last track. Heard as seamless, through Brassy's queue and web UI. |
 | `strm s` right after connecting | **Ignored.** A `strm s` sent within milliseconds of the `HELO` got no reply at all (no `STMf`, no HTTP request), while `strm q`, `strm f` and `strm t` were answered. The same command sent again 15 s later started playback at once (`STMf`, `STMc`, `STMs` 1.3 s later). This held after a cold boot with no other source active, so the driver must wait after a connection, or resend `strm s` until `STMc` or `STMs` arrives. The shortest safe delay is not measured yet. |
-| `STAT` buffer fields, and a restart | **No buffer levels, and silence once the stream is cut.** Every `STMt` has a stream buffer size and output buffer size of 0, a stream buffer fullness of 0xFFFFFFFF and an output fullness that never changes; the bytes received and the elapsed time are real. When musicd stopped during a FLAC stream, the WiiM went silent at once instead of playing out its buffer, yet reconnected reporting playing, its elapsed time counting on through the silence, with no `STMd` or `STMu`. A continuation sent later was taken after an `STMf`, as a fresh start, not appended. |
+| `STAT` buffer fields, and a restart | **No buffer levels, and silence once the stream is cut.** Every `STMt` has a stream buffer size and output buffer size of 0, a stream buffer fullness of 0xFFFFFFFF and an output fullness that never changes; the bytes received and the elapsed time are real. When Brassy stopped during a FLAC stream, the WiiM went silent at once instead of playing out its buffer, yet reconnected reporting playing, its elapsed time counting on through the silence, with no `STMd` or `STMu`. A continuation sent later was taken after an `STMf`, as a fresh start, not appended. |
 | Seeking | **Works.** `strm s` with `Range: bytes=N-` from a FLAC frame boundary starts there; playback resumed 0.2 s after the command. Restarting at an offset estimated from the size landed 7 s early on a variable-bitrate FLAC, hence the exact frame search. |
 | Command line and JSON-RPC | **Needed for track info.** With the reply to discovery carrying `JSON`, the WiiM opens TCP 9090 and sends `serverstatus` before its `HELO`; unanswered, it still connects but its app does not list the server. Once answered, it calls `/jsonrpc.js` on the `JSON` port with `GET` requests that carry a body: `mixer volume <its volume>`, `power 1`, `stop` and `mixer volume ?` on connecting, then `status 0 1 tags:acdeIlKsT`, `time ?`, `playlist repeat ?` and `playlist shuffle ?` every 5 s. The WiiM Home app showed the title and artist from `playlist_loop`, and the app (not the WiiM) fetched `artwork_url` from the server. Polls run on a fixed 5 s timer and are not repeated after the WiiM's own commands or when a stream starts: after Next, the WiiM's own `getMetaInfo` changed 3.3 s and 5.1 s later, so the app shows a new track up to about 5 s late. With a queue, the WiiM also asks for `status <playlist_cur_index> 1`. Its app sends `button fwd`, `button rew`, `pause 0|1`, `time N`, `mixer volume N`, `playlist repeat 0|1|2` and `playlist shuffle 0|1`, the last two always as a pair. |
 | `audg` | **Applied.** Raising the new-style gain from 0.15 to 0.5 and back was clearly audible, independently of the WiiM's own volume. |
 | Another input takes over | **Not reported.** With Spotify Connect playing on the WiiM (LinkPlay `mode` 31), its Squeezelite client went on sending `STMt` with an elapsed time that counted on, and no `STMp`, `STMu` or anything else, though only Spotify was heard. Paused from Spotify, the WiiM stayed in mode 31, silent. |
 | Taking it back | A new `strm s` for the current entry was enough: the WiiM switched to mode 34 (Squeezelite) within 2 s and played it, also with Spotify Connect paused in mode 31. `setPlayerCmd:switchmode:wifi` beforehand, with Spotify paused, answered `OK` and changed nothing. |
-| `strm s` replay gain | Works on a WiiM Pro Plus: identical tracks tagged 12 dB apart play at different levels across gapless switches. musicd's ReplayGain uses this field rather than `audg`, since `audg` takes effect at once rather than when the next track starts. |
+| `strm s` replay gain | Works on a WiiM Pro Plus: identical tracks tagged 12 dB apart play at different levels across gapless switches. Brassy's ReplayGain uses this field rather than `audg`, since `audg` takes effect at once rather than when the next track starts. |
 
 ## 3. OpenSubsonic API, milestone M7
 
 Spec: https://opensubsonic.netlify.app (an open spec). The API is served under `/rest/` (with or
 without the `.view` suffix), over GET or POST, and is off by default. Turn it on with
-`subsonic.enabled: true`. With `auth.enabled: true`, apps log in with a musicd account and one of
+`subsonic.enabled: true`. With `auth.enabled: true`, apps log in with a Brassy account and one of
 its app passwords, or with an API token as `apiKey` (see [AUTH.md](AUTH.md#opensubsonic)).
-Otherwise set `subsonic.username` and `subsonic.password`, or `subsonic.api_key`, or both: musicd
+Otherwise set `subsonic.username` and `subsonic.password`, or `subsonic.api_key`, or both: Brassy
 will not start with the API on, logins off and no credentials.
 
 **Implemented endpoints** (API version 1.16.1, `openSubsonic: true`, server type `brassy`):
@@ -521,7 +521,7 @@ will not start with the API on, logins off and no credentials.
 
 Other endpoints answer `404` with error code 0.
 
-- **Auth:** with logins off, one account from the config; with `auth.enabled`, a musicd account
+- **Auth:** with logins off, one account from the config; with `auth.enabled`, a Brassy account
   with one of its app passwords, or an API token as `apiKey`. Clients can log in with `u` plus `p`
   (plain or `enc:` hex), with `u` plus a token and salt (`t` = md5(password + `s`)), or with
   `apiKey` (the `apiKeyAuthentication` extension, version 1). Sending `apiKey` together with `u`, `p`, `t` or `s` is
@@ -570,14 +570,14 @@ It is used only to enrich UPnP devices that we detect as WiiM or LinkPlay (by ma
 model name), and to read the input mode of a Slimproto player whose model matches (see
 [the driver](#the-driver-internalplayerslimproto)). Every call must fail gracefully.
 
-### Known limitation: Spotify Connect stays connected after musicd takes the WiiM back
+### Known limitation: Spotify Connect stays connected after Brassy takes the WiiM back
 
-Observed on a WiiM Pro Plus (firmware 4.8.827634): after Spotify took over the WiiM and musicd took it
-back (pressing play in musicd loads our stream over UPnP and the session re-attaches), our stream plays,
+Observed on a WiiM Pro Plus (firmware 4.8.827634): after Spotify took over the WiiM and Brassy took it
+back (pressing play in Brassy loads our stream over UPnP and the session re-attaches), our stream plays,
 but the Spotify app still shows "Playing on WiiM Pro Plus", paused. The WiiM switches to the DLNA
 stream without telling Spotify Connect that it left, so Spotify keeps it as its active device.
 
-An idea to try later, **not verified**: when musicd takes the player back from another input, send
+An idea to try later, **not verified**: when Brassy takes the player back from another input, send
 `setPlayerCmd:switchmode:wifi` before `SetAVTransportURI`, in case switching the LinkPlay input mode
 makes the WiiM end the Spotify Connect session. The command comes from community documentation of the
 LinkPlay API. Before adopting it, check on hardware that it releases Spotify, that it does not
@@ -587,7 +587,7 @@ interrupt or delay our stream, and that it is harmless when the WiiM is already 
 
 [Soloist](https://github.com/spotify/soloist) is Spotify's own headless Spotify Connect receiver. It
 plays to the sound output of the machine it runs on and has a local WebSocket API. The desktop app
-talks to it through `desktop/internal/soloist`; musicd itself has no Spotify code. Soloist is a
+talks to it through `desktop/internal/soloist`; Brassy itself has no Spotify code. Soloist is a
 closed binary that the user installs: the app never bundles or downloads it.
 
 Everything below follows Spotify's [WebSocket
@@ -699,7 +699,7 @@ API sends, an empty `remoteName`, and `aliases` holding the name shown in the Sp
 
 ## Transcoding and device profiles
 
-**Planned for M5, not built yet.** musicd streams original bytes only, and `/stream` answers `501`
+**Planned for M5, not built yet.** Brassy streams original bytes only, and `/stream` answers `501`
 for any `fmt` other than `raw`. The design:
 
 ```yaml

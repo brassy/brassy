@@ -33,7 +33,7 @@ type Auth struct {
 
 	// hasUsers becomes true once an account exists and stays true: the last admin cannot be
 	// deleted, so the server does not go back to needing setup. Until then, each check asks the
-	// database, so an account created with "musicd user add" while the server runs counts at once.
+	// database, so an account created with "brassyd user add" while the server runs counts at once.
 	hasUsers atomic.Bool
 }
 
@@ -155,7 +155,7 @@ func (au *Auth) endSession(w http.ResponseWriter, r *http.Request) error {
 }
 
 // setCookie sets the session cookie, or clears it when token is "". Secure is decided per
-// request: musicd serves plain HTTP on the LAN and HTTPS behind a proxy at the same time.
+// request: Brassy serves plain HTTP on the LAN and HTTPS behind a proxy at the same time.
 func (au *Auth) setCookie(w http.ResponseWriter, r *http.Request, token string, expires time.Time) {
 	c := &http.Cookie{Name: auth.SessionCookie, Value: token, Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, Secure: au.isHTTPS(r)}
@@ -182,7 +182,7 @@ func setNoFraming(h http.Header) {
 	h.Set("X-Frame-Options", "DENY")
 }
 
-// isHTTPS reports whether the client reached musicd over HTTPS: directly, or through a trusted
+// isHTTPS reports whether the client reached Brassy over HTTPS: directly, or through a trusted
 // proxy that says so in X-Forwarded-Proto. Like X-Forwarded-For, the header is believed only from
 // http.trusted_proxies, so one rule covers both.
 func (au *Auth) isHTTPS(r *http.Request) bool {

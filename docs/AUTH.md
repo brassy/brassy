@@ -6,8 +6,8 @@ and logins when `auth.enabled` is on. [API.md](API.md), [DATA_MODEL.md](DATA_MOD
 
 ## Turning logins on
 
-1. Set `auth.enabled: true` in `config.yaml` (or `BRASSY_AUTH__ENABLED=true`) and restart musicd.
-2. Open the web UI. It shows the setup page, which asks for the **setup code** that musicd writes to
+1. Set `auth.enabled: true` in `config.yaml` (or `BRASSY_AUTH__ENABLED=true`) and restart Brassy.
+2. Open the web UI. It shows the setup page, which asks for the **setup code** that Brassy writes to
    its log at start (`docker logs brassyd` in a container). Enter it, then choose the admin's
    username and password. Or create the admin on the server instead:
    `brassyd user add <name> --admin`.
@@ -30,7 +30,7 @@ password is reset by an admin on the Users page, or with `brassyd user passwd <n
 - Stop anyone on the network from using the web UI, the REST API and the OpenSubsonic API without logging in.
 - Keep every network player working: UPnP renderers, Slimproto players and the WiiM Home app cannot log in.
 - Upgrading must not lock anyone out. `auth.enabled` stays `false` by default, and with it off,
-  musicd behaves exactly as it does today.
+  Brassy behaves exactly as it does today.
 - Recovering from a forgotten password must not need SQL.
 - Use maintained libraries where they fit instead of writing our own: `golang.org/x/crypto`
   (argon2id) and `golang.org/x/term` (hidden password prompt), both BSD-3-Clause from the Go team,
@@ -79,7 +79,7 @@ Passwords are 8–1024 characters (counted after NFC normalization), with no com
 password is refused if it equals the username or appears on a built-in list of common passwords
 (a few thousand entries from a permissively licensed list on the [LICENSING.md](LICENSING.md)
 allowlist, embedded in the binary). NIST SP 800-63B rev. 4 asks for at least 15 characters when a
-password is the only factor. musicd keeps 8 on purpose: it is a home server on a LAN with rate-limited
+password is the only factor. Brassy keeps 8 on purpose: it is a home server on a LAN with rate-limited
 logins, and long minimums mostly lead to passwords written on a note next to the NAS.
 
 ## Passwords
@@ -97,12 +97,12 @@ logins, and long minimums mostly lead to passwords written on a note next to the
 ## Web UI sessions
 
 Sessions are rows in the `login_session` table, built like API tokens. A session library (SCS) was
-used first and dropped: musicd keeps three fixed values per session and needs them as columns, and
+used first and dropped: Brassy keeps three fixed values per session and needs them as columns, and
 fitting a general session store to that took more code than the sessions themselves.
 
 - `POST /api/v1/auth/login` with `{ username, password }` creates a session and sets the cookie
   `brassy_session`: 32 random bytes, base64url-encoded, with `HttpOnly`, `SameSite=Lax` and `Path=/`.
-  musicd serves plain HTTP, so the cookie gets `Secure` only when a proxy listed in
+  Brassy serves plain HTTP, so the cookie gets `Secure` only when a proxy listed in
   `http.trusted_proxies` sends `X-Forwarded-Proto: https`. The header is believed from the same
   proxies as `X-Forwarded-For`, so one setting covers both: behind an HTTPS proxy, list it.
 - The database stores only the SHA-256 of the token, so a copy of the database cannot be used to
@@ -131,7 +131,7 @@ request to `/api/v1`, logged in or not:
 - Every method except `GET`, `HEAD` and `OPTIONS` is refused with `403` unless `Sec-Fetch-Site` is
   `same-origin` or `none`. Browsers that do not send that header must send an `Origin` whose host
   matches `Host`. Requests with neither header come from non-browser clients and are allowed.
-  This is what Go's `http.CrossOriginProtection` (added in Go 1.25) does, so musicd uses it rather
+  This is what Go's `http.CrossOriginProtection` (added in Go 1.25) does, so Brassy uses it rather
   than its own check. The Vite dev server proxies with the browser's `Host` header unchanged, so
   its requests are same-origin and need no exception.
 - The WebSocket upgrade is a `GET`, which `http.CrossOriginProtection` always lets through. Its
@@ -156,7 +156,7 @@ With logins off they are not sent, so the UI can still be embedded (for example 
 
 ### Plain HTTP
 
-musicd serves plain HTTP. Without a TLS reverse proxy in front, passwords, session cookies and
+Brassy serves plain HTTP. Without a TLS reverse proxy in front, passwords, session cookies and
 Subsonic credentials cross the LAN in clear text, readable by anyone who can capture the traffic. For access
 from outside the home network, use a reverse proxy with TLS.
 
@@ -176,9 +176,9 @@ plain text, which argon2id hashes cannot give. Subsonic apps therefore never use
 Each user creates credentials for them on the account page instead:
 
 - **App passwords**, for apps that only support username and password (Substreamer, most older apps).
-  musicd generates them (20 random characters, shown once) and names them after the app. The app
+  Brassy generates them (20 random characters, shown once) and names them after the app. The app
   logs in with the account's username and the app password, as `p=`, `p=enc:…` or `t` plus `s`.
-  musicd tries each of the user's app passwords, so a user can have one per app and revoke one
+  Brassy tries each of the user's app passwords, so a user can have one per app and revoke one
   without affecting the others.
 - **API tokens** as `apiKey=`, for apps that support the OpenSubsonic
   `apiKeyAuthentication` extension.
@@ -189,9 +189,9 @@ row or another user's row fails to decrypt. The key is in `<data_dir>/secret.key
 mode `0600`, created on first start). A copied database alone does not reveal them. Anyone who can
 read the whole data directory can, which is no worse than what they could already read there.
 
-`secret.key` must be backed up together with the database. If it is lost, musicd creates a new
+`secret.key` must be backed up together with the database. If it is lost, Brassy creates a new
 key, every app password stops working, and users have to create new ones. Accounts, sessions and
-API tokens are not affected. musicd logs a warning at startup when it creates a key while app
+API tokens are not affected. Brassy logs a warning at startup when it creates a key while app
 passwords exist, and once per run for each app password that does not decrypt (by its ID and the
 user ID, not the username).
 
@@ -221,11 +221,11 @@ requires them.
   `{ "setup": true }`, every other API call returns `401` with the code `setup_required`, and the web UI shows a
   "Create the admin account" page. `POST /api/v1/auth/setup` creates the first admin and logs in.
   It answers only while there are no users, and only with the **setup code**: while there are no
-  users, musicd generates a code at each start (8 characters from an unambiguous alphabet, kept in
+  users, Brassy generates a code at each start (8 characters from an unambiguous alphabet, kept in
   memory only) and logs it at `warn`, together with the setup URL. The setup page asks for the code;
   case and spaces do not matter. A wrong code counts as a failed login. This keeps the setup page from being claimed by someone
   else first: through a reverse proxy, where every request comes from the proxy's address, or by a web page
-  using DNS rebinding to reach musicd under its own domain name. The check for "no users" and the insert run in one transaction, so two
+  using DNS rebinding to reach Brassy under its own domain name. The check for "no users" and the insert run in one transaction, so two
   setup requests cannot both succeed.
 - **CLI**, which writes to the database directly and works while the server runs, including in a container with `docker exec`:
 
@@ -246,7 +246,7 @@ requires them.
 
   The CLI never migrates an existing database, because a server may be running on it. If the
   database's schema version differs from the binary's, it stops with an error that says to use
-  the musicd binary of the running server. A database that does not exist yet, or an empty file,
+  the `brassyd` binary of the running server. A database that does not exist yet, or an empty file,
   is created and migrated.
 - The last admin cannot be deleted or made a plain user.
 - As a last resort, `auth.enabled: false` turns logins off without touching the accounts.
@@ -283,7 +283,7 @@ at `warn` with the IP and whether the username exists, never the password or the
 
 Behind a reverse proxy, every request comes from the proxy's address, so one attacker could use up
 the per-IP limit for everyone. `http.trusted_proxies` (a list of IPs or CIDRs, empty by default)
-names the proxies. Only for requests from those addresses does musicd take the client IP from
+names the proxies. Only for requests from those addresses does Brassy take the client IP from
 `X-Forwarded-For`: the rightmost address that is not itself a trusted proxy. If every address is
 a trusted proxy, the client's own entry cannot be told apart from ones it made up, so the proxy's
 address is used. `X-Forwarded-Proto` is believed from the same proxies. The same client IP is

@@ -71,7 +71,7 @@ type Options struct {
 	Session func(id string) (*playback.Session, error)
 }
 
-// volumeStore remembers each player's volume; musicd applies it as gain, so the
+// volumeStore remembers each player's volume; Brassy applies it as gain, so the
 // player does not keep it. The registry implements it.
 type volumeStore interface {
 	SavedVolume(id string) (int, bool)
@@ -252,7 +252,7 @@ func (s *Server) serve(ctx context.Context, c net.Conn) {
 		Int("maxSampleRate", h.MaxSampleRate()).Msg("player connected")
 
 	// The volume set before, or full volume for a new player: its own volume control
-	// sets the level, and the stream stays bit-perfect until musicd's volume is
+	// sets the level, and the stream stays bit-perfect until Brassy's volume is
 	// turned down.
 	if s.o.Registry != nil {
 		p.volumes = s.o.Registry

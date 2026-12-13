@@ -11,16 +11,16 @@ Each milestone ends in a working, releasable state with a `CHANGELOG.md` entry a
 | M1 | Implemented. A 10k-track synthetic library scans in about 4 s; an unchanged rescan takes well under 1 s |
 | M2 | Implemented and tested in a headless browser (play, seek, auto-advance, queue restored after restart) |
 | M3 | Implemented and tested against a simulated renderer. On a WiiM Pro Plus: discovery, play, pause, seek, next, previous, volume, gapless playback, moving playback between players, detaching when Spotify takes over, and track info and art in the WiiM Home app work. **All acceptance criteria pass on a WiiM Pro Plus** (released as `v0.1.0`) |
-| M4 | Implemented and tested with unit tests and against a real library. The WiiM Home app (iOS), VLC on iOS and VLC on macOS find the server, browse it, show album art and play from it; through the WiiM Home app, the WiiM Pro Plus streams straight from musicd. None of these clients used `Search` or eventing, which are covered by tests only. BubbleUPnP (Android) and Device Spy (Windows) are not tested yet |
+| M4 | Implemented and tested with unit tests and against a real library. The WiiM Home app (iOS), VLC on iOS and VLC on macOS find the server, browse it, show album art and play from it; through the WiiM Home app, the WiiM Pro Plus streams straight from Brassy. None of these clients used `Search` or eventing, which are covered by tests only. BubbleUPnP (Android) and Device Spy (Windows) are not tested yet |
 | M5 | Not built; deferred. Transcoding and device profiles are described below |
-| M6 | Driver implemented (on by default, `--no-slimproto` turns it off) and tested with unit tests and a fake player. On a WiiM Pro Plus in Squeezelite mode: play, gapless switches (including short tracks, and seamless by ear), pause, resume, stop, frame-accurate FLAC seeking and `audg` gain work, and after a musicd restart, the track starts again at the position where the sound stopped (verified on the WiiM, about 5 s after it reconnects): the WiiM goes silent as soon as its stream is cut, so it cannot play on from its buffer. The WiiM Home app shows track info and art, and its buttons, volume and power control musicd. The UPnP and Slimproto twins of a WiiM show as one device with a protocol switch. On a Mac, a Go Squeezebox-protocol menu bar client connects and plays; squeezelite itself on a laptop is not tested yet (to verify). ReplayGain, sent in `strm s`, works on the WiiM: identical tracks tagged 12 dB apart play at different levels across gapless switches. Multi-room sync is still to do |
+| M6 | Driver implemented (on by default, `--no-slimproto` turns it off) and tested with unit tests and a fake player. On a WiiM Pro Plus in Squeezelite mode: play, gapless switches (including short tracks, and seamless by ear), pause, resume, stop, frame-accurate FLAC seeking and `audg` gain work, and after a Brassy restart, the track starts again at the position where the sound stopped (verified on the WiiM, about 5 s after it reconnects): the WiiM goes silent as soon as its stream is cut, so it cannot play on from its buffer. The WiiM Home app shows track info and art, and its buttons, volume and power control Brassy. The UPnP and Slimproto twins of a WiiM show as one device with a protocol switch. On a Mac, a Go Squeezebox-protocol menu bar client connects and plays; squeezelite itself on a laptop is not tested yet (to verify). ReplayGain, sent in `strm s`, works on the WiiM: identical tracks tagged 12 dB apart play at different levels across gapless switches. Multi-room sync is still to do |
 | M7 | Implemented and tested with unit tests and, using curl, against a synthetic library. On iOS, Substreamer logs in over plain `http://`, browses, searches, plays and seeks, shows cover art, manages playlists, stars and rates, and downloads for offline use. Symfonium, Feishin and casting to the WiiM from an app are not tested yet (to verify) |
 | M8 | Partly implemented: playlists, play history, ReplayGain, several music folders, logins, packaging and ListenBrainz work; the Homebrew formula waits for a public repository, and optional Last.fm scrobbling and lyrics are not built |
 
 ## M0: Project skeleton
 
 **Deliverables**
-- `go.mod` and `cmd/musicd/main.go` with flags and config loading (koanf) and zerolog structured logging
+- `go.mod` and `cmd/brassyd/main.go` with flags and config loading (koanf) and zerolog structured logging
 - An HTTP server with `/healthz` and graceful shutdown
 - A `web/` Vite + Vue 3 + Tailwind v4 scaffold, embedded via `go:embed`, with an SPA fallback
 - A Makefile (`dev`, `build`, `test`, `lint`, `check`, `web`, `release-snapshot`)
@@ -29,7 +29,7 @@ Each milestone ends in a working, releasable state with a `CHANGELOG.md` entry a
 - goreleaser config for darwin/linux on amd64/arm64, plus a Docker image
 - `CHANGELOG.md` in Keep a Changelog format and `CONTRIBUTING.md` with Conventional Commits
 
-**Acceptance:** `make build && ./musicd` serves the placeholder UI at `:8080`, and CI is green.
+**Acceptance:** `make build && ./bin/brassyd` serves the placeholder UI at `:8080`, and CI is green.
 
 ## M1: Scanner, library and REST, with a library-only UI
 
@@ -68,7 +68,7 @@ Each milestone ends in a working, releasable state with a `CHANGELOG.md` entry a
 - The LinkPlay helper for device info and volume
 - A WiiM capability matrix recorded in PROTOCOLS.md from real tests
 
-**Acceptance** (on a WiiM Pro Plus, the device musicd is tested on)
+**Acceptance** (on a WiiM Pro Plus, the device Brassy is tested on)
 - The WiiM appears in the device picker within 5 s of start-up.
 - An album plays on the WiiM, and play, pause, seek, next, previous and volume all work from the web UI.
 - A gapless test album (a live album or a classical work) has no audible gap.
@@ -125,7 +125,7 @@ art. Symfonium can cast to the WiiM.
 - Auth (implemented): accounts with an admin role, web logins, API tokens and app passwords for
   Subsonic apps, off by default ([AUTH.md](AUTH.md))
 - Packaging: a container image (host network) with a health check, a Compose file, a launchd plist
-  for macOS and a systemd unit for Linux (implemented); a Homebrew formula in the `tallica/tap` tap
+  for macOS and a systemd unit for Linux (implemented); a Homebrew formula in the `brassy/tap` tap
   (to do: the release downloads must be public first)
 - Docs: a [user guide](USER_GUIDE.md) and [troubleshooting](TROUBLESHOOTING.md) (multicast,
   firewalls, macOS Local Network permission) (written)
@@ -139,8 +139,8 @@ migrations. No known data-loss bugs.
 
 ## Later or maybe
 
-- Release Spotify Connect when musicd takes a WiiM back from Spotify (it currently stays listed as
-  connected); an untested idea is in [PROTOCOLS.md](PROTOCOLS.md#known-limitation-spotify-connect-stays-connected-after-musicd-takes-the-wiim-back)
+- Release Spotify Connect when Brassy takes a WiiM back from Spotify (it currently stays listed as
+  connected); an untested idea is in [PROTOCOLS.md](PROTOCOLS.md#known-limitation-spotify-connect-stays-connected-after-brassy-takes-the-wiim-back)
 - Change a Spotify playlist's visibility from the Spotify page. Spotify's update call
   (`PUT /playlists/{id}` with `public`) answers 200 but leaves the flag as it was, in both
   directions, and a playlist made through the API comes out public whatever is sent (seen in

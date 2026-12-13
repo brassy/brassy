@@ -372,7 +372,7 @@ func (a *API) getGenres(c *call) (*response, error) {
 	return resp, nil
 }
 
-// musicd has no artist biographies, album notes or similarity data. These endpoints
+// Brassy has no artist biographies, album notes or similarity data. These endpoints
 // answer with empty results, as apps call them on every artist and album page.
 
 func (a *API) getArtistInfo(*call) (*response, error) {

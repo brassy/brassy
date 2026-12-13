@@ -45,7 +45,7 @@ type API struct {
 	Context context.Context
 	// ServerVersion is reported as the server's version.
 	ServerVersion string
-	// Accounts, if set, logs apps in with musicd accounts instead of the subsonic.* settings.
+	// Accounts, if set, logs apps in with Brassy accounts instead of the subsonic.* settings.
 	Accounts *Accounts
 
 	routes map[string]handler
@@ -218,7 +218,7 @@ func validCallback(s string) bool {
 }
 
 // authenticate checks the credentials (an API key, a token and salt, or a password) and sets
-// c.user when they belong to a musicd account.
+// c.user when they belong to a Brassy account.
 func (a *API) authenticate(c *call) error {
 	u, p, t, s := c.str("u"), c.str("p"), c.str("t"), c.str("s")
 	key := c.str("apiKey")

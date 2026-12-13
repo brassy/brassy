@@ -131,7 +131,7 @@ func run(o config.Overrides) error {
 		return err
 	}
 	defer sp.Stop()
-	// The Spotify routes answer whether or not musicd is connected.
+	// The Spotify routes answer whether or not Brassy is connected.
 	desktop := http.NewServeMux()
 	desktop.Handle("/desktop/spotify/", sp)
 	desktop.Handle("/", conn)

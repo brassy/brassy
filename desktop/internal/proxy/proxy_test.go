@@ -197,7 +197,7 @@ func TestUpstreamPaths(t *testing.T) {
 func TestWebSocket(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// No OriginPatterns: Accept refuses an Origin whose host isn't the request's Host, as in
-		// musicd with logins on.
+		// Brassy with logins on.
 		conn, err := websocket.Accept(w, r, nil)
 		if err != nil {
 			return
@@ -347,7 +347,7 @@ func TestUpstreamDown(t *testing.T) {
 		t.Errorf("status %d, want 502", resp.status)
 	}
 	if resp := do(t, pu, http.MethodGet, "/", nil); resp.status != http.StatusOK {
-		t.Errorf("UI status %d, want 200 while musicd is down", resp.status)
+		t.Errorf("UI status %d, want 200 while Brassy is down", resp.status)
 	}
 }
 

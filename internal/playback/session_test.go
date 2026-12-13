@@ -282,7 +282,7 @@ func TestNonGaplessAdvanceAndRepeat(t *testing.T) {
 }
 
 // An idle session must not take over what another app plays on its player: the
-// WiiM Home app playing from musicd's MediaServer (a stream URL without a session
+// WiiM Home app playing from Brassy's MediaServer (a stream URL without a session
 // token) once showed up as the session playing its own current entry, with the
 // other track's position.
 func TestIdleSessionDetachesWhenAnotherAppPlays(t *testing.T) {
@@ -1138,7 +1138,7 @@ func TestSeekWhilePausedStaysPaused(t *testing.T) {
 	}
 }
 
-// TestSeekAfterRestartWhilePaused replays a WiiM Pro Plus log: after musicd
+// TestSeekAfterRestartWhilePaused replays a WiiM Pro Plus log: after Brassy
 // restarts, the renderer still holds our stream, paused, and keeps reporting its
 // old position. A seek made in the restored session must not be undone by those
 // reports, and Play must start at the sought position.
@@ -1244,7 +1244,7 @@ func TestResumeWaitsForPlaybackToMove(t *testing.T) {
 
 // TestReclaimAfterSpotify replays a WiiM Pro Plus log: Spotify took over (the
 // LinkPlay input mode marks the status Detached), then play was pressed in
-// musicd. The first report after the load is still Spotify's, and the input
+// Brassy. The first report after the load is still Spotify's, and the input
 // mode keeps saying Spotify for a while after our stream plays. The session
 // must take the player back instead of detaching again.
 func TestReclaimAfterSpotify(t *testing.T) {
@@ -1317,7 +1317,7 @@ func TestHandoverToSpotifyKeepsPosition(t *testing.T) {
 	}
 }
 
-// A Slimproto player keeps playing from its buffer while musicd restarts, and then
+// A Slimproto player keeps playing from its buffer while Brassy restarts, and then
 // reports playing without a URI. The restored session continues its current entry
 // at the player's position, so the rest of the track streams from the new server.
 func TestRestoreContinuesPlaybackWithoutURI(t *testing.T) {
@@ -1627,7 +1627,7 @@ func TestRemoveLeavingNothingPlayableStops(t *testing.T) {
 }
 
 // After a restart, a player that reports playing with no URI (a Slimproto player
-// whose stream was cut) is continued only if the session was playing when musicd
+// whose stream was cut) is continued only if the session was playing when Brassy
 // stopped: a WiiM goes silent when its stream is cut and reports playing anyway,
 // also when it had been paused.
 func TestContinueAfterRestartOnlyIfPlaying(t *testing.T) {
@@ -1795,7 +1795,7 @@ func TestStopAfterReturnIsNotUndoneByLeftoverPlayback(t *testing.T) {
 }
 
 // After a restart that continued playback, a later return of the player does not
-// continue it again: the session being playing when musicd stopped holds for the
+// continue it again: the session being playing when Brassy stopped holds for the
 // return after the restart only.
 func TestRestartContinuesOnTheFirstReturnOnly(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "t.db")

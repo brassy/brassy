@@ -3,7 +3,7 @@
 // Plays are read from the play history, which every player and Subsonic app
 // writes to, after a stored cursor. A play is sent once ListenBrainz accepts it,
 // so plays made while ListenBrainz or the network is down are sent later.
-// The API is one JSON POST with a user token, so musicd talks to it directly
+// The API is one JSON POST with a user token, so Brassy talks to it directly
 // instead of through a client library.
 package listenbrainz
 

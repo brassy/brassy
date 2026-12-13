@@ -470,7 +470,7 @@ func statFull(event string, elapsedMS uint32) []byte {
 	return b
 }
 
-// A player still playing when it connects (after a musicd restart) is reported as
+// A player still playing when it connects (after a Brassy restart) is reported as
 // playing once its elapsed time moves, and as paused when it stands still.
 func TestPlayingBeforeConnecting(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -527,7 +527,7 @@ func statWiiM(elapsedMS uint32) []byte {
 }
 
 // restartHarness is a server whose single player connected while still playing
-// from before a restart, after musicd sent it stream d.
+// from before a restart, after Brassy sent it stream d.
 type restartHarness struct {
 	f   *fakePlayer
 	p   playback.Player

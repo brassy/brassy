@@ -135,7 +135,7 @@ func (f *fakeDiscover) discover(_ context.Context, to netip.Addr) ([]slim.Server
 
 func TestResolve(t *testing.T) {
 	addr := netip.MustParseAddr("192.168.1.10")
-	found := []slim.Server{{Name: "musicd", Addr: addr, JSONPort: 8080}}
+	found := []slim.Server{{Name: "Brassy", Addr: addr, JSONPort: 8080}}
 
 	tests := []struct {
 		name       string
@@ -162,8 +162,8 @@ func TestResolve(t *testing.T) {
 		},
 		{
 			name:       "http only",
-			in:         Config{HTTP: "https://musicd.example:8443"},
-			want:       Config{Server: "musicd.example", HTTP: "https://musicd.example:8443"},
+			in:         Config{HTTP: "https://brassy.example:8443"},
+			want:       Config{Server: "brassy.example", HTTP: "https://brassy.example:8443"},
 			wantChange: true,
 		},
 		{

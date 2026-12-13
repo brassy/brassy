@@ -40,7 +40,7 @@ func TestStartupRetryFindsKnownRenderer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The first description fetch fails, as if the renderer were busy when musicd started.
+	// The first description fetch fails, as if the renderer were busy when Brassy started.
 	target, _ := url.Parse(fake.URL)
 	rp := httputil.NewSingleHostReverseProxy(target)
 	var fetches atomic.Int32

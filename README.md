@@ -1,8 +1,8 @@
-# music-server
+# Brassy
 
-> Working title. A self-hosted, MIT-licensed music server written in Go. It turns a folder of
-> FLAC/MP3/etc. into a browsable library and plays it on network streamers. The first target is **WiiM**
-> streamers; it is developed and tested on a **WiiM Pro Plus**.
+> A self-hosted, MIT-licensed music server written in Go. It turns a folder of FLAC/MP3/etc. into a
+> browsable library and plays it on network streamers. The first target is **WiiM** streamers; it is
+> developed and tested on a **WiiM Pro Plus**.
 
 ## What it is
 
@@ -23,7 +23,7 @@
   [docs/PROTOCOLS.md](docs/PROTOCOLS.md)):
   - UPnP AV / DLNA: a MediaServer, plus a control point that drives renderers (MVP)
   - Slimproto (Squeezebox protocol), for players with a built-in Squeezebox client such as
-    WiiM's Squeezelite mode, with gapless playback that musicd controls
+    WiiM's Squeezelite mode, with gapless playback that Brassy controls
   - OpenSubsonic API, for mobile and desktop apps such as Substreamer (tested), Symfonium or
     Feishin (to verify)
 
@@ -38,7 +38,7 @@
 
 ## Non-goals (for now)
 
-- Streaming Spotify, TIDAL or Qobuz audio to musicd's players. The WiiM plays them natively; the
+- Streaming Spotify, TIDAL or Qobuz audio to Brassy's players. The WiiM plays them natively; the
   desktop app controls Spotify and can run Spotify's own Soloist receiver.
 - Internet radio, podcasts and a plugin ecosystem.
 - DSP and room correction. Leave that to the device.
@@ -71,7 +71,7 @@ make build
 # open http://localhost:8080, pick your player (or "This browser") in the device menu, press play
 ```
 
-Network players are found with SSDP, so musicd must run on the same network as them (on Docker,
+Network players are found with SSDP, so Brassy must run on the same network as them (on Docker,
 use `--network host`). Playback has been tested on a WiiM Pro Plus, but not yet on a WiiM Pro: see
 the capability table in [docs/PROTOCOLS.md](docs/PROTOCOLS.md#wiim-capabilities-partly-verified-on-hardware).
 The [user guide](docs/USER_GUIDE.md) covers the rest of the setup, and

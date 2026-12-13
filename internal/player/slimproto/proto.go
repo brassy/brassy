@@ -1,5 +1,5 @@
 // Package slimproto is a player driver for Squeezebox-protocol (Slimproto) players,
-// such as squeezelite and the Squeezelite client built into WiiM streamers. musicd
+// such as squeezelite and the Squeezelite client built into WiiM streamers. Brassy
 // acts as their server: it answers discovery on UDP 3483, accepts their control
 // connection on TCP 3483 and tells them which /stream URL to fetch.
 //
@@ -109,7 +109,7 @@ func (h *Hello) MaxSampleRate() int {
 	return n
 }
 
-// codecMIME maps announced codec names to the MIME types musicd streams them as.
+// codecMIME maps announced codec names to the MIME types Brassy streams them as.
 var codecMIME = map[string][]string{
 	"flc": {"audio/flac", "audio/x-flac"},
 	"mp3": {"audio/mpeg"},

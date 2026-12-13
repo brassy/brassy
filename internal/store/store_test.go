@@ -57,7 +57,7 @@ func TestOpenTool(t *testing.T) {
 	if _, err := db.W.Exec(`SELECT count(*) FROM user`); err != nil {
 		t.Fatalf("not migrated: %v", err)
 	}
-	// A database from a newer musicd is refused rather than written to.
+	// A database from a newer Brassy is refused rather than written to.
 	if _, err := db.W.Exec(`INSERT INTO goose_db_version(version_id, is_applied) VALUES (9999, 1)`); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestOpenTool(t *testing.T) {
 		t.Fatalf("newer schema err = %v", err)
 	}
 
-	// A database from an older musicd is refused too, not migrated.
+	// A database from an older Brassy is refused too, not migrated.
 	path2 := filepath.Join(t.TempDir(), "old.db")
 	db, err = Open(ctx, path2)
 	if err != nil {
