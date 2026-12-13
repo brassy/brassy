@@ -15,7 +15,7 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/tallica/music-server/internal/player/upnp/upnptest"
+	"github.com/brassy/brassy/internal/player/upnp/upnptest"
 )
 
 func main() {

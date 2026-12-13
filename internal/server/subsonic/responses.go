@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tallica/music-server/internal/library"
+	"github.com/brassy/brassy/internal/library"
 )
 
 // response is the subsonic-response envelope. Each endpoint fills one payload field.

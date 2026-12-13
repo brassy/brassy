@@ -15,7 +15,7 @@ import (
 
 	"github.com/tallica/music-client/slim"
 
-	"github.com/tallica/music-server/desktop/internal/config"
+	"github.com/brassy/brassy/desktop/internal/config"
 )
 
 const testMAC = "02:00:00:00:00:01"

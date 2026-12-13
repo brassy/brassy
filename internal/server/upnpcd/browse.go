@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tallica/music-server/internal/library"
-	"github.com/tallica/music-server/internal/stream"
+	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/stream"
 )
 
 // The browse tree (PROTOCOLS.md, section 1b). Object IDs are stable: fixed names for

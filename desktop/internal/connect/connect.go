@@ -15,7 +15,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/tallica/music-server/desktop/internal/config"
+	"github.com/brassy/brassy/desktop/internal/config"
 )
 
 // probeTimeout is how long musicd has to answer the check that it is running.

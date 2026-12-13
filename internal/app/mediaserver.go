@@ -3,8 +3,8 @@ package app
 import (
 	"context"
 
-	"github.com/tallica/music-server/internal/server/upnpcd"
-	"github.com/tallica/music-server/internal/version"
+	"github.com/brassy/brassy/internal/server/upnpcd"
+	"github.com/brassy/brassy/internal/version"
 )
 
 func init() {

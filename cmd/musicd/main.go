@@ -12,10 +12,10 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/tallica/music-server/internal/app"
-	"github.com/tallica/music-server/internal/config"
-	"github.com/tallica/music-server/internal/logging"
-	"github.com/tallica/music-server/internal/version"
+	"github.com/brassy/brassy/internal/app"
+	"github.com/brassy/brassy/internal/config"
+	"github.com/brassy/brassy/internal/logging"
+	"github.com/brassy/brassy/internal/version"
 )
 
 // multiFlag collects a repeatable string flag.

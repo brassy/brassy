@@ -15,8 +15,8 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/library"
-	"github.com/tallica/music-server/internal/zipfs"
+	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/zipfs"
 )
 
 // DLNA flags for a seekable, original-bytes stream: streaming transfer mode,

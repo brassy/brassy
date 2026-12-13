@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // newSplitLibrary returns a library over two music folders, /a (root 1) and /b (root 2):

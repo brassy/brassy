@@ -14,8 +14,8 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/playback"
-	"github.com/tallica/music-server/internal/player/linkplay"
+	"github.com/brassy/brassy/internal/playback"
+	"github.com/brassy/brassy/internal/player/linkplay"
 )
 
 // IDPrefix prefixes the device id of Slimproto players, followed by the MAC address.

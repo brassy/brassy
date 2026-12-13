@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tallica/music-server/internal/auth"
+	"github.com/brassy/brassy/internal/auth"
 )
 
 type routeFunc func(level access, pattern string, fn func(w http.ResponseWriter, r *http.Request) error)

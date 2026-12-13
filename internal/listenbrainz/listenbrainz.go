@@ -23,7 +23,7 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // DefaultURL is the ListenBrainz API.

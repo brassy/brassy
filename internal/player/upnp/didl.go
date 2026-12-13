@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tallica/music-server/internal/playback"
-	"github.com/tallica/music-server/internal/stream"
+	"github.com/brassy/brassy/internal/playback"
+	"github.com/brassy/brassy/internal/stream"
 )
 
 // DIDL renders the DIDL-Lite metadata sent with SetAVTransportURI and

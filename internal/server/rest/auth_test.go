@@ -15,7 +15,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/tallica/music-server/internal/netutil"
+	"github.com/brassy/brassy/internal/netutil"
 )
 
 // client is an HTTP client with a cookie jar that sends what a browser sends for same-origin requests.

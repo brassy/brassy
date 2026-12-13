@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/tallica/music-server/internal/scanner"
+	"github.com/brassy/brassy/internal/scanner"
 )
 
 func (a *API) ping(*call) (*response, error) { return ok(), nil }

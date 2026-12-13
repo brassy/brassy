@@ -14,12 +14,12 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/events"
-	"github.com/tallica/music-server/internal/library"
-	"github.com/tallica/music-server/internal/playback"
-	"github.com/tallica/music-server/internal/player/upnp"
-	"github.com/tallica/music-server/internal/player/upnp/upnptest"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/events"
+	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/playback"
+	"github.com/brassy/brassy/internal/player/upnp"
+	"github.com/brassy/brassy/internal/player/upnp/upnptest"
+	"github.com/brassy/brassy/internal/store"
 )
 
 type rig struct {

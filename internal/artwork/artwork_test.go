@@ -15,7 +15,7 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/store"
 )
 
 func pngBytes(t *testing.T, w, h int, c color.Color) []byte {

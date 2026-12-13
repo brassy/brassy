@@ -17,9 +17,9 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/oauth2"
 
-	"github.com/tallica/music-server/desktop/internal/config"
-	"github.com/tallica/music-server/desktop/internal/secrets"
-	"github.com/tallica/music-server/desktop/internal/soloist"
+	"github.com/brassy/brassy/desktop/internal/config"
+	"github.com/brassy/brassy/desktop/internal/secrets"
+	"github.com/brassy/brassy/desktop/internal/soloist"
 )
 
 // SettingsFile is the settings' file name, beside the app's config.json.

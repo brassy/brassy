@@ -20,7 +20,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tallica/music-server/internal/playback"
+	"github.com/brassy/brassy/internal/playback"
 )
 
 // Port is the Slimproto discovery (UDP) and control (TCP) port.

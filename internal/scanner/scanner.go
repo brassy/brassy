@@ -20,11 +20,11 @@ import (
 	"github.com/rs/zerolog"
 	"golang.org/x/text/unicode/norm"
 
-	"github.com/tallica/music-server/internal/artwork"
-	"github.com/tallica/music-server/internal/events"
-	"github.com/tallica/music-server/internal/scanner/meta"
-	"github.com/tallica/music-server/internal/store"
-	"github.com/tallica/music-server/internal/zipfs"
+	"github.com/brassy/brassy/internal/artwork"
+	"github.com/brassy/brassy/internal/events"
+	"github.com/brassy/brassy/internal/scanner/meta"
+	"github.com/brassy/brassy/internal/store"
+	"github.com/brassy/brassy/internal/zipfs"
 )
 
 // batchSize is the number of tracks written per transaction.

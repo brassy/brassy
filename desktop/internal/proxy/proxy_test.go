@@ -16,7 +16,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/tallica/music-server/web"
+	"github.com/brassy/brassy/web"
 )
 
 const (

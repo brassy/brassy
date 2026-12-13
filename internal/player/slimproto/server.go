@@ -16,8 +16,8 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/netutil"
-	"github.com/tallica/music-server/internal/playback"
+	"github.com/brassy/brassy/internal/netutil"
+	"github.com/brassy/brassy/internal/playback"
 )
 
 // SeekPoint is where a track's stream must start to play from a position.

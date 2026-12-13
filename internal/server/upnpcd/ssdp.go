@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tallica/music-server/internal/netutil"
+	"github.com/brassy/brassy/internal/netutil"
 )
 
 // SSDP advertisement (UPnP Device Architecture 1.1, section 1).

@@ -11,7 +11,7 @@
 
 [Unit]
 Description=musicd music server
-Documentation=https://github.com/tallica/music-server
+Documentation=https://github.com/brassy/brassy
 Wants=network-online.target
 After=network-online.target
 

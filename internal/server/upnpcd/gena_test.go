@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // eventSink records event messages delivered to it.

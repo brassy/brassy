@@ -14,9 +14,9 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/tallica/music-server/internal/auth"
-	"github.com/tallica/music-server/internal/config"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/auth"
+	"github.com/brassy/brassy/internal/config"
+	"github.com/brassy/brassy/internal/store"
 )
 
 const userUsage = `Usage:

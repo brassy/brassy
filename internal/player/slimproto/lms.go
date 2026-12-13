@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tallica/music-server/internal/playback"
+	"github.com/brassy/brassy/internal/playback"
 )
 
 // A WiiM's Squeezelite player only registers once the server answers serverstatus

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tallica/music-server/internal/library"
-	"github.com/tallica/music-server/internal/playback"
+	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/playback"
 )
 
 type handlerFn = func(pattern string, fn func(w http.ResponseWriter, r *http.Request) error)

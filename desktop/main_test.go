@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tallica/music-server/desktop/internal/config"
+	"github.com/brassy/brassy/desktop/internal/config"
 )
 
 func TestListenRefusesATakenPort(t *testing.T) {

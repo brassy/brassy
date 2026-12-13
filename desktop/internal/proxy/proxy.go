@@ -17,7 +17,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/tallica/music-server/internal/server/spa"
+	"github.com/brassy/brassy/internal/server/spa"
 )
 
 // MetaName is the name of the meta tag that tells the UI it runs in the desktop app; its content

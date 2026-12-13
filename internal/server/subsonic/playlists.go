@@ -3,7 +3,7 @@ package subsonic
 import (
 	"strconv"
 
-	"github.com/tallica/music-server/internal/library"
+	"github.com/brassy/brassy/internal/library"
 )
 
 func (a *API) getPlaylists(c *call) (*response, error) {

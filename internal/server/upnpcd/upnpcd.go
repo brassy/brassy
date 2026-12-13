@@ -15,9 +15,9 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/library"
-	"github.com/tallica/music-server/internal/netutil"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/netutil"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // HTTP paths of the device. The description path is what SSDP advertises.

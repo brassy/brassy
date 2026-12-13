@@ -13,9 +13,9 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/library"
-	"github.com/tallica/music-server/internal/player/upnp"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/player/upnp"
+	"github.com/brassy/brassy/internal/store"
 )
 
 type env struct {

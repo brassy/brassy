@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // cheap makes hashing fast in tests.

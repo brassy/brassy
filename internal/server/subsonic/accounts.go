@@ -11,8 +11,8 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/auth"
-	"github.com/tallica/music-server/internal/netutil"
+	"github.com/brassy/brassy/internal/auth"
+	"github.com/brassy/brassy/internal/netutil"
 )
 
 // Accounts turns on logins with musicd accounts (auth.enabled; docs/AUTH.md, "OpenSubsonic").

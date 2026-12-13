@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tallica/music-server/internal/store"
-	"github.com/tallica/music-server/internal/zipfs"
+	"github.com/brassy/brassy/internal/store"
+	"github.com/brassy/brassy/internal/zipfs"
 )
 
 // MaxPlaylistTracks caps a playlist's length.

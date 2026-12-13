@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tallica/music-server/internal/library"
-	"github.com/tallica/music-server/internal/listenbrainz"
-	"github.com/tallica/music-server/internal/playback"
-	"github.com/tallica/music-server/internal/scanner"
+	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/listenbrainz"
+	"github.com/brassy/brassy/internal/playback"
+	"github.com/brassy/brassy/internal/scanner"
 )
 
 func (a *API) stats(w http.ResponseWriter, r *http.Request) error {

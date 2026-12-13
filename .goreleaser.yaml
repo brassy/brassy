@@ -16,9 +16,9 @@ builds:
     flags: [-trimpath]
     ldflags:
       - -s -w
-      - -X github.com/tallica/music-server/internal/version.Version={{.Version}}
-      - -X github.com/tallica/music-server/internal/version.Commit={{.ShortCommit}}
-      - -X github.com/tallica/music-server/internal/version.Date={{.Date}}
+      - -X github.com/brassy/brassy/internal/version.Version={{.Version}}
+      - -X github.com/brassy/brassy/internal/version.Commit={{.ShortCommit}}
+      - -X github.com/brassy/brassy/internal/version.Date={{.Date}}
 
 archives:
   - formats: [tar.gz]
@@ -40,7 +40,7 @@ dockers_v2:
     dockerfile: deploy/Containerfile.release
     platforms: [linux/amd64, linux/arm64]
     labels:
-      org.opencontainers.image.source: https://github.com/tallica/music-server
+      org.opencontainers.image.source: https://github.com/brassy/brassy
       org.opencontainers.image.licenses: MIT
 
 changelog:

@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/tallica/music-server/internal/library"
+	"github.com/brassy/brassy/internal/library"
 )
 
 // ignoredArticles are the articles that sort names move to the end ("Beatles, The").

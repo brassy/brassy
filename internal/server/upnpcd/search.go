@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"github.com/tallica/music-server/internal/library"
+	"github.com/brassy/brassy/internal/library"
 )
 
 // searchCaps are the properties Search can match on.

@@ -5,9 +5,9 @@ VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo de
 COMMIT    ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE      ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS   := -s -w \
-	-X github.com/tallica/music-server/internal/version.Version=$(VERSION) \
-	-X github.com/tallica/music-server/internal/version.Commit=$(COMMIT) \
-	-X github.com/tallica/music-server/internal/version.Date=$(DATE)
+	-X github.com/brassy/brassy/internal/version.Version=$(VERSION) \
+	-X github.com/brassy/brassy/internal/version.Commit=$(COMMIT) \
+	-X github.com/brassy/brassy/internal/version.Date=$(DATE)
 ALLOWED_GO_LICENSES  := MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,MPL-2.0
 ALLOWED_WEB_LICENSES := MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0;0BSD;MPL-2.0
 
@@ -74,7 +74,7 @@ desktop-check:
 	cd desktop && $(DESKTOP_ENV) $(GO) vet ./...
 	cd desktop && $(DESKTOP_ENV) golangci-lint run
 	cd desktop && $(DESKTOP_ENV) $(GO) test -race ./...
-	cd desktop && $(DESKTOP_ENV) GOTOOLCHAIN=local "$$($(GO) env GOROOT)/bin/go" run github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION) check ./... --allowed_licenses=$(ALLOWED_GO_LICENSES),Unlicense --ignore github.com/tallica/music-server/desktop
+	cd desktop && $(DESKTOP_ENV) GOTOOLCHAIN=local "$$($(GO) env GOROOT)/bin/go" run github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION) check ./... --allowed_licenses=$(ALLOWED_GO_LICENSES),Unlicense --ignore github.com/brassy/brassy/desktop
 
 run: build
 	./$(BIN) $(ARGS)

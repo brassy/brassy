@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tallica/music-server/internal/playback"
+	"github.com/brassy/brassy/internal/playback"
 )
 
 // IDPrefix prefixes the device id of browser players.

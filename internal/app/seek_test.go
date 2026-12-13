@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tallica/music-server/internal/mp4seek"
+	"github.com/brassy/brassy/internal/mp4seek"
 )
 
 func TestMP4Point(t *testing.T) {

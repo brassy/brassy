@@ -29,7 +29,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/tallica/music-server/internal/netutil"
+	"github.com/brassy/brassy/internal/netutil"
 )
 
 func main() {

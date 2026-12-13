@@ -12,10 +12,10 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"github.com/tallica/music-server/internal/artwork"
-	"github.com/tallica/music-server/internal/library"
-	"github.com/tallica/music-server/internal/scanner/meta"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/artwork"
+	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/scanner/meta"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // VariousArtists is the album artist used for compilations without one.

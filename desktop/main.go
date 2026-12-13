@@ -27,13 +27,13 @@ import (
 	"github.com/tallica/music-client/slim"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"github.com/tallica/music-server/desktop/internal/config"
-	"github.com/tallica/music-server/desktop/internal/connect"
-	"github.com/tallica/music-server/desktop/internal/proxy"
-	"github.com/tallica/music-server/desktop/internal/secrets"
-	"github.com/tallica/music-server/desktop/internal/spotify"
-	"github.com/tallica/music-server/internal/version"
-	"github.com/tallica/music-server/web"
+	"github.com/brassy/brassy/desktop/internal/config"
+	"github.com/brassy/brassy/desktop/internal/connect"
+	"github.com/brassy/brassy/desktop/internal/proxy"
+	"github.com/brassy/brassy/desktop/internal/secrets"
+	"github.com/brassy/brassy/desktop/internal/spotify"
+	"github.com/brassy/brassy/internal/version"
+	"github.com/brassy/brassy/web"
 )
 
 const appName = "musicd"

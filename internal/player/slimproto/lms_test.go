@@ -15,8 +15,8 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/playback"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/playback"
+	"github.com/brassy/brassy/internal/store"
 )
 
 func TestLMSInterface(t *testing.T) {

@@ -14,10 +14,10 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/playback"
-	"github.com/tallica/music-server/internal/player/upnp"
-	"github.com/tallica/music-server/internal/player/upnp/upnptest"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/playback"
+	"github.com/brassy/brassy/internal/player/upnp"
+	"github.com/brassy/brassy/internal/player/upnp/upnptest"
+	"github.com/brassy/brassy/internal/store"
 )
 
 func TestStartupRetryFindsKnownRenderer(t *testing.T) {

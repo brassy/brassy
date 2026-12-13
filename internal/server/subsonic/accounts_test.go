@@ -11,9 +11,9 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/auth"
-	"github.com/tallica/music-server/internal/netutil"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/auth"
+	"github.com/brassy/brassy/internal/netutil"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // The example from the Subsonic API documentation: password "sesame", salt "c19b2d".

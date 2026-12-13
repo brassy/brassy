@@ -18,8 +18,8 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/oauth2"
 
-	"github.com/tallica/music-server/desktop/internal/connectname"
-	"github.com/tallica/music-server/desktop/internal/soloist"
+	"github.com/brassy/brassy/desktop/internal/connectname"
+	"github.com/brassy/brassy/desktop/internal/soloist"
 )
 
 const (

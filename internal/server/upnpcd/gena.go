@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tallica/music-server/internal/netutil"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/netutil"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // Eventing (GENA), UPnP Device Architecture 1.1, section 4.

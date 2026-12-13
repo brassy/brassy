@@ -3,7 +3,7 @@ package subsonic
 import (
 	"strings"
 
-	"github.com/tallica/music-server/internal/library"
+	"github.com/brassy/brassy/internal/library"
 )
 
 // albumListPage returns the albums getAlbumList and getAlbumList2 ask for.

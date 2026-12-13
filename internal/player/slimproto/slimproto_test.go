@@ -18,8 +18,8 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/playback"
-	"github.com/tallica/music-server/internal/store"
+	"github.com/brassy/brassy/internal/playback"
+	"github.com/brassy/brassy/internal/store"
 )
 
 // helo builds a HELO like a WiiM's: device 12, a MAC, zero UUID and the rest, then capabilities.

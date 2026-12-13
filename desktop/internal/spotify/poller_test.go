@@ -12,7 +12,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/tallica/music-server/desktop/internal/soloist"
+	"github.com/brassy/brassy/desktop/internal/soloist"
 )
 
 // fakeRemote counts the poller's fetches and answers with what the test sets.

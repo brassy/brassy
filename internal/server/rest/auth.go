@@ -14,8 +14,8 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/tallica/music-server/internal/auth"
-	"github.com/tallica/music-server/internal/netutil"
+	"github.com/brassy/brassy/internal/auth"
+	"github.com/brassy/brassy/internal/netutil"
 )
 
 // Auth turns on logins for the API (auth.enabled). API.Auth is nil when they are off, and the

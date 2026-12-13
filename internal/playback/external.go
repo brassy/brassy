@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tallica/music-server/internal/library"
+	"github.com/brassy/brassy/internal/library"
 )
 
 // External is what another app plays on a detached session's player when it

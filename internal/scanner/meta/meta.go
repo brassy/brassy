@@ -17,7 +17,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"github.com/tallica/music-server/internal/zipfs"
+	"github.com/brassy/brassy/internal/zipfs"
 )
 
 // ErrUnsupported is returned for files whose format is not recognised.

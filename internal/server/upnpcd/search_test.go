@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tallica/music-server/internal/player/upnp"
+	"github.com/brassy/brassy/internal/player/upnp"
 )
 
 // seedSearch adds the library from seed to the full-text index, as a scan would.

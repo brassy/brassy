@@ -9,8 +9,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/tallica/music-server/internal/events"
-	"github.com/tallica/music-server/internal/player/browser"
+	"github.com/brassy/brassy/internal/events"
+	"github.com/brassy/brassy/internal/player/browser"
 )
 
 type wsMessage struct {
