@@ -1,0 +1,15 @@
+.claude/
+
+# Written by make notices, checked byte for byte by make notices-check
+THIRD_PARTY_NOTICES.md
+
+# Formatted by vite-plus (make fmt runs vp fmt), with its own settings
+web/
+
+# Written by the tests' -update flag
+**/testdata/*.golden.*
+
+# Hand-laid out: aligned comments, compact flow mappings, an embedded page
+api/openapi.yaml
+deploy/config.example.yaml
+desktop/internal/connect/page.html

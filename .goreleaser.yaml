@@ -1,31 +1,46 @@
 version: 2
 project_name: brassyd
 
+# The markdown that goes into the archives is rewritten copies, staged
+# outside dist/ because --clean wipes that before the hooks run: unpacked
+# elsewhere, links to docs/ have nothing to resolve against.
 before:
   hooks:
     - pnpm -C web install --frozen-lockfile
     - pnpm -C web build
+    - sh -c 'mkdir -p .archive'
+    - sh -c 'for f in README.md CHANGELOG.md THIRD_PARTY_NOTICES.md; do scripts/absolute-links.sh {{ .Tag }} < "$f" > ".archive/$f"; done'
 
 builds:
   - id: brassyd
     main: ./cmd/brassyd
     binary: brassyd
-    env: [CGO_ENABLED=0]
-    goos: [linux, darwin]
-    goarch: [amd64, arm64]
-    flags: [-trimpath]
+    env:
+      - CGO_ENABLED=0
+    # scripts/notices.sh reads this list, one entry per line.
+    goos:
+      - darwin
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    flags:
+      - -trimpath
     ldflags:
       - -s -w
-      - -X github.com/brassy/brassy/internal/version.Version={{.Version}}
-      - -X github.com/brassy/brassy/internal/version.Commit={{.ShortCommit}}
-      - -X github.com/brassy/brassy/internal/version.Date={{.Date}}
+      - -X github.com/brassy/brassy/internal/version.Version={{ .Version }}
+      - -X github.com/brassy/brassy/internal/version.Commit={{ .FullCommit }}
+      - -X github.com/brassy/brassy/internal/version.Date={{ .CommitDate }}
 
 archives:
-  - formats: [tar.gz]
+  - formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
+      - src: .archive/*.md
+        strip_parent: true
       - LICENSE
-      - README.md
-      - CHANGELOG.md
       - deploy/config.example.yaml
       - deploy/compose.yaml
       - deploy/brassyd.service
@@ -33,6 +48,7 @@ archives:
 
 checksum:
   name_template: checksums.txt
+  algorithm: sha256
 
 dockers_v2:
   - images: ["ghcr.io/brassy/brassyd"]
@@ -43,8 +59,9 @@ dockers_v2:
       org.opencontainers.image.source: https://github.com/brassy/brassy
       org.opencontainers.image.licenses: MIT
 
-changelog:
-  disable: true
+# The release notes are the tag's CHANGELOG.md section, passed by the
+# workflow as --release-notes. Leave the changelog enabled: disabling it
+# also skips loading that file, and the release goes out with no body.
 
 release:
   draft: true

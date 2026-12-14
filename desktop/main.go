@@ -135,7 +135,7 @@ func run(o config.Overrides) error {
 	desktop := http.NewServeMux()
 	desktop.Handle("/desktop/spotify/", sp)
 	desktop.Handle("/", conn)
-	px = proxy.New(ui, proxy.Meta{PlayerID: playerID, Version: version.Version + " (" + version.Commit + ")"}, cfg.Port, desktop)
+	px = proxy.New(ui, proxy.Meta{PlayerID: playerID, Version: version.Version + " (" + version.ShortCommit() + ")"}, cfg.Port, desktop)
 
 	srv := &http.Server{Handler: px, ReadHeaderTimeout: 10 * time.Second}
 	for _, ln := range lns {

@@ -114,7 +114,7 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 		Version: version.Version,
 		System: func() rest.SystemInfo {
 			info := rest.SystemInfo{
-				Version: version.Version, Commit: version.Commit, StartedAt: started.Unix(),
+				Version: version.Version, Commit: version.ShortCommit(), StartedAt: started.Unix(),
 				UptimeSeconds: int64(time.Since(started).Seconds()), FFmpeg: ffmpegPath,
 				ServerName: cfg.ServerName, DataDir: cfg.DataDir,
 			}

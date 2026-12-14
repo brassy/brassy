@@ -75,7 +75,7 @@ func run(args []string, stderr io.Writer) error {
 		return runUser(context.Background(), userArgs, userIO{stdin: os.Stdin, stdout: os.Stdout, stderr: stderr}, os.Environ())
 	}
 	if *showVer {
-		fmt.Fprintf(stderr, "brassyd %s (%s, %s)\n", version.Version, version.Commit, version.Date)
+		fmt.Fprintf(stderr, "brassyd %s\n", version.String())
 		return nil
 	}
 

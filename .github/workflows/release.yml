@@ -1,41 +1,42 @@
 name: Release
 
+# A `v*` tag runs the same checks as CI and releases only if they pass:
+# GoReleaser builds the archives and the ghcr.io image, and creates a draft
+# release with the tag's CHANGELOG.md section as its notes.
 on:
   push:
     tags: ["v*"]
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 jobs:
-  goreleaser:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: web/package.json
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: goreleaser/goreleaser-action@v6
-        with:
-          version: v2.12.7
-          args: release --clean
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  go:
+    uses: "tallica/workflows/.github/workflows/go.yml@v1"
+    permissions:
+      contents: write # go.yml's release job asks for it; release: false keeps it off
+    with:
+      notices: true
+      release: false
+      setup: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+  web:
+    uses: "tallica/workflows/.github/workflows/check.yml@v1"
+    with:
+      target: check-web
+      format: false
+      use-node: true
+      node-version: "22"
+      setup: npm install -g "$(node -p "require('./web/package.json').packageManager")"
+
+  release:
+    needs: [go, web]
+    uses: "tallica/workflows/.github/workflows/release-ghcr.yml@v1"
+    permissions:
+      contents: write # to create the release
+      packages: write # to push the image
+    with:
+      use-node: true
+      node-version: "22"
+      # GoReleaser's hooks build the web UI with pnpm.
+      setup: npm install -g "$(node -p "require('./web/package.json').packageManager")"
