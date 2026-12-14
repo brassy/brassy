@@ -1,5 +1,5 @@
 // Print the THIRD_PARTY_NOTICES.md sections for the npm packages in the web UI
-// bundle, after checking their licences; scripts/notices.sh runs it.
+// bundle, after checking their licences, for scripts/notices.sh to add.
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
@@ -102,4 +102,4 @@ for (const { name, dir, licence, file } of packages) {
     parts.push("", `Its ${notice} file:`, "", block(join(dir, notice)));
   }
 }
-process.stdout.write(parts.join("\n") + "\n");
+process.stdout.write(parts.slice(1).join("\n") + "\n");

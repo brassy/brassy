@@ -153,12 +153,13 @@ audit:
 
 # THIRD_PARTY_NOTICES.md from the Go modules the release binaries link and the
 # npm packages in the web UI they embed, after a licence check; notices-check
-# fails when the file is stale.
-notices: web-deps
-	@scripts/notices.sh
-
-notices-check: web-deps
-	@scripts/notices.sh --check
+# fails when the file is stale. The web UI is built with source maps, which
+# name its packages.
+notices notices-check: web-deps
+	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	$(PNPM) -C web --silent build --outDir "$$tmp/web" --emptyOutDir --sourcemap --logLevel silent >/dev/null; \
+	node scripts/notices-web.mjs "$$tmp/web" >"$$tmp/web.md"; \
+	scripts/notices.sh $(if $(filter notices-check,$@),--check) "$$tmp/web.md"
 
 GO_LICENSES_VERSION     := v2.0.1
 

@@ -1,11 +1,12 @@
 #!/bin/sh
-# Write THIRD_PARTY_NOTICES.md from the modules the release binaries link and
-# the npm packages in the web UI they embed (scripts/notices-web.mjs): each
-# one's licence text and any NOTICE file beside it. With --check, compare
+# Write THIRD_PARTY_NOTICES.md from the modules the release binaries link:
+# each one's licence text and any NOTICE file beside it. With --check, compare
 # instead and fail if the committed file is stale. Both fail first on a module
-# whose licence is not in the allowed list below, or that has none.
+# whose licence is not in the allowed list below, or that has none. Each
+# section file, such as the notices for a bundled web UI, is added after the
+# modules as it is.
 #
-# Usage: scripts/notices.sh [--check]
+# Usage: scripts/notices.sh [--check] [section.md ...]
 set -eu
 
 go_licenses=github.com/google/go-licenses/v2@v2.0.1
@@ -18,14 +19,17 @@ unlicensed=
 overrides=
 out=THIRD_PARTY_NOTICES.md
 
-case "$#:${1-}" in
-0:) check=0 ;;
-1:--check) check=1 ;;
-*)
-	echo "usage: $0 [--check]" >&2
-	exit 2
-	;;
-esac
+check=0
+[ "${1-}" != --check ] || {
+	check=1
+	shift
+}
+for section; do
+	[ -f "$section" ] || {
+		echo "usage: $0 [--check] [section.md ...]" >&2
+		exit 2
+	}
+done
 
 # Build constraints can link other modules on another OS, so list them for
 # every OS GoReleaser builds for, with CGO off as in the release builds.
@@ -74,18 +78,13 @@ bad=$(awk -F '\t' -v allowed=",$allowed," '
 	exit 1
 }
 
-pnpm -C web --silent build --outDir "$tmp/web" --emptyOutDir --sourcemap --logLevel silent >/dev/null
-node scripts/notices-web.mjs "$tmp/web" >"$tmp/web.md"
-
 {
 	cat <<'EOF'
 # Third-party notices
 
-This code is MIT-licensed (see [LICENSE](LICENSE)). Release binaries statically
-link the Go modules below and embed a web UI bundled from the npm packages after
-them, whose licences require these notices to travel with the binaries.
-`make notices` writes this file from the modules the binaries link and the
-bundle's source maps; do not edit it by hand.
+This code is MIT-licensed (see [LICENSE](LICENSE)). Release binaries include the
+third-party code below, whose licences require these notices to travel with the
+binaries. `make notices` writes this file; do not edit it by hand.
 
 ## Go standard library (BSD-3-Clause)
 
@@ -181,7 +180,10 @@ EOF
 					block(dir "/" notices[i])
 				}
 		}'
-	cat "$tmp/web.md"
+	for section; do
+		printf '\n'
+		cat "$section"
+	done
 } >"$tmp/$out"
 
 if [ "$check" -eq 1 ]; then
