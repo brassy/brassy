@@ -164,6 +164,7 @@ get an entry.
   `spotify.json` with a key tied to this Mac, so a copy of the file doesn't
   reveal them. After moving to another Mac, connect Spotify and enter the API
   key again.
+- Building from source needs Go 1.27.5 or later.
 
 ### Fixed
 

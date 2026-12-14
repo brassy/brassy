@@ -1,6 +1,6 @@
 module github.com/brassy/brassy/desktop
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/brassy/brassy v0.0.0
