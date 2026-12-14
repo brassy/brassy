@@ -54,8 +54,11 @@ func TestAppPasswords(t *testing.T) {
 	}
 
 	// A ciphertext moved to another row does not decrypt.
-	if _, err := db.W.Exec(`UPDATE app_password SET secret = (SELECT secret FROM app_password WHERE id = ?) WHERE id != ?`,
-		a1.ID, a1.ID); err != nil {
+	if _, err := db.W.Exec(
+		`UPDATE app_password SET secret = (SELECT secret FROM app_password WHERE id = ?) WHERE id != ?`,
+		a1.ID,
+		a1.ID,
+	); err != nil {
 		t.Fatal(err)
 	}
 	if _, secrets, _ = s2.AppPasswordSecrets(ctx, "heidi"); len(secrets) != 1 || secrets[0].ID != a1.ID {

@@ -41,8 +41,17 @@ func (s *Service) createUser(ctx context.Context, username, password string, adm
 				return ErrSetupDone
 			}
 		}
-		row := tx.QueryRowContext(ctx, `INSERT INTO user(username, username_key, password_hash, is_admin, created_at, password_changed_at)
-			VALUES (?, ?, ?, ?, ?, ?) RETURNING `+userCols, name, usernameKey(name), hash, admin, now, now)
+		row := tx.QueryRowContext(
+			ctx,
+			`INSERT INTO user(username, username_key, password_hash, is_admin, created_at, password_changed_at)
+			VALUES (?, ?, ?, ?, ?, ?) RETURNING `+userCols,
+			name,
+			usernameKey(name),
+			hash,
+			admin,
+			now,
+			now,
+		)
 		var err error
 		u, err = scanUser(row)
 		if isUniqueViolation(err) {

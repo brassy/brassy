@@ -73,7 +73,9 @@ func TestProto(t *testing.T) {
 	}
 
 	values := map[string]string{"NAME": "Brassy", "IPAD": "192.168.1.10", "JSON": "8080", "VERS": "1.0", "UUID": "u"}
-	if got := string(discoveryReply([]byte("e"), values)); got != "ENAME\x06BrassyIPAD\x0c192.168.1.10JSON\x048080VERS\x031.0UUID\x01u" {
+	if got := string(
+		discoveryReply([]byte("e"), values),
+	); got != "ENAME\x06BrassyIPAD\x0c192.168.1.10JSON\x048080VERS\x031.0UUID\x01u" {
 		t.Errorf("bare discovery: %q", got)
 	}
 	if got := string(discoveryReply([]byte("eNAME\x00JSON\x00"), values)); got != "ENAME\x06BrassyJSON\x048080" {
@@ -179,7 +181,12 @@ func (f *fakePlayer) expect(op string, cmd byte) received {
 }
 
 // waitStatus reads statuses until ok accepts one.
-func waitStatus(t *testing.T, ch <-chan playback.PlayerStatus, what string, ok func(playback.PlayerStatus) bool) playback.PlayerStatus {
+func waitStatus(
+	t *testing.T,
+	ch <-chan playback.PlayerStatus,
+	what string,
+	ok func(playback.PlayerStatus) bool,
+) playback.PlayerStatus {
 	t.Helper()
 	timeout := time.After(3 * time.Second)
 	for {
@@ -215,14 +222,16 @@ func TestPlayer(t *testing.T) {
 			online <- p
 		}
 	})
-	srv := New(Options{Log: zerolog.Nop(), Registry: reg, ListenAddr: "127.0.0.1:0", Version: "test",
+	srv := New(Options{
+		Log: zerolog.Nop(), Registry: reg, ListenAddr: "127.0.0.1:0", Version: "test",
 		// Track 3 seeks exactly, to the frame starting at 9.5 s; others are estimated.
 		Seek: func(_ context.Context, id int64, _ time.Duration) (SeekPoint, error) {
 			if id == 3 {
 				return SeekPoint{Offset: 777, At: 9500 * time.Millisecond}, nil
 			}
 			return SeekPoint{}, errors.New("not FLAC")
-		}})
+		},
+	})
 	go func() { _ = srv.Run(ctx) }()
 	for srv.Addr() == nil {
 		time.Sleep(10 * time.Millisecond)
@@ -245,10 +254,14 @@ func TestPlayer(t *testing.T) {
 		t.Errorf("capabilities: %+v", caps)
 	}
 
-	one := playback.StreamItem{TrackID: 1, URL: "http://192.168.1.10:8080/stream/1?s=tok&n=1", MIME: "audio/flac",
-		Duration: 60 * time.Second, Meta: playback.TrackMeta{Size: 6000}}
-	two := playback.StreamItem{TrackID: 2, URL: "http://192.168.1.10:8080/stream/2?s=tok&n=2", MIME: "audio/flac",
-		Duration: 20 * time.Second, Meta: playback.TrackMeta{Size: 2000}}
+	one := playback.StreamItem{
+		TrackID: 1, URL: "http://192.168.1.10:8080/stream/1?s=tok&n=1", MIME: "audio/flac",
+		Duration: 60 * time.Second, Meta: playback.TrackMeta{Size: 6000},
+	}
+	two := playback.StreamItem{
+		TrackID: 2, URL: "http://192.168.1.10:8080/stream/2?s=tok&n=2", MIME: "audio/flac",
+		Duration: 20 * time.Second, Meta: playback.TrackMeta{Size: 2000},
+	}
 
 	// Load: stop, then start; the start is sent again until the player takes it.
 	if err := p.Load(ctx, one, true); err != nil {
@@ -337,7 +350,12 @@ func TestPlayer(t *testing.T) {
 	f.event("STMc", 0)
 	f.event("STMs", 0)
 	f.event("STMt", 2000)
-	waitStatus(t, p.Status(), "position after seek", func(s playback.PlayerStatus) bool { return s.Position == 11500*time.Millisecond })
+	waitStatus(
+		t,
+		p.Status(),
+		"position after seek",
+		func(s playback.PlayerStatus) bool { return s.Position == 11500*time.Millisecond },
+	)
 
 	// Volume is sent as gain.
 	if err := p.SetVolume(ctx, 50); err != nil {
@@ -351,7 +369,12 @@ func TestPlayer(t *testing.T) {
 	// The end of the last track.
 	f.event("STMd", 20000)
 	f.event("STMu", 20000)
-	waitStatus(t, p.Status(), "ended", func(s playback.PlayerStatus) bool { return s.Ended && s.State == playback.StateStopped })
+	waitStatus(
+		t,
+		p.Status(),
+		"ended",
+		func(s playback.PlayerStatus) bool { return s.Ended && s.State == playback.StateStopped },
+	)
 
 	// The player goes away.
 	_ = f.conn.Close()
@@ -417,8 +440,10 @@ func TestEstimatedSeek(t *testing.T) {
 		{"audio/wav", 0, ""},
 		{"audio/aiff", 0, ""},
 	} {
-		item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1", MIME: c.mime, Duration: 60 * time.Second,
-			Meta: playback.TrackMeta{Size: 6000}}
+		item := playback.StreamItem{
+			URL: "http://192.168.1.10:8080/stream/1", MIME: c.mime, Duration: 60 * time.Second,
+			Meta: playback.TrackMeta{Size: 6000},
+		}
 		f, at, err := p.startFrame(item, 10*time.Second, true)
 		req := string(f[24:])
 		if err != nil || at != c.at || string(f[3:7]) != "????" ||
@@ -435,10 +460,13 @@ func TestPCMSeek(t *testing.T) {
 	p := &Player{log: zerolog.Nop(), seek: func(context.Context, int64, time.Duration) (SeekPoint, error) {
 		return SeekPoint{Offset: 2880104, At: 10 * time.Second, PCM: &pcm}, nil
 	}}
-	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1", MIME: "audio/wav", Duration: 60 * time.Second,
-		Meta: playback.TrackMeta{Size: 6000}}
+	item := playback.StreamItem{
+		URL: "http://192.168.1.10:8080/stream/1", MIME: "audio/wav", Duration: 60 * time.Second,
+		Meta: playback.TrackMeta{Size: 6000},
+	}
 	f, at, err := p.startFrame(item, 10*time.Second, true)
-	if err != nil || at != 10*time.Second || string(f[2:7]) != "p2421" || !strings.Contains(string(f[24:]), "Range: bytes=2880104-") {
+	if err != nil || at != 10*time.Second || string(f[2:7]) != "p2421" ||
+		!strings.Contains(string(f[24:]), "Range: bytes=2880104-") {
 		t.Errorf("wav: %q %v %v", f, at, err)
 	}
 	// AIFF is big-endian; mono 16-bit at 44.1 kHz.
@@ -448,11 +476,17 @@ func TestPCMSeek(t *testing.T) {
 	}
 	// A format the strm fields cannot describe starts from the beginning.
 	pcm = PCMFormat{Bits: 16, Rate: 44100, Channels: 6}
-	if f, at, err := p.startFrame(item, 10*time.Second, true); err != nil || at != 0 || strings.Contains(string(f[24:]), "Range") {
+	if f, at, err := p.startFrame(
+		item,
+		10*time.Second,
+		true,
+	); err != nil || at != 0 ||
+		strings.Contains(string(f[24:]), "Range") {
 		t.Errorf("6 channels: %q %v %v", f, at, err)
 	}
 	for rate, code := range map[int]byte{8000: '5', 88200: ':', 96000: '9', 176400: ';', 192000: '<', 352800: '=', 384000: '>'} {
-		if b, err := (PCMFormat{Bits: 32, Rate: rate, Channels: 2}).fields(); err != nil || b != [4]byte{'3', code, '2', '1'} {
+		if b, err := (PCMFormat{Bits: 32, Rate: rate, Channels: 2}).fields(); err != nil ||
+			b != [4]byte{'3', code, '2', '1'} {
 			t.Errorf("%d Hz: %q %v", rate, b, err)
 		}
 	}
@@ -501,7 +535,12 @@ func TestPlayingBeforeConnecting(t *testing.T) {
 			second = 30000
 		}
 		f.send("STAT", statFull("STMt", second))
-		st := waitStatus(t, p.Status(), string(wantState), func(s playback.PlayerStatus) bool { return s.State == wantState })
+		st := waitStatus(
+			t,
+			p.Status(),
+			string(wantState),
+			func(s playback.PlayerStatus) bool { return s.State == wantState },
+		)
 		if st.URI != "" || st.Position != time.Duration(second)*time.Millisecond {
 			t.Errorf("%s: %+v", wantState, st)
 		}
@@ -536,7 +575,8 @@ type restartHarness struct {
 
 func newRestartHarness(t *testing.T, d playback.Delivered, buffered uint32,
 	frameAt func(context.Context, int64, int64) (int64, time.Duration, error),
-	seek func(context.Context, int64, time.Duration) (SeekPoint, error)) *restartHarness {
+	seek func(context.Context, int64, time.Duration) (SeekPoint, error),
+) *restartHarness {
 	t.Helper()
 	return newRestartHarnessWith(t, d, func(el uint32) []byte { return statOrphan(el, buffered) }, frameAt, seek)
 }
@@ -545,7 +585,8 @@ func newRestartHarness(t *testing.T, d playback.Delivered, buffered uint32,
 // built by stat.
 func newRestartHarnessWith(t *testing.T, d playback.Delivered, stat func(elapsedMS uint32) []byte,
 	frameAt func(context.Context, int64, int64) (int64, time.Duration, error),
-	seek func(context.Context, int64, time.Duration) (SeekPoint, error)) *restartHarness {
+	seek func(context.Context, int64, time.Duration) (SeekPoint, error),
+) *restartHarness {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -576,12 +617,19 @@ func newRestartHarnessWith(t *testing.T, d playback.Delivered, stat func(elapsed
 	}
 	f.send("STAT", stat(30000))
 	f.send("STAT", stat(31000))
-	waitStatus(t, p.Status(), "orphan playing", func(s playback.PlayerStatus) bool { return s.State == playback.StatePlaying })
+	waitStatus(
+		t,
+		p.Status(),
+		"orphan playing",
+		func(s playback.PlayerStatus) bool { return s.State == playback.StatePlaying },
+	)
 	return &restartHarness{f: f, p: p, reg: reg}
 }
 
-var restartItem = playback.StreamItem{TrackID: 7, URL: "http://192.168.1.10:8080/stream/7?s=t&n=1", MIME: "audio/flac",
-	Duration: 4 * time.Minute, Meta: playback.TrackMeta{Size: 24000}, StartAt: 31 * time.Second}
+var restartItem = playback.StreamItem{
+	TrackID: 7, URL: "http://192.168.1.10:8080/stream/7?s=t&n=1", MIME: "audio/flac",
+	Duration: 4 * time.Minute, Meta: playback.TrackMeta{Size: 24000}, StartAt: 31 * time.Second,
+}
 
 // A stream cut by the restart continues without a gap: the rest of the track, from
 // the frame the cut came in, follows as the next stream.
@@ -664,7 +712,12 @@ func TestTakeOverCompletePCMStream(t *testing.T) {
 	ctx := context.Background()
 	h := newRestartHarness(t, playback.Delivered{TrackID: 7, End: 23000}, 0, nil,
 		func(_ context.Context, id int64, pos time.Duration) (SeekPoint, error) {
-			return SeekPoint{Offset: 44, End: 23000, AudioEnd: 23000, PCM: &PCMFormat{Bits: 16, Rate: 44100, Channels: 2}}, nil
+			return SeekPoint{
+				Offset:   44,
+				End:      23000,
+				AudioEnd: 23000,
+				PCM:      &PCMFormat{Bits: 16, Rate: 44100, Channels: 2},
+			}, nil
 		})
 	item := restartItem
 	item.MIME = "audio/aiff"
@@ -725,8 +778,10 @@ func TestOggSeek(t *testing.T) {
 	p := &Player{log: zerolog.Nop(), seek: func(context.Context, int64, time.Duration) (SeekPoint, error) {
 		return SeekPoint{At: 59809 * time.Millisecond, Query: url.Values{"head": {"3974"}, "from": {"1300321"}}}, nil
 	}}
-	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1?s=tok&n=2", MIME: "audio/ogg",
-		Duration: 60 * time.Second, Meta: playback.TrackMeta{Size: 16201399}}
+	item := playback.StreamItem{
+		URL: "http://192.168.1.10:8080/stream/1?s=tok&n=2", MIME: "audio/ogg",
+		Duration: 60 * time.Second, Meta: playback.TrackMeta{Size: 16201399},
+	}
 	f, at, err := p.startFrame(item, time.Minute, true)
 	if err != nil || at != 59809*time.Millisecond || f[2] != 'o' || string(f[3:7]) != "????" ||
 		string(f[24:]) != "GET /stream/1?from=1300321&head=3974&n=2&s=tok HTTP/1.0\r\n\r\n" {
@@ -741,24 +796,41 @@ func TestPCMStart(t *testing.T) {
 	seekErr := error(nil)
 	p := &Player{log: zerolog.Nop(), seek: func(_ context.Context, _ int64, pos time.Duration) (SeekPoint, error) {
 		asked = append(asked, pos)
-		return SeekPoint{Offset: 72 + 16, End: 225177428, At: 0, PCM: &PCMFormat{Bits: 24, Rate: 48000, Channels: 2, BigEndian: true}}, seekErr
+		return SeekPoint{
+			Offset: 72 + 16,
+			End:    225177428,
+			At:     0,
+			PCM:    &PCMFormat{Bits: 24, Rate: 48000, Channels: 2, BigEndian: true},
+		}, seekErr
 	}}
 	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1", MIME: "audio/aiff", Duration: time.Minute}
 	f, at, err := p.startFrame(item, 0, true)
 	if err != nil || at != 0 || string(f[2:7]) != "p2420" ||
-		string(f[24:]) != "GET /stream/1 HTTP/1.0\r\nRange: bytes=88-225177427\r\n\r\n" || len(asked) != 1 || asked[0] != 0 {
+		string(
+			f[24:],
+		) != "GET /stream/1 HTTP/1.0\r\nRange: bytes=88-225177427\r\n\r\n" || len(asked) != 1 || asked[0] != 0 {
 		t.Errorf("aiff from the start: %q %v %v %v", f, at, err, asked)
 	}
 	// Other formats need no lookup to start from the beginning.
 	asked = nil
 	item.MIME = "audio/flac"
-	if f, _, err := p.startFrame(item, 0, true); err != nil || len(asked) != 0 || strings.Contains(string(f[24:]), "Range") {
+	if f, _, err := p.startFrame(
+		item,
+		0,
+		true,
+	); err != nil || len(asked) != 0 ||
+		strings.Contains(string(f[24:]), "Range") {
 		t.Errorf("flac from the start: %q %v %v", f, err, asked)
 	}
 	// A file the lookup can't describe plays whole, its format left to the stream.
 	seekErr = errors.New("float samples")
 	item.MIME = "audio/wav"
-	if f, _, err := p.startFrame(item, 0, true); err != nil || string(f[3:7]) != "????" || strings.Contains(string(f[24:]), "Range") {
+	if f, _, err := p.startFrame(
+		item,
+		0,
+		true,
+	); err != nil || string(f[3:7]) != "????" ||
+		strings.Contains(string(f[24:]), "Range") {
 		t.Errorf("unsupported wav: %q %v", f, err)
 	}
 }
@@ -769,8 +841,10 @@ func TestPCMStart(t *testing.T) {
 func TestM4A(t *testing.T) {
 	wiim := &Hello{Codecs: []string{"alc", "aac", "ogg", "flc", "aif", "pcm", "mp3"}}
 	p := &Player{log: zerolog.Nop(), hello: wiim}
-	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1", MIME: "audio/mp4", Codec: "aac",
-		Duration: time.Minute, Meta: playback.TrackMeta{Size: 6000}}
+	item := playback.StreamItem{
+		URL: "http://192.168.1.10:8080/stream/1", MIME: "audio/mp4", Codec: "aac",
+		Duration: time.Minute, Meta: playback.TrackMeta{Size: 6000},
+	}
 	f, at, err := p.startFrame(item, 0, true)
 	if err != nil || at != 0 || string(f[2:7]) != "a5???" || strings.Contains(string(f[24:]), "Range") {
 		t.Errorf("aac: %q %v %v", f, at, err)
@@ -779,11 +853,21 @@ func TestM4A(t *testing.T) {
 	if f, _, err := p.startFrame(item, 0, true); err != nil || string(f[2:7]) != "l????" {
 		t.Errorf("alac: %q %v", f, err)
 	}
-	if f, at, err := p.startFrame(item, 10*time.Second, true); err != nil || at != 0 || strings.Contains(string(f[24:]), "Range") {
+	if f, at, err := p.startFrame(
+		item,
+		10*time.Second,
+		true,
+	); err != nil || at != 0 ||
+		strings.Contains(string(f[24:]), "Range") {
 		t.Errorf("alac seek: %q %v %v", f, at, err)
 	}
 	item.Codec = "aac"
-	if f, at, err := p.startFrame(item, 10*time.Second, true); err != nil || at != 0 || strings.Contains(string(f[24:]), "Range") {
+	if f, at, err := p.startFrame(
+		item,
+		10*time.Second,
+		true,
+	); err != nil || at != 0 ||
+		strings.Contains(string(f[24:]), "Range") {
 		t.Errorf("aac seek: %q %v %v", f, at, err)
 	}
 	// An ADTS stream still seeks by an estimated offset.
@@ -814,12 +898,16 @@ func TestM4A(t *testing.T) {
 // An M4A seek asks the stream handler for a head rebuilt to start at the sample,
 // followed by the audio from there, through the stream URL rather than a Range.
 func TestM4ASeek(t *testing.T) {
-	p := &Player{log: zerolog.Nop(), hello: &Hello{Codecs: []string{"aac", "alc"}},
+	p := &Player{
+		log: zerolog.Nop(), hello: &Hello{Codecs: []string{"aac", "alc"}},
 		seek: func(context.Context, int64, time.Duration) (SeekPoint, error) {
 			return SeekPoint{At: 59989 * time.Millisecond, Query: url.Values{"mp4sample": {"2812"}}}, nil
-		}}
-	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1?s=tok&n=2", MIME: "audio/mp4", Codec: "aac",
-		Duration: time.Minute, Meta: playback.TrackMeta{Size: 6000}}
+		},
+	}
+	item := playback.StreamItem{
+		URL: "http://192.168.1.10:8080/stream/1?s=tok&n=2", MIME: "audio/mp4", Codec: "aac",
+		Duration: time.Minute, Meta: playback.TrackMeta{Size: 6000},
+	}
 	f, at, err := p.startFrame(item, time.Minute, true)
 	if err != nil || at != 59989*time.Millisecond || string(f[2:7]) != "a5???" ||
 		string(f[24:]) != "GET /stream/1?mp4sample=2812&n=2&s=tok HTTP/1.0\r\n\r\n" {
@@ -893,14 +981,18 @@ func TestOtherInputDetaches(t *testing.T) {
 	go func() { _, _ = io.Copy(io.Discard, peer) }()
 	var reads int
 	input := "Spotify Connect"
-	p := &Player{conn: conn, log: zerolog.Nop(), volume: 100, status: make(chan playback.PlayerStatus, 8),
+	p := &Player{
+		conn: conn, log: zerolog.Nop(), volume: 100, status: make(chan playback.PlayerStatus, 8),
 		hello: &Hello{Codecs: []string{"flc"}},
 		otherInput: func(context.Context) (string, error) {
 			reads++
 			return input, nil
-		}}
-	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1?s=tok", MIME: "audio/flac", Codec: "flac",
-		Duration: time.Minute}
+		},
+	}
+	item := playback.StreamItem{
+		URL: "http://192.168.1.10:8080/stream/1?s=tok", MIME: "audio/flac", Codec: "flac",
+		Duration: time.Minute,
+	}
 	if err := p.start(item, 0, true); err != nil {
 		t.Fatal(err)
 	}
@@ -967,11 +1059,15 @@ func TestSetNextWaitsWhileAnotherInputOwns(t *testing.T) {
 			sent <- struct{}{}
 		}
 	}()
-	p := &Player{conn: conn, log: zerolog.Nop(), volume: 100, status: make(chan playback.PlayerStatus, 8),
+	p := &Player{
+		conn: conn, log: zerolog.Nop(), volume: 100, status: make(chan playback.PlayerStatus, 8),
 		hello: &Hello{Codecs: []string{"flc"}}, cur: &track{}, started: true, decoded: true,
-		otherSource: "Spotify Connect"}
-	item := playback.StreamItem{URL: "http://192.168.1.10:8080/stream/2?s=tok", MIME: "audio/flac", Codec: "flac",
-		Duration: time.Minute}
+		otherSource: "Spotify Connect",
+	}
+	item := playback.StreamItem{
+		URL: "http://192.168.1.10:8080/stream/2?s=tok", MIME: "audio/flac", Codec: "flac",
+		Duration: time.Minute,
+	}
 	if err := p.SetNext(context.Background(), &item); err != nil {
 		t.Fatal(err)
 	}
@@ -989,8 +1085,10 @@ func TestSetNextWaitsWhileAnotherInputOwns(t *testing.T) {
 
 // A reading taken while a new stream was sent describes the old one, and is dropped.
 func TestOtherInputReadAcrossAStart(t *testing.T) {
-	p := &Player{log: zerolog.Nop(), status: make(chan playback.PlayerStatus, 8),
-		cur: &track{}, started: true, sentAt: time.Now().Add(-inputGrace)}
+	p := &Player{
+		log: zerolog.Nop(), status: make(chan playback.PlayerStatus, 8),
+		cur: &track{}, started: true, sentAt: time.Now().Add(-inputGrace),
+	}
 	p.otherInput = func(context.Context) (string, error) {
 		p.mu.Lock()
 		p.sentAt = time.Now()
@@ -1010,11 +1108,13 @@ func TestLeftoverPlaybackWaitsForTheInput(t *testing.T) {
 	for _, input := range []string{"", "Spotify Connect"} {
 		t.Run("input="+input, func(t *testing.T) {
 			read := make(chan struct{}, 4)
-			p := &Player{log: zerolog.Nop(), volume: 100, status: make(chan playback.PlayerStatus, 16),
+			p := &Player{
+				log: zerolog.Nop(), volume: 100, status: make(chan playback.PlayerStatus, 16),
 				otherInput: func(context.Context) (string, error) {
 					read <- struct{}{}
 					return input, nil
-				}}
+				},
+			}
 			// The WiiM's leftover reports: no buffer levels, an elapsed time that moves.
 			leftover := func(el uint32) {
 				p.handleStat(&Stat{Event: "STMt", OutputFullness: 1, BufferFullness: 0xFFFFFFFF, ElapsedMS: el})
@@ -1059,11 +1159,13 @@ func TestLeftoverPlaybackWaitsForTheInput(t *testing.T) {
 // about once a second.
 func TestLeftoverInputReadBacksOff(t *testing.T) {
 	read := make(chan struct{}, 16)
-	p := &Player{log: zerolog.Nop(), volume: 100, status: make(chan playback.PlayerStatus, 16),
+	p := &Player{
+		log: zerolog.Nop(), volume: 100, status: make(chan playback.PlayerStatus, 16),
 		otherInput: func(context.Context) (string, error) {
 			read <- struct{}{}
 			return "", errors.New("unreachable")
-		}}
+		},
+	}
 	leftover := func(el uint32) {
 		p.handleStat(&Stat{Event: "STMt", OutputFullness: 1, BufferFullness: 0xFFFFFFFF, ElapsedMS: el})
 	}

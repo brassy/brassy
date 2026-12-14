@@ -51,8 +51,10 @@ func (ac *Accounts) login(c *call, key, u, p, t, s string) (auth.User, error) {
 	// An API token carries no username (u is ""), so its failures count for the IP alone.
 	if wait := ac.Limiter.Check(ip, u); wait > 0 {
 		secs := int((wait + time.Second - 1) / time.Second)
-		return auth.User{}, &apiError{Code: codeGeneric,
-			Message: "Too many failed logins; try again in " + strconv.Itoa(secs) + " seconds"}
+		return auth.User{}, &apiError{
+			Code:    codeGeneric,
+			Message: "Too many failed logins; try again in " + strconv.Itoa(secs) + " seconds",
+		}
 	}
 	if key != "" {
 		user, _, err := ac.Service.TokenUser(c.ctx, key)

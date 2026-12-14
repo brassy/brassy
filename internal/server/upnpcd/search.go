@@ -300,8 +300,10 @@ func (p *critParser) binary(op string, operand func() (*criteria, error)) (*crit
 	}
 }
 
-var relOps = map[string]bool{"=": true, "!=": true, "<": true, "<=": true, ">": true, ">=": true,
-	"contains": true, "doesNotContain": true, "derivedfrom": true, "exists": true}
+var relOps = map[string]bool{
+	"=": true, "!=": true, "<": true, "<=": true, ">": true, ">=": true,
+	"contains": true, "doesNotContain": true, "derivedfrom": true, "exists": true,
+}
 
 func (p *critParser) primary() (*criteria, error) {
 	t, err := p.next()

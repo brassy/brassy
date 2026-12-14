@@ -21,7 +21,10 @@ type namedPlayer struct {
 func (p *namedPlayer) Info() PlayerInfo { return p.info }
 
 func player(id, name, driver, addr string) *namedPlayer {
-	return &namedPlayer{fakePlayer: newFake(id, true), info: PlayerInfo{ID: id, Name: name, Driver: driver, Address: addr}}
+	return &namedPlayer{
+		fakePlayer: newFake(id, true),
+		info:       PlayerInfo{ID: id, Name: name, Driver: driver, Address: addr},
+	}
 }
 
 // visible returns the ids lists would show, by id.
@@ -86,7 +89,14 @@ func TestTwins(t *testing.T) {
 	if a, _ := r.Get(slim.info.ID); a.Name != "Living Room" || a.Settings.PreferredDriver != "upnp" {
 		t.Errorf("twin after edits: %+v", a)
 	}
-	if _, err := r.Update(ctx, slim.info.ID, DevicePatch{PreferredDriver: ptr("chromecast")}); !errors.Is(err, ErrUnsupported) {
+	if _, err := r.Update(
+		ctx,
+		slim.info.ID,
+		DevicePatch{PreferredDriver: ptr("chromecast")},
+	); !errors.Is(
+		err,
+		ErrUnsupported,
+	) {
 		t.Errorf("unknown driver: %v", err)
 	}
 

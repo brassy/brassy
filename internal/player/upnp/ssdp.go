@@ -88,7 +88,13 @@ func parseMaxAge(cc string) time.Duration {
 
 // mSearch builds an M-SEARCH request for search target st with an MX of mx seconds.
 func mSearch(st string, mx int) []byte {
-	return []byte(fmt.Sprintf("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: %d\r\nST: %s\r\nUSER-AGENT: brassyd/1 UPnP/1.1 brassyd/1\r\n\r\n", mx, st))
+	return []byte(
+		fmt.Sprintf(
+			"M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: %d\r\nST: %s\r\nUSER-AGENT: brassyd/1 UPnP/1.1 brassyd/1\r\n\r\n",
+			mx,
+			st,
+		),
+	)
 }
 
 // Search sends M-SEARCH for st from every usable IPv4 interface and delivers

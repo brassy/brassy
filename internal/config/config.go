@@ -269,7 +269,12 @@ func (c *Config) Validate() error {
 	}
 	// With auth.enabled, /rest logs in with accounts and the subsonic credentials are ignored.
 	if s := c.Subsonic; s.Enabled && !c.Auth.Enabled && (s.Username == "" || s.Password == "") && s.APIKey == "" {
-		errs = append(errs, errors.New("subsonic.enabled needs subsonic.username and subsonic.password, or subsonic.api_key (or auth.enabled)"))
+		errs = append(
+			errs,
+			errors.New(
+				"subsonic.enabled needs subsonic.username and subsonic.password, or subsonic.api_key (or auth.enabled)",
+			),
+		)
 	}
 	return errors.Join(errs...)
 }

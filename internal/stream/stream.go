@@ -134,7 +134,10 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, id int64, dispos
 	hdr.Set("Accept-Ranges", "bytes")
 	hdr.Set("Cache-Control", "no-cache")
 	if disposition != "" {
-		hdr.Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": filepath.Base(tf.Path)}))
+		hdr.Set(
+			"Content-Disposition",
+			mime.FormatMediaType(disposition, map[string]string{"filename": filepath.Base(tf.Path)}),
+		)
 	}
 	if r.Header.Get("getcontentFeatures.dlna.org") == "1" {
 		hdr.Set("contentFeatures.dlna.org", ContentFeatures(false))

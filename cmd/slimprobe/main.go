@@ -36,10 +36,18 @@ func main() {
 	name := flag.String("name", "Brassy", "server name sent in discovery replies")
 	httpPort := flag.Int("http-port", 8080, "HTTP port sent in discovery replies")
 	addr := flag.String("advertise", "", "IP address sent in discovery replies (default: auto)")
-	play := flag.String("play", "", "comma-separated http:// URLs of FLAC files to play gaplessly on the first player that connects")
+	play := flag.String(
+		"play",
+		"",
+		"comma-separated http:// URLs of FLAC files to play gaplessly on the first player that connects",
+	)
 	httpLog := flag.Bool("http-log", false, "also listen on the HTTP port and log every request (answered with 404)")
 	tcpLog := flag.String("tcp-log", "", "comma-separated TCP ports to listen on and log raw data from, such as 9000")
-	cli := flag.Int("cli", 0, "TCP port to answer command-line requests on, such as 9090: serverstatus gets a minimal reply, other commands are echoed")
+	cli := flag.Int(
+		"cli",
+		0,
+		"TCP port to answer command-line requests on, such as 9090: serverstatus gets a minimal reply, other commands are echoed",
+	)
 	flag.BoolVar(&prepare, "prepare", false, "send aude, strm q and strm f before playing")
 	gain := flag.Float64("gain", 0.15, "linear gain sent with audg before playing (1 is full volume)")
 	flag.Parse()
@@ -285,9 +293,12 @@ func send(c net.Conn, op string, data []byte) error {
 // the player echoes back.
 func strmStatus() []byte {
 	h := make([]byte, 24)
-	h[0] = 't'                                                           // command
-	h[1] = '0'                                                           // autostart
-	copy(h[2:7], "m????")                                                // format, sample size, rate, channels, endianness
+	h[0] = 't' // command
+	h[1] = '0' // autostart
+	copy(
+		h[2:7],
+		"m????",
+	) // format, sample size, rate, channels, endianness
 	binary.BigEndian.PutUint32(h[14:18], uint32(time.Now().UnixMilli())) // replay_gain field carries the timestamp
 	return h
 }
@@ -324,10 +335,21 @@ func logSTAT(peer net.Addr, d []byte) {
 	// server timestamp u32, error code u16.
 	if len(d) >= 53 {
 		be := binary.BigEndian
-		fmt.Fprintf(&b, ": buffer %d/%d, received %d, signal %d, jiffies %d, output %d/%d, elapsed %d s / %d ms, timestamp %d, error %d",
-			be.Uint32(d[11:15]), be.Uint32(d[7:11]), be.Uint64(d[15:23]), be.Uint16(d[23:25]), be.Uint32(d[25:29]),
-			be.Uint32(d[33:37]), be.Uint32(d[29:33]), be.Uint32(d[37:41]), be.Uint32(d[43:47]), be.Uint32(d[47:51]),
-			be.Uint16(d[51:53]))
+		fmt.Fprintf(
+			&b,
+			": buffer %d/%d, received %d, signal %d, jiffies %d, output %d/%d, elapsed %d s / %d ms, timestamp %d, error %d",
+			be.Uint32(d[11:15]),
+			be.Uint32(d[7:11]),
+			be.Uint64(d[15:23]),
+			be.Uint16(d[23:25]),
+			be.Uint32(d[25:29]),
+			be.Uint32(d[33:37]),
+			be.Uint32(d[29:33]),
+			be.Uint32(d[37:41]),
+			be.Uint32(d[43:47]),
+			be.Uint32(d[47:51]),
+			be.Uint16(d[51:53]),
+		)
 	} else {
 		fmt.Fprintf(&b, " (shorter than documented)\n%s", hex.Dump(d))
 	}
@@ -645,11 +667,15 @@ func answerJSONRPC(w http.ResponseWriter, r *http.Request, body []byte) {
 			"mode": "play", "time": 10.5, "duration": 240.0, "power": 1, "mixer volume": 63,
 			"playlist_cur_index": "0", "playlist_tracks": 1, "player_connected": 1,
 			"current_title": "Probe Title",
-			"remoteMeta": map[string]any{"title": "Probe Title", "artist": "Probe Artist", "album": "Probe Album",
-				"artwork_url": "/music/287/cover.jpg", "coverid": "287", "duration": 240.0},
-			"playlist_loop": []any{map[string]any{"playlist index": 0, "id": 287, "title": "Probe Title",
+			"remoteMeta": map[string]any{
+				"title": "Probe Title", "artist": "Probe Artist", "album": "Probe Album",
+				"artwork_url": "/music/287/cover.jpg", "coverid": "287", "duration": 240.0,
+			},
+			"playlist_loop": []any{map[string]any{
+				"playlist index": 0, "id": 287, "title": "Probe Title",
 				"artist": "Probe Artist", "album": "Probe Album", "coverid": "287",
-				"artwork_url": "/music/287/cover.jpg", "duration": 240.0}},
+				"artwork_url": "/music/287/cover.jpg", "duration": 240.0,
+			}},
 		}
 	}
 	resp := map[string]any{"id": req.ID, "method": req.Method, "params": req.Params, "result": result}

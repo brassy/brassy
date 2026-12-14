@@ -30,7 +30,8 @@ const sessionCols = `s.id, s.user_id, s.created_at, s.last_seen_at, s.expires_at
 func (s *Service) scanSession(sc interface{ Scan(...any) error }, extra ...any) (Session, error) {
 	var sess Session
 	var created, seen, expires int64
-	err := sc.Scan(append([]any{&sess.ID, &sess.UserID, &created, &seen, &expires, &sess.UserAgent, &sess.IP}, extra...)...)
+	err := sc.Scan(
+		append([]any{&sess.ID, &sess.UserID, &created, &seen, &expires, &sess.UserAgent, &sess.IP}, extra...)...)
 	sess.CreatedAt = time.Unix(created, 0)
 	sess.seen(time.Unix(seen, 0), time.Unix(expires, 0))
 	return sess, err
@@ -53,7 +54,8 @@ func (s *Service) Login(ctx context.Context, u User, userAgent, ip string) (stri
 	expires := sess.CreatedAt.Add(SessionMaxAge)
 	sess.seen(sess.CreatedAt, expires)
 	err := s.db.W.QueryRowContext(ctx, `INSERT INTO login_session(token_hash, user_id, created_at, last_seen_at, expires_at, user_agent, ip)
-		VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, hashToken(token), u.ID, now, now, expires.Unix(), sess.UserAgent, ip).Scan(&sess.ID)
+		VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, hashToken(token), u.ID, now, now, expires.Unix(), sess.UserAgent, ip).
+		Scan(&sess.ID)
 	if err != nil {
 		return "", Session{}, err
 	}

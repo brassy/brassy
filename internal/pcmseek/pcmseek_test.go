@@ -117,9 +117,17 @@ func TestOffset(t *testing.T) {
 		{"wav extensible 24/48", wav(1, 24, 48000, 2, 48000*3, true), Format{Bits: 24, Rate: 48000, Channels: 2}},
 		{"wav mono 32/96", wav(1, 32, 96000, 1, 96000*3, false), Format{Bits: 32, Rate: 96000, Channels: 1}},
 		{"aiff 16/44.1", aiff("", 16, 44100, 2, 44100*3), Format{Bits: 16, Rate: 44100, Channels: 2, BigEndian: true}},
-		{"aiff 24/192", aiff("", 24, 192000, 2, 192000*3), Format{Bits: 24, Rate: 192000, Channels: 2, BigEndian: true}},
+		{
+			"aiff 24/192",
+			aiff("", 24, 192000, 2, 192000*3),
+			Format{Bits: 24, Rate: 192000, Channels: 2, BigEndian: true},
+		},
 		{"aiff-c sowt", aiff("sowt", 16, 48000, 2, 48000*3), Format{Bits: 16, Rate: 48000, Channels: 2}},
-		{"aiff-c none", aiff("NONE", 16, 48000, 2, 48000*3), Format{Bits: 16, Rate: 48000, Channels: 2, BigEndian: true}},
+		{
+			"aiff-c none",
+			aiff("NONE", 16, 48000, 2, 48000*3),
+			Format{Bits: 16, Rate: 48000, Channels: 2, BigEndian: true},
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

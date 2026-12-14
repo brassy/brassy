@@ -49,10 +49,15 @@ func (s *Service) TokenUser(ctx context.Context, secret string) (User, Token, er
 	t := Token{}
 	var created int64
 	var used sql.NullInt64
-	u, err := scanUser(s.db.R.QueryRowContext(ctx, `SELECT u.id, u.username, u.is_admin, u.created_at, u.password_changed_at,
+	u, err := scanUser(
+		s.db.R.QueryRowContext(ctx, `SELECT u.id, u.username, u.is_admin, u.created_at, u.password_changed_at,
 			t.id, t.name, t.created_at, t.last_used_at
 		FROM api_token t JOIN user u ON u.id = t.user_id WHERE t.token_hash = ?`, hashToken(secret)),
-		&t.ID, &t.Name, &created, &used)
+		&t.ID,
+		&t.Name,
+		&created,
+		&used,
+	)
 	if err != nil {
 		return User{}, Token{}, err
 	}

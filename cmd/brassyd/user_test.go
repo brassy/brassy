@@ -12,14 +12,25 @@ func TestUserCommands(t *testing.T) {
 	data := t.TempDir()
 	run := func(stdin string, args ...string) (string, error) {
 		var out, errOut bytes.Buffer
-		err := runUser(ctx, append(args, "--data", data), userIO{stdin: strings.NewReader(stdin), stdout: &out, stderr: &errOut}, nil)
+		err := runUser(
+			ctx,
+			append(args, "--data", data),
+			userIO{stdin: strings.NewReader(stdin), stdout: &out, stderr: &errOut},
+			nil,
+		)
 		return out.String(), err
 	}
 
 	if out, err := run("", "list"); err != nil || !strings.Contains(out, "No accounts") {
 		t.Fatalf("list empty = %q, %v", out, err)
 	}
-	if out, err := run("correct horse battery\n", "add", "alice", "--admin"); err != nil || !strings.Contains(out, `Created admin "alice"`) {
+	if out, err := run(
+		"correct horse battery\n",
+		"add",
+		"alice",
+		"--admin",
+	); err != nil ||
+		!strings.Contains(out, `Created admin "alice"`) {
 		t.Fatalf("add = %q, %v", out, err)
 	}
 	if _, err := run("password\n", "add", "bob"); err == nil || !strings.Contains(err.Error(), "common") {
@@ -32,7 +43,8 @@ func TestUserCommands(t *testing.T) {
 		t.Fatalf("duplicate err = %v", err)
 	}
 	out, err := run("", "list")
-	if err != nil || !strings.Contains(out, "alice") || !strings.Contains(out, "admin") || !strings.Contains(out, "bob") {
+	if err != nil || !strings.Contains(out, "alice") || !strings.Contains(out, "admin") ||
+		!strings.Contains(out, "bob") {
 		t.Fatalf("list = %q, %v", out, err)
 	}
 	if _, err := run("a brand new password\n", "passwd", "Bob"); err != nil {
@@ -77,7 +89,11 @@ func TestRunUserSubcommandArgs(t *testing.T) {
 	if err := run([]string{"--data", data, "user", "list"}, &stderr); err != nil {
 		t.Fatalf("brassyd --data x user list: %v", err)
 	}
-	if err := run([]string{"--data", data, "bogus"}, &stderr); err == nil || !strings.Contains(err.Error(), "unexpected argument") {
+	if err := run(
+		[]string{"--data", data, "bogus"},
+		&stderr,
+	); err == nil ||
+		!strings.Contains(err.Error(), "unexpected argument") {
 		t.Fatalf("unknown positional err = %v", err)
 	}
 }

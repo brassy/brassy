@@ -396,8 +396,16 @@ func TestPollsWhenTheTrackShouldEnd(t *testing.T) {
 		want time.Duration
 	}{
 		{"paused", &Player{Track: &Track{DurationMS: 10_000}, PositionMS: 9_000}, idleEvery},
-		{"far from the end", &Player{Playing: true, Track: &Track{DurationMS: 10_000}, PositionMS: 1_000}, playingEvery},
-		{"near the end", &Player{Playing: true, Track: &Track{DurationMS: 10_000}, PositionMS: 9_000}, time.Second + trackEndSlack},
+		{
+			"far from the end",
+			&Player{Playing: true, Track: &Track{DurationMS: 10_000}, PositionMS: 1_000},
+			playingEvery,
+		},
+		{
+			"near the end",
+			&Player{Playing: true, Track: &Track{DurationMS: 10_000}, PositionMS: 9_000},
+			time.Second + trackEndSlack,
+		},
 		{"past the end", &Player{Playing: true, Track: &Track{DurationMS: 10_000}, PositionMS: 10_500}, playingEvery},
 		{"no duration", &Player{Playing: true, Track: &Track{}}, playingEvery},
 	}
@@ -499,9 +507,21 @@ func TestStateStartsPolling(t *testing.T) {
 		mu.Unlock()
 		switch r.URL.Path {
 		case "/v1/me/player":
-			answer(http.StatusOK, `{"is_playing":true,"device":{"id":"dev-1","name":"`+testDeviceName+`"},"item":{"name":"Song"}}`)(w, r)
+			answer(
+				http.StatusOK,
+				`{"is_playing":true,"device":{"id":"dev-1","name":"`+testDeviceName+`"},"item":{"name":"Song"}}`,
+			)(
+				w,
+				r,
+			)
 		case "/v1/me/player/devices":
-			answer(http.StatusOK, `{"devices":[{"id":"dev-1","name":"`+testDeviceName+`"},{"id":"dev-2","name":"Kitchen"}]}`)(w, r)
+			answer(
+				http.StatusOK,
+				`{"devices":[{"id":"dev-1","name":"`+testDeviceName+`"},{"id":"dev-2","name":"Kitchen"}]}`,
+			)(
+				w,
+				r,
+			)
 		default:
 			answer(http.StatusOK, `{"id":"listener","display_name":null}`)(w, r)
 		}
@@ -527,7 +547,8 @@ func TestStateStartsPolling(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if st.Player.Track == nil || st.Player.Track.Name != "Song" || st.Account.User != "listener" || st.Account.ID != "listener" {
+	if st.Player.Track == nil || st.Player.Track.Name != "Song" || st.Account.User != "listener" ||
+		st.Account.ID != "listener" {
 		t.Errorf("state %+v, player %+v", st.Account, st.Player)
 	}
 	// Soloist is off, so no device is marked as it, even with its name.
@@ -538,7 +559,13 @@ func TestStateStartsPolling(t *testing.T) {
 	}
 	// A Soloist that isn't connected has only the configured name, which another device may
 	// carry, so nothing is marked.
-	if r := call(t, s, http.MethodPut, "/desktop/spotify/settings", `{"soloist":{"mode":"connect","addr":"127.0.0.1:1"}}`); r.status != http.StatusOK {
+	if r := call(
+		t,
+		s,
+		http.MethodPut,
+		"/desktop/spotify/settings",
+		`{"soloist":{"mode":"connect","addr":"127.0.0.1:1"}}`,
+	); r.status != http.StatusOK {
 		t.Fatalf("save settings: status %d: %s", r.status, r.body)
 	}
 	decode(t, call(t, s, http.MethodGet, "/desktop/spotify/state", ""), &st)
@@ -555,7 +582,11 @@ func TestStateStartsPolling(t *testing.T) {
 			return
 		}
 		ctx := r.Context()
-		_ = conn.Write(ctx, websocket.MessageText, []byte(`{"type":"auth_state","logged_in":true,"device_name":"Kitchen"}`))
+		_ = conn.Write(
+			ctx,
+			websocket.MessageText,
+			[]byte(`{"type":"auth_state","logged_in":true,"device_name":"Kitchen"}`),
+		)
 		for {
 			if _, _, err := conn.Read(ctx); err != nil {
 				return

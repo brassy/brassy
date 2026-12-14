@@ -90,10 +90,14 @@ func TestScanLibrary(t *testing.T) {
 	ctx := context.Background()
 	for disc := 1; disc <= 2; disc++ {
 		for tr := 1; tr <= 2; tr++ {
-			makeTrack(t, filepath.Join(e.dir, "Artist A", "Album One", fmt.Sprintf("CD%d", disc), fmt.Sprintf("%02d.flac", tr)), map[string]string{
-				"title": fmt.Sprintf("Song %d-%d", disc, tr), "artist": "Artist A", "album": "Album One",
-				"track": fmt.Sprint(tr), "date": "2001", "genre": "Rock",
-			})
+			makeTrack(
+				t,
+				filepath.Join(e.dir, "Artist A", "Album One", fmt.Sprintf("CD%d", disc), fmt.Sprintf("%02d.flac", tr)),
+				map[string]string{
+					"title": fmt.Sprintf("Song %d-%d", disc, tr), "artist": "Artist A", "album": "Album One",
+					"track": fmt.Sprint(tr), "date": "2001", "genre": "Rock",
+				},
+			)
 		}
 	}
 	// A compilation: two different track artists, no album artist.
@@ -104,7 +108,16 @@ func TestScanLibrary(t *testing.T) {
 	}
 	// Untagged file in its own folder, plus folder art.
 	makeTrack(t, filepath.Join(e.dir, "Loose", "untitled.flac"), nil)
-	ffmpeg(t, "-f", "lavfi", "-i", "color=c=0x2255aa:s=32x32", "-frames:v", "1", filepath.Join(e.dir, "Artist A", "Album One", "cover.png"))
+	ffmpeg(
+		t,
+		"-f",
+		"lavfi",
+		"-i",
+		"color=c=0x2255aa:s=32x32",
+		"-frames:v",
+		"1",
+		filepath.Join(e.dir, "Artist A", "Album One", "cover.png"),
+	)
 	// Hidden and unsupported files are ignored.
 	if err := os.WriteFile(filepath.Join(e.dir, "Loose", "._untitled.flac"), []byte("junk"), 0o644); err != nil {
 		t.Fatal(err)
@@ -145,7 +158,8 @@ func TestScanLibrary(t *testing.T) {
 		t.Errorf("compilation album artist = %q", compArtist)
 	}
 	var loose string
-	if err := e.db.R.QueryRow(`SELECT a.title FROM album a JOIN track t ON t.album_id = a.id WHERE t.title = 'untitled'`).Scan(&loose); err != nil {
+	if err := e.db.R.QueryRow(`SELECT a.title FROM album a JOIN track t ON t.album_id = a.id WHERE t.title = 'untitled'`).
+		Scan(&loose); err != nil {
 		t.Fatal(err)
 	}
 	if loose != "Loose" {
@@ -158,7 +172,9 @@ func TestScanLibrary(t *testing.T) {
 	if hits != 2 {
 		t.Errorf("fts hits = %d", hits)
 	}
-	if err := e.db.R.QueryRow(`SELECT COUNT(*) FROM artist_fts WHERE artist_fts MATCH 'various'`).Scan(&hits); err != nil || hits != 1 {
+	if err := e.db.R.QueryRow(`SELECT COUNT(*) FROM artist_fts WHERE artist_fts MATCH 'various'`).
+		Scan(&hits); err != nil ||
+		hits != 1 {
 		t.Errorf("artist fts hits = %d, %v", hits, err)
 	}
 	gotChanged := false
@@ -201,7 +217,8 @@ func TestScanLibrary(t *testing.T) {
 		t.Errorf("albums after delete = %d", n)
 	}
 	var orphans int
-	_ = e.db.R.QueryRow(`SELECT COUNT(*) FROM artist WHERE name IN ('Artist B', 'Artist C', 'Various Artists')`).Scan(&orphans)
+	_ = e.db.R.QueryRow(`SELECT COUNT(*) FROM artist WHERE name IN ('Artist B', 'Artist C', 'Various Artists')`).
+		Scan(&orphans)
 	if orphans != 0 {
 		t.Errorf("orphan artists = %d", orphans)
 	}
@@ -333,12 +350,22 @@ func TestMissingRootKeepsTracks(t *testing.T) {
 	for _, replace := range []string{"missing", "empty"} {
 		t.Run(replace, func(t *testing.T) {
 			e := newEnv(t)
-			makeTrack(t, filepath.Join(e.dir, "A", "Album", "01.flac"), map[string]string{"title": "One", "artist": "A", "album": "Album"})
-			makeTrack(t, filepath.Join(e.dir, "A", "Album", "02.flac"), map[string]string{"title": "Two", "artist": "A", "album": "Album"})
+			makeTrack(
+				t,
+				filepath.Join(e.dir, "A", "Album", "01.flac"),
+				map[string]string{"title": "One", "artist": "A", "album": "Album"},
+			)
+			makeTrack(
+				t,
+				filepath.Join(e.dir, "A", "Album", "02.flac"),
+				map[string]string{"title": "Two", "artist": "A", "album": "Album"},
+			)
 			if err := e.sc.ScanAll(ctx, false); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := e.db.W.Exec(`INSERT INTO track_stats(track_id, play_count, starred_at) SELECT id, 3, 1 FROM track WHERE title = 'One'`); err != nil {
+			if _, err := e.db.W.Exec(
+				`INSERT INTO track_stats(track_id, play_count, starred_at) SELECT id, 3, 1 FROM track WHERE title = 'One'`,
+			); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := e.db.W.Exec(`INSERT INTO playlist(id, name, created_at, updated_at) VALUES(1, 'P', 1, 1);
@@ -379,7 +406,14 @@ func TestMissingRootKeepsTracks(t *testing.T) {
 				t.Errorf("roots = %+v, %v; want available false", roots, err)
 			}
 			// A directory-limited rescan, as the watcher does, is refused too.
-			if err := e.sc.ScanDirs(ctx, roots[0], []string{filepath.Join(e.dir, "A")}); !errors.Is(err, ErrRootUnavailable) {
+			if err := e.sc.ScanDirs(
+				ctx,
+				roots[0],
+				[]string{filepath.Join(e.dir, "A")},
+			); !errors.Is(
+				err,
+				ErrRootUnavailable,
+			) {
 				t.Errorf("ScanDirs error = %v", err)
 			}
 
@@ -500,7 +534,9 @@ func TestRootGoneDuringScanKeepsTracks(t *testing.T) {
 	}
 	// What was written is finalized.
 	var tracks int
-	if err := e.db.R.QueryRow(`SELECT track_count FROM album WHERE title = 'X'`).Scan(&tracks); err != nil || tracks != 3 {
+	if err := e.db.R.QueryRow(`SELECT track_count FROM album WHERE title = 'X'`).
+		Scan(&tracks); err != nil ||
+		tracks != 3 {
 		t.Errorf("album track_count = %d, %v; want 3", tracks, err)
 	}
 	if id, _ := store.SystemUpdateID(ctx, e.db.R); id == updateID {
@@ -572,12 +608,24 @@ func TestAlbumAggregatesCountVisibleTracks(t *testing.T) {
 		{4, 2, 2, 1, 1995, 16, 3}, // album 2 is all in the switched-off folder
 		{5, 2, 2, 1, 1995, 16, 3},
 	} {
-		exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, album_id, title, artist, track_no, disc_no, year,
+		exec(
+			`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, album_id, title, artist, track_no, disc_no, year,
 			duration_ms, codec, container, mime, sample_rate, bit_depth, lossless, artwork_id, added_at, updated_at)
 			VALUES (?, ?, ?, '', 1, 0, ?, 't', 'X', 1, ?, ?, 60000, 'flac', 'flac', 'audio/flac', 96000, ?, 1, ?, ?, 0)`,
-			tr.id, tr.root, fmt.Sprintf("/%d/%d.flac", tr.root, tr.id), tr.album, tr.disc, tr.year, tr.depth, tr.art, tr.id)
+			tr.id,
+			tr.root,
+			fmt.Sprintf("/%d/%d.flac", tr.root, tr.id),
+			tr.album,
+			tr.disc,
+			tr.year,
+			tr.depth,
+			tr.art,
+			tr.id,
+		)
 	}
-	exec(`INSERT INTO track_artist(track_id, artist_id, role, position) VALUES (4, 1, 'artist', 0), (5, 1, 'artist', 0)`)
+	exec(
+		`INSERT INTO track_artist(track_id, artist_id, role, position) VALUES (4, 1, 'artist', 0), (5, 1, 'artist', 0)`,
+	)
 	exec(`INSERT INTO track_genre(track_id, genre_id) VALUES (4, 1)`)
 	finalizeAll := func() {
 		t.Helper()
@@ -657,12 +705,22 @@ func TestAlbumAggregatesCountVisibleTracks(t *testing.T) {
 func TestSetRootEnabled(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	makeTrack(t, filepath.Join(e.dir, "A", "01.flac"), map[string]string{"title": "One", "artist": "A", "album": "Album"})
-	makeTrack(t, filepath.Join(e.dir, "A", "02.flac"), map[string]string{"title": "Two", "artist": "A", "album": "Album"})
+	makeTrack(
+		t,
+		filepath.Join(e.dir, "A", "01.flac"),
+		map[string]string{"title": "One", "artist": "A", "album": "Album"},
+	)
+	makeTrack(
+		t,
+		filepath.Join(e.dir, "A", "02.flac"),
+		map[string]string{"title": "Two", "artist": "A", "album": "Album"},
+	)
 	if err := e.sc.ScanAll(ctx, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.db.W.Exec(`INSERT INTO track_stats(track_id, play_count, starred_at) SELECT id, 3, 1 FROM track WHERE title = 'One'`); err != nil {
+	if _, err := e.db.W.Exec(
+		`INSERT INTO track_stats(track_id, play_count, starred_at) SELECT id, 3, 1 FROM track WHERE title = 'One'`,
+	); err != nil {
 		t.Fatal(err)
 	}
 	roots, err := e.sc.Roots(ctx)

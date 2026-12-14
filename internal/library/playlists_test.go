@@ -67,11 +67,31 @@ func TestPlaylistLifecycle(t *testing.T) {
 		do   func() (*Playlist, error)
 		want string
 	}{
-		{"insert at 1", func() (*Playlist, error) { return lib.AddPlaylistTracks(ctx, p.ID, []int64{5, 4}, 1) }, "3 5 4 1 3"},
-		{"append", func() (*Playlist, error) { return lib.AddPlaylistTracks(ctx, p.ID, []int64{2}, -1) }, "3 5 4 1 3 2"},
-		{"move first to last", func() (*Playlist, error) { return lib.MovePlaylistItem(ctx, p.ID, 0, 5) }, "5 4 1 3 2 3"},
-		{"move last to second", func() (*Playlist, error) { return lib.MovePlaylistItem(ctx, p.ID, 5, 1) }, "5 3 4 1 3 2"},
-		{"remove duplicates by position", func() (*Playlist, error) { return lib.RemovePlaylistItems(ctx, p.ID, []int{1, 4}) }, "5 4 1 2"},
+		{
+			"insert at 1",
+			func() (*Playlist, error) { return lib.AddPlaylistTracks(ctx, p.ID, []int64{5, 4}, 1) },
+			"3 5 4 1 3",
+		},
+		{
+			"append",
+			func() (*Playlist, error) { return lib.AddPlaylistTracks(ctx, p.ID, []int64{2}, -1) },
+			"3 5 4 1 3 2",
+		},
+		{
+			"move first to last",
+			func() (*Playlist, error) { return lib.MovePlaylistItem(ctx, p.ID, 0, 5) },
+			"5 4 1 3 2 3",
+		},
+		{
+			"move last to second",
+			func() (*Playlist, error) { return lib.MovePlaylistItem(ctx, p.ID, 5, 1) },
+			"5 3 4 1 3 2",
+		},
+		{
+			"remove duplicates by position",
+			func() (*Playlist, error) { return lib.RemovePlaylistItems(ctx, p.ID, []int{1, 4}) },
+			"5 4 1 2",
+		},
 	}
 	for _, s := range steps {
 		got, err := s.do()
@@ -207,7 +227,9 @@ func TestAlbumInArchive(t *testing.T) {
 // hideTracks moves tracks into a switched-off music folder.
 func hideTracks(t *testing.T, db *store.DB, ids ...int64) {
 	t.Helper()
-	if _, err := db.W.Exec(`INSERT OR IGNORE INTO library_root(id, path, name, enabled) VALUES (2, '/off', 'Off', 0)`); err != nil {
+	if _, err := db.W.Exec(
+		`INSERT OR IGNORE INTO library_root(id, path, name, enabled) VALUES (2, '/off', 'Off', 0)`,
+	); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range ids {
@@ -247,8 +269,12 @@ func TestPlaylistEditsKeepHiddenEntries(t *testing.T) {
 		edit          func(lib *Service, id int64) (*Playlist, error)
 		list, stored2 string
 	}{
-		{"list", []int64{1, 3, 2, 4}, func(lib *Service, id int64) (*Playlist, error) { return lib.Playlist(ctx, id) },
-			"1 2", "1 3 2 4"},
+		{
+			"list",
+			[]int64{1, 3, 2, 4},
+			func(lib *Service, id int64) (*Playlist, error) { return lib.Playlist(ctx, id) },
+			"1 2", "1 3 2 4",
+		},
 		{"remove B", []int64{1, 3, 2, 4}, func(lib *Service, id int64) (*Playlist, error) {
 			return lib.RemovePlaylistItems(ctx, id, []int{1})
 		}, "1", "1 3 4"},

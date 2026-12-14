@@ -144,13 +144,17 @@ func newPlayer(conn net.Conn, h *Hello, name string, log zerolog.Logger) *Player
 func (p *Player) ID() string { return p.id }
 
 func (p *Player) Info() playback.PlayerInfo {
-	return playback.PlayerInfo{ID: p.id, Name: p.name, Driver: "slimproto", Model: p.hello.Model(),
-		Manufacturer: p.hello.Capabilities["Model"], Address: p.addr.String()}
+	return playback.PlayerInfo{
+		ID: p.id, Name: p.name, Driver: "slimproto", Model: p.hello.Model(),
+		Manufacturer: p.hello.Capabilities["Model"], Address: p.addr.String(),
+	}
 }
 
 func (p *Player) Capabilities() playback.Capabilities {
-	return playback.Capabilities{Formats: p.hello.Formats(), MaxSampleRate: p.hello.MaxSampleRate(),
-		Gapless: true, Volume: true, Seek: true, StartAt: true}
+	return playback.Capabilities{
+		Formats: p.hello.Formats(), MaxSampleRate: p.hello.MaxSampleRate(),
+		Gapless: true, Volume: true, Seek: true, StartAt: true,
+	}
 }
 
 // send writes a frame to the player.
@@ -209,7 +213,11 @@ func sentRequest(req string) (path, rng string) {
 
 // startFrame builds the strm s that plays item from offset, and returns where
 // playback will really start.
-func (p *Player) startFrame(item playback.StreamItem, offset time.Duration, autostart bool) ([]byte, time.Duration, error) {
+func (p *Player) startFrame(
+	item playback.StreamItem,
+	offset time.Duration,
+	autostart bool,
+) ([]byte, time.Duration, error) {
 	format, fields, err := streamFormat(item)
 	if err != nil {
 		return nil, 0, err
@@ -246,7 +254,10 @@ func (p *Player) startFrame(item playback.StreamItem, offset time.Duration, auto
 	default:
 		// Bytes from the middle of a WAV, AIFF, Ogg or M4A file without their
 		// header or index decode as noise or not at all: play from the beginning.
-		p.log.Debug().Int64("track", item.TrackID).Str("mime", item.MIME).Msg("cannot seek in this stream; starting it from the beginning")
+		p.log.Debug().
+			Int64("track", item.TrackID).
+			Str("mime", item.MIME).
+			Msg("cannot seek in this stream; starting it from the beginning")
 		offset = 0
 	}
 	f, err := streamFrame(item, pt, autostart)

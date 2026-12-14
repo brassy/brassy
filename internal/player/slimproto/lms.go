@@ -362,7 +362,8 @@ func (s *Server) player(mac string) *Player {
 // playlist entry, at the session's index. Every known field is sent, whatever
 // the tags ask for.
 func statusResult(p *Player, st playback.PlayerStatus, item *playback.StreamItem, snap *playback.Snapshot,
-	args []string) map[string]any {
+	args []string,
+) map[string]any {
 	res := map[string]any{
 		"player_name": p.name, "player_connected": 1, "player_ip": p.addr.String(), "power": 1,
 		"mode": lmsMode(st.State), "mixer volume": lmsVolume(st), "can_seek": 1, "rate": 1,
@@ -392,8 +393,10 @@ func statusResult(p *Player, st playback.PlayerStatus, item *playback.StreamItem
 		}
 	}
 	m := item.Meta
-	t := map[string]any{"playlist index": index, "id": item.TrackID, "title": m.Title, "artist": m.Artist,
-		"album": m.Album, "duration": item.Duration.Seconds()}
+	t := map[string]any{
+		"playlist index": index, "id": item.TrackID, "title": m.Title, "artist": m.Artist,
+		"album": m.Album, "duration": item.Duration.Seconds(),
+	}
 	if m.AlbumArtist != "" {
 		t["albumartist"] = m.AlbumArtist
 	}

@@ -180,7 +180,11 @@ type importedPlaylist struct {
 }
 
 // importedPlaylists returns the playlists imported from files under dirs, by file path.
-func (s *Scanner) importedPlaylists(ctx context.Context, root Root, dirs []string) (map[string]*importedPlaylist, error) {
+func (s *Scanner) importedPlaylists(
+	ctx context.Context,
+	root Root,
+	dirs []string,
+) (map[string]*importedPlaylist, error) {
 	out := map[string]*importedPlaylist{}
 	for _, d := range dirs {
 		d = normPath(filepath.Clean(d))

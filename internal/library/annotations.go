@@ -90,7 +90,12 @@ func eachChunk(ids []int64, fn func(ph string, args []any) error) error {
 }
 
 // eachRow runs q and calls fn for every row.
-func (s *Service) eachRow(ctx context.Context, q string, args []any, fn func(sc interface{ Scan(...any) error }) error) error {
+func (s *Service) eachRow(
+	ctx context.Context,
+	q string,
+	args []any,
+	fn func(sc interface{ Scan(...any) error }) error,
+) error {
 	rows, err := s.query(ctx, q, args...)
 	if err != nil {
 		return err
@@ -123,8 +128,11 @@ func (s *Service) TrackDetails(ctx context.Context, ids []int64) (map[int64]*Tra
 		if err != nil {
 			return err
 		}
-		err = s.eachRow(ctx, `SELECT ta.track_id, ar.id, ar.name FROM track_artist ta JOIN artist ar ON ar.id = ta.artist_id
-			WHERE ta.role = 'artist' AND ta.track_id IN (`+ph+`) ORDER BY ta.track_id, ta.position`, args,
+		err = s.eachRow(
+			ctx,
+			`SELECT ta.track_id, ar.id, ar.name FROM track_artist ta JOIN artist ar ON ar.id = ta.artist_id
+			WHERE ta.role = 'artist' AND ta.track_id IN (`+ph+`) ORDER BY ta.track_id, ta.position`,
+			args,
 			func(sc interface{ Scan(...any) error }) error {
 				var id int64
 				var r ArtistRef
@@ -135,12 +143,16 @@ func (s *Service) TrackDetails(ctx context.Context, ids []int64) (map[int64]*Tra
 					d.Artists = append(d.Artists, r)
 				}
 				return nil
-			})
+			},
+		)
 		if err != nil {
 			return err
 		}
-		err = s.eachRow(ctx, `SELECT t.id, ar.id, ar.name FROM visible_track t JOIN album_artist aa ON aa.album_id = t.album_id
-			JOIN artist ar ON ar.id = aa.artist_id WHERE t.id IN (`+ph+`) ORDER BY t.id, aa.position`, args,
+		err = s.eachRow(
+			ctx,
+			`SELECT t.id, ar.id, ar.name FROM visible_track t JOIN album_artist aa ON aa.album_id = t.album_id
+			JOIN artist ar ON ar.id = aa.artist_id WHERE t.id IN (`+ph+`) ORDER BY t.id, aa.position`,
+			args,
 			func(sc interface{ Scan(...any) error }) error {
 				var id int64
 				var r ArtistRef
@@ -151,7 +163,8 @@ func (s *Service) TrackDetails(ctx context.Context, ids []int64) (map[int64]*Tra
 					d.AlbumArtists = append(d.AlbumArtists, r)
 				}
 				return nil
-			})
+			},
+		)
 		if err != nil {
 			return err
 		}
@@ -185,7 +198,15 @@ func (s *Service) AlbumDetails(ctx context.Context, ids []int64) (map[int64]*Alb
 			func(sc interface{ Scan(...any) error }) error {
 				var id int64
 				d := &AlbumDetails{}
-				if err := sc.Scan(&id, &d.OriginalYear, &d.MBID, &d.StarredAt, &d.Rating, &d.PlayCount, &d.LastPlayed); err != nil {
+				if err := sc.Scan(
+					&id,
+					&d.OriginalYear,
+					&d.MBID,
+					&d.StarredAt,
+					&d.Rating,
+					&d.PlayCount,
+					&d.LastPlayed,
+				); err != nil {
 					return err
 				}
 				out[id] = d
@@ -194,8 +215,11 @@ func (s *Service) AlbumDetails(ctx context.Context, ids []int64) (map[int64]*Alb
 		if err != nil {
 			return err
 		}
-		err = s.eachRow(ctx, `SELECT aa.album_id, ar.id, ar.name FROM album_artist aa JOIN artist ar ON ar.id = aa.artist_id
-			WHERE aa.album_id IN (`+ph+`) ORDER BY aa.album_id, aa.position`, args,
+		err = s.eachRow(
+			ctx,
+			`SELECT aa.album_id, ar.id, ar.name FROM album_artist aa JOIN artist ar ON ar.id = aa.artist_id
+			WHERE aa.album_id IN (`+ph+`) ORDER BY aa.album_id, aa.position`,
+			args,
 			func(sc interface{ Scan(...any) error }) error {
 				var id int64
 				var r ArtistRef
@@ -206,12 +230,16 @@ func (s *Service) AlbumDetails(ctx context.Context, ids []int64) (map[int64]*Alb
 					d.Artists = append(d.Artists, r)
 				}
 				return nil
-			})
+			},
+		)
 		if err != nil {
 			return err
 		}
-		return s.eachRow(ctx, `SELECT DISTINCT t.album_id, g.name FROM visible_track t JOIN track_genre tg ON tg.track_id = t.id
-			JOIN genre g ON g.id = tg.genre_id WHERE t.album_id IN (`+ph+`) ORDER BY t.album_id, g.name COLLATE NOCASE`, args,
+		return s.eachRow(
+			ctx,
+			`SELECT DISTINCT t.album_id, g.name FROM visible_track t JOIN track_genre tg ON tg.track_id = t.id
+			JOIN genre g ON g.id = tg.genre_id WHERE t.album_id IN (`+ph+`) ORDER BY t.album_id, g.name COLLATE NOCASE`,
+			args,
 			func(sc interface{ Scan(...any) error }) error {
 				var id int64
 				var g string
@@ -222,7 +250,8 @@ func (s *Service) AlbumDetails(ctx context.Context, ids []int64) (map[int64]*Alb
 					d.Genres = append(d.Genres, g)
 				}
 				return nil
-			})
+			},
+		)
 	})
 	return out, err
 }
@@ -421,8 +450,13 @@ func (s *Service) SearchWindows(ctx context.Context, q string, artists, albums, 
 	if artists.Limit > 0 {
 		lim, off := min(artists.Limit, MaxLimit), max(artists.Offset, 0)
 		if fq == "" {
-			res.Artists, err = s.queryArtists(ctx, `WHERE ar.id IN (SELECT aa.artist_id FROM album_artist aa JOIN visible_album a ON a.id = aa.album_id)
-				ORDER BY ar.sort_name COLLATE NOCASE LIMIT ? OFFSET ?`, lim, off)
+			res.Artists, err = s.queryArtists(
+				ctx,
+				`WHERE ar.id IN (SELECT aa.artist_id FROM album_artist aa JOIN visible_album a ON a.id = aa.album_id)
+				ORDER BY ar.sort_name COLLATE NOCASE LIMIT ? OFFSET ?`,
+				lim,
+				off,
+			)
 		} else {
 			res.Artists, err = s.queryArtists(ctx, `JOIN (SELECT rowid, rank FROM artist_fts WHERE artist_fts MATCH ?) f
 				ON f.rowid = ar.id ORDER BY f.rank LIMIT ? OFFSET ?`, fq, lim, off)
@@ -523,7 +557,8 @@ func (s *Service) History(ctx context.Context, limit int, cursor string) (Page[P
 	}
 	limit = clampLimit(limit, 50)
 	var total int
-	if err := s.queryRow(ctx, `SELECT COUNT(*) FROM play_history h JOIN visible_track t ON t.id = h.track_id`).Scan(&total); err != nil {
+	if err := s.queryRow(ctx, `SELECT COUNT(*) FROM play_history h JOIN visible_track t ON t.id = h.track_id`).
+		Scan(&total); err != nil {
 		return Page[Play]{}, err
 	}
 	rows, err := s.query(ctx, `SELECT h.id, h.played_at, IFNULL(h.device_id, ''), IFNULL(d.name, ''), `+

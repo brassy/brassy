@@ -159,8 +159,10 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 			Streams: streams, Artwork: art, Bus: bus, Context: ctx, ServerVersion: version.Version,
 		}
 		if api.Auth != nil {
-			sub.Accounts = &subsonic.Accounts{Service: api.Auth.Service, Limiter: api.Auth.Limiter,
-				ClientIP: api.Auth.ClientIP, Log: sublog}
+			sub.Accounts = &subsonic.Accounts{
+				Service: api.Auth.Service, Limiter: api.Auth.Limiter,
+				ClientIP: api.Auth.ClientIP, Log: sublog,
+			}
 			if s := cfg.Subsonic; s.Username != "" || s.Password != "" || s.APIKey != "" {
 				sublog.Warn().Msg("auth.enabled is on, so subsonic.username, subsonic.password and subsonic.api_key " +
 					"are ignored: apps log in with an account and an app password or API token")
@@ -215,8 +217,10 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 		}()
 	}
 
-	env := driverEnv{cfg: cfg, log: log, reg: reg, mux: srv.Mux, port: port, advertise: advertise, baseURL: baseURL,
-		db: db, lib: lib, art: art, pb: pb}
+	env := driverEnv{
+		cfg: cfg, log: log, reg: reg, mux: srv.Mux, port: port, advertise: advertise, baseURL: baseURL,
+		db: db, lib: lib, art: art, pb: pb,
+	}
 	for _, d := range drivers {
 		wg.Add(1)
 		go func(d driver) {
@@ -259,7 +263,8 @@ var drivers []driver
 
 // setupAuth prepares logins for the API (auth.enabled; see docs/AUTH.md).
 func setupAuth(ctx context.Context, cfg *config.Config, db *store.DB, log zerolog.Logger,
-	advertise netip.Addr, port int) (*rest.Auth, error) {
+	advertise netip.Addr, port int,
+) (*rest.Auth, error) {
 	alog := log.With().Str("component", "auth").Logger()
 	svc := auth.New(db, auth.WithLogger(alog))
 	created, err := svc.LoadKey(ctx, filepath.Join(cfg.DataDir, auth.KeyFile))
@@ -278,7 +283,13 @@ func setupAuth(ctx context.Context, cfg *config.Config, db *store.DB, log zerolo
 	if advertise.IsValid() {
 		setupURL = "http://" + netip.AddrPortFrom(advertise, uint16(port)).String() + "/"
 	}
-	au := &rest.Auth{Service: svc, Limiter: auth.NewLoginLimiter(nil), ClientIP: clientIP, Log: alog, SetupURL: setupURL}
+	au := &rest.Auth{
+		Service:  svc,
+		Limiter:  auth.NewLoginLimiter(nil),
+		ClientIP: clientIP,
+		Log:      alog,
+		SetupURL: setupURL,
+	}
 	if err := au.LogSetupCodeIfNeeded(ctx); err != nil {
 		return nil, err
 	}

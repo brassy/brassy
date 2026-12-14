@@ -23,9 +23,11 @@ func seed(t *testing.T, e *env) {
 	exec(`INSERT INTO artwork(id, hash, source, mime) VALUES (5, 'h', 'folder', 'image/jpeg')`)
 	exec(`INSERT INTO artist(id, name, sort_name, name_key) VALUES
 		(1, 'The Band', 'Band, The', 'the band'), (2, 'Solo & Co', 'Solo & Co', 'solo & co'), (3, 'Guest', 'Guest', 'guest')`)
-	exec(`INSERT INTO album(id, title, sort_title, album_artist, year, group_key, track_count, artwork_id, added_at, updated_at)
+	exec(
+		`INSERT INTO album(id, title, sort_title, album_artist, year, group_key, track_count, artwork_id, added_at, updated_at)
 		VALUES (1, 'Live <One>', 'Live <One>', 'The Band', 1994, 'a', 2, 5, 10, 0),
-		       (2, 'Second', 'Second', 'Solo & Co', 2003, 'b', 1, NULL, 20, 0)`)
+		       (2, 'Second', 'Second', 'Solo & Co', 2003, 'b', 1, NULL, 20, 0)`,
+	)
 	exec(`INSERT INTO album_artist(album_id, artist_id, position) VALUES (1, 1, 0), (2, 2, 0)`)
 	tracks := []struct {
 		id, album        int
@@ -167,7 +169,8 @@ func TestBrowseMetadata(t *testing.T) {
 			continue
 		}
 		o := objs[0]
-		if o.ID != c.id || o.ParentID != c.parent || o.Title != c.title || o.Class != c.class || o.ChildCount != c.childCount {
+		if o.ID != c.id || o.ParentID != c.parent || o.Title != c.title || o.Class != c.class ||
+			o.ChildCount != c.childCount {
 			t.Errorf("metadata of %s = %+v, want parent %q title %q class %q childCount %q",
 				c.id, o, c.parent, c.title, c.class, c.childCount)
 		}
@@ -241,10 +244,14 @@ func TestBrowsePaging(t *testing.T) {
 func TestBrowsePlaylists(t *testing.T) {
 	e := newEnv(t)
 	seed(t, e)
-	if _, err := e.db.W.Exec(`INSERT INTO playlist(id, name, created_at, updated_at) VALUES (1, 'Mix', 0, 0), (2, 'Empty', 0, 0)`); err != nil {
+	if _, err := e.db.W.Exec(
+		`INSERT INTO playlist(id, name, created_at, updated_at) VALUES (1, 'Mix', 0, 0), (2, 'Empty', 0, 0)`,
+	); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.db.W.Exec(`INSERT INTO playlist_item(playlist_id, position, track_id) VALUES (1, 0, 3), (1, 1, 1), (1, 2, 3)`); err != nil {
+	if _, err := e.db.W.Exec(
+		`INSERT INTO playlist_item(playlist_id, position, track_id) VALUES (1, 0, 3), (1, 1, 1), (1, 2, 3)`,
+	); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.children(t, "playlists").ids(); got != "pl:2 pl:1" {
@@ -257,7 +264,8 @@ func TestBrowsePlaylists(t *testing.T) {
 	// The same track twice: distinct entries, each referring to the track.
 	for i, want := range []string{"t:3", "t:1", "t:3"} {
 		it := doc.Items[i]
-		if it.RefID != want || it.ParentID != "pl:1" || it.Class != classTrack || !strings.HasSuffix(it.Res.URL, "/stream/"+want[2:]) {
+		if it.RefID != want || it.ParentID != "pl:1" || it.Class != classTrack ||
+			!strings.HasSuffix(it.Res.URL, "/stream/"+want[2:]) {
 			t.Errorf("entry %d = %+v, want a reference to %s", i, it, want)
 		}
 	}
@@ -266,7 +274,8 @@ func TestBrowsePlaylists(t *testing.T) {
 		t.Errorf("entry metadata = %+v, %v", r.doc, err)
 	}
 	r, err = e.browse(t, "pl:1", "BrowseMetadata", 0, 0)
-	if c := r.doc.Containers; err != nil || len(c) != 1 || c[0].Class != classPlaylist || c[0].ChildCount != "3" || c[0].ParentID != "playlists" {
+	if c := r.doc.Containers; err != nil || len(c) != 1 || c[0].Class != classPlaylist || c[0].ChildCount != "3" ||
+		c[0].ParentID != "playlists" {
 		t.Errorf("playlist metadata = %+v, %v", r.doc, err)
 	}
 	for _, id := range []string{"pl:9", "pl:x", "pl:1/3", "pl:1/01", "pl:1/-1", "pl:"} {

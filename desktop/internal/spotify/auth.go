@@ -162,7 +162,8 @@ func (s *Service) serveCallback(w http.ResponseWriter, r *http.Request) {
 	default:
 		ctx, cancel := context.WithTimeout(r.Context(), exchangeTimeout)
 		defer cancel()
-		tok, err := s.oauthConfig(pending.clientID).Exchange(ctx, q.Get("code"), oauth2.VerifierOption(pending.verifier))
+		tok, err := s.oauthConfig(pending.clientID).
+			Exchange(ctx, q.Get("code"), oauth2.VerifierOption(pending.verifier))
 		if err != nil {
 			log.Warn().Err(err).Msg("spotify: token exchange")
 			s.backToSettings(w, r, "exchange_failed")

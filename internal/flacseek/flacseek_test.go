@@ -49,8 +49,10 @@ func TestOffset(t *testing.T) {
 	cases := map[string][]string{
 		// Noise compresses unevenly, so the bitrate varies like music.
 		"fixed.flac": {"-f", "lavfi", "-i", "anoisesrc=d=30:c=pink:r=44100:a=0.3", "-ac", "2", "-c:a", "flac"},
-		"hires.flac": {"-f", "lavfi", "-i", "anoisesrc=d=20:c=brown:r=96000:a=0.3", "-ac", "2", "-sample_fmt", "s32",
-			"-c:a", "flac", "-compression_level", "8"},
+		"hires.flac": {
+			"-f", "lavfi", "-i", "anoisesrc=d=20:c=brown:r=96000:a=0.3", "-ac", "2", "-sample_fmt", "s32",
+			"-c:a", "flac", "-compression_level", "8",
+		},
 	}
 	for name, args := range cases {
 		path := filepath.Join(dir, name)

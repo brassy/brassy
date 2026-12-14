@@ -56,9 +56,11 @@ func (f *fakePlayer) ID() string { return f.id }
 func (f *fakePlayer) Info() PlayerInfo {
 	return PlayerInfo{ID: f.id, Name: "Fake", Driver: "upnp", Address: "192.168.1.20"}
 }
+
 func (f *fakePlayer) Capabilities() Capabilities {
 	return Capabilities{Gapless: f.gapless, Volume: true, Seek: true, StartAt: f.startAt}
 }
+
 func (f *fakePlayer) Load(_ context.Context, it StreamItem, autoplay bool) error {
 	f.mu.Lock()
 	f.loaded, f.next, f.lastAt = it.URL, "", it.StartAt
@@ -66,6 +68,7 @@ func (f *fakePlayer) Load(_ context.Context, it StreamItem, autoplay bool) error
 	f.record(fmt.Sprintf("load %d %v", it.TrackID, autoplay))
 	return nil
 }
+
 func (f *fakePlayer) SetNext(_ context.Context, it *StreamItem) error {
 	f.mu.Lock()
 	if it == nil {
@@ -88,10 +91,12 @@ func (f *fakePlayer) Seek(_ context.Context, p time.Duration) error {
 	f.record(fmt.Sprintf("seek %d", p.Milliseconds()))
 	return nil
 }
+
 func (f *fakePlayer) SetVolume(_ context.Context, v int) error {
 	f.record(fmt.Sprintf("volume %d", v))
 	return nil
 }
+
 func (f *fakePlayer) SetMute(_ context.Context, on bool) error {
 	f.record(fmt.Sprintf("mute %v", on))
 	return nil
@@ -307,8 +312,10 @@ func TestIdleSessionDetachesWhenAnotherAppPlays(t *testing.T) {
 	if before.State != StatePaused || before.Detached {
 		t.Fatalf("restored: %+v", before)
 	}
-	p2.status <- PlayerStatus{State: StatePlaying, URI: "http://192.168.1.10:8080/stream/3",
-		Position: 92 * time.Second, Duration: 200 * time.Second, Volume: -1}
+	p2.status <- PlayerStatus{
+		State: StatePlaying, URI: "http://192.168.1.10:8080/stream/3",
+		Position: 92 * time.Second, Duration: 200 * time.Second, Volume: -1,
+	}
 	waitFor(t, "detached", func() bool { return s2.Snapshot().Detached })
 	snap := s2.Snapshot()
 	if snap.State == StatePlaying || snap.PositionMS != before.PositionMS || snap.Index != before.Index {
@@ -327,14 +334,18 @@ func TestIdleSessionDetachesWhenAnotherAppPlays(t *testing.T) {
 	}
 	// Reports close to the running estimate don't produce updates; a pause does.
 	rev := snap.Rev
-	p2.status <- PlayerStatus{State: StatePlaying, URI: "http://192.168.1.10:8080/stream/3",
-		Position: 93 * time.Second, Volume: -1}
+	p2.status <- PlayerStatus{
+		State: StatePlaying, URI: "http://192.168.1.10:8080/stream/3",
+		Position: 93 * time.Second, Volume: -1,
+	}
 	sync_(t, s2)
 	if s2.Snapshot().Rev != rev {
 		t.Error("a report on schedule was published")
 	}
-	p2.status <- PlayerStatus{State: StatePaused, URI: "http://192.168.1.10:8080/stream/3",
-		Position: 95 * time.Second, Volume: -1}
+	p2.status <- PlayerStatus{
+		State: StatePaused, URI: "http://192.168.1.10:8080/stream/3",
+		Position: 95 * time.Second, Volume: -1,
+	}
 	waitFor(t, "external pause", func() bool {
 		x := s2.Snapshot().External
 		return x != nil && x.State == StatePaused && x.PositionMS == 95000 && x.PositionAt == 0
@@ -519,8 +530,10 @@ func TestRestoreFollowsRendererThatMovedOn(t *testing.T) {
 	}
 	// After a gapless switch, a WiiM keeps reporting the previous track's duration;
 	// the scanned one (200 s) must win.
-	p2.status <- PlayerStatus{State: StatePlaying, URI: preloaded, Position: 30 * time.Second,
-		Duration: 25 * time.Second, Volume: -1}
+	p2.status <- PlayerStatus{
+		State: StatePlaying, URI: preloaded, Position: 30 * time.Second,
+		Duration: 25 * time.Second, Volume: -1,
+	}
 	waitFor(t, "session follows the renderer", func() bool { return s2.Snapshot().Index == 1 })
 	snap := s2.Snapshot()
 	if snap.State != StatePlaying || snap.Track == nil || snap.Track.ID != 2 ||
@@ -746,7 +759,8 @@ func TestTransferMovesPlayback(t *testing.T) {
 		return c[len(c)-1] == "mute false"
 	})
 	calls := to.Calls()
-	if len(calls) < 3 || calls[0] != "mute true" || calls[1] != "load 2 true" || !strings.HasPrefix(calls[2], "seek 3") {
+	if len(calls) < 3 || calls[0] != "mute true" || calls[1] != "load 2 true" ||
+		!strings.HasPrefix(calls[2], "seek 3") {
 		t.Errorf("target calls = %v", calls)
 	}
 	if snap := dst.Snapshot(); snap.QueueLength != 3 || snap.Index != 1 {
@@ -1055,7 +1069,12 @@ func TestPlayAfterSeekWhilePaused(t *testing.T) {
 	sync_(t, s)
 	// Shown loading at the sought position, which is sought once playing.
 	if snap := s.Snapshot(); snap.State != StateLoading || snap.PositionMS != 90400 || snap.PositionAt != 0 {
-		t.Fatalf("before the renderer confirmed: %s at %d ms (sampled at %d)", snap.State, snap.PositionMS, snap.PositionAt)
+		t.Fatalf(
+			"before the renderer confirmed: %s at %d ms (sampled at %d)",
+			snap.State,
+			snap.PositionMS,
+			snap.PositionAt,
+		)
 	}
 	if !strings.Contains(strings.Join(p.Calls(), ","), "play,seek 90400") {
 		t.Fatalf("calls = %v", p.Calls())
@@ -1124,7 +1143,12 @@ func TestSeekWhilePausedStaysPaused(t *testing.T) {
 	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 177 * time.Second, Volume: -1}
 	sync_(t, s)
 	if snap := s.Snapshot(); snap.State != StatePlaying || snap.PositionMS != 179500 || snap.PositionAt != 0 {
-		t.Fatalf("landed early: %s at %d ms (sampled at %d), want held at 179.5 s", snap.State, snap.PositionMS, snap.PositionAt)
+		t.Fatalf(
+			"landed early: %s at %d ms (sampled at %d), want held at 179.5 s",
+			snap.State,
+			snap.PositionMS,
+			snap.PositionAt,
+		)
 	}
 	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 178 * time.Second, Volume: -1}
 	sync_(t, s)
@@ -1427,7 +1451,9 @@ func TestPreviousTwiceGoesBack(t *testing.T) {
 // hide moves tracks into a switched-off music folder; their queue entries stay.
 func (h *harness) hide(ids ...int64) {
 	h.t.Helper()
-	if _, err := h.db.W.Exec(`INSERT OR IGNORE INTO library_root(id, path, name, enabled) VALUES (2, '/off', 'off', 0)`); err != nil {
+	if _, err := h.db.W.Exec(
+		`INSERT OR IGNORE INTO library_root(id, path, name, enabled) VALUES (2, '/off', 'off', 0)`,
+	); err != nil {
 		h.t.Fatal(err)
 	}
 	for _, id := range ids {

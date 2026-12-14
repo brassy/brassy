@@ -310,7 +310,7 @@ const (
 )
 
 type apiError struct {
-	Code    int    `xml:"code,attr" json:"code"`
+	Code    int    `xml:"code,attr"              json:"code"`
 	Message string `xml:"message,attr,omitempty" json:"message,omitempty"`
 }
 

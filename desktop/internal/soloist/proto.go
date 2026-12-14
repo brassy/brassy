@@ -328,7 +328,8 @@ func (s *state) setTrack(t *Track, now time.Time) {
 		s.snap.Format, s.formatAt, s.next = s.next, now, nil
 	default:
 		s.next = nil
-		if f := s.snap.Format; f != nil && (f.uri != "" && f.uri != t.URI || f.uri == "" && now.Sub(s.formatAt) > formatGrace) {
+		if f := s.snap.Format; f != nil &&
+			(f.uri != "" && f.uri != t.URI || f.uri == "" && now.Sub(s.formatAt) > formatGrace) {
 			s.snap.Format = nil
 		}
 	}

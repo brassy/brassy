@@ -44,8 +44,10 @@ type events struct {
 }
 
 func newEvents() *events {
-	return &events{subs: map[string]*subscription{},
-		client: &http.Client{Timeout: notifyTimeout, Transport: &http.Transport{DisableKeepAlives: true, Proxy: nil}}}
+	return &events{
+		subs:   map[string]*subscription{},
+		client: &http.Client{Timeout: notifyTimeout, Transport: &http.Transport{DisableKeepAlives: true, Proxy: nil}},
+	}
 }
 
 // serveSubscribe handles SUBSCRIBE: a new subscription (CALLBACK and NT) or a
@@ -82,8 +84,10 @@ func (s *Server) serveSubscribe(w http.ResponseWriter, r *http.Request, svc *ser
 		http.Error(w, "no usable CALLBACK", http.StatusPreconditionFailed)
 		return
 	}
-	sub := &subscription{sid: newUDN(), svc: svc, callbacks: callbacks, expires: time.Now().Add(timeout),
-		queue: make(chan []byte, 16)}
+	sub := &subscription{
+		sid: newUDN(), svc: svc, callbacks: callbacks, expires: time.Now().Add(timeout),
+		queue: make(chan []byte, 16),
+	}
 	ev.mu.Lock()
 	ev.expire(time.Now())
 	if len(ev.subs) >= maxSubscriptions {

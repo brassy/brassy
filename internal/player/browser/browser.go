@@ -97,14 +97,26 @@ func (p *Player) cmd(c Command) error {
 }
 
 func (p *Player) Load(_ context.Context, item playback.StreamItem, autoplay bool) error {
-	return p.cmd(Command{Cmd: "load", URL: item.URL, MIME: item.MIME, Autoplay: autoplay, PositionMS: item.StartAt.Milliseconds(),
-		Title: item.Meta.Title, Artist: item.Meta.Artist, Album: item.Meta.Album, ArtURL: item.Meta.ArtURL, Gain: item.Gain})
+	return p.cmd(Command{
+		Cmd:        "load",
+		URL:        item.URL,
+		MIME:       item.MIME,
+		Autoplay:   autoplay,
+		PositionMS: item.StartAt.Milliseconds(),
+		Title:      item.Meta.Title,
+		Artist:     item.Meta.Artist,
+		Album:      item.Meta.Album,
+		ArtURL:     item.Meta.ArtURL,
+		Gain:       item.Gain,
+	})
 }
 
 func (p *Player) SetNext(context.Context, *playback.StreamItem) error { return nil }
 func (p *Player) Play(context.Context) error                          { return p.cmd(Command{Cmd: "play"}) }
-func (p *Player) Pause(context.Context) error                         { return p.cmd(Command{Cmd: "pause"}) }
-func (p *Player) Stop(context.Context) error                          { return p.cmd(Command{Cmd: "stop"}) }
+
+func (p *Player) Pause(context.Context) error { return p.cmd(Command{Cmd: "pause"}) }
+
+func (p *Player) Stop(context.Context) error { return p.cmd(Command{Cmd: "stop"}) }
 
 func (p *Player) Seek(_ context.Context, pos time.Duration) error {
 	return p.cmd(Command{Cmd: "seek", PositionMS: pos.Milliseconds()})

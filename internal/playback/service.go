@@ -35,9 +35,12 @@ type Service struct {
 // port that the given player can reach this server at (for stream and art URLs).
 // Sessions stop when ctx is cancelled; call Wait to let them persist their state.
 func NewService(ctx context.Context, db *store.DB, lib *library.Service, reg *Registry, bus *events.Bus,
-	log zerolog.Logger, baseURL func(PlayerInfo) string) *Service {
-	s := &Service{ctx: ctx, db: db, lib: lib, reg: reg, bus: bus, log: log.With().Str("component", "playback").Logger(),
-		baseURL: baseURL, sessions: map[string]*Session{}}
+	log zerolog.Logger, baseURL func(PlayerInfo) string,
+) *Service {
+	s := &Service{
+		ctx: ctx, db: db, lib: lib, reg: reg, bus: bus, log: log.With().Str("component", "playback").Logger(),
+		baseURL: baseURL, sessions: map[string]*Session{},
+	}
 	rg, err := loadReplayGain(ctx, db.R)
 	if err != nil {
 		s.log.Warn().Err(err).Msg("load replaygain settings; using the defaults")
@@ -124,7 +127,16 @@ func (s *Service) Restore(ctx context.Context) error {
 	for rows.Next() {
 		var r row
 		var posMS int64
-		if err := rows.Scan(&r.id, &r.st.cur, &posMS, &r.st.shuffle, &r.st.repeat, &r.st.token, &r.st.seq, &r.st.playing); err != nil {
+		if err := rows.Scan(
+			&r.id,
+			&r.st.cur,
+			&posMS,
+			&r.st.shuffle,
+			&r.st.repeat,
+			&r.st.token,
+			&r.st.seq,
+			&r.st.playing,
+		); err != nil {
 			rows.Close()
 			return err
 		}

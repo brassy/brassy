@@ -87,7 +87,14 @@ func (h *Hasher) VerifyDummy(ctx context.Context, password string) error {
 	return err
 }
 
-func (h *Hasher) derive(ctx context.Context, password string, salt []byte, t, m uint32, p uint8, keyLen int) ([]byte, error) {
+func (h *Hasher) derive(
+	ctx context.Context,
+	password string,
+	salt []byte,
+	t, m uint32,
+	p uint8,
+	keyLen int,
+) ([]byte, error) {
 	select {
 	case h.slots <- struct{}{}:
 	case <-ctx.Done():

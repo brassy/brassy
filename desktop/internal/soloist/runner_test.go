@@ -197,7 +197,12 @@ func fakeHandler(name, mode string) http.Handler {
 				paired = true
 				fallthrough
 			case CmdGetAuthState:
-				reply = fmt.Sprintf(`{"type":"auth_state","logged_in":%t,"is_active":%t,"device_name":%q}`, paired, paired, name)
+				reply = fmt.Sprintf(
+					`{"type":"auth_state","logged_in":%t,"is_active":%t,"device_name":%q}`,
+					paired,
+					paired,
+					name,
+				)
 			case CmdPlay:
 				logFormat()
 				reply = `{"type":"playback_changed","status":"playing"}`
@@ -341,7 +346,11 @@ func TestLaunchPassesKeyOnStdin(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("started %d times, want 1", len(got))
 	}
-	if args := strings.Join(got[0][2:], " "); strings.Contains(args, "<soloist-api-key>") || strings.Contains(args, "-k") {
+	if args := strings.Join(
+		got[0][2:],
+		" ",
+	); strings.Contains(args, "<soloist-api-key>") ||
+		strings.Contains(args, "-k") {
 		t.Errorf("the key is on the command line: %q", args)
 	}
 	key, err := os.ReadFile(filepath.Join(dataDir, fakeKeyFile))

@@ -131,7 +131,15 @@ func TestConnectionManager(t *testing.T) {
 	if err != nil || out["Direction"] != "Output" || out["Status"] != "OK" {
 		t.Errorf("GetCurrentConnectionInfo(0) = %v, %v", out, err)
 	}
-	if _, err := e.call(t, cm, "GetCurrentConnectionInfo", upnp.Arg{Name: "ConnectionID", Value: "7"}); !upnp.IsUPnPError(err, 706) {
+	if _, err := e.call(
+		t,
+		cm,
+		"GetCurrentConnectionInfo",
+		upnp.Arg{Name: "ConnectionID", Value: "7"},
+	); !upnp.IsUPnPError(
+		err,
+		706,
+	) {
 		t.Errorf("GetCurrentConnectionInfo(7) error = %v, want 706", err)
 	}
 }
@@ -171,7 +179,7 @@ func TestContentDirectoryBasics(t *testing.T) {
 
 func TestSearchReplies(t *testing.T) {
 	e := newEnv(t)
-	remote := netip.MustParseAddr("192.168.1.30")
+	remote := netip.MustParseAddr("192.0.2.30")
 	search := func(st string) [][]byte {
 		msg := "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 9\r\nST: " + st + "\r\n\r\n"
 		replies, mx := e.s.searchReplies([]byte(msg), remote)
@@ -188,8 +196,10 @@ func TestSearchReplies(t *testing.T) {
 		t.Fatalf("MediaServer replies = %d", len(r))
 	}
 	reply := string(r[0])
-	for _, want := range []string{"HTTP/1.1 200 OK\r\n", "ST: " + mediaServerType + "\r\n",
-		"USN: " + e.s.UDN() + "::" + mediaServerType + "\r\n", "LOCATION: http://192.168.1.10:8080" + descriptionPath + "\r\n"} {
+	for _, want := range []string{
+		"HTTP/1.1 200 OK\r\n", "ST: " + mediaServerType + "\r\n",
+		"USN: " + e.s.UDN() + "::" + mediaServerType + "\r\n", "LOCATION: http://192.168.1.10:8080" + descriptionPath + "\r\n",
+	} {
 		if !strings.Contains(reply, want) {
 			t.Errorf("reply lacks %q:\n%s", want, reply)
 		}

@@ -53,7 +53,9 @@ func TestApplyOverridesPersist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	changed, err := c.Apply(Overrides{Server: "192.168.1.10", HTTP: "http://192.168.1.10:8080/", Name: "Desk", Port: 47801})
+	changed, err := c.Apply(
+		Overrides{Server: "192.168.1.10", HTTP: "http://192.168.1.10:8080/", Name: "Desk", Port: 47801},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +88,7 @@ func TestApplyRejectsBadValues(t *testing.T) {
 		{Port: 70000},
 		{Port: -1},
 	} {
-		c := Config{MAC: "02:00:00:00:00:01", Port: DefaultPort}
+		c := Config{MAC: "<mac>", Port: DefaultPort}
 		before := c
 		if _, err := c.Apply(o); err == nil {
 			t.Errorf("Apply(%+v) = nil error", o)
@@ -99,9 +101,9 @@ func TestApplyRejectsBadValues(t *testing.T) {
 
 func TestLoadBadFileIsAnError(t *testing.T) {
 	for name, body := range map[string]string{
-		"corrupt":     `{"mac": "02:00:00:00:00:01",`,
+		"corrupt":     `{"mac": "<mac>",`,
 		"invalid mac": `{"mac": "not-a-mac", "port": 47800}`,
-		"bad port":    `{"mac": "02:00:00:00:00:01", "port": 70000}`,
+		"bad port":    `{"mac": "<mac>", "port": 70000}`,
 		"empty mac":   `{"mac": "", "port": 47800}`,
 		"no mac":      `{"server": "192.168.1.10"}`,
 	} {
@@ -225,16 +227,24 @@ func TestResolveFailures(t *testing.T) {
 }
 
 func TestApplyNewServerDropsTheOldOnesOtherHalf(t *testing.T) {
-	saved := Config{Server: "192.168.1.10", HTTP: "http://192.168.1.10:8080", MAC: "02:00:00:00:00:01", Port: DefaultPort}
+	saved := Config{
+		Server: "192.168.1.10",
+		HTTP:   "http://192.168.1.10:8080",
+		MAC:    newMAC().String(),
+		Port:   DefaultPort,
+	}
 	tests := []struct {
 		name string
 		o    Overrides
 		want Config
 	}{
-		{"server", Overrides{Server: "192.168.1.11"}, Config{Server: "192.168.1.11"}},
-		{"http", Overrides{HTTP: "http://192.168.1.11:8080"}, Config{HTTP: "http://192.168.1.11:8080"}},
-		{"both", Overrides{Server: "192.168.1.11", HTTP: "http://192.168.1.11:9000"},
-			Config{Server: "192.168.1.11", HTTP: "http://192.168.1.11:9000"}},
+		{"server", Overrides{Server: "192.0.2.11"}, Config{Server: "192.0.2.11"}},
+		{"http", Overrides{HTTP: "http://192.0.2.11:8080"}, Config{HTTP: "http://192.0.2.11:8080"}},
+		{
+			"both",
+			Overrides{Server: "192.0.2.11", HTTP: "http://192.0.2.11:9000"},
+			Config{Server: "192.0.2.11", HTTP: "http://192.0.2.11:9000"},
+		},
 		{"same server", Overrides{Server: "192.168.1.10"}, Config{Server: saved.Server, HTTP: saved.HTTP}},
 		{"same server, port", Overrides{Server: "192.168.1.10:3483"}, Config{Server: saved.Server, HTTP: saved.HTTP}},
 		{"other port", Overrides{Server: "192.168.1.10:3484"}, Config{Server: "192.168.1.10:3484"}},

@@ -32,7 +32,8 @@ func TestInFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if split := p.Items[1]; split.ID != 1 || split.TrackCount != 1 || split.DurationMS != 60000 || split.DiscCount != 1 {
+	if split := p.Items[1]; split.ID != 1 || split.TrackCount != 1 || split.DurationMS != 60000 ||
+		split.DiscCount != 1 {
 		t.Errorf("album 1 in /a: %+v", split)
 	}
 	if got := albums(inB); !sameIDs(got, 1, 2) {
@@ -94,7 +95,12 @@ func TestInFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(res.Artists) != 2 || len(res.Albums) != 2 || len(res.Tracks) != 2 {
-		t.Errorf("everything in /a: %d artists, %d albums, %d tracks", len(res.Artists), len(res.Albums), len(res.Tracks))
+		t.Errorf(
+			"everything in /a: %d artists, %d albums, %d tracks",
+			len(res.Artists),
+			len(res.Albums),
+			len(res.Tracks),
+		)
 	}
 
 	// Without a folder, every switched-on folder counts.

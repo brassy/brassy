@@ -79,8 +79,10 @@ func errUnauthorized(msg string) error {
 }
 func errForbidden(msg string) error { return &apiError{http.StatusForbidden, "forbidden", msg} }
 
-var errSetupRequired = &apiError{http.StatusUnauthorized, "setup_required",
-	"no account exists yet; create the admin account first"}
+var errSetupRequired = &apiError{
+	http.StatusUnauthorized, "setup_required",
+	"no account exists yet; create the admin account first",
+}
 
 // protect is the middleware in front of every /api/v1 route when logins are on: the
 // cross-origin check for cookie requests, and finding out who is asking. Whether the route lets
@@ -157,8 +159,10 @@ func (au *Auth) endSession(w http.ResponseWriter, r *http.Request) error {
 // setCookie sets the session cookie, or clears it when token is "". Secure is decided per
 // request: Brassy serves plain HTTP on the LAN and HTTPS behind a proxy at the same time.
 func (au *Auth) setCookie(w http.ResponseWriter, r *http.Request, token string, expires time.Time) {
-	c := &http.Cookie{Name: auth.SessionCookie, Value: token, Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteLaxMode, Secure: au.isHTTPS(r)}
+	c := &http.Cookie{
+		Name: auth.SessionCookie, Value: token, Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteLaxMode, Secure: au.isHTTPS(r),
+	}
 	if token == "" {
 		c.MaxAge = -1
 	} else {
@@ -264,8 +268,10 @@ func (au *Auth) limited(w http.ResponseWriter, ip netip.Addr, username string) b
 		return false
 	}
 	w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)))
-	writeAPIError(w, &apiError{http.StatusTooManyRequests, "too_many_attempts",
-		"too many failed logins; try again in " + wait.String()})
+	writeAPIError(w, &apiError{
+		http.StatusTooManyRequests, "too_many_attempts",
+		"too many failed logins; try again in " + wait.String(),
+	})
 	return true
 }
 

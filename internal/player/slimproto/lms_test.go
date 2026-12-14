@@ -93,9 +93,13 @@ func TestLMSInterface(t *testing.T) {
 		t.Errorf("idle status: %v", r)
 	}
 
-	item := playback.StreamItem{TrackID: 42, URL: "http://192.168.1.10:8080/stream/42?s=tok", MIME: "audio/flac",
-		Duration: 200 * time.Second, Meta: playback.TrackMeta{Title: "Song", Artist: "Artist", Album: "Album",
-			ArtworkID: 7, SampleRate: 44100, BitDepth: 16}}
+	item := playback.StreamItem{
+		TrackID: 42, URL: "http://192.168.1.10:8080/stream/42?s=tok", MIME: "audio/flac",
+		Duration: 200 * time.Second, Meta: playback.TrackMeta{
+			Title: "Song", Artist: "Artist", Album: "Album",
+			ArtworkID: 7, SampleRate: 44100, BitDepth: 16,
+		},
+	}
 	if err := p.Load(ctx, item, true); err != nil {
 		t.Fatal(err)
 	}
@@ -142,24 +146,31 @@ func (f *fakeTransport) Play(_ context.Context, i *int) error {
 	}
 	return nil
 }
+
 func (f *fakeTransport) Pause(context.Context) error { f.calls = append(f.calls, "pause"); return nil }
-func (f *fakeTransport) Next(context.Context) error  { f.calls = append(f.calls, "next"); return nil }
+
+func (f *fakeTransport) Next(context.Context) error { f.calls = append(f.calls, "next"); return nil }
+
 func (f *fakeTransport) Previous(context.Context) error {
 	f.calls = append(f.calls, "previous")
 	return nil
 }
+
 func (f *fakeTransport) Seek(_ context.Context, pos time.Duration) error {
 	f.calls = append(f.calls, "seek "+pos.String())
 	return nil
 }
+
 func (f *fakeTransport) SetVolume(_ context.Context, v int) error {
 	f.calls = append(f.calls, fmt.Sprintf("volume %d", v))
 	return nil
 }
+
 func (f *fakeTransport) SetMute(_ context.Context, on bool) error {
 	f.calls = append(f.calls, fmt.Sprintf("mute %v", on))
 	return nil
 }
+
 func (f *fakeTransport) SetMode(_ context.Context, shuffle *bool, repeat *string) error {
 	if shuffle != nil {
 		f.calls = append(f.calls, fmt.Sprintf("shuffle %v", *shuffle))
@@ -217,8 +228,10 @@ func TestControl(t *testing.T) {
 }
 
 func TestCoverSize(t *testing.T) {
-	for file, want := range map[string]int{"cover.jpg": 0, "cover_300x300.jpg": 300, "cover_150x200_o.png": 200,
-		"cover_500.jpg": 500, "thumb.jpg": 0} {
+	for file, want := range map[string]int{
+		"cover.jpg": 0, "cover_300x300.jpg": 300, "cover_150x200_o.png": 200,
+		"cover_500.jpg": 500, "thumb.jpg": 0,
+	} {
 		if got := CoverSize(file); got != want {
 			t.Errorf("CoverSize(%q) = %d, want %d", file, got, want)
 		}

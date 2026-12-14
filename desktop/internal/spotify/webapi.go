@@ -312,7 +312,14 @@ func (a *webAPI) Queue(ctx context.Context) ([]Track, error) {
 	var q struct {
 		Queue []*apiItem `json:"queue"`
 	}
-	if _, err := a.do(ctx, http.MethodGet, "/me/player/queue", url.Values{"additional_types": {"track,episode"}}, nil, &q); err != nil {
+	if _, err := a.do(
+		ctx,
+		http.MethodGet,
+		"/me/player/queue",
+		url.Values{"additional_types": {"track,episode"}},
+		nil,
+		&q,
+	); err != nil {
 		return nil, err
 	}
 	out := []Track{}
@@ -447,18 +454,27 @@ func (a *webAPI) Show(ctx context.Context, id string) (*PlayingContext, error) {
 		URL: openURL(sh.ExternalURLs["spotify"]),
 	}
 	var dates []string
-	tracks, err := pageTracks(ctx, a, path+"/episodes", marketQuery(), 0, []Track{}, &out.Total, func(it *apiItem) *Track {
-		if it == nil {
-			return nil
-		}
-		t := it.track()
-		t.Album = sh.Name
-		if len(t.Artists) == 0 {
-			t.Artists = []string{sh.Name}
-		}
-		dates = append(dates, it.ReleaseDate)
-		return t
-	})
+	tracks, err := pageTracks(
+		ctx,
+		a,
+		path+"/episodes",
+		marketQuery(),
+		0,
+		[]Track{},
+		&out.Total,
+		func(it *apiItem) *Track {
+			if it == nil {
+				return nil
+			}
+			t := it.track()
+			t.Album = sh.Name
+			if len(t.Artists) == 0 {
+				t.Artists = []string{sh.Name}
+			}
+			dates = append(dates, it.ReleaseDate)
+			return t
+		},
+	)
 	if err == nil {
 		// dates is parallel to tracks: pageTracks adds a track for each call that returned one.
 		order := make([]int, len(tracks))
@@ -497,29 +513,45 @@ func (a *webAPI) Playlist(ctx context.Context, id string) (*PlayingContext, erro
 		} `json:"items"`
 	}
 	path := "/playlists/" + url.PathEscape(id)
-	q := url.Values{"fields": {"name,description,snapshot_id,public,collaborative,external_urls,images,owner(id,display_name),items(total)"}}
+	q := url.Values{
+		"fields": {
+			"name,description,snapshot_id,public,collaborative,external_urls,images,owner(id,display_name),items(total)",
+		},
+	}
 	out := &PlayingContext{URI: "spotify:playlist:" + id, Type: "playlist"}
 	// A sign-in without the playlist scopes can't read even the header of a private playlist.
 	if _, err := a.do(ctx, http.MethodGet, path, q, nil, &pl); err != nil {
 		return out, out.setTracks(nil, err)
 	}
 	out.Name, out.CoverURL, out.URL = pl.Name, widest(pl.Images), openURL(pl.ExternalURLs["spotify"])
-	out.SnapshotID, out.Description, out.Public, out.Collaborative = pl.SnapshotID, playlistDescription(pl.Description), pl.Public != nil && *pl.Public, pl.Collaborative
+	out.SnapshotID, out.Description, out.Public, out.Collaborative = pl.SnapshotID, playlistDescription(
+		pl.Description,
+	), pl.Public != nil &&
+		*pl.Public, pl.Collaborative
 	if o := pl.Owner; o != nil {
 		out.OwnerID = o.ID
 		if out.Owner = deref(o.DisplayName); out.Owner == "" {
 			out.Owner = o.ID
 		}
 	}
-	tracks, err := pageTracks(ctx, a, path+"/items", url.Values{"additional_types": {"track,episode"}, "market": {fromToken}}, 0, []Track{}, &out.Total,
+	tracks, err := pageTracks(
+		ctx,
+		a,
+		path+"/items",
+		url.Values{"additional_types": {"track,episode"}, "market": {fromToken}},
+		0,
+		[]Track{},
+		&out.Total,
 		func(e struct {
 			Item *apiItem `json:"item"`
-		}) *Track {
+		},
+		) *Track {
 			if e.Item == nil {
 				return nil
 			}
 			return e.Item.track()
-		})
+		},
+	)
 	if pl.Items != nil {
 		out.Total = pl.Items.Total
 	}
@@ -615,7 +647,12 @@ func (a *webAPI) RecentlyPlayed(ctx context.Context, before string) (played []Pl
 			p.Context = &PlayerContext{URI: c.URI, Type: c.Type}
 		}
 		if al := it.Track.Album; al != nil {
-			p.album = &playedAlbum{uri: al.URI, name: al.Name, coverURL: widest(al.Images), url: openURL(al.ExternalURLs["spotify"])}
+			p.album = &playedAlbum{
+				uri:      al.URI,
+				name:     al.Name,
+				coverURL: widest(al.Images),
+				url:      openURL(al.ExternalURLs["spotify"]),
+			}
 		}
 		for _, ar := range it.Track.Artists {
 			p.artists = append(p.artists, playedArtist{uri: ar.URI, name: ar.Name})
@@ -632,7 +669,8 @@ func (a *webAPI) SavedTracks(ctx context.Context) (*PlayingContext, error) {
 	tracks, err := pageTracks(ctx, a, "/me/tracks", marketQuery(), 0, []Track{}, &out.Total,
 		func(e struct {
 			Track *apiItem `json:"track"`
-		}) *Track {
+		},
+		) *Track {
 			if e.Track == nil {
 				return nil
 			}
@@ -685,7 +723,16 @@ func refused(err error) bool {
 // item gives to tracks, until Spotify has no next page or maxContextTracks items were read. It
 // sets total, when not nil, to the count Spotify reports. track returns nil for an item that isn't
 // one, such as a removed track.
-func pageTracks[T any](ctx context.Context, a *webAPI, path string, q url.Values, offset int, tracks []Track, total *int, track func(T) *Track) ([]Track, error) {
+func pageTracks[T any](
+	ctx context.Context,
+	a *webAPI,
+	path string,
+	q url.Values,
+	offset int,
+	tracks []Track,
+	total *int,
+	track func(T) *Track,
+) ([]Track, error) {
 	pq := url.Values{}
 	for k, v := range q {
 		pq[k] = v
@@ -773,8 +820,10 @@ const searchLimit = 10
 // Search looks q up among the types (track, album, artist), searchLimit items of each from
 // offset. Items Spotify sends as null are skipped.
 func (a *webAPI) Search(ctx context.Context, q string, types []string, offset int) (*SearchResult, error) {
-	query := url.Values{"q": {q}, "type": {strings.Join(types, ",")}, "limit": {strconv.Itoa(searchLimit)},
-		"offset": {strconv.Itoa(offset)}}
+	query := url.Values{
+		"q": {q}, "type": {strings.Join(types, ",")}, "limit": {strconv.Itoa(searchLimit)},
+		"offset": {strconv.Itoa(offset)},
+	}
 	var body struct {
 		Tracks  *apiPage[*apiItem]   `json:"tracks"`
 		Albums  *apiPage[*apiAlbum]  `json:"albums"`
@@ -800,8 +849,10 @@ func (a *webAPI) Search(ctx context.Context, q string, types []string, offset in
 // ArtistAlbums lists the albums and singles of the artist id, searchLimit of them from offset.
 // Compilations and appearances are left out. Items Spotify sends as null are skipped.
 func (a *webAPI) ArtistAlbums(ctx context.Context, id string, offset int) (*Page[AlbumSummary], error) {
-	query := url.Values{"include_groups": {"album,single"}, "limit": {strconv.Itoa(searchLimit)},
-		"offset": {strconv.Itoa(offset)}}
+	query := url.Values{
+		"include_groups": {"album,single"}, "limit": {strconv.Itoa(searchLimit)},
+		"offset": {strconv.Itoa(offset)},
+	}
 	var body apiPage[*apiAlbum]
 	if _, err := a.do(ctx, http.MethodGet, "/artists/"+id+"/albums", query, nil, &body); err != nil {
 		return nil, err
@@ -1014,7 +1065,10 @@ func (s *apiSavedShow) summary() *ShowSummary {
 		return nil
 	}
 	return &ShowSummary{
-		URI: s.Show.URI, Name: s.Show.Name, CoverURL: widest(s.Show.Images), URL: openURL(s.Show.ExternalURLs["spotify"]),
+		URI:      s.Show.URI,
+		Name:     s.Show.Name,
+		CoverURL: widest(s.Show.Images),
+		URL:      openURL(s.Show.ExternalURLs["spotify"]),
 	}
 }
 
@@ -1164,7 +1218,15 @@ func (a *webAPI) UpdatePlaylist(ctx context.Context, id string, c PlaylistChange
 // UploadPlaylistCover replaces the cover of the playlist id, which the account owns, with a JPEG
 // given as its base64 text, which Spotify takes as the body (it answers 202).
 func (a *webAPI) UploadPlaylistCover(ctx context.Context, id, jpegBase64 string) error {
-	_, err := a.send(ctx, http.MethodPut, "/playlists/"+url.PathEscape(id)+"/images", nil, "image/jpeg", []byte(jpegBase64), nil)
+	_, err := a.send(
+		ctx,
+		http.MethodPut,
+		"/playlists/"+url.PathEscape(id)+"/images",
+		nil,
+		"image/jpeg",
+		[]byte(jpegBase64),
+		nil,
+	)
 	return err
 }
 
@@ -1196,7 +1258,12 @@ func (a *webAPI) RemovePlaylistItems(ctx context.Context, id string, uris []stri
 
 // ReorderPlaylistItems moves the rangeLength items from rangeStart (0 sends none, which Spotify
 // reads as 1) to before position insertBefore of the playlist id and returns its new snapshot id.
-func (a *webAPI) ReorderPlaylistItems(ctx context.Context, id string, rangeStart, insertBefore, rangeLength int, snapshotID string) (string, error) {
+func (a *webAPI) ReorderPlaylistItems(
+	ctx context.Context,
+	id string,
+	rangeStart, insertBefore, rangeLength int,
+	snapshotID string,
+) (string, error) {
 	body := struct {
 		RangeStart   int    `json:"range_start"`
 		InsertBefore int    `json:"insert_before"`
@@ -1302,7 +1369,14 @@ func (a *webAPI) do(ctx context.Context, method, path string, q url.Values, body
 }
 
 // send is do with a body already encoded as contentType; a nil body sends none.
-func (a *webAPI) send(ctx context.Context, method, path string, q url.Values, contentType string, body []byte, out any) (int, error) {
+func (a *webAPI) send(
+	ctx context.Context,
+	method, path string,
+	q url.Values,
+	contentType string,
+	body []byte,
+	out any,
+) (int, error) {
 	var rd io.Reader
 	if body != nil {
 		rd = bytes.NewReader(body)
@@ -1327,7 +1401,9 @@ func (a *webAPI) send(ctx context.Context, method, path string, q url.Values, co
 	case s >= 200 && s < 300:
 		// An empty body, as a 204 or Spotify's 200 for a library change has, leaves out as it was.
 		if out != nil {
-			if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswer)).Decode(out); err != nil && !errors.Is(err, io.EOF) {
+			if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswer)).
+				Decode(out); err != nil &&
+				!errors.Is(err, io.EOF) {
 				return 0, fmt.Errorf("spotify: %s %s: %w", method, path, err)
 			}
 		}

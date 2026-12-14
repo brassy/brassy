@@ -74,8 +74,10 @@ func parseHello(d []byte) (*Hello, error) {
 	if len(d) < 10 {
 		return nil, fmt.Errorf("slimproto: HELO of %d bytes", len(d))
 	}
-	h := &Hello{DeviceID: d[0], Revision: d[1], MAC: net.HardwareAddr(append([]byte(nil), d[2:8]...)),
-		Capabilities: map[string]string{}}
+	h := &Hello{
+		DeviceID: d[0], Revision: d[1], MAC: net.HardwareAddr(append([]byte(nil), d[2:8]...)),
+		Capabilities: map[string]string{},
+	}
 	if len(d) > 36 {
 		for _, part := range strings.Split(string(d[36:]), ",") {
 			part = strings.TrimSpace(part)

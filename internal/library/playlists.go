@@ -281,7 +281,11 @@ func (s *Service) PlaylistM3U8(ctx context.Context, id int64) (name string, body
 
 // editPlaylist runs fn on a user playlist's entries inside a transaction and, when
 // fn reports a change, writes them back. It refuses read-only playlists.
-func (s *Service) editPlaylist(ctx context.Context, id int64, fn func(tx *sql.Tx, e *playlistEntries) (bool, error)) error {
+func (s *Service) editPlaylist(
+	ctx context.Context,
+	id int64,
+	fn func(tx *sql.Tx, e *playlistEntries) (bool, error),
+) error {
 	return s.db.InTx(ctx, func(tx *sql.Tx) error {
 		e, err := playlistItems(ctx, tx, id)
 		if err != nil {
@@ -296,7 +300,12 @@ func (s *Service) editPlaylist(ctx context.Context, id int64, fn func(tx *sql.Tx
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE playlist SET updated_at = ? WHERE id = ?`, time.Now().Unix(), id); err != nil {
+		if _, err := tx.ExecContext(
+			ctx,
+			`UPDATE playlist SET updated_at = ? WHERE id = ?`,
+			time.Now().Unix(),
+			id,
+		); err != nil {
 			return err
 		}
 		_, err = store.BumpSystemUpdateID(ctx, tx)

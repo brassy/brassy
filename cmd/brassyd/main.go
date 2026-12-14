@@ -72,7 +72,12 @@ func run(args []string, stderr io.Writer) error {
 			userArgs = append(userArgs, "--data", *dataDir)
 		}
 		userArgs = append(userArgs, fs.Args()[1:]...)
-		return runUser(context.Background(), userArgs, userIO{stdin: os.Stdin, stdout: os.Stdout, stderr: stderr}, os.Environ())
+		return runUser(
+			context.Background(),
+			userArgs,
+			userIO{stdin: os.Stdin, stdout: os.Stdout, stderr: stderr},
+			os.Environ(),
+		)
 	}
 	if *showVer {
 		fmt.Fprintf(stderr, "brassyd %s\n", version.String())

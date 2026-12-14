@@ -113,9 +113,11 @@ func New(o Options) *Renderer {
 	if o.UDN == "" {
 		o.UDN = "uuid:00000000-0000-0000-0000-00000000fa4e"
 	}
-	r := &Renderer{UDN: o.UDN, o: o, state: "NO_MEDIA_PRESENT", volume: 30,
+	r := &Renderer{
+		UDN: o.UDN, o: o, state: "NO_MEDIA_PRESENT", volume: 30,
 		subs: map[string]string{}, seq: map[string]int{},
-		wake: make(chan struct{}, 1), stop: make(chan struct{})}
+		wake: make(chan struct{}, 1), stop: make(chan struct{}),
+	}
 	if o.Lag > 0 {
 		go r.applyLagged()
 	}
@@ -290,7 +292,16 @@ func (r *Renderer) description(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (r *Renderer) avtSCPD(w http.ResponseWriter, _ *http.Request) {
-	actions := []string{"SetAVTransportURI", "Play", "Pause", "Stop", "Seek", "GetTransportInfo", "GetPositionInfo", "GetMediaInfo"}
+	actions := []string{
+		"SetAVTransportURI",
+		"Play",
+		"Pause",
+		"Stop",
+		"Seek",
+		"GetTransportInfo",
+		"GetPositionInfo",
+		"GetMediaInfo",
+	}
 	if !r.o.NoGapless {
 		actions = append(actions, "SetNextAVTransportURI")
 	}
@@ -328,13 +339,21 @@ func (r *Renderer) control(w http.ResponseWriter, req *http.Request) {
 	out, code := r.handle(req.PathValue("svc"), action, args)
 	if code != 0 {
 		w.WriteHeader(http.StatusInternalServerError)
-		fmt.Fprintf(w, `<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault>
+		fmt.Fprintf(
+			w,
+			`<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault>
 <faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns="urn:schemas-upnp-org:control-1-0">
-<errorCode>%d</errorCode><errorDescription>error</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>`, code)
+<errorCode>%d</errorCode><errorDescription>error</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>`,
+			code,
+		)
 		return
 	}
 	var b bytes.Buffer
-	fmt.Fprintf(&b, `<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:%sResponse xmlns:u="urn:schemas-upnp-org:service:x:1">`, action)
+	fmt.Fprintf(
+		&b,
+		`<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:%sResponse xmlns:u="urn:schemas-upnp-org:service:x:1">`,
+		action,
+	)
 	for _, kv := range out {
 		fmt.Fprintf(&b, "<%s>", kv[0])
 		_ = xml.EscapeText(&b, []byte(kv[1]))
@@ -471,12 +490,24 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 	case "avt/GetTransportInfo":
 		out = [][2]string{{"CurrentTransportState", r.state}, {"CurrentTransportStatus", "OK"}, {"CurrentSpeed", "1"}}
 	case "avt/GetPositionInfo":
-		out = [][2]string{{"Track", "1"}, {"TrackDuration", hms(r.duration)}, {"TrackMetaData", r.meta},
-			{"TrackURI", r.trackURI()}, {"RelTime", hms(r.reportedPosition())}, {"AbsTime", "NOT_IMPLEMENTED"},
-			{"RelCount", "2147483647"}, {"AbsCount", "2147483647"}}
+		out = [][2]string{
+			{"Track", "1"},
+			{"TrackDuration", hms(r.duration)},
+			{"TrackMetaData", r.meta},
+			{"TrackURI", r.trackURI()},
+			{"RelTime", hms(r.reportedPosition())},
+			{"AbsTime", "NOT_IMPLEMENTED"},
+			{"RelCount", "2147483647"},
+			{"AbsCount", "2147483647"},
+		}
 	case "avt/GetMediaInfo":
-		out = [][2]string{{"NrTracks", "1"}, {"CurrentURI", r.uri}, {"CurrentURIMetaData", r.meta},
-			{"NextURI", r.nextURI}, {"NextURIMetaData", r.nextMeta}}
+		out = [][2]string{
+			{"NrTracks", "1"},
+			{"CurrentURI", r.uri},
+			{"CurrentURIMetaData", r.meta},
+			{"NextURI", r.nextURI},
+			{"NextURIMetaData", r.nextMeta},
+		}
 	case "rc/GetVolume":
 		out = [][2]string{{"CurrentVolume", strconv.Itoa(r.volume)}}
 	case "rc/SetVolume":
@@ -494,7 +525,10 @@ func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string,
 			return true
 		}, &notifyRC)
 	case "cm/GetProtocolInfo":
-		out = [][2]string{{"Source", ""}, {"Sink", "http-get:*:audio/flac:*,http-get:*:audio/mpeg:*,http-get:*:audio/wav:*"}}
+		out = [][2]string{
+			{"Source", ""},
+			{"Sink", "http-get:*:audio/flac:*,http-get:*:audio/mpeg:*,http-get:*:audio/wav:*"},
+		}
 	default:
 		code = 401
 	}
@@ -608,10 +642,16 @@ func (r *Renderer) trackURI() string {
 
 func (r *Renderer) notifyAVT() {
 	r.mu.Lock()
-	lc := fmt.Sprintf(`<Event xmlns="urn:schemas-upnp-org:metadata-1-0/AVT/"><InstanceID val="0">`+
-		`<TransportState val="%s"/><CurrentTrackURI val="%s"/><AVTransportURI val="%s"/>`+
-		`<CurrentTrackDuration val="%s"/><NextAVTransportURI val="%s"/></InstanceID></Event>`,
-		r.state, html.EscapeString(r.trackURI()), html.EscapeString(r.uri), hms(r.duration), html.EscapeString(r.nextURI))
+	lc := fmt.Sprintf(
+		`<Event xmlns="urn:schemas-upnp-org:metadata-1-0/AVT/"><InstanceID val="0">`+
+			`<TransportState val="%s"/><CurrentTrackURI val="%s"/><AVTransportURI val="%s"/>`+
+			`<CurrentTrackDuration val="%s"/><NextAVTransportURI val="%s"/></InstanceID></Event>`,
+		r.state,
+		html.EscapeString(r.trackURI()),
+		html.EscapeString(r.uri),
+		hms(r.duration),
+		html.EscapeString(r.nextURI),
+	)
 	r.mu.Unlock()
 	r.notify("avt", lc)
 }

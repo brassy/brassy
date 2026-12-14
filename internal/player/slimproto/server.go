@@ -108,8 +108,10 @@ func New(o Options) *Server {
 	}
 	id := make([]byte, 16)
 	_, _ = rand.Read(id)
-	return &Server{o: o, log: o.Log.With().Str("component", "slimproto").Logger(), uuid: hex.EncodeToString(id),
-		players: map[string]*Player{}}
+	return &Server{
+		o: o, log: o.Log.With().Str("component", "slimproto").Logger(), uuid: hex.EncodeToString(id),
+		players: map[string]*Player{},
+	}
 }
 
 // Addr returns the TCP listener's address once Run is listening.
@@ -296,10 +298,19 @@ func (s *Server) serve(ctx context.Context, c net.Conn) {
 				continue
 			}
 			if st.Event != "STMt" {
-				s.log.Debug().Str("device", p.id).Str("event", st.Event).Uint32("elapsedMs", st.ElapsedMS).Msg("player event")
+				s.log.Debug().
+					Str("device", p.id).
+					Str("event", st.Event).
+					Uint32("elapsedMs", st.ElapsedMS).
+					Msg("player event")
 			} else {
-				s.log.Trace().Str("device", p.id).Uint32("buffer", st.BufferFullness).Uint32("bufferSize", st.BufferSize).
-					Uint32("output", st.OutputFullness).Uint32("elapsedMs", st.ElapsedMS).Msg("player status")
+				s.log.Trace().
+					Str("device", p.id).
+					Uint32("buffer", st.BufferFullness).
+					Uint32("bufferSize", st.BufferSize).
+					Uint32("output", st.OutputFullness).
+					Uint32("elapsedMs", st.ElapsedMS).
+					Msg("player status")
 			}
 			p.handleStat(st)
 		case "BYE!":

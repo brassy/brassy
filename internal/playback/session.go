@@ -409,7 +409,8 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		// saved position.
 		if !s.resumeOnReturn {
 			if !s.staleOrphan {
-				s.log.Debug().Msg("player reports playing, but the session was not playing when it went away; not continuing it")
+				s.log.Debug().
+					Msg("player reports playing, but the session was not playing when it went away; not continuing it")
 				s.staleOrphan = true
 			}
 			return
@@ -1257,7 +1258,8 @@ func (s *Session) stopNothingPlayable() error {
 
 // moveTo makes pos current, starting it if the session is active.
 func (s *Session) moveTo(pos int) error {
-	active := s.player != nil && !s.detached && (s.state == StatePlaying || s.state == StateLoading || s.state == StatePaused)
+	active := s.player != nil && !s.detached &&
+		(s.state == StatePlaying || s.state == StateLoading || s.state == StatePaused)
 	if active {
 		return s.load(pos, s.state != StatePaused)
 	}
@@ -1429,8 +1431,10 @@ func (s *Session) queueChanged() {
 	s.dirtyQueue = true
 	s.dirtyState = true
 	if s.svc.bus != nil {
-		s.svc.bus.Publish(events.Event{Type: events.QueueChanged, Key: events.QueueChanged + ":" + s.id, Device: s.id,
-			Data: map[string]any{"deviceId": s.id, "version": s.version}})
+		s.svc.bus.Publish(events.Event{
+			Type: events.QueueChanged, Key: events.QueueChanged + ":" + s.id, Device: s.id,
+			Data: map[string]any{"deviceId": s.id, "version": s.version},
+		})
 	}
 }
 
@@ -1447,7 +1451,8 @@ func (s *Session) Enqueue(ctx context.Context, ids []int64, mode string, play bo
 			if startIndex < 0 || startIndex >= len(ids) {
 				startIndex = 0
 			}
-			if s.player != nil && (s.state == StatePlaying || s.state == StatePaused || s.state == StateLoading) && !play {
+			if s.player != nil && (s.state == StatePlaying || s.state == StatePaused || s.state == StateLoading) &&
+				!play {
 				s.expectStop = true
 				c, cancel := s.playerCtx()
 				_ = s.player.Stop(c)
@@ -1711,7 +1716,9 @@ func (s *Session) publish() {
 	s.publishSnapshot()
 	if s.svc.bus != nil {
 		snap := s.Snapshot()
-		s.svc.bus.Publish(events.Event{Type: events.PlayerState, Key: events.PlayerState + ":" + s.id, Device: s.id, Data: snap})
+		s.svc.bus.Publish(
+			events.Event{Type: events.PlayerState, Key: events.PlayerState + ":" + s.id, Device: s.id, Data: snap},
+		)
 	}
 }
 
@@ -1791,8 +1798,10 @@ func (s *Session) persist(force bool) {
 	if s.dirtyQueue || force {
 		queue = append([]QueueItem{}, s.queue...)
 	}
-	st := persistedState{cur: s.cur, pos: s.position(), shuffle: s.shuffle, repeat: s.repeat, token: s.token, seq: s.seq,
-		playing: playing}
+	st := persistedState{
+		cur: s.cur, pos: s.position(), shuffle: s.shuffle, repeat: s.repeat, token: s.token, seq: s.seq,
+		playing: playing,
+	}
 	if err := s.svc.saveSession(s.id, st, queue, s.dirtyQueue || force); err != nil {
 		s.log.Warn().Err(err).Msg("persist session")
 		return

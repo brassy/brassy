@@ -114,19 +114,29 @@ func TestGaplessPlaybackOnRenderer(t *testing.T) {
 		t.Fatalf("renderer: %s %s", state, uri)
 	}
 	meta := r.fake.Metadata()
-	for _, want := range []string{"<dc:title>Part &lt;1&gt;</dc:title>", "<upnp:album>Live &amp; Loud</upnp:album>",
+	for _, want := range []string{
+		"<dc:title>Part &lt;1&gt;</dc:title>", "<upnp:album>Live &amp; Loud</upnp:album>",
 		"/art/1?size=600", `protocolInfo="http-get:*:audio/flac:DLNA.ORG_OP=01`, `sampleFrequency="96000"`,
-		`duration="0:04:00.000"`, "object.item.audioItem.musicTrack"} {
+		`duration="0:04:00.000"`, "object.item.audioItem.musicTrack",
+	} {
 		if !strings.Contains(meta, want) {
 			t.Errorf("DIDL-Lite is missing %q:\n%s", want, meta)
 		}
 	}
 
 	// The next track is preloaded, and the handoff advances the session.
-	eventually(t, "SetNextAVTransportURI", func() bool { _, _, next, _ := r.fake.State(); return strings.Contains(next, "/stream/2?") })
+	eventually(
+		t,
+		"SetNextAVTransportURI",
+		func() bool { _, _, next, _ := r.fake.State(); return strings.Contains(next, "/stream/2?") },
+	)
 	r.fake.FinishTrack()
 	eventually(t, "gapless advance", func() bool { return s.Snapshot().Index == 1 })
-	eventually(t, "preload of track 3", func() bool { _, _, next, _ := r.fake.State(); return strings.Contains(next, "/stream/3?") })
+	eventually(
+		t,
+		"preload of track 3",
+		func() bool { _, _, next, _ := r.fake.State(); return strings.Contains(next, "/stream/3?") },
+	)
 	if n := count(r.fake.Actions(), "SetAVTransportURI"); n != 1 {
 		t.Errorf("SetAVTransportURI called %d times; a gapless advance must not reload", n)
 	}
@@ -239,7 +249,13 @@ func TestNoFlickerWithSlowRenderer(t *testing.T) {
 		end := time.Now().Add(d)
 		for time.Now().Before(end) {
 			if snap := s.Snapshot(); !ok(snap) {
-				t.Fatalf("%s: unexpected state %s, position %d ms, volume %d", what, snap.State, snap.PositionMS, snap.Volume)
+				t.Fatalf(
+					"%s: unexpected state %s, position %d ms, volume %d",
+					what,
+					snap.State,
+					snap.PositionMS,
+					snap.Volume,
+				)
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
@@ -458,8 +474,10 @@ func testLog(t *testing.T) zerolog.Logger {
 // stopped, and a short STOPPED while seeking. The session must keep showing the
 // resume position and a playing state throughout, never 0:00, 100 % or stopped.
 func TestTransferToWiiMLikeRenderer(t *testing.T) {
-	r := newRig(t, upnptest.Options{Lag: 300 * time.Millisecond, TrackURIPlaceholder: "THIRD-DLNA",
-		StoppedAtDuration: true, SeekGlitch: true})
+	r := newRig(t, upnptest.Options{
+		Lag: 300 * time.Millisecond, TrackURIPlaceholder: "THIRD-DLNA",
+		StoppedAtDuration: true, SeekGlitch: true,
+	})
 	ctx := context.Background()
 	src := upnptest.New(upnptest.Options{Name: "Source", UDN: "uuid:00000000-0000-0000-0000-0000000000a3"})
 	defer src.Close()
@@ -501,8 +519,10 @@ func TestTransferToWiiMLikeRenderer(t *testing.T) {
 func TestWiiMLikeNextAndPause(t *testing.T) {
 	for _, events := range []bool{true, false} {
 		t.Run(fmt.Sprintf("events=%v", events), func(t *testing.T) {
-			r := newRig(t, upnptest.Options{Lag: 300 * time.Millisecond, TrackURIPlaceholder: "THIRD-DLNA",
-				StoppedAtDuration: true, SeekGlitch: true, StalePosition: true, SeekPlays: true, NoEvents: !events})
+			r := newRig(t, upnptest.Options{
+				Lag: 300 * time.Millisecond, TrackURIPlaceholder: "THIRD-DLNA",
+				StoppedAtDuration: true, SeekGlitch: true, StalePosition: true, SeekPlays: true, NoEvents: !events,
+			})
 			ctx := context.Background()
 			s, _ := r.svc.Session(r.fake.UDN)
 			if err := s.Enqueue(ctx, []int64{1, 2}, playback.ModeReplace, true, 0); err != nil {

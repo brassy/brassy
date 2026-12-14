@@ -34,7 +34,9 @@ func newSplitLibrary(t *testing.T) (*Service, *store.DB) {
 		}
 	}
 	exec(`INSERT INTO library_root(id, path, name) VALUES (1, '/a', 'A'), (2, '/b', 'B')`)
-	exec(`INSERT INTO artwork(id, hash, source, mime) VALUES (7, 'h7', 'folder', 'image/jpeg'), (8, 'h8', 'folder', 'image/jpeg')`)
+	exec(
+		`INSERT INTO artwork(id, hash, source, mime) VALUES (7, 'h7', 'folder', 'image/jpeg'), (8, 'h8', 'folder', 'image/jpeg')`,
+	)
 	exec(`INSERT INTO artist(id, name, sort_name, name_key) VALUES
 		(1, 'Shared', 'Shared', 'shared'), (2, 'Hidden', 'Hidden', 'hidden'), (3, 'Plain', 'Plain', 'plain')`)
 	exec(`INSERT INTO album(id, title, sort_title, album_artist, year, group_key, artwork_id, track_count, duration_ms,
@@ -53,7 +55,11 @@ func newSplitLibrary(t *testing.T) (*Service, *store.DB) {
 			VALUES (?, ?, ?, 'Dir', 100, 0, ?, ?, 'x', ?, 60000, 'flac', 'flac', 'audio/flac', 1, ?, 0, 0)`,
 			tr.id, tr.root, fmt.Sprintf("%s/Dir/%d.flac", root, tr.id), tr.album, tr.title, tr.id,
 			map[int]any{1: 7, 2: 8, 3: nil}[tr.album])
-		exec(`INSERT INTO track_artist(track_id, artist_id, role, position) VALUES (?, ?, 'artist', 0)`, tr.id, tr.artist)
+		exec(
+			`INSERT INTO track_artist(track_id, artist_id, role, position) VALUES (?, ?, 'artist', 0)`,
+			tr.id,
+			tr.artist,
+		)
 		exec(`INSERT INTO track_fts(rowid, title, artist, album) VALUES (?, ?, 'x', '')`, tr.id, tr.title)
 	}
 	for _, a := range []struct {
@@ -145,7 +151,8 @@ func TestSwitchedOffRootIsHidden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(a.Discs) != 1 || len(a.Discs[0].Tracks) != 1 || a.FileCount != 1 || len(a.Folders) != 1 || a.Folders[0].RootID != 1 {
+	if len(a.Discs) != 1 || len(a.Discs[0].Tracks) != 1 || a.FileCount != 1 || len(a.Folders) != 1 ||
+		a.Folders[0].RootID != 1 {
 		t.Errorf("album 1 = %+v", a)
 	}
 	if len(a.Genres) != 1 || a.Genres[0].Name != "Jazz" {
@@ -245,7 +252,8 @@ func TestSwitchedOffRootIsHidden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Tracks != 2 || st.Albums != 2 || st.Artists != 2 || st.Genres != 1 || st.DurationMS != 120000 || st.SizeBytes != 200 ||
+	if st.Tracks != 2 || st.Albums != 2 || st.Artists != 2 || st.Genres != 1 || st.DurationMS != 120000 ||
+		st.SizeBytes != 200 ||
 		st.LastScanAt != 500 {
 		t.Errorf("stats = %+v", st)
 	}

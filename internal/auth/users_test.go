@@ -165,20 +165,41 @@ func TestUpdateUserAtomic(t *testing.T) {
 	bp := func(v bool) *bool { return &v }
 
 	// The rename collides, so the new password must not be applied either.
-	if _, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Username: sp("ANN"), Password: sp("a different password")}, 0); !errors.Is(err, ErrUsernameTaken) {
+	if _, err := s.UpdateUser(
+		ctx,
+		bob.ID,
+		UserUpdate{Username: sp("ANN"), Password: sp("a different password")},
+		0,
+	); !errors.Is(
+		err,
+		ErrUsernameTaken,
+	) {
 		t.Fatalf("err = %v", err)
 	}
 	if _, err := s.Authenticate(ctx, "bob", "correct horse bob"); err != nil {
 		t.Fatalf("password changed although the update failed: %v", err)
 	}
 	// Demoting the last admin fails after the rename in the same update: no rename either.
-	if _, err := s.UpdateUser(ctx, admin.ID, UserUpdate{Username: sp("root"), Admin: bp(false)}, 0); !errors.Is(err, ErrLastAdmin) {
+	if _, err := s.UpdateUser(
+		ctx,
+		admin.ID,
+		UserUpdate{Username: sp("root"), Admin: bp(false)},
+		0,
+	); !errors.Is(
+		err,
+		ErrLastAdmin,
+	) {
 		t.Fatalf("err = %v", err)
 	}
 	if u, _ := s.User(ctx, admin.ID); u.Username != "admin" || !u.IsAdmin {
 		t.Fatalf("partly applied: %+v", u)
 	}
-	u, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Username: sp("robert"), Password: sp("a different password"), Admin: bp(true)}, 0)
+	u, err := s.UpdateUser(
+		ctx,
+		bob.ID,
+		UserUpdate{Username: sp("robert"), Password: sp("a different password"), Admin: bp(true)},
+		0,
+	)
 	if err != nil || u.Username != "robert" || !u.IsAdmin {
 		t.Fatalf("UpdateUser = %+v, %v", u, err)
 	}

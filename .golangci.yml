@@ -25,5 +25,12 @@ linters:
       - std-error-handling
 formatters:
   enable:
-    - gofmt
+    - gofumpt
     - goimports
+    - golines
+  settings:
+    golines:
+      max-len: 120
+      tab-len: 4
+  exclusions:
+    generated: lax

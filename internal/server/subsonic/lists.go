@@ -129,8 +129,10 @@ func (a *API) getRandomSongs(c *call) (*response, error) {
 	if !found {
 		return r, nil
 	}
-	ts, err := a.Library.ListTracks(c.ctx, library.TrackFilter{GenreID: gid, YearFrom: from, YearTo: to, Random: true,
-		Limit: min(max(size, 1), library.MaxLimit)})
+	ts, err := a.Library.ListTracks(c.ctx, library.TrackFilter{
+		GenreID: gid, YearFrom: from, YearTo: to, Random: true,
+		Limit: min(max(size, 1), library.MaxLimit),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -159,8 +161,10 @@ func (a *API) getSongsByGenre(c *call) (*response, error) {
 	if !found {
 		return r, nil
 	}
-	ts, err := a.Library.ListTracks(c.ctx, library.TrackFilter{GenreID: gid, Limit: min(max(count, 1), library.MaxLimit),
-		Offset: offset})
+	ts, err := a.Library.ListTracks(c.ctx, library.TrackFilter{
+		GenreID: gid, Limit: min(max(count, 1), library.MaxLimit),
+		Offset: offset,
+	})
 	if err != nil {
 		return nil, err
 	}

@@ -118,13 +118,25 @@ func TestHostIsChecked(t *testing.T) {
 	pu := newProxy(t, okUpstream(), testUI)
 	for _, host := range []string{"evil.example:47800", "localhost:8080", "localhost", "[::1]:47800"} {
 		for _, path := range []string{"/", "/api/v1/ping"} {
-			if resp := do(t, pu, http.MethodGet, path, map[string]string{"Host": host}); resp.status != http.StatusForbidden {
+			if resp := do(
+				t,
+				pu,
+				http.MethodGet,
+				path,
+				map[string]string{"Host": host},
+			); resp.status != http.StatusForbidden {
 				t.Errorf("Host %s, %s: status %d, want 403", host, path, resp.status)
 			}
 		}
 	}
 	for _, host := range []string{"localhost:47800", "127.0.0.1:47800"} {
-		if resp := do(t, pu, http.MethodGet, "/api/v1/ping", map[string]string{"Host": host}); resp.status != http.StatusOK {
+		if resp := do(
+			t,
+			pu,
+			http.MethodGet,
+			"/api/v1/ping",
+			map[string]string{"Host": host},
+		); resp.status != http.StatusOK {
 			t.Errorf("Host %s: status %d, want 200", host, resp.status)
 		}
 	}
@@ -240,8 +252,10 @@ func TestWebSocket(t *testing.T) {
 func TestCookiesAndLocation(t *testing.T) {
 	var target string
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.SetCookie(w, &http.Cookie{Name: "brassy_session", Value: "abc", Path: "/",
-			Domain: "music.example", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		http.SetCookie(w, &http.Cookie{
+			Name: "brassy_session", Value: "abc", Path: "/",
+			Domain: "music.example", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		})
 		http.SetCookie(w, &http.Cookie{Name: "other", Value: "x"})
 		switch r.URL.Path {
 		case "/api/own":
@@ -365,7 +379,13 @@ func TestBeforeTargetIsSet(t *testing.T) {
 	if got := do(t, pu, http.MethodGet, "/api/v1/ping", nil); got.status != http.StatusServiceUnavailable {
 		t.Errorf("/api/v1/ping: status %d, want 503", got.status)
 	}
-	if got := do(t, pu, http.MethodPost, "/desktop/connect", map[string]string{"Origin": "http://evil.example"}); got.status != http.StatusForbidden {
+	if got := do(
+		t,
+		pu,
+		http.MethodPost,
+		"/desktop/connect",
+		map[string]string{"Origin": "http://evil.example"},
+	); got.status != http.StatusForbidden {
 		t.Errorf("foreign origin to /desktop/connect: status %d, want 403", got.status)
 	}
 

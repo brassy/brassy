@@ -156,8 +156,10 @@ func readPage(r io.ReadSeeker, off, size int64) (page, error) {
 	if err != nil {
 		return page{}, err
 	}
-	p := page{off: off, flags: h[5], granule: int64(binary.LittleEndian.Uint64(h[6:])),
-		serial: binary.LittleEndian.Uint32(h[14:]), headerLen: int64(27 + n)}
+	p := page{
+		off: off, flags: h[5], granule: int64(binary.LittleEndian.Uint64(h[6:])),
+		serial: binary.LittleEndian.Uint32(h[14:]), headerLen: int64(27 + n),
+	}
 	for _, l := range lacing {
 		p.bodyLen += int64(l)
 		if l < 255 {

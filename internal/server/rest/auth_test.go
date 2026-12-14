@@ -115,7 +115,15 @@ func TestSetup(t *testing.T) {
 	code := s.au.SetupCode()
 	body["code"] = strings.ToLower(code[:4]) + " " + code[4:] // case and spaces do not matter
 	body["password"] = "password"
-	if r := b.want("POST", "/auth/setup", body, 400); !strings.Contains(r.body["error"].(map[string]any)["message"].(string), "common") {
+	if r := b.want(
+		"POST",
+		"/auth/setup",
+		body,
+		400,
+	); !strings.Contains(
+		r.body["error"].(map[string]any)["message"].(string),
+		"common",
+	) {
 		t.Fatalf("weak password = %v", r.body)
 	}
 	body["password"] = "correct horse battery"
@@ -237,7 +245,8 @@ func TestAPITokens(t *testing.T) {
 	if !strings.HasPrefix(secret, "brassy_") {
 		t.Fatalf("token = %v", r.body)
 	}
-	if list := b.want("GET", "/me/tokens", nil, 200).body["items"].([]any); len(list) != 1 || list[0].(map[string]any)["secret"] != nil {
+	if list := b.want("GET", "/me/tokens", nil, 200).body["items"].([]any); len(list) != 1 ||
+		list[0].(map[string]any)["secret"] != nil {
 		t.Fatalf("list shows secrets: %v", list)
 	}
 
@@ -299,7 +308,12 @@ func TestChangePassword(t *testing.T) {
 	if list := b1.want("GET", "/me/sessions", nil, 200).body["items"].([]any); len(list) != 2 {
 		t.Fatalf("sessions = %v", list)
 	}
-	if r := b1.want("PUT", "/me/password", map[string]string{"current": "nope", "new": "a new password"}, 403); r.code() != "wrong_password" {
+	if r := b1.want(
+		"PUT",
+		"/me/password",
+		map[string]string{"current": "nope", "new": "a new password"},
+		403,
+	); r.code() != "wrong_password" {
 		t.Fatalf("wrong current = %v", r.body)
 	}
 	b1.want("PUT", "/me/password", map[string]string{"current": "bob's long password", "new": "a new password"}, 204)
@@ -315,7 +329,12 @@ func TestChangePassword(t *testing.T) {
 func TestUserManagement(t *testing.T) {
 	s := newAuthServer(t)
 	admin := login(t, s, "admin", "correct horse battery")
-	r := admin.want("POST", "/users", map[string]any{"username": "carol", "password": "carol's password", "admin": false}, 201)
+	r := admin.want(
+		"POST",
+		"/users",
+		map[string]any{"username": "carol", "password": "carol's password", "admin": false},
+		201,
+	)
 	path := "/users/" + jsonNum(r.body["id"].(float64))
 	admin.want("POST", "/users", map[string]any{"username": "CAROL", "password": "carol's password"}, 409)
 
@@ -326,7 +345,12 @@ func TestUserManagement(t *testing.T) {
 		t.Fatalf("renamed despite the refused password: %v", r.body)
 	}
 	// A reset signs carol out everywhere.
-	r = admin.want("PUT", path, map[string]any{"username": "caroline", "password": "a fresh password", "admin": true}, 200)
+	r = admin.want(
+		"PUT",
+		path,
+		map[string]any{"username": "caroline", "password": "a fresh password", "admin": true},
+		200,
+	)
 	if r.body["username"] != "caroline" || r.body["admin"] != true {
 		t.Fatalf("update = %v", r.body)
 	}
@@ -395,7 +419,8 @@ func TestEventsNeedLogin(t *testing.T) {
 func TestNoFraming(t *testing.T) {
 	rec := httptest.NewRecorder()
 	NoFraming(http.NotFoundHandler()).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
-	if rec.Header().Get("X-Frame-Options") != "DENY" || rec.Header().Get("Content-Security-Policy") != "frame-ancestors 'none'" {
+	if rec.Header().Get("X-Frame-Options") != "DENY" ||
+		rec.Header().Get("Content-Security-Policy") != "frame-ancestors 'none'" {
 		t.Fatalf("headers = %v", rec.Header())
 	}
 }

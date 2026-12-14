@@ -77,8 +77,13 @@ func NewDriver(o Options) *Driver {
 		o.StartupRetries = []time.Duration{10 * time.Second, 20 * time.Second, 30 * time.Second}
 	}
 	d := &Driver{
-		o: o, log: o.Log.With().Str("component", "upnp").Logger(), hub: newEventHub(),
-		renderers: map[string]*entry{}, pending: map[string]bool{}, failing: map[string]bool{}, searchNow: make(chan struct{}, 1),
+		o:         o,
+		log:       o.Log.With().Str("component", "upnp").Logger(),
+		hub:       newEventHub(),
+		renderers: map[string]*entry{},
+		pending:   map[string]bool{},
+		failing:   map[string]bool{},
+		searchNow: make(chan struct{}, 1),
 	}
 	if o.Mux != nil {
 		o.Mux.Handle("NOTIFY "+EventPath+"{udn}/{service}", netutil.LANOnly(o.LANOnly, d.hub))
@@ -145,7 +150,10 @@ func (d *Driver) Run(ctx context.Context) error {
 func (d *Driver) search(ctx context.Context) {
 	d.log.Debug().Msg("searching for renderers")
 	for _, loc := range d.o.Static {
-		d.announce(ctx, Announcement{Location: loc, Type: MediaRenderer1, USN: "static:" + loc, MaxAge: 30 * time.Minute})
+		d.announce(
+			ctx,
+			Announcement{Location: loc, Type: MediaRenderer1, USN: "static:" + loc, MaxAge: 30 * time.Minute},
+		)
 	}
 	sctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
@@ -275,16 +283,19 @@ func (d *Driver) add(ctx context.Context, a Announcement) error {
 	if old != nil {
 		d.remove(old.r)
 	}
-	r := newRenderer(ctx, desc, rendererOptions{Client: d.o.Client, Log: d.log, Hub: d.hub, Callback: callback,
+	r := newRenderer(ctx, desc, rendererOptions{
+		Client: d.o.Client, Log: d.log, Hub: d.hub, Callback: callback,
 		OnGone: func(r *Renderer) {
 			d.log.Info().Str("udn", r.ID()).Msg("renderer stopped responding")
 			d.remove(r)
-		}})
+		},
+	})
 	d.mu.Lock()
 	d.renderers[desc.UDN] = &entry{r: r, location: a.Location, expires: time.Now().Add(a.MaxAge)}
 	d.mu.Unlock()
 	d.log.Info().Str("name", desc.FriendlyName).Str("model", desc.ModelName).Str("manufacturer", desc.Manufacturer).
-		Str("location", a.Location).Bool("gapless", r.caps.Gapless).Strs("formats", r.caps.Formats).Msg("found renderer")
+		Str("location", a.Location).
+		Bool("gapless", r.caps.Gapless).Strs("formats", r.caps.Formats).Msg("found renderer")
 	if d.o.Registry != nil {
 		d.o.Registry.Online(ctx, r)
 	}

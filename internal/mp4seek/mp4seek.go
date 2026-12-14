@@ -271,7 +271,8 @@ func parse(r io.ReadSeeker, size int64) (*file, error) {
 	}
 	trak := f.moov.child("trak")
 	mdia := trak.child("mdia")
-	if mdia == nil || mdia.child("mdhd") == nil || mdia.child("minf") == nil || mdia.child("minf").child("stbl") == nil {
+	if mdia == nil || mdia.child("mdhd") == nil || mdia.child("minf") == nil ||
+		mdia.child("minf").child("stbl") == nil {
 		return nil, errors.New("mp4seek: no sample tables")
 	}
 	f.stbl = mdia.child("minf").child("stbl")
@@ -438,7 +439,7 @@ func (f *file) sampleAt(t int64) int64 {
 	var s, at int64
 	for _, e := range f.stts {
 		if e[1] > 0 && t < at+e[0]*e[1] {
-			return min(s+(max(0, t-at))/e[1], f.sampleN-1)
+			return min(s+max(0, t-at)/e[1], f.sampleN-1)
 		}
 		s += e[0]
 		at += e[0] * e[1]

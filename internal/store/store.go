@@ -130,7 +130,8 @@ func migrate(ctx context.Context, db *sql.DB) error {
 
 func checkSchema(ctx context.Context, db *sql.DB) error {
 	var tables int
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table'`).Scan(&tables); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table'`).
+		Scan(&tables); err != nil {
 		return err
 	}
 	if tables == 0 {

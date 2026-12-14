@@ -48,9 +48,15 @@ var errBadID = errors.New("malformed object ID")
 type topLevel struct{ id, title string }
 
 var topLevels = []topLevel{
-	{idAlbums, "Albums"}, {idRecent, "Recently Added"}, {idArtists, "Artists"},
-	{idAlbumArtists, "Album Artists"}, {idGenres, "Genres"}, {idDecades, "Decades"},
-	{idFolders, "Folders"}, {idPlaylists, "Playlists"}, {idPlayed, "Recently Played"},
+	{idAlbums, "Albums"},
+	{idRecent, "Recently Added"},
+	{idArtists, "Artists"},
+	{idAlbumArtists, "Album Artists"},
+	{idGenres, "Genres"},
+	{idDecades, "Decades"},
+	{idFolders, "Folders"},
+	{idPlaylists, "Playlists"},
+	{idPlayed, "Recently Played"},
 }
 
 func parseID(id, prefix string) (int64, error) {
@@ -66,8 +72,10 @@ func (s *Server) metadata(ctx context.Context, id string) (object, error) {
 	lib := s.o.Library
 	switch {
 	case id == idRoot:
-		return object{id: idRoot, parentID: "-1", title: s.o.Name, class: classContainer, container: true,
-			childCount: len(topLevels)}, nil
+		return object{
+			id: idRoot, parentID: "-1", title: s.o.Name, class: classContainer, container: true,
+			childCount: len(topLevels),
+		}, nil
 	case strings.HasPrefix(id, prefixAlbum):
 		n, err := parseID(id, prefixAlbum)
 		if err != nil {
@@ -162,8 +170,10 @@ func (s *Server) metadata(ctx context.Context, id string) (object, error) {
 	}
 	for _, t := range topLevels {
 		if t.id == id {
-			return object{id: t.id, parentID: idRoot, title: t.title, class: classContainer, container: true,
-				childCount: -1}, nil
+			return object{
+				id: t.id, parentID: idRoot, title: t.title, class: classContainer, container: true,
+				childCount: -1,
+			}, nil
 		}
 	}
 	return object{}, errBadID
@@ -186,8 +196,10 @@ func (s *Server) children(ctx context.Context, req browseRequest) ([]object, int
 	case id == idRoot:
 		objs := make([]object, len(topLevels))
 		for i, t := range topLevels {
-			objs[i] = object{id: t.id, parentID: idRoot, title: t.title, class: classContainer, container: true,
-				childCount: -1}
+			objs[i] = object{
+				id: t.id, parentID: idRoot, title: t.title, class: classContainer, container: true,
+				childCount: -1,
+			}
 		}
 		return window(objs, req)
 	case id == idAlbums:
@@ -209,8 +221,10 @@ func (s *Server) children(ctx context.Context, req browseRequest) ([]object, int
 		if id == idAlbumArtists {
 			role, prefix = "albumartist", prefixAlbumArtist
 		}
-		page, err := lib.Artists(ctx, library.ArtistFilter{Role: role, Cursor: library.EncodeCursor(req.start),
-			Limit: req.limit()})
+		page, err := lib.Artists(ctx, library.ArtistFilter{
+			Role: role, Cursor: library.EncodeCursor(req.start),
+			Limit: req.limit(),
+		})
 		if err != nil {
 			return nil, 0, err
 		}
@@ -403,8 +417,10 @@ func parsePlaylistID(id string) (plID int64, pos int, entry bool, err error) {
 }
 
 func (s *Server) playlistObject(ctx context.Context, p library.PlaylistSummary) object {
-	return object{id: prefixPlaylist + strconv.FormatInt(p.ID, 10), parentID: idPlaylists, title: p.Name,
-		class: classPlaylist, container: true, childCount: p.TrackCount, artURL: artURL(ctx, p.Artwork)}
+	return object{
+		id: prefixPlaylist + strconv.FormatInt(p.ID, 10), parentID: idPlaylists, title: p.Name,
+		class: classPlaylist, container: true, childCount: p.TrackCount, artURL: artURL(ctx, p.Artwork),
+	}
 }
 
 // playlistEntry is a track as an entry of a playlist. A track can appear more than
@@ -418,18 +434,24 @@ func (s *Server) playlistEntry(ctx context.Context, plID int64, pos int, t libra
 }
 
 func genreObject(g library.Genre) object {
-	return object{id: prefixGenre + strconv.FormatInt(g.ID, 10), parentID: idGenres, title: g.Name,
-		class: classGenre, container: true, childCount: g.AlbumCount}
+	return object{
+		id: prefixGenre + strconv.FormatInt(g.ID, 10), parentID: idGenres, title: g.Name,
+		class: classGenre, container: true, childCount: g.AlbumCount,
+	}
 }
 
 func decadeObject(d library.Decade) object {
-	return object{id: prefixDecade + strconv.Itoa(d.Year), parentID: idDecades, title: fmt.Sprintf("%ds", d.Year),
-		class: classFolder, container: true, childCount: d.AlbumCount}
+	return object{
+		id: prefixDecade + strconv.Itoa(d.Year), parentID: idDecades, title: fmt.Sprintf("%ds", d.Year),
+		class: classFolder, container: true, childCount: d.AlbumCount,
+	}
 }
 
 func folderObject(name, path, parent string) object {
-	return object{id: prefixFolder + path, parentID: parent, title: name, class: classFolder, container: true,
-		childCount: -1}
+	return object{
+		id: prefixFolder + path, parentID: parent, title: name, class: classFolder, container: true,
+		childCount: -1,
+	}
 }
 
 // trackObject renders a track. Its parent is the album, unless parent says otherwise

@@ -111,7 +111,13 @@ var playlistWriteScopes = []string{"playlist-modify-private", "playlist-modify-p
 // reports whether f succeeded; otherwise it has answered. It answers as runWebAPI does, and 409
 // reconnectMessage, with no Web API call, while the sign-in lacks a scope in need. It doesn't
 // have the poller fetch the playback, which these routes don't change.
-func (s *Service) runWrite(w http.ResponseWriter, r *http.Request, need []string, failed string, f func(context.Context, *webAPI) error) bool {
+func (s *Service) runWrite(
+	w http.ResponseWriter,
+	r *http.Request,
+	need []string,
+	failed string,
+	f func(context.Context, *webAPI) error,
+) bool {
 	if d := s.poll.heldFor(); d > 0 {
 		tooMany(w, d)
 		return false
@@ -213,10 +219,16 @@ func (s *Service) serveLibraryContains(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var saved []bool
-	if s.runWrite(w, r, libraryScopes(refs, true), "Spotify didn't check your library", func(ctx context.Context, a *webAPI) (err error) {
-		saved, err = a.LibraryContains(ctx, uris)
-		return err
-	}) {
+	if s.runWrite(
+		w,
+		r,
+		libraryScopes(refs, true),
+		"Spotify didn't check your library",
+		func(ctx context.Context, a *webAPI) (err error) {
+			saved, err = a.LibraryContains(ctx, uris)
+			return err
+		},
+	) {
 		writeJSON(w, http.StatusOK, containsView{Saved: saved})
 	}
 }
@@ -241,10 +253,16 @@ func (s *Service) serveCreatePlaylist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var pl *PlaylistRef
-	if s.runWrite(w, r, playlistWriteScopes, "Spotify didn't create the playlist", func(ctx context.Context, a *webAPI) (err error) {
-		pl, err = a.CreatePlaylist(ctx, name, req.Public)
-		return err
-	}) {
+	if s.runWrite(
+		w,
+		r,
+		playlistWriteScopes,
+		"Spotify didn't create the playlist",
+		func(ctx context.Context, a *webAPI) (err error) {
+			pl, err = a.CreatePlaylist(ctx, name, req.Public)
+			return err
+		},
+	) {
 		writeJSON(w, http.StatusCreated, pl)
 	}
 }
@@ -265,9 +283,15 @@ func (s *Service) serveAddPlaylistItems(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	if s.runWrite(w, r, playlistWriteScopes, "Spotify didn't add to the playlist", func(ctx context.Context, a *webAPI) error {
-		return a.AddPlaylistItems(ctx, id, uris)
-	}) {
+	if s.runWrite(
+		w,
+		r,
+		playlistWriteScopes,
+		"Spotify didn't add to the playlist",
+		func(ctx context.Context, a *webAPI) error {
+			return a.AddPlaylistItems(ctx, id, uris)
+		},
+	) {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -306,9 +330,15 @@ func (s *Service) serveUpdatePlaylist(w http.ResponseWriter, r *http.Request) {
 		}
 		req.Name = &name
 	}
-	if s.runWrite(w, r, playlistWriteScopes, "Spotify didn't update the playlist", func(ctx context.Context, a *webAPI) error {
-		return a.UpdatePlaylist(ctx, id, req)
-	}) {
+	if s.runWrite(
+		w,
+		r,
+		playlistWriteScopes,
+		"Spotify didn't update the playlist",
+		func(ctx context.Context, a *webAPI) error {
+			return a.UpdatePlaylist(ctx, id, req)
+		},
+	) {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -363,7 +393,8 @@ var stale = &PlayerError{Reason: "PLAYLIST_CHANGED", Message: "The playlist chan
 // staleSnapshot is stale for a 400 or 409 answer to an edit that sent snapshotID, and err otherwise.
 func staleSnapshot(err error, snapshotID string) error {
 	var se *statusError
-	if snapshotID != "" && errors.As(err, &se) && (se.status == http.StatusBadRequest || se.status == http.StatusConflict) {
+	if snapshotID != "" && errors.As(err, &se) &&
+		(se.status == http.StatusBadRequest || se.status == http.StatusConflict) {
 		// A 400 may have another cause, so Spotify's answer is kept in the log.
 		log.Warn().Err(err).Msg("spotify: playlist edit refused with a snapshot id, taken as a stale list")
 		return stale
@@ -398,11 +429,17 @@ func (s *Service) serveRemovePlaylistItems(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var snapshot string
-	if s.runWrite(w, r, playlistWriteScopes, "Spotify didn't remove from the playlist", func(ctx context.Context, a *webAPI) (err error) {
-		snapshotID := strings.TrimSpace(req.SnapshotID)
-		snapshot, err = a.RemovePlaylistItems(ctx, id, uris, snapshotID)
-		return staleSnapshot(err, snapshotID)
-	}) {
+	if s.runWrite(
+		w,
+		r,
+		playlistWriteScopes,
+		"Spotify didn't remove from the playlist",
+		func(ctx context.Context, a *webAPI) (err error) {
+			snapshotID := strings.TrimSpace(req.SnapshotID)
+			snapshot, err = a.RemovePlaylistItems(ctx, id, uris, snapshotID)
+			return staleSnapshot(err, snapshotID)
+		},
+	) {
 		writeJSON(w, http.StatusOK, snapshotView{snapshot})
 	}
 }
@@ -427,16 +464,34 @@ func (s *Service) serveReorderPlaylistItems(w http.ResponseWriter, r *http.Reque
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.RangeStart == nil || req.InsertBefore == nil || *req.RangeStart < 0 || *req.InsertBefore < 0 || req.RangeLength < 0 {
-		http.Error(w, "rangeStart and insertBefore need a position of 0 or more, and a rangeLength of 0 or more", http.StatusBadRequest)
+	if req.RangeStart == nil || req.InsertBefore == nil || *req.RangeStart < 0 || *req.InsertBefore < 0 ||
+		req.RangeLength < 0 {
+		http.Error(
+			w,
+			"rangeStart and insertBefore need a position of 0 or more, and a rangeLength of 0 or more",
+			http.StatusBadRequest,
+		)
 		return
 	}
 	var snapshot string
-	if s.runWrite(w, r, playlistWriteScopes, "Spotify didn't reorder the playlist", func(ctx context.Context, a *webAPI) (err error) {
-		snapshotID := strings.TrimSpace(req.SnapshotID)
-		snapshot, err = a.ReorderPlaylistItems(ctx, id, *req.RangeStart, *req.InsertBefore, req.RangeLength, snapshotID)
-		return staleSnapshot(err, snapshotID)
-	}) {
+	if s.runWrite(
+		w,
+		r,
+		playlistWriteScopes,
+		"Spotify didn't reorder the playlist",
+		func(ctx context.Context, a *webAPI) (err error) {
+			snapshotID := strings.TrimSpace(req.SnapshotID)
+			snapshot, err = a.ReorderPlaylistItems(
+				ctx,
+				id,
+				*req.RangeStart,
+				*req.InsertBefore,
+				req.RangeLength,
+				snapshotID,
+			)
+			return staleSnapshot(err, snapshotID)
+		},
+	) {
 		writeJSON(w, http.StatusOK, snapshotView{snapshot})
 	}
 }

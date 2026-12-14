@@ -111,7 +111,11 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 				if err, ok := v.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 					panic(v)
 				}
-				s.log.Error().Str("path", r.URL.Path).Interface("panic", v).Str("stack", string(debug.Stack())).Msg("http handler panic")
+				s.log.Error().
+					Str("path", r.URL.Path).
+					Interface("panic", v).
+					Str("stack", string(debug.Stack())).
+					Msg("http handler panic")
 				http.Error(w, "internal server error", http.StatusInternalServerError)
 			}
 		}()
