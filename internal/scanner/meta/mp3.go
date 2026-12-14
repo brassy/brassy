@@ -92,6 +92,8 @@ func (h mpegHeader) frameLen() int {
 
 // readMP3 parses ID3 tags and the first audio frame, using a Xing/Info or VBRI
 // header for the duration when present and a constant-bitrate estimate otherwise.
+//
+//nolint:gocognit,funlen // a format walk with one branch per box, frame or chunk type; split up it reads worse
 func readMP3(r io.ReadSeeker, size int64) (*Info, error) {
 	info := &Info{Codec: "mp3", Container: "mp3", MIME: "audio/mpeg"}
 	tags := tagSet{}

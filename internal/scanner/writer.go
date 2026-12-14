@@ -298,6 +298,8 @@ func khz(rate int) string {
 }
 
 // writeTrack upserts one track and its album, artists, genres and artwork.
+//
+//nolint:gocognit,funlen // to split, see BACKLOG.md
 func (w *writer) writeTrack(ctx context.Context, p parsed) error {
 	tx := w.tx
 	info := p.info

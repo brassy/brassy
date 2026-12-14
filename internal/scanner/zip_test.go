@@ -47,8 +47,8 @@ func zipFiles(t *testing.T, archive string, files map[string]string, deflate boo
 func writePNG(t *testing.T, path string) {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, 64, 64))
-	for x := 0; x < 64; x++ {
-		for y := 0; y < 64; y++ {
+	for x := range 64 {
+		for y := range 64 {
 			img.Set(x, y, color.RGBA{200, 40, 40, 255})
 		}
 	}

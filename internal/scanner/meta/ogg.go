@@ -73,6 +73,7 @@ func (o *oggReader) readPage() error {
 	return nil
 }
 
+//nolint:gocognit,funlen // a format walk with one branch per box, frame or chunk type; split up it reads worse
 func readOgg(r io.ReadSeeker, size int64) (*Info, error) {
 	o := &oggReader{br: bufio.NewReaderSize(r, 64<<10)}
 	first, err := o.nextPacket()
@@ -120,7 +121,7 @@ func readOgg(r io.ReadSeeker, size int64) (*Info, error) {
 		if err := parseStreamInfo(first[17:], info); err != nil {
 			return nil, err
 		}
-		for i := 0; i < 64; i++ {
+		for range 64 {
 			pkt, err := o.nextPacket()
 			if err != nil || len(pkt) < 4 {
 				break

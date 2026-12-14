@@ -46,7 +46,7 @@ func TestInFolder(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var ids []int64
+		ids := make([]int64, 0, len(p.Items))
 		for _, a := range p.Items {
 			ids = append(ids, a.ID)
 		}
@@ -63,7 +63,7 @@ func TestInFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var ids []int64
+	ids := make([]int64, 0, len(ts))
 	for _, tr := range ts {
 		ids = append(ids, tr.ID)
 	}

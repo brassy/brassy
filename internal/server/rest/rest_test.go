@@ -39,6 +39,7 @@ type testServer struct {
 // forAuthModes runs fn against a server with logins off and one with logins on, where the test
 // acts as an admin with an API token.
 func forAuthModes(t *testing.T, fn func(t *testing.T, s *testServer)) {
+	t.Helper()
 	t.Run("auth=off", func(t *testing.T) { fn(t, newTestServer(t)) })
 	t.Run("auth=on", func(t *testing.T) {
 		s := newTestServerAuth(t)
@@ -63,10 +64,16 @@ func (s *testServer) header() http.Header {
 	return h
 }
 
-func newTestServer(t *testing.T) *testServer { return newServer(t, false) }
+func newTestServer(t *testing.T) *testServer {
+	t.Helper()
+	return newServer(t, false)
+}
 
 // newTestServerAuth returns a server with logins on and no accounts yet.
-func newTestServerAuth(t *testing.T) *testServer { return newServer(t, true) }
+func newTestServerAuth(t *testing.T) *testServer {
+	t.Helper()
+	return newServer(t, true)
+}
 
 func newServer(t *testing.T, withAuth bool) *testServer {
 	t.Helper()
@@ -174,6 +181,7 @@ func (s *testServer) do(t *testing.T, method, path string, body any, want int) m
 
 func TestLibraryEndpoints(t *testing.T) { forAuthModes(t, testLibraryEndpoints) }
 
+//nolint:thelper // a test body that forAuthModes runs in each auth mode, not a helper
 func testLibraryEndpoints(t *testing.T, s *testServer) {
 	page := s.do(t, "GET", "/albums?limit=1&sort=year&order=desc", nil, 200)
 	items := page["items"].([]any)
@@ -233,6 +241,7 @@ func testLibraryEndpoints(t *testing.T, s *testServer) {
 
 func TestBrowserPlayback(t *testing.T) { forAuthModes(t, testBrowserPlayback) }
 
+//nolint:thelper // a test body that forAuthModes runs in each auth mode, not a helper
 func testBrowserPlayback(t *testing.T, s *testServer) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -332,9 +341,10 @@ func testBrowserPlayback(t *testing.T, s *testServer) {
 
 func TestPlaylistEndpoints(t *testing.T) { forAuthModes(t, testPlaylistEndpoints) }
 
+//nolint:thelper // a test body that forAuthModes runs in each auth mode, not a helper
 func testPlaylistEndpoints(t *testing.T, s *testServer) {
 	ids := func(p map[string]any) string {
-		var out []string
+		out := make([]string, 0, len(p["tracks"].([]any)))
 		for _, tr := range p["tracks"].([]any) {
 			out = append(out, fmt.Sprint(tr.(map[string]any)["id"]))
 		}
@@ -420,6 +430,7 @@ func testPlaylistEndpoints(t *testing.T, s *testServer) {
 
 func TestSwitchRoot(t *testing.T) { forAuthModes(t, testSwitchRoot) }
 
+//nolint:thelper // a test body that forAuthModes runs in each auth mode, not a helper
 func testSwitchRoot(t *testing.T, s *testServer) {
 	updateID := func() float64 {
 		t.Helper()
@@ -484,6 +495,7 @@ func testSwitchRoot(t *testing.T, s *testServer) {
 
 func TestListenBrainzSettings(t *testing.T) { forAuthModes(t, testListenBrainzSettings) }
 
+//nolint:thelper // a test body that forAuthModes runs in each auth mode, not a helper
 func testListenBrainzSettings(t *testing.T, s *testServer) {
 	lb := func(m map[string]any) map[string]any { return m["listenBrainz"].(map[string]any) }
 	if got := lb(s.do(t, "GET", "/settings", nil, 200)); got["enabled"] != false {
@@ -515,6 +527,7 @@ func testListenBrainzSettings(t *testing.T, s *testServer) {
 
 func TestReplayGainSettings(t *testing.T) { forAuthModes(t, testReplayGainSettings) }
 
+//nolint:thelper // a test body that forAuthModes runs in each auth mode, not a helper
 func testReplayGainSettings(t *testing.T, s *testServer) {
 	rg := s.do(t, "GET", "/settings", nil, 200)["replayGain"].(map[string]any)
 	if rg["mode"] != "off" || rg["preventClipping"] != true {

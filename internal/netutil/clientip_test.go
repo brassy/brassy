@@ -1,6 +1,7 @@
 package netutil
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"testing"
 )
@@ -28,7 +29,7 @@ func TestClientIP(t *testing.T) {
 		{"IPv4-mapped peer", "[::ffff:10.0.0.1]:1234", []string{"198.51.100.1"}, "198.51.100.1"},
 		{"IPv6 client", "10.0.0.1:1234", []string{"2001:db8::1"}, "2001:db8::1"},
 	} {
-		r := httptest.NewRequest("GET", "/", nil)
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
 		r.RemoteAddr = tc.peer
 		for _, h := range tc.xff {
 			r.Header.Add("X-Forwarded-For", h)
@@ -47,7 +48,7 @@ func TestClientIP(t *testing.T) {
 
 func TestFromTrustedProxy(t *testing.T) {
 	c, _ := NewClientIP([]string{"10.0.0.1"})
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	r.RemoteAddr = "10.0.0.1:1"
 	if !c.FromTrustedProxy(r) {
 		t.Error("trusted proxy not recognised")

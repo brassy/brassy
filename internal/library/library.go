@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -129,6 +130,8 @@ type AlbumFilter struct {
 }
 
 // Albums lists albums.
+//
+//nolint:funlen // to split, see BACKLOG.md
 func (s *Service) Albums(ctx context.Context, f AlbumFilter) (Page[AlbumSummary], error) {
 	offset, err := DecodeCursor(f.Cursor)
 	if err != nil {
@@ -686,12 +689,7 @@ func (s *Service) Search(ctx context.Context, q string, types []string, limit in
 		if len(types) == 0 {
 			return true
 		}
-		for _, x := range types {
-			if x == t {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(types, t)
 	}
 	var err error
 	if want("artist") {
@@ -763,6 +761,8 @@ func (s *Service) Stats(ctx context.Context) (*Stats, error) {
 }
 
 // Folder lists a folder. path is "" (the roots) or "<rootId>" or "<rootId>/<relative dir>".
+//
+//nolint:funlen // to split, see BACKLOG.md
 func (s *Service) Folder(ctx context.Context, path string) (*Folder, error) {
 	path = strings.Trim(path, "/")
 	if path == "" {
@@ -812,8 +812,8 @@ func (s *Service) Folder(ctx context.Context, path string) (*Folder, error) {
 	}
 	parent := ""
 	if rel != "" {
-		if i := strings.LastIndex(rel, "/"); i >= 0 {
-			parent = rootPart + "/" + rel[:i]
+		if before, _, ok := strings.CutLast(rel, "/"); ok {
+			parent = rootPart + "/" + before
 		} else {
 			parent = rootPart
 		}

@@ -30,7 +30,7 @@ func TestListenRefusesATakenPort(t *testing.T) {
 			_ = ln.Close()
 		}
 	}()
-	var got []string
+	got := make([]string, 0, len(lns))
 	for _, ln := range lns {
 		got = append(got, ln.Addr().(*net.TCPAddr).IP.String())
 	}

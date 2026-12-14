@@ -156,7 +156,7 @@ func parseTimeout(h string) time.Duration {
 // are accepted, so subscriptions cannot direct event messages at other hosts.
 func parseCallbacks(h string, remote netip.Addr) []string {
 	var out []string
-	for _, part := range strings.Split(h, "<") {
+	for part := range strings.SplitSeq(h, "<") {
 		raw, _, ok := strings.Cut(part, ">")
 		if !ok {
 			continue

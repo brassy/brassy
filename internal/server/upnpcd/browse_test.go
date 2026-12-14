@@ -71,7 +71,7 @@ type didlObject struct {
 }
 
 func (d didlDoc) ids() string {
-	var ids []string
+	ids := make([]string, 0, len(d.Containers)+len(d.Items))
 	for _, o := range append(append([]didlObject{}, d.Containers...), d.Items...) {
 		ids = append(ids, o.ID)
 	}

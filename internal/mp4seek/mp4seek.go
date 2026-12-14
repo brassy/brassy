@@ -203,6 +203,7 @@ type file struct {
 	co64       bool
 }
 
+//nolint:gocognit,funlen // a format walk with one branch per box, frame or chunk type; split up it reads worse
 func parse(r io.ReadSeeker, size int64) (*file, error) {
 	var tops []topBox
 	for off := int64(0); off+8 <= size; {
@@ -326,6 +327,7 @@ func editStart(b []byte) int64 {
 	return 0
 }
 
+//nolint:gocognit,funlen // a format walk with one branch per box, frame or chunk type; split up it reads worse
 func (f *file) readTables() error {
 	be := binary.BigEndian
 	table := func(typ string, entry int) ([]byte, int, error) {
@@ -466,6 +468,7 @@ func (f *file) position(k int64) time.Duration {
 	return time.Duration(float64(t) / float64(f.timescale) * float64(time.Second))
 }
 
+//nolint:gocognit,funlen // a format walk with one branch per box, frame or chunk type; split up it reads worse
 func (f *file) header(k int64) ([]byte, int64, int64, error) {
 	be := binary.BigEndian
 	// The chunk holding k, entered at k.

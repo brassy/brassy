@@ -74,11 +74,9 @@ func (s *Service) Registry() *Registry { return s.reg }
 func (s *Service) Wait() { s.wg.Wait() }
 
 func (s *Service) start(sess *Session) {
-	s.wg.Add(1)
-	go func() {
-		defer s.wg.Done()
+	s.wg.Go(func() {
 		sess.run(s.ctx)
-	}()
+	})
 }
 
 // Session returns the session for a device, creating it if the device is known.

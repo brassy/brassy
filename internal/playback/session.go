@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"sort"
 	"sync/atomic"
 	"time"
@@ -321,6 +322,7 @@ func (s *Session) ourURL(uri string) bool {
 // before the persisted one is trusted instead (see handleStatus).
 const resumeSlack = 5 * time.Second
 
+//nolint:gocognit,funlen // to split, see BACKLOG.md
 func (s *Session) handleStatus(st PlayerStatus) {
 	s.log.Trace().Str("state", string(st.State)).Str("uri", st.URI).Dur("pos", st.Position).
 		Dur("dur", st.Duration).Int("vol", st.Volume).Bool("muted", st.Muted).Str("ours", string(s.state)).
@@ -988,7 +990,7 @@ func (s *Session) seekToStart(reported time.Duration) {
 		return
 	}
 	var err error
-	for attempt := 0; attempt < 5; attempt++ {
+	for range 5 {
 		c, cancel := s.playerCtx()
 		err = s.player.Seek(c, target)
 		cancel()
@@ -1440,6 +1442,8 @@ func (s *Session) queueChanged() {
 
 // Enqueue adds tracks. With play set, playback starts at startIndex (replace) or
 // at the first added track (append, next).
+//
+//nolint:gocognit // to split, see BACKLOG.md
 func (s *Session) Enqueue(ctx context.Context, ids []int64, mode string, play bool, startIndex int) error {
 	return s.do(ctx, func() error {
 		if len(ids) == 0 {
@@ -1491,7 +1495,7 @@ func (s *Session) Enqueue(ctx context.Context, ids []int64, mode string, play bo
 			for i, id := range ids {
 				items[i] = QueueItem{TrackID: id, Orig: base + i}
 			}
-			s.queue = append(s.queue[:at], append(items, s.queue[at:]...)...)
+			s.queue = slices.Insert(s.queue, at, items...)
 			if !s.shuffle {
 				s.renumber()
 			}
@@ -1545,6 +1549,8 @@ func (s *Session) Move(ctx context.Context, from, to int) error {
 }
 
 // Remove deletes the items at the given positions.
+//
+//nolint:gocognit // to split, see BACKLOG.md
 func (s *Session) Remove(ctx context.Context, positions []int) error {
 	return s.do(ctx, func() error {
 		drop := map[int]bool{}
@@ -1569,7 +1575,7 @@ func (s *Session) Remove(ctx context.Context, positions []int) error {
 		if removedCurrent {
 			// The track that followed the removed one becomes current.
 			newCur = 0
-			for i := 0; i < s.cur; i++ {
+			for i := range s.cur {
 				if !drop[i] {
 					newCur++
 				}

@@ -120,7 +120,7 @@ func parseVorbisComment(b []byte, tags tagSet, info *Info) {
 	if !ok {
 		return
 	}
-	for i := 0; i < count; i++ {
+	for range count {
 		n, ok := u32()
 		if !ok {
 			return

@@ -235,6 +235,8 @@ type state struct {
 }
 
 // apply updates the state from one event; now stands in for a missing anchor timestamp.
+//
+//nolint:gocognit // a dispatch with one branch per command or object kind; split up it reads worse
 func (s *state) apply(e Event, now time.Time) {
 	switch e.Type {
 	case EvAuthState, EvDeviceChanged:

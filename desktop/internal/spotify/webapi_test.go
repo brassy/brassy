@@ -980,7 +980,7 @@ func TestShowListsEpisodesNewestFirstWithTheShowsName(t *testing.T) {
 		}
 	}
 	// The four of 2026-02-01 come first in the order Spotify sent them, then the days downward.
-	var first []string
+	first := make([]string, 0, len(got.Tracks[:4]))
 	for _, tr := range got.Tracks[:4] {
 		first = append(first, tr.URI)
 	}

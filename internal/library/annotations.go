@@ -38,8 +38,9 @@ func entityTable(k Kind) string {
 		return "visible_album"
 	case KindArtist:
 		return "visible_artist"
+	default:
+		return "visible_track"
 	}
-	return "visible_track"
 }
 
 // Annotation is what a listener has recorded about a track, album or artist.

@@ -13,6 +13,12 @@ not work. An idea that needs more than a paragraph gets its own file in
 
 ## Later
 
+- [ ] **Split the functions marked `//nolint:… // to split`** — they exceed the
+      template's gocognit and funlen limits: `Session.handleStatus`, `Enqueue`
+      and `Remove` in playback; `walk`, `Watch`, `writeTrack` and
+      `importPlaylists` in the scanner; `UpdateUser`, `putSettings`, `runUser`,
+      and the library's `Albums` and `Folder`. Split each behind its existing
+      tests; playback changes need checking on a WiiM.
 - [ ] **Multi-room sync over Slimproto** — several players in step, as LMS does.
 - [ ] **OpenHome** (Playlist, Info and Time services) — for renderers that
       support it.

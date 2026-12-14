@@ -94,6 +94,8 @@ func main() {
 }
 
 // run starts the app and returns once it quits.
+//
+//nolint:funlen // wires the components up in order; split up it reads worse
 func run(o config.Overrides) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

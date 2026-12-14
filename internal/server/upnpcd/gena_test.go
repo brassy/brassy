@@ -113,11 +113,17 @@ func TestSubscribeAndNotify(t *testing.T) {
 	}
 
 	// Renewal keeps the SID; UNSUBSCRIBE ends it.
-	if r := e.gena(t, "SUBSCRIBE", cds, map[string]string{"Sid": sid, "Timeout": "Second-60"}); r.StatusCode != 200 ||
-		r.Header.Get("Sid") != sid || r.Header.Get("Timeout") != "Second-60" {
+	if r := e.gena(
+		t,
+		"SUBSCRIBE",
+		cds,
+		map[string]string{"Sid": sid, "Timeout": "Second-60"},
+	); r.StatusCode != http.StatusOK ||
+		r.Header.Get("Sid") != sid ||
+		r.Header.Get("Timeout") != "Second-60" {
 		t.Errorf("renewal: HTTP %d, SID %q, TIMEOUT %q", r.StatusCode, r.Header.Get("Sid"), r.Header.Get("Timeout"))
 	}
-	if r := e.gena(t, "UNSUBSCRIBE", cds, map[string]string{"Sid": sid}); r.StatusCode != 200 {
+	if r := e.gena(t, "UNSUBSCRIBE", cds, map[string]string{"Sid": sid}); r.StatusCode != http.StatusOK {
 		t.Errorf("UNSUBSCRIBE: HTTP %d", r.StatusCode)
 	}
 	if r := e.gena(
@@ -142,7 +148,7 @@ func TestConnectionManagerInitialEvent(t *testing.T) {
 	e := newEnv(t)
 	sink := newSink(t)
 	resp := e.gena(t, "SUBSCRIBE", cm, map[string]string{"Callback": "<" + sink.srv.URL + ">", "Nt": "upnp:event"})
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("SUBSCRIBE: HTTP %d", resp.StatusCode)
 	}
 	body := sink.wait(t, 1)[0].body
@@ -183,7 +189,12 @@ func TestSubscribeErrors(t *testing.T) {
 	}
 	// A subscription to one service cannot be renewed through the other.
 	r := e.gena(t, "SUBSCRIBE", cm, map[string]string{"Callback": "<" + sink.srv.URL + ">", "Nt": "upnp:event"})
-	if r := e.gena(t, "SUBSCRIBE", cds, map[string]string{"Sid": r.Header.Get("Sid")}); r.StatusCode != 412 {
+	if r := e.gena(
+		t,
+		"SUBSCRIBE",
+		cds,
+		map[string]string{"Sid": r.Header.Get("Sid")},
+	); r.StatusCode != http.StatusPreconditionFailed {
 		t.Errorf("cross-service renewal: HTTP %d, want 412", r.StatusCode)
 	}
 }

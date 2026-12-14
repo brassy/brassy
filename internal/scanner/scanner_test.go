@@ -40,7 +40,8 @@ func makeTrack(t *testing.T, path string, tags map[string]string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=0.3", "-ac", "2"}
+	args := make([]string, 0, 6+2*len(tags)+3)
+	args = append(args, "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=0.3", "-ac", "2")
 	for k, v := range tags {
 		args = append(args, "-metadata", k+"="+v)
 	}

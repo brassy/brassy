@@ -35,6 +35,8 @@ import (
 )
 
 // Run starts every component and blocks until ctx is cancelled.
+//
+//nolint:gocognit,funlen // wires the components up in order; split up it reads worse
 func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 	started := time.Now()
 	log.Info().Str("version", version.Version).Str("data_dir", cfg.DataDir).Strs("music_dirs", cfg.MusicDirs).
@@ -187,9 +189,7 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 	defer cancel()
 
 	if cfg.Scan.OnStart || cfg.Scan.Watch {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if cfg.Scan.OnStart {
 				if err := sc.ScanAll(runCtx, false); err != nil && runCtx.Err() == nil {
 					log.Warn().Err(err).Msg("initial scan")
@@ -200,21 +200,17 @@ func Run(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 					log.Warn().Err(err).Msg("file watcher stopped")
 				}
 			}
-		}()
+		})
 	}
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		lb.Run(runCtx)
-	}()
+	})
 
 	if api.Auth != nil {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			expireSessions(runCtx, api.Auth.Service, log)
-		}()
+		})
 	}
 
 	env := driverEnv{

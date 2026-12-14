@@ -10,6 +10,8 @@ import (
 
 // readWAV parses a RIFF/WAVE file: the fmt and data chunks, plus tags from an
 // embedded ID3v2 chunk ("id3 ") or a LIST/INFO chunk.
+//
+//nolint:gocognit,funlen // a format walk with one branch per box, frame or chunk type; split up it reads worse
 func readWAV(r io.ReadSeeker, size int64) (*Info, error) {
 	info := &Info{Codec: "pcm", Container: "wav", MIME: "audio/wav", Lossless: true}
 	tags := tagSet{}

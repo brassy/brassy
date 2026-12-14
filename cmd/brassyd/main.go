@@ -34,6 +34,28 @@ func main() {
 	}
 }
 
+// runSubcommand runs the only positional argument, the "user" subcommand. Flags before it that
+// it also understands (--config, --data) are passed on, so "brassyd --config x user list" works.
+func runSubcommand(fs *flag.FlagSet, set map[string]bool, cfgFile, dataDir string, stderr io.Writer) error {
+	if fs.Arg(0) != "user" {
+		return fmt.Errorf("unexpected argument %q (the only subcommand is \"user\")", fs.Arg(0))
+	}
+	var userArgs []string
+	if set["config"] {
+		userArgs = append(userArgs, "--config", cfgFile)
+	}
+	if set["data"] {
+		userArgs = append(userArgs, "--data", dataDir)
+	}
+	userArgs = append(userArgs, fs.Args()[1:]...)
+	return runUser(
+		context.Background(),
+		userArgs,
+		userIO{stdin: os.Stdin, stdout: os.Stdout, stderr: stderr},
+		os.Environ(),
+	)
+}
+
 func run(args []string, stderr io.Writer) error {
 	fs := flag.NewFlagSet("brassyd", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -58,26 +80,8 @@ func run(args []string, stderr io.Writer) error {
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	// The only positional argument is the "user" subcommand. Flags before it that it also
-	// understands (--config, --data) are passed on, so "brassyd --config x user list" works.
 	if fs.NArg() > 0 {
-		if fs.Arg(0) != "user" {
-			return fmt.Errorf("unexpected argument %q (the only subcommand is \"user\")", fs.Arg(0))
-		}
-		var userArgs []string
-		if set["config"] {
-			userArgs = append(userArgs, "--config", *cfgFile)
-		}
-		if set["data"] {
-			userArgs = append(userArgs, "--data", *dataDir)
-		}
-		userArgs = append(userArgs, fs.Args()[1:]...)
-		return runUser(
-			context.Background(),
-			userArgs,
-			userIO{stdin: os.Stdin, stdout: os.Stdout, stderr: stderr},
-			os.Environ(),
-		)
+		return runSubcommand(fs, set, *cfgFile, *dataDir, stderr)
 	}
 	if *showVer {
 		fmt.Fprintf(stderr, "brassyd %s\n", version.String())

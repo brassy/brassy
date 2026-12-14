@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -138,9 +139,7 @@ func (r *Resolver) lookup() {
 	zlog.Debug().Int("receivers", len(recvs)).Int("names", len(found)).Msg("connectname: lookup done")
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for id, name := range found {
-		r.names[id] = name
-	}
+	maps.Copy(r.names, found)
 }
 
 // getInfo is the part of a receiver's getInfo answer that names it.

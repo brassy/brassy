@@ -24,11 +24,12 @@ import (
 
 // helo builds a HELO like a WiiM's: device 12, a MAC, zero UUID and the rest, then capabilities.
 func helo(mac net.HardwareAddr, caps string) []byte {
-	b := make([]byte, 36)
+	b := make([]byte, 36+len(caps))
 	b[0] = 12
 	copy(b[2:8], mac)
 	binary.BigEndian.PutUint16(b[24:26], 0x4000)
-	return append(b, caps...)
+	copy(b[36:], caps)
+	return b
 }
 
 const wiimCaps = "Model=squeezelite,AccuratePlayPoints=1,HasDigitalOut=1,Firmware=v1.9.9,ModelName=Test Player," +
@@ -208,8 +209,7 @@ func waitStatus(
 func init() { startRetry = 50 * time.Millisecond }
 
 func TestPlayer(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -507,8 +507,7 @@ func statFull(event string, elapsedMS uint32) []byte {
 // A player still playing when it connects (after a Brassy restart) is reported as
 // playing once its elapsed time moves, and as paused when it stands still.
 func TestPlayingBeforeConnecting(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -1136,10 +1135,8 @@ func TestLeftoverPlaybackWaitsForTheInput(t *testing.T) {
 				deadline := time.Now().Add(time.Second)
 				for time.Now().Before(deadline) {
 					leftover(3000)
-					for _, st := range drainStatus(p) {
-						if ok(st) {
-							return
-						}
+					if slices.ContainsFunc(drainStatus(p), ok) {
+						return
 					}
 					time.Sleep(10 * time.Millisecond)
 				}

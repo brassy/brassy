@@ -321,7 +321,7 @@ func TestListsAndAnnotations(t *testing.T) {
 		return list(okResp(t, s.get("getAlbumList2", params...))["albumList2"], "album")
 	}
 	ids := func(l []any) string {
-		var out []string
+		out := make([]string, 0, len(l))
 		for _, v := range l {
 			out = append(out, v.(map[string]any)["id"].(string))
 		}
@@ -476,8 +476,9 @@ func TestPlaylists(t *testing.T) {
 	okResp(t, s.get("updatePlaylist", "playlistId", id, "name", "Mix 2", "songIndexToRemove", "0",
 		"songIdToAdd", "tr-12", "songIdToAdd", "tr-13"))
 	pl = obj(okResp(t, s.get("getPlaylist", "id", id)), "playlist")
-	var got []string
-	for _, e := range list(pl, "entry") {
+	entries := list(pl, "entry")
+	got := make([]string, 0, len(entries))
+	for _, e := range entries {
 		got = append(got, e.(map[string]any)["id"].(string))
 	}
 	if pl["name"] != "Mix 2" || strings.Join(got, ",") != "tr-21,tr-12,tr-13" {
@@ -622,8 +623,9 @@ func TestPlaylistEditsKeepSwitchedOffEntries(t *testing.T) {
 		return strings.Join(out, ",")
 	}
 	entries := func(pl map[string]any) string {
-		var got []string
-		for _, e := range list(pl, "entry") {
+		entries := list(pl, "entry")
+		got := make([]string, 0, len(entries))
+		for _, e := range entries {
 			got = append(got, e.(map[string]any)["id"].(string))
 		}
 		return strings.Join(got, ",")

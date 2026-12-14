@@ -343,7 +343,7 @@ func (d *Driver) expire(ctx context.Context) {
 
 func (d *Driver) closeAll() {
 	d.mu.Lock()
-	var all []*Renderer
+	all := make([]*Renderer, 0, len(d.renderers))
 	for _, e := range d.renderers {
 		all = append(all, e.r)
 	}

@@ -171,8 +171,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) log(name string, err error) {
-	var ae *apiError
-	if errors.As(err, &ae) {
+	if ae, ok := errors.AsType[*apiError](err); ok {
 		a.Log.Debug().Str("endpoint", name).Int("code", ae.Code).Str("message", ae.Message).Msg("subsonic error")
 		return
 	}

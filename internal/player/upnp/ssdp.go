@@ -75,7 +75,7 @@ func parseSSDP(data []byte) (Announcement, bool) {
 }
 
 func parseMaxAge(cc string) time.Duration {
-	for _, part := range strings.Split(cc, ",") {
+	for part := range strings.SplitSeq(cc, ",") {
 		k, v, ok := strings.Cut(strings.TrimSpace(part), "=")
 		if ok && strings.EqualFold(strings.TrimSpace(k), "max-age") {
 			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
@@ -131,7 +131,7 @@ func Search(ctx context.Context, st string, ifaces []net.IP, fn func(Announcemen
 		}(c)
 	}
 	msg := mSearch(st, 2)
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		for _, c := range conns {
 			_, _ = c.WriteTo(msg, ssdpAddr)
 		}

@@ -73,24 +73,15 @@ func (s *Service) TokenUser(ctx context.Context, secret string) (User, Token, er
 
 // Tokens lists the user's API tokens, newest first.
 func (s *Service) Tokens(ctx context.Context, userID int64) ([]Token, error) {
-	rows, err := s.db.R.QueryContext(ctx, `SELECT id, name, created_at, last_used_at FROM api_token
-		WHERE user_id = ? ORDER BY created_at DESC, id DESC`, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Token
-	for rows.Next() {
-		t := Token{UserID: userID}
-		var created int64
-		var used sql.NullInt64
-		if err := rows.Scan(&t.ID, &t.Name, &created, &used); err != nil {
-			return nil, err
-		}
-		t.CreatedAt, t.LastUsedAt = time.Unix(created, 0), unixOrNil(used)
-		out = append(out, t)
-	}
-	return out, rows.Err()
+	return listOwned(
+		ctx,
+		s,
+		"api_token",
+		userID,
+		func(id int64, name string, created time.Time, used *time.Time) Token {
+			return Token{ID: id, UserID: userID, Name: name, CreatedAt: created, LastUsedAt: used}
+		},
+	)
 }
 
 // DeleteToken revokes one of the user's API tokens.
@@ -99,6 +90,31 @@ func (s *Service) DeleteToken(ctx context.Context, userID, id int64) error {
 }
 
 // deleteOwned deletes the row id of table if it belongs to userID. table is a constant.
+// listOwned lists the user's rows of table, a credential table with name, created_at and
+// last_used_at columns, newest first.
+func listOwned[T any](
+	ctx context.Context, s *Service, table string, userID int64,
+	mk func(id int64, name string, created time.Time, used *time.Time) T,
+) ([]T, error) {
+	rows, err := s.db.R.QueryContext(ctx, `SELECT id, name, created_at, last_used_at FROM `+table+`
+		WHERE user_id = ? ORDER BY created_at DESC, id DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []T
+	for rows.Next() {
+		var id, created int64
+		var name string
+		var used sql.NullInt64
+		if err := rows.Scan(&id, &name, &created, &used); err != nil {
+			return nil, err
+		}
+		out = append(out, mk(id, name, time.Unix(created, 0), unixOrNil(used)))
+	}
+	return out, rows.Err()
+}
+
 func deleteOwned(ctx context.Context, s *Service, table string, userID, id int64) error {
 	res, err := s.db.W.ExecContext(ctx, `DELETE FROM `+table+` WHERE id = ? AND user_id = ?`, id, userID)
 	if err != nil {

@@ -84,7 +84,7 @@ func newSplitLibrary(t *testing.T) (*Service, *store.DB) {
 }
 
 func albumIDs(as []AlbumSummary) []int64 {
-	ids := []int64{}
+	ids := make([]int64, 0, len(as))
 	for _, a := range as {
 		ids = append(ids, a.ID)
 	}
@@ -92,7 +92,7 @@ func albumIDs(as []AlbumSummary) []int64 {
 }
 
 func artistIDs(as []ArtistSummary) []int64 {
-	ids := []int64{}
+	ids := make([]int64, 0, len(as))
 	for _, a := range as {
 		ids = append(ids, a.ID)
 	}
@@ -100,7 +100,7 @@ func artistIDs(as []ArtistSummary) []int64 {
 }
 
 func ids(ts []Track) []int64 {
-	out := []int64{}
+	out := make([]int64, 0, len(ts))
 	for _, t := range ts {
 		out = append(out, t.ID)
 	}

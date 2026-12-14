@@ -68,6 +68,8 @@ func parseID(id, prefix string) (int64, error) {
 }
 
 // metadata returns the object itself (BrowseMetadata).
+//
+//nolint:gocognit,funlen // a dispatch with one branch per command or object kind; split up it reads worse
 func (s *Server) metadata(ctx context.Context, id string) (object, error) {
 	lib := s.o.Library
 	switch {
@@ -181,6 +183,8 @@ func (s *Server) metadata(ctx context.Context, id string) (object, error) {
 
 // children returns a page of the object's children (BrowseDirectChildren) and
 // how many there are in all.
+//
+//nolint:gocognit,funlen // a dispatch with one branch per command or object kind; split up it reads worse
 func (s *Server) children(ctx context.Context, req browseRequest) ([]object, int, error) {
 	lib := s.o.Library
 	id := req.objectID

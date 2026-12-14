@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -30,6 +31,7 @@ type client struct {
 }
 
 func newBrowser(t *testing.T, s *testServer) *client {
+	t.Helper()
 	jar, _ := cookiejar.New(nil)
 	return &client{t: t, s: s, client: &http.Client{Jar: jar}, site: "same-origin", header: http.Header{}}
 }
@@ -56,9 +58,7 @@ func (b *client) do(method, path string, body any) result {
 		rd = bytes.NewReader(buf)
 	}
 	req, _ := http.NewRequest(method, b.s.URL+Prefix+path, rd)
-	for k, v := range b.header {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, b.header)
 	if b.site != "" {
 		req.Header.Set("Sec-Fetch-Site", b.site)
 	}
@@ -141,6 +141,7 @@ func TestSetup(t *testing.T) {
 
 // newAuthServer returns a server with logins on, an admin "admin" and a user "bob".
 func newAuthServer(t *testing.T) *testServer {
+	t.Helper()
 	s := newTestServerAuth(t)
 	ctx := context.Background()
 	if _, err := s.au.Service.CreateUser(ctx, "admin", "correct horse battery", true); err != nil {
@@ -398,7 +399,7 @@ func TestEventsNeedLogin(t *testing.T) {
 	if resp != nil && resp.Body != nil {
 		resp.Body.Close()
 	}
-	if err == nil || resp == nil || resp.StatusCode != 401 {
+	if err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("anonymous upgrade: %v %v", resp, err)
 	}
 	b := login(t, s, "bob", "bob's long password")
@@ -418,7 +419,7 @@ func TestEventsNeedLogin(t *testing.T) {
 
 func TestNoFraming(t *testing.T) {
 	rec := httptest.NewRecorder()
-	NoFraming(http.NotFoundHandler()).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	NoFraming(http.NotFoundHandler()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Header().Get("X-Frame-Options") != "DENY" ||
 		rec.Header().Get("Content-Security-Policy") != "frame-ancestors 'none'" {
 		t.Fatalf("headers = %v", rec.Header())
@@ -445,7 +446,7 @@ func TestSetupEndsWhenAccountAppears(t *testing.T) {
 func TestForwardedProtoNeedsTrustedProxy(t *testing.T) {
 	trusting, _ := netutil.NewClientIP([]string{"192.0.2.1"})
 	nobody, _ := netutil.NewClientIP(nil)
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	r.RemoteAddr = "192.0.2.1:1"
 	r.Header.Set("X-Forwarded-Proto", "https")
 	if !(&Auth{ClientIP: trusting}).isHTTPS(r) {

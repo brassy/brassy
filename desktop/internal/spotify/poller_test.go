@@ -130,7 +130,7 @@ func TestNoPollingWithoutState(t *testing.T) {
 func TestPollingRates(t *testing.T) {
 	tp := newTestPoller()
 	tp.remote.set(true, nil)
-	for s := 0; s <= 16; s++ {
+	for s := range 17 {
 		tp.touch(false)
 		tp.at(time.Duration(s) * time.Second)
 	}
@@ -138,7 +138,7 @@ func TestPollingRates(t *testing.T) {
 	tp.want(t, "playing", 9, 2)
 
 	tp = newTestPoller()
-	for s := 0; s <= 16; s++ {
+	for s := range 17 {
 		tp.touch(false)
 		tp.at(time.Duration(s) * time.Second)
 	}
@@ -152,7 +152,7 @@ func TestPollingRates(t *testing.T) {
 func TestBackgroundPollsSlowly(t *testing.T) {
 	tp := newTestPoller()
 	tp.remote.set(true, nil)
-	for s := 0; s <= 31; s++ {
+	for s := range 32 {
 		tp.touch(true)
 		tp.at(time.Duration(s) * time.Second)
 	}
@@ -160,7 +160,7 @@ func TestBackgroundPollsSlowly(t *testing.T) {
 	tp.want(t, "playing", 4, 1)
 
 	tp = newTestPoller()
-	for s := 0; s <= 61; s++ {
+	for s := range 62 {
 		tp.touch(true)
 		tp.at(time.Duration(s) * time.Second)
 	}
@@ -250,7 +250,7 @@ func TestBackgroundAfterItsLeaseFetchesAtOnce(t *testing.T) {
 func TestBackgroundRetriesAFailureSlowly(t *testing.T) {
 	tp := newTestPoller()
 	tp.remote.playerErr = errors.New("connection reset")
-	for s := 0; s <= 31; s++ {
+	for s := range 32 {
 		tp.touch(true)
 		tp.at(time.Duration(s) * time.Second)
 	}
@@ -715,7 +715,7 @@ func TestSoloistSigningInRefreshesTheDevices(t *testing.T) {
 func TestSoloistMissingFromTheDevicesStopsTheHurry(t *testing.T) {
 	tp := newTestPoller()
 	tp.expectDevice("Elsewhere")
-	for s := 0; s <= 120; s++ {
+	for s := range 121 {
 		tp.touch(true)
 		tp.at(time.Duration(s) * time.Second)
 	}

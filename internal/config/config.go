@@ -205,7 +205,7 @@ func envMap(environ []string) map[string]any {
 		key = strings.ReplaceAll(key, "__", ".")
 		if listKeys[key] {
 			var items []string
-			for _, p := range strings.Split(val, ",") {
+			for p := range strings.SplitSeq(val, ",") {
 				if p = strings.TrimSpace(p); p != "" {
 					items = append(items, p)
 				}

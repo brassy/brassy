@@ -77,13 +77,13 @@ func TestTwins(t *testing.T) {
 	}
 
 	// Preferring UPnP swaps them; the preference and a rename apply to both.
-	if _, err := r.Update(ctx, slim.info.ID, DevicePatch{PreferredDriver: ptr("upnp")}); err != nil {
+	if _, err := r.Update(ctx, slim.info.ID, DevicePatch{PreferredDriver: new("upnp")}); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := visible(r)[upnp.info.ID]; !ok {
 		t.Errorf("after preferring UPnP: %v", visible(r))
 	}
-	if _, err := r.Update(ctx, upnp.info.ID, DevicePatch{Name: ptr("Living Room")}); err != nil {
+	if _, err := r.Update(ctx, upnp.info.ID, DevicePatch{Name: new("Living Room")}); err != nil {
 		t.Fatal(err)
 	}
 	if a, _ := r.Get(slim.info.ID); a.Name != "Living Room" || a.Settings.PreferredDriver != "upnp" {
@@ -92,7 +92,7 @@ func TestTwins(t *testing.T) {
 	if _, err := r.Update(
 		ctx,
 		slim.info.ID,
-		DevicePatch{PreferredDriver: ptr("chromecast")},
+		DevicePatch{PreferredDriver: new("chromecast")},
 	); !errors.Is(
 		err,
 		ErrUnsupported,
@@ -144,4 +144,4 @@ func TestTwins(t *testing.T) {
 	_ = db.Close()
 }
 
-func ptr[T any](v T) *T { return &v }
+//go:fix inline

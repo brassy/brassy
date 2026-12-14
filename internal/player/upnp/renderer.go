@@ -142,7 +142,7 @@ func (r *Renderer) has(service string) bool {
 func sinkMIMEs(sink string) []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, pi := range strings.Split(sink, ",") {
+	for pi := range strings.SplitSeq(sink, ",") {
 		parts := strings.Split(strings.TrimSpace(pi), ":")
 		if len(parts) < 3 || !strings.HasPrefix(parts[0], "http-get") {
 			continue
@@ -216,7 +216,7 @@ func (r *Renderer) Load(ctx context.Context, item playback.StreamItem, autoplay 
 // play sends Play, retrying while the renderer is still transitioning (error 701).
 func (r *Renderer) play(ctx context.Context) error {
 	var err error
-	for attempt := 0; attempt < 6; attempt++ {
+	for range 6 {
 		_, err = r.avt(ctx, "Play", Arg{"Speed", "1"})
 		if err == nil || !IsUPnPError(err, ErrTransitionNotAvailable) {
 			return err

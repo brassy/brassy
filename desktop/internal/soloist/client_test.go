@@ -114,8 +114,7 @@ func connect(t *testing.T, f *fakeSoloist, now time.Time) (*Client, *websocket.C
 
 func TestDialAsksOnlyForAuth(t *testing.T) {
 	f := newFake(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	if _, err := Dial(ctx, f.addr()); err != nil {
 		t.Fatalf("dial: %v", err)
 	}

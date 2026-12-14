@@ -6,6 +6,7 @@ import (
 
 func TestStarsAndRatings(t *testing.T) { forAuthModes(t, testStarsAndRatings) }
 
+//nolint:thelper // a test body that forAuthModes runs in each auth mode, not a helper
 func testStarsAndRatings(t *testing.T, s *testServer) {
 	s.do(t, "PUT", "/albums/1/star", nil, 204)
 	s.do(t, "PUT", "/albums/1/star", nil, 204) // starring again is fine
@@ -58,6 +59,7 @@ func testStarsAndRatings(t *testing.T, s *testServer) {
 
 func TestHistoryAndMostPlayed(t *testing.T) { forAuthModes(t, testHistoryAndMostPlayed) }
 
+//nolint:thelper // a test body that forAuthModes runs in each auth mode, not a helper
 func testHistoryAndMostPlayed(t *testing.T, s *testServer) {
 	exec := func(q string, args ...any) {
 		t.Helper()

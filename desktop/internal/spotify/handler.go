@@ -389,6 +389,8 @@ type playerRequest struct {
 
 // action returns the Web API call for an action and its argument, refusing unknown actions and
 // missing or out-of-range arguments.
+//
+//nolint:gocognit // a dispatch with one branch per command or object kind; split up it reads worse
 func (req playerRequest) action(name string) (func(context.Context, *webAPI) error, error) {
 	switch name {
 	case "play":

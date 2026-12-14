@@ -25,6 +25,8 @@ const defaultRootCheck = 30 * time.Second
 // full incremental scan every interval (0 disables it), which covers file
 // systems where change notifications are unreliable. A music folder that is missing is
 // watched and scanned once it appears. It blocks until ctx is cancelled.
+//
+//nolint:gocognit // to split, see BACKLOG.md
 func (s *Scanner) Watch(ctx context.Context, interval, debounce time.Duration) error {
 	if debounce <= 0 {
 		debounce = DefaultDebounce

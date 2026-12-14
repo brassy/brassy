@@ -79,7 +79,7 @@ func parseHello(d []byte) (*Hello, error) {
 		Capabilities: map[string]string{},
 	}
 	if len(d) > 36 {
-		for _, part := range strings.Split(string(d[36:]), ",") {
+		for part := range strings.SplitSeq(string(d[36:]), ",") {
 			part = strings.TrimSpace(part)
 			if part == "" {
 				continue

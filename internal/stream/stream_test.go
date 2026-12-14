@@ -77,7 +77,7 @@ func TestStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != 200 || resp.ContentLength != 1000 {
+	if resp.StatusCode != http.StatusOK || resp.ContentLength != 1000 {
 		t.Errorf("HEAD: %d len=%d", resp.StatusCode, resp.ContentLength)
 	}
 	if resp.Header.Get("contentFeatures.dlna.org") != "" {
@@ -89,7 +89,7 @@ func TestStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != 404 {
+	if resp.StatusCode != http.StatusNotFound {
 		t.Errorf("missing track: %d", resp.StatusCode)
 	}
 }

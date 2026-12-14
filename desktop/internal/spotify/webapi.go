@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -734,9 +735,7 @@ func pageTracks[T any](
 	track func(T) *Track,
 ) ([]Track, error) {
 	pq := url.Values{}
-	for k, v := range q {
-		pq[k] = v
-	}
+	maps.Copy(pq, q)
 	pq.Set("limit", strconv.Itoa(pageSize))
 	for offset < maxContextTracks {
 		pq.Set("offset", strconv.Itoa(offset))

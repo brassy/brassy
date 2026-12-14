@@ -26,7 +26,7 @@ func packets(t *testing.T, path string) []packet {
 		t.Fatalf("ffprobe: %v", err)
 	}
 	var ps []packet
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
 		f := strings.Split(line, ",")
 		if len(f) < 2 {
 			continue

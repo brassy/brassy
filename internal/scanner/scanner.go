@@ -465,14 +465,12 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 	folderArt := newFolderArtCache(s.art)
 
 	var wg sync.WaitGroup
-	for i := 0; i < s.opts.Workers; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range s.opts.Workers {
+		wg.Go(func() {
 			for j := range jobs {
 				results <- s.parse(j, folderArt)
 			}
-		}()
+		})
 	}
 
 	var walkErr error
@@ -513,7 +511,7 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 		return w.changed, err
 	}
 	// Playlists last, so their entries can match the tracks just written.
-	pc, err := s.importPlaylists(ctx, root, dirs, playlistFiles)
+	pc, err := s.importPlaylists(ctx, dirs, playlistFiles)
 	return w.changed || pc, err
 }
 
@@ -572,6 +570,7 @@ func skipFile(name string) bool {
 	return strings.HasPrefix(name, ".") // includes AppleDouble "._*" files
 }
 
+//nolint:gocognit // to split, see BACKLOG.md
 func (s *Scanner) walk(ctx context.Context, root Root, dirs []string, known map[string]*knownFile, full bool,
 	jobs chan<- fileJob, folderArt *folderArtCache, playlists, unreadable *[]string,
 ) error {

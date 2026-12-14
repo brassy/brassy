@@ -383,6 +383,7 @@ func (r *Renderer) reportedPosition() time.Duration {
 	return r.position()
 }
 
+//nolint:gocognit,funlen // a dispatch with one branch per command or object kind; split up it reads worse
 func (r *Renderer) handle(svc, action string, a map[string]string) ([][2]string, int) {
 	r.mu.Lock()
 	var notifyAVT, notifyRC bool

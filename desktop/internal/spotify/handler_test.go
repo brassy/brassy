@@ -933,8 +933,9 @@ func TestRecentNamesAlbumsArtistsAndLikedSongsWithoutCalls(t *testing.T) {
 		track(5, "spotify:album:0000000000000000000008"),
 	)))
 	s := newRecentService(t, api)
-	var got []recentContext
-	for _, e := range getRecent(t, s).Entries {
+	entries := getRecent(t, s).Entries
+	got := make([]recentContext, 0, len(entries))
+	for _, e := range entries {
 		got = append(got, *e.Context)
 	}
 	want := []recentContext{
@@ -1008,8 +1009,9 @@ func TestRecentLooksUpEachPlaylistOnce(t *testing.T) {
 	}
 	for round := range 2 {
 		before := len(api.seen())
-		var got []recentContext
-		for _, e := range getRecent(t, s).Entries {
+		entries := getRecent(t, s).Entries
+		got := make([]recentContext, 0, len(entries))
+		for _, e := range entries {
 			got = append(got, *e.Context)
 		}
 		if !reflect.DeepEqual(got, want) {

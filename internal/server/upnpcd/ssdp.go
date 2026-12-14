@@ -36,11 +36,12 @@ type target struct{ nt, usn string }
 // targets lists what the device announces: the root device, the device itself,
 // its type and each service type (section 1.2.2).
 func (s *Server) targets() []target {
-	t := []target{
-		{"upnp:rootdevice", s.udn + "::upnp:rootdevice"},
-		{s.udn, s.udn},
-		{mediaServerType, s.udn + "::" + mediaServerType},
-	}
+	t := make([]target, 0, 3+len(services))
+	t = append(t,
+		target{"upnp:rootdevice", s.udn + "::upnp:rootdevice"},
+		target{s.udn, s.udn},
+		target{mediaServerType, s.udn + "::" + mediaServerType},
+	)
 	for _, svc := range services {
 		t = append(t, target{svc.typ, s.udn + "::" + svc.typ})
 	}

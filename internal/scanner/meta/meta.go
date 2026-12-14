@@ -236,7 +236,7 @@ func (t tagSet) apply(info *Info) {
 func splitMulti(vals []string) []string {
 	var out []string
 	for _, v := range vals {
-		for _, p := range strings.Split(v, "\x00") {
+		for p := range strings.SplitSeq(v, "\x00") {
 			if p = strings.TrimSpace(p); p != "" {
 				out = append(out, p)
 			}

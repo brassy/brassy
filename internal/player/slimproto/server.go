@@ -155,11 +155,9 @@ func (s *Server) Run(ctx context.Context) error {
 		s.mu.Lock()
 		s.cliAddr = cli.Addr()
 		s.mu.Unlock()
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			s.serveCLI(ctx, cli)
-		}()
+		})
 	}
 	go func() {
 		<-ctx.Done()
@@ -186,11 +184,9 @@ func (s *Server) Run(ctx context.Context) error {
 			_ = c.Close()
 			continue
 		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			s.serve(ctx, c)
-		}()
+		})
 	}
 }
 
@@ -227,6 +223,8 @@ func (s *Server) discovery(conn net.PacketConn) {
 }
 
 // serve runs one player connection: HELO first, then STAT reports until it closes.
+//
+//nolint:funlen // wires the components up in order; split up it reads worse
 func (s *Server) serve(ctx context.Context, c net.Conn) {
 	defer c.Close()
 	// Shutting down closes the connection, which ends the read loop; otherwise the

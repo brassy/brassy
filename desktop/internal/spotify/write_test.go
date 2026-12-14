@@ -597,7 +597,7 @@ func TestPlaylistsListMarksWritable(t *testing.T) {
 	r := call(t, s, http.MethodGet, "/desktop/spotify/playlists", "")
 	var page Page[PlaylistSummary]
 	decode(t, r, &page)
-	var got []bool
+	got := make([]bool, 0, len(page.Items))
 	for _, p := range page.Items {
 		got = append(got, p.Writable)
 	}

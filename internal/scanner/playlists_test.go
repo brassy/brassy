@@ -80,7 +80,7 @@ func TestImportPlaylists(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var ts []string
+			ts := make([]string, 0, len(full.Tracks))
 			for _, tr := range full.Tracks {
 				ts = append(ts, tr.Title)
 			}
