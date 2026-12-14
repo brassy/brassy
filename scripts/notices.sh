@@ -1,6 +1,7 @@
 #!/bin/sh
-# Write THIRD_PARTY_NOTICES.md from the modules the release binaries link:
-# each one's licence text and any NOTICE file beside it. With --check, compare
+# Write THIRD_PARTY_NOTICES.md from the modules the release binaries link and
+# the npm packages in the web UI they embed (scripts/notices-web.mjs): each
+# one's licence text and any NOTICE file beside it. With --check, compare
 # instead and fail if the committed file is stale. Both fail first on a module
 # whose licence is not in the allowed list below, or that has none.
 #
@@ -73,14 +74,18 @@ bad=$(awk -F '\t' -v allowed=",$allowed," '
 	exit 1
 }
 
+pnpm -C web --silent build --outDir "$tmp/web" --emptyOutDir --sourcemap --logLevel silent >/dev/null
+node scripts/notices-web.mjs "$tmp/web" >"$tmp/web.md"
+
 {
 	cat <<'EOF'
 # Third-party notices
 
 This code is MIT-licensed (see [LICENSE](LICENSE)). Release binaries statically
-link the Go modules below, whose licences require these notices to travel with
-the binaries. `make notices` writes this file from the modules the binaries
-link; do not edit it by hand.
+link the Go modules below and embed a web UI bundled from the npm packages after
+them, whose licences require these notices to travel with the binaries.
+`make notices` writes this file from the modules the binaries link and the
+bundle's source maps; do not edit it by hand.
 
 ## Go standard library (BSD-3-Clause)
 
@@ -176,6 +181,7 @@ EOF
 					block(dir "/" notices[i])
 				}
 		}'
+	cat "$tmp/web.md"
 } >"$tmp/$out"
 
 if [ "$check" -eq 1 ]; then

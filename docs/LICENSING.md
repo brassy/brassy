@@ -40,20 +40,22 @@ listing the specs and documents used.
 (file-level copyleft; OK when the files are unmodified), 0BSD for web packages,
 and Unlicense for the desktop app only (`make desktop-check`), for
 brassy/player's FLAC decoder. The enforced lists are `allowed=` in
-[`scripts/notices.sh`](../scripts/notices.sh) for the server's Go modules, and
-`ALLOWED_DESKTOP_LICENSES` and `ALLOWED_WEB_LICENSES` in the `Makefile`; change
-them and this list together.
+[`scripts/notices.sh`](../scripts/notices.sh) for the server's Go modules,
+`allowed` in [`scripts/notices-web.mjs`](../scripts/notices-web.mjs) for the npm
+packages bundled into the web UI, and `ALLOWED_DESKTOP_LICENSES` in the
+`Makefile`; change them and this list together.
 
 **Needs review:** LGPL. It is acceptable only for dynamically loaded or
 WASM-embedded libraries, with a documented rationale.
 
 **Not allowed:** GPL, AGPL, SSPL, or any dependency without a license.
 
-`make check` checks the Go modules with `go-licenses` (`make notices-check`,
-which also fails when [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) is
-stale; `make notices` rewrites it) and `web/` with `license-checker-rseidelsohn`
-(`make licenses-web`). MPL-2.0 is allowed for build tools such as
-`lightningcss`, used unmodified.
+`make check` runs `make notices-check`, which checks the licences of the Go
+modules (with `go-licenses`) and of the npm packages the web UI bundle includes
+(read from its source maps), and fails when
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) is stale; `make notices`
+rewrites it. Build tools that ship nothing, such as `lightningcss` (MPL-2.0),
+are not checked; they are used unmodified.
 
 `rsvg-convert` (librsvg, LGPL) is used unmodified by `make desktop-icon` only,
 to redraw the desktop app's icon. It is a developer tool, not a dependency: only

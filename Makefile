@@ -10,13 +10,13 @@ LDFLAGS   := -s -w \
 	-X $(PKG)/internal/version.Commit=$(COMMIT) \
 	-X $(PKG)/internal/version.Date=$(DATE)
 PRETTIER  := npx --yes prettier@3.10.1
-# The Go list is in scripts/notices.sh; docs/LICENSING.md explains both.
+# The server's lists are in scripts/notices.sh and scripts/notices-web.mjs;
+# docs/LICENSING.md explains them.
 ALLOWED_DESKTOP_LICENSES := MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,MPL-2.0,Unlicense
-ALLOWED_WEB_LICENSES     := MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0;0BSD;MPL-2.0
 
 .PHONY: all dev run web web-deps build install desktop desktop-app desktop-icon desktop-check \
 	check check-go check-web test test-go test-web race vet lint lint-go lint-web fmt fmt-check \
-	api-check audit notices notices-check licenses-web fixtures changelog-draft release-notes \
+	api-check audit notices notices-check fixtures changelog-draft release-notes \
 	release-check release-snapshot clean
 
 all: build
@@ -103,7 +103,7 @@ check: check-go check-web
 
 check-go: vet lint-go test-go notices-check
 
-check-web: lint-web test-web api-check licenses-web web
+check-web: lint-web test-web api-check web
 
 test: test-go test-web
 
@@ -151,19 +151,16 @@ fmt-check:
 audit:
 	$(GO) run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
-# THIRD_PARTY_NOTICES.md from the modules the release binaries link, after a
-# licence check; notices-check fails when the file is stale.
-notices:
+# THIRD_PARTY_NOTICES.md from the Go modules the release binaries link and the
+# npm packages in the web UI they embed, after a licence check; notices-check
+# fails when the file is stale.
+notices: web-deps
 	@scripts/notices.sh
 
-notices-check:
+notices-check: web-deps
 	@scripts/notices.sh --check
 
 GO_LICENSES_VERSION     := v2.0.1
-LICENSE_CHECKER_VERSION := 5.0.1
-
-licenses-web: web-deps
-	cd web && $(PNPM) dlx license-checker-rseidelsohn@$(LICENSE_CHECKER_VERSION) --production --excludePrivatePackages --onlyAllow "$(ALLOWED_WEB_LICENSES)"
 
 fixtures:
 	./testdata/gen/fixtures.sh

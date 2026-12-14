@@ -16,7 +16,7 @@ get an entry.
 ### Added
 
 - Release archives include THIRD_PARTY_NOTICES.md, the licences of the Go
-  modules linked into `brassyd`.
+  modules linked into `brassyd` and the npm packages in its web UI.
 - Your Spotify recently played and playlists on the Home page.
 - The Spotify home can show older recently played items.
 - On the Spotify page, the sidebar lists Playlists, Liked Songs, Albums, Artists
