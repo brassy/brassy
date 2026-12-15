@@ -1,6 +1,6 @@
 {
   "template": "claude-repo-template",
-  "version": "v1.7.0",
+  "version": "v1.8.0",
   "name": "brassy",
   "description": "Self-hosted music server for network players",
   "author": "Michał Lipski",
