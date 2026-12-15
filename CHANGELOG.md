@@ -17,6 +17,8 @@ get an entry.
 
 - Release archives include THIRD_PARTY_NOTICES.md, the licences of the Go
   modules linked into `brassyd` and the npm packages in its web UI.
+- `SECURITY.md` says how to report a vulnerability privately.
+- Releases on GitHub carry their notes from this changelog.
 - Your Spotify recently played and playlists on the Home page.
 - The Spotify home can show older recently played items.
 - On the Spotify page, the sidebar lists Playlists, Liked Songs, Albums, Artists
