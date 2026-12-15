@@ -11,6 +11,12 @@ not work. An idea that needs more than a paragraph gets its own file in
 
 ## Next
 
+- [ ] **Cover every module in THIRD_PARTY_NOTICES.md** — `make notices` only
+      lists what `./cmd/...` in the root module links, so the desktop module's
+      dependencies that ship in Brassy.app (brassy/player, oggvorbis, go-mp3,
+      flac, Wails and others) have no notice, and `notices-check` can't catch
+      them going stale.
+
 ## Later
 
 - [ ] **Split the functions marked `//nolint:… // to split`** — they exceed the
