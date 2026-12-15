@@ -95,8 +95,10 @@ type Registry struct {
 
 // NewRegistry creates a registry.
 func NewRegistry(db *store.DB, bus *events.Bus, log zerolog.Logger) *Registry {
-	r := &Registry{db: db, bus: bus, log: log.With().Str("component", "devices").Logger(),
-		devices: map[string]*deviceEntry{}, started: time.Now()}
+	r := &Registry{
+		db: db, bus: bus, log: log.With().Str("component", "devices").Logger(),
+		devices: map[string]*deviceEntry{}, started: time.Now(),
+	}
 	// When the grace after starting ends, twins whose preferred one has not come
 	// back show the other one.
 	time.AfterFunc(twinStartGrace, r.publishTwins)
@@ -116,7 +118,16 @@ func (r *Registry) Load(ctx context.Context) error {
 	for rows.Next() {
 		var d Device
 		var settings string
-		if err := rows.Scan(&d.ID, &d.Name, &d.Driver, &d.Model, &d.Manufacturer, &d.Profile, &d.LastSeen, &settings); err != nil {
+		if err := rows.Scan(
+			&d.ID,
+			&d.Name,
+			&d.Driver,
+			&d.Model,
+			&d.Manufacturer,
+			&d.Profile,
+			&d.LastSeen,
+			&settings,
+		); err != nil {
 			return err
 		}
 		if settings != "" {
@@ -167,8 +178,10 @@ func (r *Registry) Online(ctx context.Context, p Player) {
 	}
 	settings := e.dev.Settings
 	profile := e.dev.Profile
-	e.dev = Device{PlayerInfo: info, Online: true, LastSeen: time.Now().Unix(), Capabilities: p.Capabilities(),
-		Profile: profile, Settings: settings}
+	e.dev = Device{
+		PlayerInfo: info, Online: true, LastSeen: time.Now().Unix(), Capabilities: p.Capabilities(),
+		Profile: profile, Settings: settings,
+	}
 	e.dev.Name = name
 	old := e.player
 	e.player = p
@@ -249,12 +262,22 @@ func (r *Registry) publish(typ string, d Device) {
 
 func (r *Registry) persist(ctx context.Context, d Device) error {
 	settings, _ := json.Marshal(d.Settings)
-	_, err := r.db.W.ExecContext(ctx, `INSERT INTO device(id, name, driver, model, manufacturer, profile, last_seen, settings)
+	_, err := r.db.W.ExecContext(
+		ctx,
+		`INSERT INTO device(id, name, driver, model, manufacturer, profile, last_seen, settings)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET name = excluded.name, driver = excluded.driver, model = excluded.model,
 		manufacturer = excluded.manufacturer, profile = excluded.profile, last_seen = excluded.last_seen,
 		settings = excluded.settings`,
-		d.ID, d.Name, d.Driver, d.Model, d.Manufacturer, nullString(d.Profile), d.LastSeen, string(settings))
+		d.ID,
+		d.Name,
+		d.Driver,
+		d.Model,
+		d.Manufacturer,
+		nullString(d.Profile),
+		d.LastSeen,
+		string(settings),
+	)
 	return err
 }
 
@@ -444,8 +467,10 @@ func (r *Registry) view(e *deviceEntry) Device {
 	if !ok || t.dev.Settings.Twin != d.ID {
 		return d
 	}
-	d.Endpoints = []Endpoint{{ID: d.ID, Driver: d.Driver, Online: d.Online},
-		{ID: t.dev.ID, Driver: t.dev.Driver, Online: t.dev.Online}}
+	d.Endpoints = []Endpoint{
+		{ID: d.ID, Driver: d.Driver, Online: d.Online},
+		{ID: t.dev.ID, Driver: t.dev.Driver, Online: t.dev.Online},
+	}
 	d.Hidden = r.visibleTwin(e, t) != d.ID
 	return d
 }

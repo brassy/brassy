@@ -192,7 +192,11 @@ func (s *Scanner) RemoveRoot(ctx context.Context, id int64) error {
 	s.scanMu.Lock()
 	defer s.scanMu.Unlock()
 	err := s.db.InTx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM track_fts WHERE rowid IN (SELECT id FROM track WHERE root_id = ?)`, id); err != nil {
+		if _, err := tx.ExecContext(
+			ctx,
+			`DELETE FROM track_fts WHERE rowid IN (SELECT id FROM track WHERE root_id = ?)`,
+			id,
+		); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM library_root WHERE id = ?`, id); err != nil {
@@ -401,7 +405,9 @@ func (s *Scanner) publishChanged(ctx context.Context) {
 		s.log.Warn().Err(err).Msg("read system update id")
 	}
 	if s.bus != nil {
-		s.bus.Publish(events.Event{Type: events.LibraryChanged, Key: events.LibraryChanged, Data: map[string]any{"updateId": id}})
+		s.bus.Publish(
+			events.Event{Type: events.LibraryChanged, Key: events.LibraryChanged, Data: map[string]any{"updateId": id}},
+		)
 	}
 }
 
@@ -433,7 +439,8 @@ type parsed struct {
 // scanRoot scans root (or only the given subdirectories) and reports whether anything changed.
 func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full bool) (bool, error) {
 	var rootTracks int
-	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM track WHERE root_id = ?`, root.ID).Scan(&rootTracks); err != nil {
+	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM track WHERE root_id = ?`, root.ID).
+		Scan(&rootTracks); err != nil {
 		return false, err
 	}
 	if !rootAvailable(root.Path, rootTracks) {
@@ -458,14 +465,12 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 	folderArt := newFolderArtCache(s.art)
 
 	var wg sync.WaitGroup
-	for i := 0; i < s.opts.Workers; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range s.opts.Workers {
+		wg.Go(func() {
 			for j := range jobs {
 				results <- s.parse(j, folderArt)
 			}
-		}()
+		})
 	}
 
 	var walkErr error
@@ -506,7 +511,7 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 		return w.changed, err
 	}
 	// Playlists last, so their entries can match the tracks just written.
-	pc, err := s.importPlaylists(ctx, root, dirs, playlistFiles)
+	pc, err := s.importPlaylists(ctx, dirs, playlistFiles)
 	return w.changed || pc, err
 }
 
@@ -565,8 +570,10 @@ func skipFile(name string) bool {
 	return strings.HasPrefix(name, ".") // includes AppleDouble "._*" files
 }
 
+//nolint:gocognit // to split, see BACKLOG.md
 func (s *Scanner) walk(ctx context.Context, root Root, dirs []string, known map[string]*knownFile, full bool,
-	jobs chan<- fileJob, folderArt *folderArtCache, playlists, unreadable *[]string) error {
+	jobs chan<- fileJob, folderArt *folderArtCache, playlists, unreadable *[]string,
+) error {
 	for _, dir := range dirs {
 		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 			if ctx.Err() != nil {
@@ -626,7 +633,8 @@ func (s *Scanner) walk(ctx context.Context, root Root, dirs []string, known map[
 
 // queue sends a file to the parsers unless it is known and unchanged.
 func (s *Scanner) queue(ctx context.Context, root Root, p string, size, mtime int64, known map[string]*knownFile,
-	full bool, jobs chan<- fileJob) error {
+	full bool, jobs chan<- fileJob,
+) error {
 	np := normPath(p)
 	job := fileJob{path: np, osPath: p, size: size, mtime: mtime}
 	rel, _ := filepath.Rel(root.Path, filepath.Dir(np))
@@ -655,7 +663,8 @@ func (s *Scanner) queue(ctx context.Context, root Root, p string, size, mtime in
 // has been extracted there, so only the folder is scanned. Entries take the
 // archive's modification time, so an unchanged archive is not read again.
 func (s *Scanner) walkZip(ctx context.Context, root Root, p string, d fs.DirEntry, known map[string]*knownFile,
-	full bool, jobs chan<- fileJob, folderArt *folderArtCache, unreadable *[]string) error {
+	full bool, jobs chan<- fileJob, folderArt *folderArtCache, unreadable *[]string,
+) error {
 	if st, err := os.Stat(strings.TrimSuffix(p, filepath.Ext(p))); err == nil && st.IsDir() {
 		return nil
 	}

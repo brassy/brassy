@@ -30,8 +30,10 @@ func newSink(t *testing.T) *eventSink {
 	k.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		k.mu.Lock()
-		k.msgs = append(k.msgs, eventMsg{r.Header.Get("Sid"), r.Header.Get("Seq"), r.Header.Get("Nt"),
-			r.Header.Get("Nts"), string(b)})
+		k.msgs = append(k.msgs, eventMsg{
+			r.Header.Get("Sid"), r.Header.Get("Seq"), r.Header.Get("Nt"),
+			r.Header.Get("Nts"), string(b),
+		})
 		k.mu.Unlock()
 	}))
 	t.Cleanup(k.srv.Close)
@@ -80,7 +82,8 @@ func TestSubscribeAndNotify(t *testing.T) {
 	ctx := context.Background()
 	sink := newSink(t)
 	resp := e.gena(t, "SUBSCRIBE", cds, map[string]string{
-		"Callback": "<" + sink.srv.URL + "/ev>", "Nt": "upnp:event", "Timeout": "Second-7200"})
+		"Callback": "<" + sink.srv.URL + "/ev>", "Nt": "upnp:event", "Timeout": "Second-7200",
+	})
 	sid := resp.Header.Get("Sid")
 	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(sid, "uuid:") {
 		t.Fatalf("SUBSCRIBE: HTTP %d, SID %q", resp.StatusCode, sid)
@@ -110,14 +113,25 @@ func TestSubscribeAndNotify(t *testing.T) {
 	}
 
 	// Renewal keeps the SID; UNSUBSCRIBE ends it.
-	if r := e.gena(t, "SUBSCRIBE", cds, map[string]string{"Sid": sid, "Timeout": "Second-60"}); r.StatusCode != 200 ||
-		r.Header.Get("Sid") != sid || r.Header.Get("Timeout") != "Second-60" {
+	if r := e.gena(
+		t,
+		"SUBSCRIBE",
+		cds,
+		map[string]string{"Sid": sid, "Timeout": "Second-60"},
+	); r.StatusCode != http.StatusOK ||
+		r.Header.Get("Sid") != sid ||
+		r.Header.Get("Timeout") != "Second-60" {
 		t.Errorf("renewal: HTTP %d, SID %q, TIMEOUT %q", r.StatusCode, r.Header.Get("Sid"), r.Header.Get("Timeout"))
 	}
-	if r := e.gena(t, "UNSUBSCRIBE", cds, map[string]string{"Sid": sid}); r.StatusCode != 200 {
+	if r := e.gena(t, "UNSUBSCRIBE", cds, map[string]string{"Sid": sid}); r.StatusCode != http.StatusOK {
 		t.Errorf("UNSUBSCRIBE: HTTP %d", r.StatusCode)
 	}
-	if r := e.gena(t, "UNSUBSCRIBE", cds, map[string]string{"Sid": sid}); r.StatusCode != http.StatusPreconditionFailed {
+	if r := e.gena(
+		t,
+		"UNSUBSCRIBE",
+		cds,
+		map[string]string{"Sid": sid},
+	); r.StatusCode != http.StatusPreconditionFailed {
 		t.Errorf("second UNSUBSCRIBE: HTTP %d, want 412", r.StatusCode)
 	}
 	if _, err := store.BumpSystemUpdateID(ctx, e.db.W); err != nil {
@@ -134,12 +148,14 @@ func TestConnectionManagerInitialEvent(t *testing.T) {
 	e := newEnv(t)
 	sink := newSink(t)
 	resp := e.gena(t, "SUBSCRIBE", cm, map[string]string{"Callback": "<" + sink.srv.URL + ">", "Nt": "upnp:event"})
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("SUBSCRIBE: HTTP %d", resp.StatusCode)
 	}
 	body := sink.wait(t, 1)[0].body
-	for _, want := range []string{"<SourceProtocolInfo>http-get:*:audio/flac:", "<SinkProtocolInfo></SinkProtocolInfo>",
-		"<CurrentConnectionIDs>0</CurrentConnectionIDs>"} {
+	for _, want := range []string{
+		"<SourceProtocolInfo>http-get:*:audio/flac:", "<SinkProtocolInfo></SinkProtocolInfo>",
+		"<CurrentConnectionIDs>0</CurrentConnectionIDs>",
+	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("initial event lacks %q:\n%s", want, body)
 		}
@@ -158,8 +174,11 @@ func TestSubscribeErrors(t *testing.T) {
 	}{
 		{"missing NT", cds, "SUBSCRIBE", map[string]string{"Callback": "<" + sink.srv.URL + ">"}, 412},
 		{"no callback", cds, "SUBSCRIBE", map[string]string{"Nt": "upnp:event"}, 412},
-		{"callback on another host", cds, "SUBSCRIBE",
-			map[string]string{"Callback": "<http://192.0.2.7:9000/ev>", "Nt": "upnp:event"}, 412},
+		{
+			"callback on another host", cds, "SUBSCRIBE",
+			map[string]string{"Callback": "<http://192.0.2.7:9000/ev>", "Nt": "upnp:event"},
+			412,
+		},
 		{"SID and NT", cds, "SUBSCRIBE", map[string]string{"Sid": "uuid:x", "Nt": "upnp:event"}, 400},
 		{"unknown SID", cds, "SUBSCRIBE", map[string]string{"Sid": "uuid:x"}, 412},
 		{"UNSUBSCRIBE without SID", cm, "UNSUBSCRIBE", nil, 400},
@@ -170,15 +189,23 @@ func TestSubscribeErrors(t *testing.T) {
 	}
 	// A subscription to one service cannot be renewed through the other.
 	r := e.gena(t, "SUBSCRIBE", cm, map[string]string{"Callback": "<" + sink.srv.URL + ">", "Nt": "upnp:event"})
-	if r := e.gena(t, "SUBSCRIBE", cds, map[string]string{"Sid": r.Header.Get("Sid")}); r.StatusCode != 412 {
+	if r := e.gena(
+		t,
+		"SUBSCRIBE",
+		cds,
+		map[string]string{"Sid": r.Header.Get("Sid")},
+	); r.StatusCode != http.StatusPreconditionFailed {
 		t.Errorf("cross-service renewal: HTTP %d, want 412", r.StatusCode)
 	}
 }
 
 func TestParseCallbacks(t *testing.T) {
-	remote := mustAddr("192.168.1.30")
-	got := parseCallbacks("<http://192.168.1.30:4004/a><ftp://192.168.1.30/x><http://192.168.1.31/b> <http://192.168.1.30/c>", remote)
-	if strings.Join(got, " ") != "http://192.168.1.30:4004/a http://192.168.1.30/c" {
+	remote := mustAddr("192.0.2.30")
+	got := parseCallbacks(
+		"<http://192.0.2.30:4004/a><ftp://192.0.2.30/x><http://192.0.2.31/b> <http://192.0.2.30/c>",
+		remote,
+	)
+	if strings.Join(got, " ") != "http://192.0.2.30:4004/a http://192.0.2.30/c" {
 		t.Errorf("callbacks = %q", got)
 	}
 	for in, want := range map[string]int{"Second-60": 60, "Second-infinite": 1800, "": 1800, "Second-99999": 1800} {

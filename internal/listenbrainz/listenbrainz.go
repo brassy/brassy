@@ -102,8 +102,10 @@ func New(db *store.DB, log zerolog.Logger, opts Options) *Service {
 	if opts.Pause == 0 {
 		opts.Pause = pause
 	}
-	return &Service{db: db, log: log.With().Str("component", "listenbrainz").Logger(), opts: opts,
-		wake: make(chan struct{}, 1)}
+	return &Service{
+		db: db, log: log.With().Str("component", "listenbrainz").Logger(), opts: opts,
+		wake: make(chan struct{}, 1),
+	}
 }
 
 func (s *Service) load(ctx context.Context) (state, error) {
@@ -177,7 +179,8 @@ func (s *Service) Connect(ctx context.Context, c Checked) (Status, error) {
 	st := state{Token: token, User: user, After: old.After}
 	// A new account starts with the next play; the same one carries on where it stopped.
 	if old.Token == "" || !strings.EqualFold(old.User, user) {
-		if err := s.db.R.QueryRowContext(ctx, `SELECT IFNULL(MAX(id), 0) FROM play_history`).Scan(&st.After); err != nil {
+		if err := s.db.R.QueryRowContext(ctx, `SELECT IFNULL(MAX(id), 0) FROM play_history`).
+			Scan(&st.After); err != nil {
 			return Status{}, err
 		}
 	}
@@ -344,7 +347,10 @@ func (s *Service) submitBatch(ctx context.Context) (more bool, wait time.Duratio
 			done, w, err := s.submitEach(ctx, st, plays)
 			return err == nil && len(plays) == batchSize, w, errors.Join(err, s.advance(ctx, st, done, false))
 		case status == http.StatusBadRequest:
-			s.log.Warn().Int64("play", sent.id).Str("title", sent.listen.Track.Track).Msg("ListenBrainz refused a play; skipping it")
+			s.log.Warn().
+				Int64("play", sent.id).
+				Str("title", sent.listen.Track.Track).
+				Msg("ListenBrainz refused a play; skipping it")
 		case status != http.StatusOK:
 			return false, wait, fmt.Errorf("ListenBrainz answered %d", status)
 		}
@@ -369,7 +375,10 @@ func (s *Service) submitEach(ctx context.Context, st state, plays []play) (done 
 			case status == http.StatusUnauthorized:
 				return done, wait, s.advance(ctx, st, done, true)
 			case status == http.StatusBadRequest:
-				s.log.Warn().Int64("play", p.id).Str("title", p.listen.Track.Track).Msg("ListenBrainz refused a play; skipping it")
+				s.log.Warn().
+					Int64("play", p.id).
+					Str("title", p.listen.Track.Track).
+					Msg("ListenBrainz refused a play; skipping it")
 			case status != http.StatusOK:
 				return done, wait, fmt.Errorf("ListenBrainz answered %d", status)
 			}

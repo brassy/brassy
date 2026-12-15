@@ -69,7 +69,8 @@ type Connector struct {
 // connecting changed cfg. connected is called once, with the config it connected with. ctx bounds
 // every attempt.
 func New(ctx context.Context, path string, cfg config.Config, dirty bool, discover config.Discover,
-	connected func(config.Config)) *Connector {
+	connected func(config.Config),
+) *Connector {
 	return &Connector{
 		ctx: ctx, path: path, discover: discover, probe: Probe, connected: connected,
 		cfg: cfg, dirty: dirty, status: Status{State: Searching, Server: cfg.Server},

@@ -68,7 +68,8 @@ func TestSessions(t *testing.T) {
 	}
 
 	list, err := s.Sessions(ctx, u.ID)
-	if err != nil || len(list) != 1 || list[0].UserAgent != "test-agent" || list[0].IP != "192.0.2.1" || list[0].ID != id ||
+	if err != nil || len(list) != 1 || list[0].UserAgent != "test-agent" || list[0].IP != "192.0.2.1" ||
+		list[0].ID != id ||
 		!list[0].ExpiresAt.Equal(c.now().Add(SessionIdleTimeout)) {
 		t.Fatalf("Sessions = %+v, %v", list, err)
 	}

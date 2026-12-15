@@ -36,7 +36,7 @@ func IsZip(name string) bool {
 func Split(p string) (archive, entry string, ok bool) {
 	sep := string(filepath.Separator)
 	parts := strings.Split(p, sep)
-	for i := 0; i < len(parts)-1; i++ {
+	for i := range len(parts) - 1 {
 		if IsZip(parts[i]) {
 			return strings.Join(parts[:i+1], sep), strings.Join(parts[i+1:], "/"), true
 		}

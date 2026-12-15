@@ -461,6 +461,7 @@ func (p *poller) store(gen uint64, now time.Time, kind fetchKind, err error, bac
 		p.nextPlayer = now.Add(idleRate(background))
 	case fetchDevices:
 		p.nextDevices = now.Add(devicesRate(background))
+	default: // the account is fetched with the devices until it is known, not on its own schedule
 	}
 }
 

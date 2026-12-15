@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -30,6 +31,7 @@ type client struct {
 }
 
 func newBrowser(t *testing.T, s *testServer) *client {
+	t.Helper()
 	jar, _ := cookiejar.New(nil)
 	return &client{t: t, s: s, client: &http.Client{Jar: jar}, site: "same-origin", header: http.Header{}}
 }
@@ -56,9 +58,7 @@ func (b *client) do(method, path string, body any) result {
 		rd = bytes.NewReader(buf)
 	}
 	req, _ := http.NewRequest(method, b.s.URL+Prefix+path, rd)
-	for k, v := range b.header {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, b.header)
 	if b.site != "" {
 		req.Header.Set("Sec-Fetch-Site", b.site)
 	}
@@ -115,7 +115,15 @@ func TestSetup(t *testing.T) {
 	code := s.au.SetupCode()
 	body["code"] = strings.ToLower(code[:4]) + " " + code[4:] // case and spaces do not matter
 	body["password"] = "password"
-	if r := b.want("POST", "/auth/setup", body, 400); !strings.Contains(r.body["error"].(map[string]any)["message"].(string), "common") {
+	if r := b.want(
+		"POST",
+		"/auth/setup",
+		body,
+		400,
+	); !strings.Contains(
+		r.body["error"].(map[string]any)["message"].(string),
+		"common",
+	) {
 		t.Fatalf("weak password = %v", r.body)
 	}
 	body["password"] = "correct horse battery"
@@ -133,6 +141,7 @@ func TestSetup(t *testing.T) {
 
 // newAuthServer returns a server with logins on, an admin "admin" and a user "bob".
 func newAuthServer(t *testing.T) *testServer {
+	t.Helper()
 	s := newTestServerAuth(t)
 	ctx := context.Background()
 	if _, err := s.au.Service.CreateUser(ctx, "admin", "correct horse battery", true); err != nil {
@@ -237,7 +246,8 @@ func TestAPITokens(t *testing.T) {
 	if !strings.HasPrefix(secret, "brassy_") {
 		t.Fatalf("token = %v", r.body)
 	}
-	if list := b.want("GET", "/me/tokens", nil, 200).body["items"].([]any); len(list) != 1 || list[0].(map[string]any)["secret"] != nil {
+	if list := b.want("GET", "/me/tokens", nil, 200).body["items"].([]any); len(list) != 1 ||
+		list[0].(map[string]any)["secret"] != nil {
 		t.Fatalf("list shows secrets: %v", list)
 	}
 
@@ -299,7 +309,12 @@ func TestChangePassword(t *testing.T) {
 	if list := b1.want("GET", "/me/sessions", nil, 200).body["items"].([]any); len(list) != 2 {
 		t.Fatalf("sessions = %v", list)
 	}
-	if r := b1.want("PUT", "/me/password", map[string]string{"current": "nope", "new": "a new password"}, 403); r.code() != "wrong_password" {
+	if r := b1.want(
+		"PUT",
+		"/me/password",
+		map[string]string{"current": "nope", "new": "a new password"},
+		403,
+	); r.code() != "wrong_password" {
 		t.Fatalf("wrong current = %v", r.body)
 	}
 	b1.want("PUT", "/me/password", map[string]string{"current": "bob's long password", "new": "a new password"}, 204)
@@ -315,7 +330,12 @@ func TestChangePassword(t *testing.T) {
 func TestUserManagement(t *testing.T) {
 	s := newAuthServer(t)
 	admin := login(t, s, "admin", "correct horse battery")
-	r := admin.want("POST", "/users", map[string]any{"username": "carol", "password": "carol's password", "admin": false}, 201)
+	r := admin.want(
+		"POST",
+		"/users",
+		map[string]any{"username": "carol", "password": "carol's password", "admin": false},
+		201,
+	)
 	path := "/users/" + jsonNum(r.body["id"].(float64))
 	admin.want("POST", "/users", map[string]any{"username": "CAROL", "password": "carol's password"}, 409)
 
@@ -326,7 +346,12 @@ func TestUserManagement(t *testing.T) {
 		t.Fatalf("renamed despite the refused password: %v", r.body)
 	}
 	// A reset signs carol out everywhere.
-	r = admin.want("PUT", path, map[string]any{"username": "caroline", "password": "a fresh password", "admin": true}, 200)
+	r = admin.want(
+		"PUT",
+		path,
+		map[string]any{"username": "caroline", "password": "a fresh password", "admin": true},
+		200,
+	)
 	if r.body["username"] != "caroline" || r.body["admin"] != true {
 		t.Fatalf("update = %v", r.body)
 	}
@@ -374,7 +399,7 @@ func TestEventsNeedLogin(t *testing.T) {
 	if resp != nil && resp.Body != nil {
 		resp.Body.Close()
 	}
-	if err == nil || resp == nil || resp.StatusCode != 401 {
+	if err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("anonymous upgrade: %v %v", resp, err)
 	}
 	b := login(t, s, "bob", "bob's long password")
@@ -394,8 +419,9 @@ func TestEventsNeedLogin(t *testing.T) {
 
 func TestNoFraming(t *testing.T) {
 	rec := httptest.NewRecorder()
-	NoFraming(http.NotFoundHandler()).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
-	if rec.Header().Get("X-Frame-Options") != "DENY" || rec.Header().Get("Content-Security-Policy") != "frame-ancestors 'none'" {
+	NoFraming(http.NotFoundHandler()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Header().Get("X-Frame-Options") != "DENY" ||
+		rec.Header().Get("Content-Security-Policy") != "frame-ancestors 'none'" {
 		t.Fatalf("headers = %v", rec.Header())
 	}
 }
@@ -420,7 +446,7 @@ func TestSetupEndsWhenAccountAppears(t *testing.T) {
 func TestForwardedProtoNeedsTrustedProxy(t *testing.T) {
 	trusting, _ := netutil.NewClientIP([]string{"192.0.2.1"})
 	nobody, _ := netutil.NewClientIP(nil)
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	r.RemoteAddr = "192.0.2.1:1"
 	r.Header.Set("X-Forwarded-Proto", "https")
 	if !(&Auth{ClientIP: trusting}).isHTTPS(r) {

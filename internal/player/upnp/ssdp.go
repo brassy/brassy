@@ -75,7 +75,7 @@ func parseSSDP(data []byte) (Announcement, bool) {
 }
 
 func parseMaxAge(cc string) time.Duration {
-	for _, part := range strings.Split(cc, ",") {
+	for part := range strings.SplitSeq(cc, ",") {
 		k, v, ok := strings.Cut(strings.TrimSpace(part), "=")
 		if ok && strings.EqualFold(strings.TrimSpace(k), "max-age") {
 			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
@@ -88,7 +88,13 @@ func parseMaxAge(cc string) time.Duration {
 
 // mSearch builds an M-SEARCH request for search target st with an MX of mx seconds.
 func mSearch(st string, mx int) []byte {
-	return []byte(fmt.Sprintf("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: %d\r\nST: %s\r\nUSER-AGENT: brassyd/1 UPnP/1.1 brassyd/1\r\n\r\n", mx, st))
+	return []byte(
+		fmt.Sprintf(
+			"M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: %d\r\nST: %s\r\nUSER-AGENT: brassyd/1 UPnP/1.1 brassyd/1\r\n\r\n",
+			mx,
+			st,
+		),
+	)
 }
 
 // Search sends M-SEARCH for st from every usable IPv4 interface and delivers
@@ -125,7 +131,7 @@ func Search(ctx context.Context, st string, ifaces []net.IP, fn func(Announcemen
 		}(c)
 	}
 	msg := mSearch(st, 2)
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		for _, c := range conns {
 			_, _ = c.WriteTo(msg, ssdpAddr)
 		}

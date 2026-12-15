@@ -75,8 +75,18 @@ type Info struct {
 
 // Extensions lists the file extensions (lower case, without the dot) that ReadFile parses.
 var Extensions = map[string]bool{
-	"flac": true, "mp3": true, "m4a": true, "mp4": true, "m4b": true, "wav": true, "aiff": true, "aif": true, "aifc": true,
-	"ogg": true, "oga": true, "opus": true,
+	"flac": true,
+	"mp3":  true,
+	"m4a":  true,
+	"mp4":  true,
+	"m4b":  true,
+	"wav":  true,
+	"aiff": true,
+	"aif":  true,
+	"aifc": true,
+	"ogg":  true,
+	"oga":  true,
+	"opus": true,
 }
 
 // Supported reports whether path has an extension ReadFile can parse.
@@ -226,7 +236,7 @@ func (t tagSet) apply(info *Info) {
 func splitMulti(vals []string) []string {
 	var out []string
 	for _, v := range vals {
-		for _, p := range strings.Split(v, "\x00") {
+		for p := range strings.SplitSeq(v, "\x00") {
 			if p = strings.TrimSpace(p); p != "" {
 				out = append(out, p)
 			}

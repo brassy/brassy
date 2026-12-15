@@ -38,6 +38,8 @@ const maxPage = 27 + 255 + 255*255
 const maxHeaders = 16 << 20
 
 // Offset returns where to continue the file r (of size bytes) to play from pos.
+//
+//nolint:gocognit,funlen // a format walk with one branch per box, frame or chunk type; split up it reads worse
 func Offset(r io.ReadSeeker, size int64, pos time.Duration) (Point, error) {
 	first, err := readPage(r, 0, size)
 	if err != nil {
@@ -56,7 +58,8 @@ func Offset(r io.ReadSeeker, size int64, pos time.Duration) (Point, error) {
 	}
 
 	// The header packets end a page: the first audio packet starts a new one.
-	headerEnd, packets := int64(0), 0
+	var headerEnd int64
+	packets := 0
 	for p := first; ; {
 		if p.serial != first.serial {
 			return Point{}, errors.New("oggseek: interleaved streams")
@@ -156,8 +159,10 @@ func readPage(r io.ReadSeeker, off, size int64) (page, error) {
 	if err != nil {
 		return page{}, err
 	}
-	p := page{off: off, flags: h[5], granule: int64(binary.LittleEndian.Uint64(h[6:])),
-		serial: binary.LittleEndian.Uint32(h[14:]), headerLen: int64(27 + n)}
+	p := page{
+		off: off, flags: h[5], granule: int64(binary.LittleEndian.Uint64(h[6:])),
+		serial: binary.LittleEndian.Uint32(h[14:]), headerLen: int64(27 + n),
+	}
 	for _, l := range lacing {
 		p.bodyLen += int64(l)
 		if l < 255 {

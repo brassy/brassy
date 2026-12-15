@@ -77,7 +77,7 @@ func TestStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != 200 || resp.ContentLength != 1000 {
+	if resp.StatusCode != http.StatusOK || resp.ContentLength != 1000 {
 		t.Errorf("HEAD: %d len=%d", resp.StatusCode, resp.ContentLength)
 	}
 	if resp.Header.Get("contentFeatures.dlna.org") != "" {
@@ -89,7 +89,7 @@ func TestStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != 404 {
+	if resp.StatusCode != http.StatusNotFound {
 		t.Errorf("missing track: %d", resp.StatusCode)
 	}
 }
@@ -117,9 +117,12 @@ func TestStreamFromZip(t *testing.T) {
 	if _, err := db.W.Exec(`INSERT INTO library_root(id, path, name) VALUES (1, ?, 'r')`, dir); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.W.Exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
+	if _, err := db.W.Exec(
+		`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
 		container, mime, lossless, added_at, updated_at) VALUES (7, 1, ?, 'Album.zip', 10, 0, 't', 'a', 1000, 'flac', 'flac',
-		'audio/flac', 1, 0, 0)`, filepath.Join(archive, "01 Track.flac")); err != nil {
+		'audio/flac', 1, 0, 0)`,
+		filepath.Join(archive, "01 Track.flac"),
+	); err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
@@ -158,9 +161,13 @@ func TestStreamStopsOnShutdown(t *testing.T) {
 	if _, err := db.W.Exec(`INSERT INTO library_root(id, path, name) VALUES (1, ?, 'r')`, dir); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.W.Exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
+	if _, err := db.W.Exec(
+		`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
 		container, mime, lossless, added_at, updated_at) VALUES (1, 1, ?, '', ?, 0, 't', 'a', 1000, 'flac', 'flac',
-		'audio/flac', 1, 0, 0)`, audio, 64<<20); err != nil {
+		'audio/flac', 1, 0, 0)`,
+		audio,
+		64<<20,
+	); err != nil {
 		t.Fatal(err)
 	}
 	serverCtx, shutdown := context.WithCancel(ctx)
@@ -204,9 +211,13 @@ func TestShutdownWithStalledReader(t *testing.T) {
 	if _, err := db.W.Exec(`INSERT INTO library_root(id, path, name) VALUES (1, ?, 'r')`, dir); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.W.Exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
+	if _, err := db.W.Exec(
+		`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
 		container, mime, lossless, added_at, updated_at) VALUES (1, 1, ?, '', ?, 0, 't', 'a', 1000, 'flac', 'flac',
-		'audio/flac', 1, 0, 0)`, audio, 64<<20); err != nil {
+		'audio/flac', 1, 0, 0)`,
+		audio,
+		64<<20,
+	); err != nil {
 		t.Fatal(err)
 	}
 	serverCtx, cancel := context.WithCancel(ctx)
@@ -259,14 +270,20 @@ func TestDelivery(t *testing.T) {
 	if _, err := db.W.Exec(`INSERT INTO library_root(id, path, name) VALUES (1, ?, 'r')`, dir); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.W.Exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
+	if _, err := db.W.Exec(
+		`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
 		container, mime, lossless, added_at, updated_at) VALUES (7, 1, ?, '', 1000, 0, 't', 'a', 1000, 'flac', 'flac',
-		'audio/flac', 1, 0, 0)`, audio); err != nil {
+		'audio/flac', 1, 0, 0)`,
+		audio,
+	); err != nil {
 		t.Fatal(err)
 	}
 	got := make(chan Delivery, 4)
 	mux := http.NewServeMux()
-	mux.Handle("/stream/{id}", &Handler{Library: library.New(db), Log: zerolog.Nop(), OnDone: func(d Delivery) { got <- d }})
+	mux.Handle(
+		"/stream/{id}",
+		&Handler{Library: library.New(db), Log: zerolog.Nop(), OnDone: func(d Delivery) { got <- d }},
+	)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
@@ -322,14 +339,20 @@ func TestSplice(t *testing.T) {
 	if _, err := db.W.Exec(`INSERT INTO library_root(id, path, name) VALUES (1, ?, 'r')`, dir); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.W.Exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
+	if _, err := db.W.Exec(
+		`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
 		container, mime, lossless, added_at, updated_at) VALUES (7, 1, ?, '', 1000, 0, 't', 'a', 1000, 'vorbis', 'ogg',
-		'audio/ogg', 0, 0, 0)`, audio); err != nil {
+		'audio/ogg', 0, 0, 0)`,
+		audio,
+	); err != nil {
 		t.Fatal(err)
 	}
 	got := make(chan Delivery, 4)
 	mux := http.NewServeMux()
-	mux.Handle("/stream/{id}", &Handler{Library: library.New(db), Log: zerolog.Nop(), OnDone: func(d Delivery) { got <- d }})
+	mux.Handle(
+		"/stream/{id}",
+		&Handler{Library: library.New(db), Log: zerolog.Nop(), OnDone: func(d Delivery) { got <- d }},
+	)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
@@ -366,7 +389,11 @@ func TestSplice(t *testing.T) {
 		t.Errorf("splice delivery: %+v", d)
 	}
 	// A range across the join reads on from the offset.
-	if code, b := get("head=100&from=700", "bytes=90-119"); code != http.StatusPartialContent || !bytes.Equal(b, want[90:120]) {
+	if code, b := get(
+		"head=100&from=700",
+		"bytes=90-119",
+	); code != http.StatusPartialContent ||
+		!bytes.Equal(b, want[90:120]) {
 		t.Errorf("range: %d %v", code, b)
 	}
 	if d := delivery(); d.From != 90 || d.End() != 720 || d.Complete() {
@@ -399,8 +426,14 @@ func TestSpliceFileOffset(t *testing.T) {
 		sp       *splice
 		off, out int64
 	}{
-		{own, 0, 0}, {own, 50, 50}, {own, 100, 700}, {own, 400, 1000},
-		{built, 0, 700}, {built, 4999, 700}, {built, 5000, 700}, {built, 5300, 1000},
+		{own, 0, 0},
+		{own, 50, 50},
+		{own, 100, 700},
+		{own, 400, 1000},
+		{built, 0, 700},
+		{built, 4999, 700},
+		{built, 5000, 700},
+		{built, 5300, 1000},
 	} {
 		if got := c.sp.fileOffset(c.off); got != c.out {
 			t.Errorf("prefix %d (own %v) at %d: %d, want %d", len(c.sp.prefix), c.sp.filePrefix, c.off, got, c.out)
@@ -441,14 +474,21 @@ func TestSpliceMP4Delivery(t *testing.T) {
 	if _, err := db.W.Exec(`INSERT INTO library_root(id, path, name) VALUES (1, ?, 'r')`, dir); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.W.Exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
+	if _, err := db.W.Exec(
+		`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, title, artist, duration_ms, codec,
 		container, mime, lossless, added_at, updated_at) VALUES (7, 1, ?, '', ?, 0, 't', 'a', 3000, 'aac', 'mp4',
-		'audio/mp4', 0, 0, 0)`, audio, len(data)); err != nil {
+		'audio/mp4', 0, 0, 0)`,
+		audio,
+		len(data),
+	); err != nil {
 		t.Fatal(err)
 	}
 	got := make(chan Delivery, 1)
 	mux := http.NewServeMux()
-	mux.Handle("/stream/{id}", &Handler{Library: library.New(db), Log: zerolog.Nop(), OnDone: func(d Delivery) { got <- d }})
+	mux.Handle(
+		"/stream/{id}",
+		&Handler{Library: library.New(db), Log: zerolog.Nop(), OnDone: func(d Delivery) { got <- d }},
+	)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 

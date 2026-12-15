@@ -32,7 +32,11 @@ func TestImportPlaylists(t *testing.T) {
 	album := filepath.Join(e.dir, "Artist", "Album")
 	lists := filepath.Join(e.dir, "Playlists")
 	for _, n := range []string{"01", "02"} {
-		makeTrack(t, filepath.Join(album, n+".flac"), map[string]string{"title": "Song " + n, "artist": "Artist", "album": "Album"})
+		makeTrack(
+			t,
+			filepath.Join(album, n+".flac"),
+			map[string]string{"title": "Song " + n, "artist": "Artist", "album": "Album"},
+		)
 	}
 	if err := os.MkdirAll(lists, 0o755); err != nil {
 		t.Fatal(err)
@@ -45,11 +49,16 @@ func TestImportPlaylists(t *testing.T) {
 	}
 	// A ripper's album playlist only repeats the album, so it is skipped.
 	write(filepath.Join(album, "playlist.m3u"), "01.flac\n02.flac\n")
-	write(filepath.Join(lists, "best.m3u8"), "#EXTM3U\n#PLAYLIST:Best\n../Artist/Album/02.flac\nmissing.flac\n../Artist/Album/01.flac\n")
+	write(
+		filepath.Join(lists, "best.m3u8"),
+		"#EXTM3U\n#PLAYLIST:Best\n../Artist/Album/02.flac\nmissing.flac\n../Artist/Album/01.flac\n",
+	)
 	write(filepath.Join(e.dir, "mix.m3u"), "Artist\\Album\\01.flac\r\n")
 	// An album playlist imported by an earlier version is removed.
-	if _, err := e.db.W.Exec(`INSERT INTO playlist(name, source_path, created_at, updated_at) VALUES ('playlist', ?, 0, 0)`,
-		normPath(filepath.Join(album, "playlist.m3u"))); err != nil {
+	if _, err := e.db.W.Exec(
+		`INSERT INTO playlist(name, source_path, created_at, updated_at) VALUES ('playlist', ?, 0, 0)`,
+		normPath(filepath.Join(album, "playlist.m3u")),
+	); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.sc.ScanAll(ctx, false); err != nil {
@@ -71,7 +80,7 @@ func TestImportPlaylists(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var ts []string
+			ts := make([]string, 0, len(full.Tracks))
 			for _, tr := range full.Tracks {
 				ts = append(ts, tr.Title)
 			}

@@ -24,10 +24,22 @@ func (a *API) registerPlayback(h handlerFn) {
 	h("PATCH /sessions/{device}/queue", a.patchQueue)
 	h("DELETE /sessions/{device}/queue", a.clearQueue)
 	h("POST /sessions/{device}/play", a.play)
-	h("POST /sessions/{device}/pause", a.simple(func(s *playback.Session, r *http.Request) error { return s.Pause(r.Context()) }))
-	h("POST /sessions/{device}/stop", a.simple(func(s *playback.Session, r *http.Request) error { return s.Stop(r.Context()) }))
-	h("POST /sessions/{device}/next", a.simple(func(s *playback.Session, r *http.Request) error { return s.Next(r.Context()) }))
-	h("POST /sessions/{device}/previous", a.simple(func(s *playback.Session, r *http.Request) error { return s.Previous(r.Context()) }))
+	h(
+		"POST /sessions/{device}/pause",
+		a.simple(func(s *playback.Session, r *http.Request) error { return s.Pause(r.Context()) }),
+	)
+	h(
+		"POST /sessions/{device}/stop",
+		a.simple(func(s *playback.Session, r *http.Request) error { return s.Stop(r.Context()) }),
+	)
+	h(
+		"POST /sessions/{device}/next",
+		a.simple(func(s *playback.Session, r *http.Request) error { return s.Next(r.Context()) }),
+	)
+	h(
+		"POST /sessions/{device}/previous",
+		a.simple(func(s *playback.Session, r *http.Request) error { return s.Previous(r.Context()) }),
+	)
 	h("POST /sessions/{device}/seek", a.seek)
 	h("PUT /sessions/{device}/volume", a.volume)
 	h("PUT /sessions/{device}/mode", a.mode)
@@ -97,7 +109,9 @@ func (a *API) getSession(w http.ResponseWriter, r *http.Request) error {
 	return ok(w, s.Snapshot())
 }
 
-func (a *API) simple(fn func(s *playback.Session, r *http.Request) error) func(http.ResponseWriter, *http.Request) error {
+func (a *API) simple(
+	fn func(s *playback.Session, r *http.Request) error,
+) func(http.ResponseWriter, *http.Request) error {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		s, err := a.session(r)
 		if err != nil {

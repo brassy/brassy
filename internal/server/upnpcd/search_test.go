@@ -72,11 +72,17 @@ func TestSearch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := strings.Join(strings.Fields(all.doc.ids())[1:3], " "); r.doc.ids() != want || r.returned != "2" || r.total != "5" {
+	if want := strings.Join(
+		strings.Fields(all.doc.ids())[1:3],
+		" ",
+	); r.doc.ids() != want || r.returned != "2" ||
+		r.total != "5" {
 		t.Errorf("paged search = %q (returned %s, total %s), want %q", r.doc.ids(), r.returned, r.total, want)
 	}
-	for _, bad := range []string{`dc:title contains`, `dc:title contains song`, `(dc:title contains "a"`,
-		`dc:title exists "true"`, `dc:title like "a"`, `"a" contains "b"`, `dc:title contains "a" and`} {
+	for _, bad := range []string{
+		`dc:title contains`, `dc:title contains song`, `(dc:title contains "a"`,
+		`dc:title exists "true"`, `dc:title like "a"`, `"a" contains "b"`, `dc:title contains "a" and`,
+	} {
 		if _, err := e.search(t, "0", bad, 0, 0); !upnp.IsUPnPError(err, 708) {
 			t.Errorf("%s: error %v, want 708", bad, err)
 		}

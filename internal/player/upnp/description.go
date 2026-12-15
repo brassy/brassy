@@ -106,8 +106,14 @@ func ParseDescription(data []byte, location string) (*Description, error) {
 	}
 	for _, s := range dev.Services {
 		svc := Service{
-			Type: strings.TrimSpace(s.ServiceType), ID: strings.TrimSpace(s.ServiceID),
-			ControlURL: resolve(base, s.ControlURL), EventURL: resolve(base, s.EventSubURL), SCPDURL: resolve(base, s.SCPDURL),
+			Type: strings.TrimSpace(s.ServiceType),
+			ID:   strings.TrimSpace(s.ServiceID),
+			ControlURL: resolve(
+				base,
+				s.ControlURL,
+			),
+			EventURL: resolve(base, s.EventSubURL),
+			SCPDURL:  resolve(base, s.SCPDURL),
 		}
 		d.Services[serviceName(svc.Type)] = svc
 	}

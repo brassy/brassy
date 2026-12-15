@@ -114,8 +114,7 @@ func connect(t *testing.T, f *fakeSoloist, now time.Time) (*Client, *websocket.C
 
 func TestDialAsksOnlyForAuth(t *testing.T) {
 	f := newFake(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	if _, err := Dial(ctx, f.addr()); err != nil {
 		t.Fatalf("dial: %v", err)
 	}
@@ -178,7 +177,13 @@ func TestQueueChangedFillsUpcoming(t *testing.T) {
 			{"uid":"u3","source":"autoplay","item":{"uri":"spotify:episode:0000000000000000000002",
 				"decorations":{"identity":{"name":"Later Episode"}}}}]}`), now)
 	want := []Track{
-		{URI: "spotify:track:0000000000000000000001", Name: "Next Song", Artists: []string{"Artist A"}, DurationMS: 180000, Source: "queue"},
+		{
+			URI:        "spotify:track:0000000000000000000001",
+			Name:       "Next Song",
+			Artists:    []string{"Artist A"},
+			DurationMS: 180000,
+			Source:     "queue",
+		},
 		{URI: "spotify:episode:0000000000000000000002", Name: "Later Episode", Source: "autoplay"},
 	}
 	if got := s.snapshot(now).Upcoming; !reflect.DeepEqual(got, want) {
@@ -266,16 +271,24 @@ func TestEventsUpdateSnapshot(t *testing.T) {
 		check func(Snapshot) bool
 	}{
 		{`{"type":"playback_changed","status":"playing"}`, func(s Snapshot) bool { return s.Playing }},
-		{`{"type":"track_changed","item":{"uri":"spotify:track:t2","decorations":{"identity":{"name":"Song Two"}}}}`,
-			func(s Snapshot) bool { return s.Track != nil && s.Track.Name == "Song Two" && s.Track.Album == "" }},
+		{
+			`{"type":"track_changed","item":{"uri":"spotify:track:t2","decorations":{"identity":{"name":"Song Two"}}}}`,
+			func(s Snapshot) bool { return s.Track != nil && s.Track.Name == "Song Two" && s.Track.Album == "" },
+		},
 		{`{"type":"volume_changed","volume":42}`, func(s Snapshot) bool { return s.Volume == 42 }},
-		{`{"type":"options_changed","options":{"shuffle":false,"repeat":"track"}}`,
-			func(s Snapshot) bool { return !s.Shuffle && !s.RepeatContext && s.RepeatTrack }},
-		{`{"type":"position_sync","position":{"position_ms":1000,"timestamp_ms":1747654320000,"speed":1}}`,
+		{
+			`{"type":"options_changed","options":{"shuffle":false,"repeat":"track"}}`,
+			func(s Snapshot) bool { return !s.Shuffle && !s.RepeatContext && s.RepeatTrack },
+		},
+		{
+			`{"type":"position_sync","position":{"position_ms":1000,"timestamp_ms":1747654320000,"speed":1}}`,
 			// One second at speed 1 since the anchor.
-			func(s Snapshot) bool { return s.PositionMS == 2000 }},
-		{`{"type":"device_changed","is_active":false,"device_name":"Renamed"}`,
-			func(s Snapshot) bool { return !s.Active && s.DeviceName == "Renamed" && s.LoggedIn }},
+			func(s Snapshot) bool { return s.PositionMS == 2000 },
+		},
+		{
+			`{"type":"device_changed","is_active":false,"device_name":"Renamed"}`,
+			func(s Snapshot) bool { return !s.Active && s.DeviceName == "Renamed" && s.LoggedIn },
+		},
 		{`{"type":"playback_changed","status":"paused"}`, func(s Snapshot) bool { return !s.Playing }},
 	}
 	for _, st := range steps {
@@ -305,7 +318,11 @@ func TestContextChangedSetsContext(t *testing.T) {
 		"decorations":{"identity":{"name":"Test Album"},
 		"visual_identity":{"cover":[{"url":"https://i.scdn.co/image/small","size":"small"},{"url":"https://i.scdn.co/image/large","size":"large"}]}}}}`)
 	got := waitFor(t, c, func(s Snapshot) bool { return s.Context != nil })
-	want := &Context{URI: "spotify:album:0000000000000000000001", Name: "Test Album", CoverURL: "https://i.scdn.co/image/large"}
+	want := &Context{
+		URI:      "spotify:album:0000000000000000000001",
+		Name:     "Test Album",
+		CoverURL: "https://i.scdn.co/image/large",
+	}
 	if !reflect.DeepEqual(got.Context, want) {
 		t.Fatalf("context = %+v, want %+v", got.Context, want)
 	}
@@ -330,7 +347,11 @@ func TestContextChangedSetsContext(t *testing.T) {
 func TestPlaybackStateCarriesContext(t *testing.T) {
 	f := newFake(t)
 	c, conn, _ := connect(t, f, time.Now())
-	write(t, conn, `{"type":"playback_state","status":"playing","item":{"uri":"spotify:track:t1"},"context":{"uri":"spotify:album:0000000000000000000001"}}`)
+	write(
+		t,
+		conn,
+		`{"type":"playback_state","status":"playing","item":{"uri":"spotify:track:t1"},"context":{"uri":"spotify:album:0000000000000000000001"}}`,
+	)
 	got := waitFor(t, c, func(s Snapshot) bool { return s.Context != nil })
 	if got.Context.URI != "spotify:album:0000000000000000000001" {
 		t.Fatalf("context = %+v", got.Context)
@@ -375,10 +396,19 @@ func TestSendEncoding(t *testing.T) {
 		want string
 	}{
 		{Command{Name: CmdPause}, `{"type":"command","command":"pause"}`},
-		{Command{Name: CmdPlay, URI: "spotify:playlist:p1"}, `{"type":"command","command":"play","uri":"spotify:playlist:p1"}`},
-		{Command{Name: CmdSeek, PositionMS: new(int64(30000))}, `{"type":"command","command":"seek","position_ms":30000}`},
+		{
+			Command{Name: CmdPlay, URI: "spotify:playlist:p1"},
+			`{"type":"command","command":"play","uri":"spotify:playlist:p1"}`,
+		},
+		{
+			Command{Name: CmdSeek, PositionMS: new(int64(30000))},
+			`{"type":"command","command":"seek","position_ms":30000}`,
+		},
 		{Command{Name: CmdSetVolume, Volume: new(0)}, `{"type":"command","command":"set_volume","volume":0}`},
-		{Command{Name: CmdSetShuffle, Enabled: new(false)}, `{"type":"command","command":"set_shuffle","enabled":false}`},
+		{
+			Command{Name: CmdSetShuffle, Enabled: new(false)},
+			`{"type":"command","command":"set_shuffle","enabled":false}`,
+		},
 		{Command{Name: CmdGetQueue, Limit: new(10)}, `{"type":"command","command":"get_queue","limit":10}`},
 	}
 	for _, tc := range cases {
@@ -437,7 +467,10 @@ func TestSnapshotPosition(t *testing.T) {
 		URI:         "spotify:track:t1",
 		Decorations: Decorations{Playback: Playback{DurationMS: 10_000}},
 	}}, anchor)
-	s.apply(Event{Type: EvPositionSync, Position: &Position{PositionMS: 4000, TimestampMS: 1_000_000, Speed: 1}}, anchor)
+	s.apply(
+		Event{Type: EvPositionSync, Position: &Position{PositionMS: 4000, TimestampMS: 1_000_000, Speed: 1}},
+		anchor,
+	)
 
 	if got := s.snapshot(anchor.Add(3 * time.Second)).PositionMS; got != 7000 {
 		t.Errorf("position after 3 s = %d, want 7000", got)
@@ -462,7 +495,10 @@ func TestCommandWithoutNameDoesNotEncode(t *testing.T) {
 func TestPauseStopsPosition(t *testing.T) {
 	anchor := time.UnixMilli(1_000_000)
 	var s state
-	s.apply(Event{Type: EvPositionSync, Position: &Position{PositionMS: 1000, TimestampMS: 1_000_000, Speed: 1}}, anchor)
+	s.apply(
+		Event{Type: EvPositionSync, Position: &Position{PositionMS: 1000, TimestampMS: 1_000_000, Speed: 1}},
+		anchor,
+	)
 	s.apply(Event{Type: EvPlaybackChanged, Status: "paused"}, anchor.Add(2*time.Second))
 	if got := s.snapshot(anchor.Add(time.Minute)).PositionMS; got != 3000 {
 		t.Errorf("position a minute after pausing = %d, want 3000", got)
@@ -476,7 +512,10 @@ func TestTrackChange(t *testing.T) {
 	}
 	var s state
 	s.apply(Event{Type: EvTrackChanged, Item: track("spotify:track:t1")}, anchor)
-	s.apply(Event{Type: EvPositionSync, Position: &Position{PositionMS: 50_000, TimestampMS: 1_000_000, Speed: 1}}, anchor)
+	s.apply(
+		Event{Type: EvPositionSync, Position: &Position{PositionMS: 50_000, TimestampMS: 1_000_000, Speed: 1}},
+		anchor,
+	)
 
 	// The same track again keeps the position.
 	s.apply(Event{Type: EvTrackChanged, Item: track("spotify:track:t1")}, anchor.Add(time.Second))
@@ -506,13 +545,20 @@ func TestTrackChange(t *testing.T) {
 func TestPlaybackStateWithNewItemResetsPosition(t *testing.T) {
 	anchor := time.UnixMilli(1_000_000)
 	var s state
-	s.apply(Event{Type: EvTrackChanged, Item: &Entity{URI: "spotify:track:t1",
-		Decorations: Decorations{Playback: Playback{DurationMS: 10_000}}}}, anchor)
-	s.apply(Event{Type: EvPositionSync, Position: &Position{PositionMS: 9000, TimestampMS: 1_000_000, Speed: 1}}, anchor)
+	s.apply(Event{Type: EvTrackChanged, Item: &Entity{
+		URI:         "spotify:track:t1",
+		Decorations: Decorations{Playback: Playback{DurationMS: 10_000}},
+	}}, anchor)
+	s.apply(
+		Event{Type: EvPositionSync, Position: &Position{PositionMS: 9000, TimestampMS: 1_000_000, Speed: 1}},
+		anchor,
+	)
 
 	// A full snapshot with a new, longer item and no position.
-	s.apply(Event{Type: EvPlaybackState, Status: "paused", Item: &Entity{URI: "spotify:track:t2",
-		Decorations: Decorations{Playback: Playback{DurationMS: 100_000}}}}, anchor.Add(5*time.Second))
+	s.apply(Event{Type: EvPlaybackState, Status: "paused", Item: &Entity{
+		URI:         "spotify:track:t2",
+		Decorations: Decorations{Playback: Playback{DurationMS: 100_000}},
+	}}, anchor.Add(5*time.Second))
 	if got := s.snapshot(anchor.Add(time.Minute)).PositionMS; got != 0 {
 		t.Errorf("position on the new item = %d, want 0", got)
 	}

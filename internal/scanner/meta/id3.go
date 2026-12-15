@@ -259,11 +259,11 @@ func splitText(enc byte, b []byte) (string, []byte) {
 		}
 		return decodeText(enc, b), nil
 	}
-	i := bytes.IndexByte(b, 0)
-	if i < 0 {
+	before, after, ok := bytes.Cut(b, []byte{0})
+	if !ok {
 		return decodeText(enc, b), nil
 	}
-	return decodeText(enc, b[:i]), b[i+1:]
+	return decodeText(enc, before), after
 }
 
 // decodeTextList decodes a text frame body that may hold several NUL-separated strings.

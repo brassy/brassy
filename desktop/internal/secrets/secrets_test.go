@@ -75,13 +75,15 @@ func TestSealUsesFreshNonces(t *testing.T) {
 }
 
 func TestParsePlatformUUID(t *testing.T) {
-	out := []byte(`+-o <board-id>  <class IOPlatformExpertDevice, id 0x100000000, registered, matched, active, busy 0 (0 ms), retain 30>
+	out := []byte(
+		`+-o <board-id>  <class IOPlatformExpertDevice, id 0x100000000, registered, matched, active, busy 0 (0 ms), retain 30>
     {
       "IOPlatformSerialNumber" = "<serial>"
       "IOPlatformUUID" = "00000000-0000-0000-0000-000000000000"
       "manufacturer" = <"Apple Inc.">
     }
-`)
+`,
+	)
 	got, err := parsePlatformUUID(out)
 	if err != nil {
 		t.Fatal(err)

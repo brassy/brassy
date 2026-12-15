@@ -74,9 +74,18 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.Handle("GET "+descriptionPath, h(s.serveDescription))
 	for _, svc := range services {
 		mux.Handle("GET "+svc.scpdPath(), h(func(w http.ResponseWriter, r *http.Request) { serveSCPD(w, svc) }))
-		mux.Handle("POST "+svc.controlPath(), h(func(w http.ResponseWriter, r *http.Request) { s.serveControl(w, r, svc) }))
-		mux.Handle("SUBSCRIBE "+svc.eventPath(), h(func(w http.ResponseWriter, r *http.Request) { s.serveSubscribe(w, r, svc) }))
-		mux.Handle("UNSUBSCRIBE "+svc.eventPath(), h(func(w http.ResponseWriter, r *http.Request) { s.serveUnsubscribe(w, r, svc) }))
+		mux.Handle(
+			"POST "+svc.controlPath(),
+			h(func(w http.ResponseWriter, r *http.Request) { s.serveControl(w, r, svc) }),
+		)
+		mux.Handle(
+			"SUBSCRIBE "+svc.eventPath(),
+			h(func(w http.ResponseWriter, r *http.Request) { s.serveSubscribe(w, r, svc) }),
+		)
+		mux.Handle(
+			"UNSUBSCRIBE "+svc.eventPath(),
+			h(func(w http.ResponseWriter, r *http.Request) { s.serveUnsubscribe(w, r, svc) }),
+		)
 	}
 	// Anything else under the device's path is answered here, so unexpected requests
 	// from clients are logged instead of falling through to the web UI.

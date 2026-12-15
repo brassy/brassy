@@ -1,17 +1,23 @@
 GO        ?= go
 PNPM      ?= pnpm
 BIN       ?= bin/brassyd
+PKG       := github.com/brassy/brassy
 VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-COMMIT    ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
+COMMIT    ?= $(shell git rev-parse --verify -q HEAD)
 DATE      ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS   := -s -w \
-	-X github.com/brassy/brassy/internal/version.Version=$(VERSION) \
-	-X github.com/brassy/brassy/internal/version.Commit=$(COMMIT) \
-	-X github.com/brassy/brassy/internal/version.Date=$(DATE)
-ALLOWED_GO_LICENSES  := MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,MPL-2.0
-ALLOWED_WEB_LICENSES := MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0;0BSD;MPL-2.0
+	-X $(PKG)/internal/version.Version=$(VERSION) \
+	-X $(PKG)/internal/version.Commit=$(COMMIT) \
+	-X $(PKG)/internal/version.Date=$(DATE)
+PRETTIER  := npx --yes prettier@3.10.1
+# The server's lists are in scripts/notices.sh and scripts/notices-web.mjs;
+# docs/LICENSING.md explains them.
+ALLOWED_DESKTOP_LICENSES := MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,MPL-2.0,Unlicense
 
-.PHONY: all dev run web web-deps build desktop desktop-app desktop-icon desktop-check test test-go test-web lint fmt fmt-check licenses licenses-go licenses-web check fixtures changelog-draft release-snapshot clean
+.PHONY: all dev run web web-deps build install desktop desktop-app desktop-icon desktop-check \
+	check check-go check-web test test-go test-web race vet lint lint-go lint-web fmt fmt-check \
+	api-check audit notices notices-check fixtures changelog-draft release-notes \
+	release-check release-snapshot clean
 
 all: build
 
@@ -24,6 +30,10 @@ web: web-deps
 build: web
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/brassyd
 	@ln -sf $(BIN) brassyd
+
+# Into $GOBIN, ~/go/bin by default; version stamped like `build`.
+install: web
+	CGO_ENABLED=0 $(GO) install -trimpath -ldflags "$(LDFLAGS)" ./cmd/brassyd
 
 # The desktop app (desktop/, macOS only) is its own module with cgo; see docs/DEVELOPMENT.md.
 # macOS 13 is the floor because Go 1.27 needs it.
@@ -67,14 +77,16 @@ desktop-icon:
 	cp $$set/icon_512x512@2x.png $(DESKTOP_ICON)/appicon.png; \
 	rm -rf $$tmp
 
-# go-licenses is run as in licenses-go. The desktop module's own packages are ignored: they are
-# this repository's code, under its LICENSE, which go-licenses doesn't find from desktop/.
+# go-licenses is run with the go binary of the toolchain go.mod selects: when the go command
+# switches toolchains itself, go-licenses fails to recognise standard library packages. The
+# desktop module's own packages are ignored: they are this repository's code, under its LICENSE,
+# which go-licenses doesn't find from desktop/.
 # Unlicense is allowed here only, for brassy/player's FLAC decoder (docs/LICENSING.md).
 desktop-check:
 	cd desktop && $(DESKTOP_ENV) $(GO) vet ./...
 	cd desktop && $(DESKTOP_ENV) golangci-lint run
 	cd desktop && $(DESKTOP_ENV) $(GO) test -race ./...
-	cd desktop && $(DESKTOP_ENV) GOTOOLCHAIN=local "$$($(GO) env GOROOT)/bin/go" run github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION) check ./... --allowed_licenses=$(ALLOWED_GO_LICENSES),Unlicense --ignore github.com/brassy/brassy/desktop
+	cd desktop && $(DESKTOP_ENV) GOTOOLCHAIN=local "$$($(GO) env GOROOT)/bin/go" run github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION) check ./... --allowed_licenses=$(ALLOWED_DESKTOP_LICENSES) --ignore github.com/brassy/brassy/desktop
 
 run: build
 	./$(BIN) $(ARGS)
@@ -85,47 +97,71 @@ dev:
 	$(PNPM) -C web dev & \
 	$(GO) run ./cmd/brassyd $(ARGS)
 
+# The gate before every commit, with fmt-check. CI runs check-go's parts in
+# the shared go.yml workflow and check-web as its own job.
+check: check-go check-web
+
+check-go: vet lint-go test-go notices-check
+
+check-web: lint-web test-web api-check web
+
 test: test-go test-web
 
+# With the race detector, as CI runs them.
 test-go:
 	$(GO) test -race ./...
+
+race: test-go
 
 test-web:
 	$(PNPM) -C web test
 
-lint:
+vet:
 	$(GO) vet ./...
+
+lint: lint-go lint-web
+
+lint-go:
 	golangci-lint run
+
+lint-web: web-deps
 	$(PNPM) -C web exec vp check
 	$(PNPM) -C web typecheck
 
-# Go through the formatters .golangci.yml enables (gofmt, goimports), so `make lint` agrees;
-# web/ through vite-plus (Oxfmt), with the settings in web/vite.config.ts. fmt-check changes
-# nothing and fails when a file needs formatting.
+# web/src/api/schema.d.ts is generated from api/openapi.yaml and committed.
+api-check: web-deps
+	$(PNPM) -C web gen:api
+	@git diff --exit-code web/src/api/schema.d.ts || { \
+	  echo "web/src/api/schema.d.ts is out of date: run pnpm -C web gen:api and commit it" >&2; exit 1; }
+
+# Go through the formatters .golangci.yml enables, so `make lint` agrees; web/
+# through vite-plus (Oxfmt), with the settings in web/vite.config.ts; Prettier
+# for Markdown, YAML and JSON outside web/. fmt-check runs Prettier only:
+# lint-go and lint-web check the Go and web formatting.
 fmt:
 	golangci-lint fmt
 	cd desktop && golangci-lint fmt
 	$(PNPM) -C web exec vp fmt
+	$(PRETTIER) --write --log-level warn .
 
 fmt-check:
-	golangci-lint fmt --diff
-	cd desktop && golangci-lint fmt --diff
-	$(PNPM) -C web exec vp fmt --check
+	$(PRETTIER) --check --log-level warn .
+
+# Vulnerabilities the code can reach, from the Go vulnerability database.
+audit:
+	$(GO) run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+# THIRD_PARTY_NOTICES.md from the Go modules the release binaries link and the
+# npm packages in the web UI they embed, after a licence check; notices-check
+# fails when the file is stale. The web UI is built with source maps, which
+# name its packages.
+notices notices-check: web-deps
+	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	$(PNPM) -C web --silent build --outDir "$$tmp/web" --emptyOutDir --sourcemap --logLevel silent >/dev/null; \
+	node scripts/notices-web.mjs "$$tmp/web" >"$$tmp/web.md"; \
+	scripts/notices.sh $(if $(filter notices-check,$@),--check) "$$tmp/web.md"
 
 GO_LICENSES_VERSION     := v2.0.1
-LICENSE_CHECKER_VERSION := 5.0.1
-
-licenses: licenses-go licenses-web
-
-# go-licenses is run with the go binary of the toolchain go.mod selects: when the go command
-# switches toolchains itself, go-licenses fails to recognise standard library packages.
-licenses-go:
-	GOTOOLCHAIN=local "$$($(GO) env GOROOT)/bin/go" run github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION) check ./... --allowed_licenses=$(ALLOWED_GO_LICENSES)
-
-licenses-web:
-	cd web && $(PNPM) dlx license-checker-rseidelsohn@$(LICENSE_CHECKER_VERSION) --production --excludePrivatePackages --onlyAllow "$(ALLOWED_WEB_LICENSES)"
-
-check: lint test licenses
 
 fixtures:
 	./testdata/gen/fixtures.sh
@@ -133,8 +169,15 @@ fixtures:
 changelog-draft:
 	git cliff --unreleased
 
+release-notes:
+	@test -n "$(TAG)" || { echo "usage: make release-notes TAG=vX.Y.Z" >&2; exit 2; }
+	@scripts/release-notes.sh "$(TAG)"
+
+release-check:
+	goreleaser check
+
 release-snapshot:
 	goreleaser release --snapshot --clean
 
 clean:
-	rm -rf bin brassyd web/dist/app dist
+	rm -rf bin brassyd web/dist/app dist .archive

@@ -135,7 +135,8 @@ func TestAccountLoginLimits(t *testing.T) {
 	}
 	// Now even the right app password waits, from this IP.
 	r := f.raw("ping", url.Values{"u": {"ann"}, "p": {f.appPass}, "f": {"json"}})
-	if e, _ := r["error"].(map[string]any); errCode(r) != codeGeneric || !strings.Contains(e["message"].(string), "Too many failed logins") {
+	if e, _ := r["error"].(map[string]any); errCode(r) != codeGeneric ||
+		!strings.Contains(e["message"].(string), "Too many failed logins") {
 		t.Fatalf("after the limit: %v", r)
 	}
 	// Other users from the same IP still get in, until the per-IP limit.

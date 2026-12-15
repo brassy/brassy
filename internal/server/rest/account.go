@@ -42,7 +42,9 @@ func (a *API) registerAuth(route routeFunc) {
 }
 
 // whenAuthOn answers errAuthOff instead of calling fn while logins are off.
-func (a *API) whenAuthOn(fn func(w http.ResponseWriter, r *http.Request) error) func(w http.ResponseWriter, r *http.Request) error {
+func (a *API) whenAuthOn(
+	fn func(w http.ResponseWriter, r *http.Request) error,
+) func(w http.ResponseWriter, r *http.Request) error {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		if a.Auth == nil {
 			return errAuthOff
@@ -246,8 +248,10 @@ func (a *API) meSessions(w http.ResponseWriter, r *http.Request, p principal) er
 		IP        string `json:"ip"`
 	}
 	return ok(w, items(list, func(s auth.Session) sessionJSON {
-		return sessionJSON{ID: s.ID, Current: s.ID == p.SessionID, CreatedAt: s.CreatedAt.Unix(),
-			LastSeen: s.LastSeenAt.Unix(), ExpiresAt: s.ExpiresAt.Unix(), UserAgent: s.UserAgent, IP: s.IP}
+		return sessionJSON{
+			ID: s.ID, Current: s.ID == p.SessionID, CreatedAt: s.CreatedAt.Unix(),
+			LastSeen: s.LastSeenAt.Unix(), ExpiresAt: s.ExpiresAt.Unix(), UserAgent: s.UserAgent, IP: s.IP,
+		}
 	}))
 }
 
@@ -281,11 +285,23 @@ func unixPtr(t *time.Time) *int64 {
 }
 
 func tokenJSON(t auth.Token, secret string) secretJSON {
-	return secretJSON{ID: t.ID, Name: t.Name, CreatedAt: t.CreatedAt.Unix(), LastUsedAt: unixPtr(t.LastUsedAt), Secret: secret}
+	return secretJSON{
+		ID:         t.ID,
+		Name:       t.Name,
+		CreatedAt:  t.CreatedAt.Unix(),
+		LastUsedAt: unixPtr(t.LastUsedAt),
+		Secret:     secret,
+	}
 }
 
 func appPasswordJSON(ap auth.AppPassword, secret string) secretJSON {
-	return secretJSON{ID: ap.ID, Name: ap.Name, CreatedAt: ap.CreatedAt.Unix(), LastUsedAt: unixPtr(ap.LastUsedAt), Secret: secret}
+	return secretJSON{
+		ID:         ap.ID,
+		Name:       ap.Name,
+		CreatedAt:  ap.CreatedAt.Unix(),
+		LastUsedAt: unixPtr(ap.LastUsedAt),
+		Secret:     secret,
+	}
 }
 
 type nameBody struct {
@@ -402,7 +418,12 @@ func (a *API) updateUser(w http.ResponseWriter, r *http.Request, p principal) er
 	if p.User.ID == id {
 		keep = p.SessionID
 	}
-	u, err := a.Auth.Service.UpdateUser(r.Context(), id, auth.UserUpdate{Username: in.Username, Password: in.Password, Admin: in.Admin}, keep)
+	u, err := a.Auth.Service.UpdateUser(
+		r.Context(),
+		id,
+		auth.UserUpdate{Username: in.Username, Password: in.Password, Admin: in.Admin},
+		keep,
+	)
 	if err != nil {
 		return authError(err)
 	}

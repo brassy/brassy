@@ -307,6 +307,7 @@ var mp4Keys = map[string]string{
 	"\xa9day": "DATE", "\xa9gen": "GENRE", "\xa9wrt": "COMPOSER", "\xa9lyr": "LYRICS",
 }
 
+//nolint:gocognit // a format walk with one branch per box, frame or chunk type; split up it reads worse
 func (st *mp4State) ilstItem(r io.ReadSeeker, item mp4Atom) {
 	var name string
 	var values [][]byte

@@ -92,7 +92,8 @@ func TestKeyIsNeverInAResponse(t *testing.T) {
 		if r.status != http.StatusOK {
 			t.Fatalf("response %d: status %d: %s", i, r.status, r.body)
 		}
-		if strings.Contains(r.body, testKey) || strings.Contains(r.body, "<other-key>") || strings.Contains(r.body, `"apiKey"`) {
+		if strings.Contains(r.body, testKey) || strings.Contains(r.body, "<other-key>") ||
+			strings.Contains(r.body, `"apiKey"`) {
 			t.Errorf("response %d has the key: %s", i, r.body)
 		}
 	}
@@ -132,7 +133,13 @@ func TestDefaultDeviceNameIsNotSaved(t *testing.T) {
 	if v.Soloist.DeviceName != testDeviceName {
 		t.Errorf("deviceName %q, want the default %q", v.Soloist.DeviceName, testDeviceName)
 	}
-	call(t, s, http.MethodPut, "/desktop/spotify/settings", `{"soloist":{"mode":"launch","deviceName":"`+testDeviceName+`"}}`)
+	call(
+		t,
+		s,
+		http.MethodPut,
+		"/desktop/spotify/settings",
+		`{"soloist":{"mode":"launch","deviceName":"`+testDeviceName+`"}}`,
+	)
 	if got := load(t, path).Soloist.DeviceName; got != "" {
 		t.Errorf("saved deviceName %q, want none", got)
 	}
@@ -201,7 +208,13 @@ func TestSoloistVolumeIsKept(t *testing.T) {
 	}
 
 	// Other Soloist settings changes keep it.
-	if r := call(t, s, http.MethodPut, "/desktop/spotify/settings", `{"soloist":{"mode":"launch","path":"/path/to/soloist"}}`); r.status != http.StatusOK {
+	if r := call(
+		t,
+		s,
+		http.MethodPut,
+		"/desktop/spotify/settings",
+		`{"soloist":{"mode":"launch","path":"/path/to/soloist"}}`,
+	); r.status != http.StatusOK {
 		t.Fatalf("status %d: %s", r.status, r.body)
 	}
 	if v := load(t, path).Soloist.Volume; v == nil || *v != 37 {
@@ -209,7 +222,13 @@ func TestSoloistVolumeIsKept(t *testing.T) {
 	}
 
 	// A Soloist the app doesn't launch doesn't set it.
-	if r := call(t, s, http.MethodPut, "/desktop/spotify/settings", `{"soloist":{"mode":"connect","addr":"127.0.0.1:1"}}`); r.status != http.StatusOK {
+	if r := call(
+		t,
+		s,
+		http.MethodPut,
+		"/desktop/spotify/settings",
+		`{"soloist":{"mode":"connect","addr":"127.0.0.1:1"}}`,
+	); r.status != http.StatusOK {
 		t.Fatalf("status %d: %s", r.status, r.body)
 	}
 	s.keepVolume(80)
@@ -221,7 +240,10 @@ func TestSoloistVolumeIsKept(t *testing.T) {
 func TestLoadDropsVolumeOutOfRange(t *testing.T) {
 	path := filepath.Join(t.TempDir(), SettingsFile)
 	for _, v := range []int{-1, 101} {
-		if err := (Settings{Soloist: SoloistSettings{Mode: soloist.ModeLaunch, Volume: &v}}).Save(path, testSecretsKey); err != nil {
+		if err := (Settings{Soloist: SoloistSettings{Mode: soloist.ModeLaunch, Volume: &v}}).Save(
+			path,
+			testSecretsKey,
+		); err != nil {
 			t.Fatal(err)
 		}
 		s, _, err := LoadSettings(path, testSecretsKey)
@@ -274,8 +296,10 @@ func TestSavedFileHasNoSecrets(t *testing.T) {
 	if migrate {
 		t.Error("a sealed file wants migrating")
 	}
-	if got.Soloist != want.Soloist || got.Account.ClientID != want.Account.ClientID || got.Account.Scopes != want.Account.Scopes ||
-		got.Account.Token == nil || *got.Account.Token != *want.Account.Token {
+	if got.Soloist != want.Soloist || got.Account.ClientID != want.Account.ClientID ||
+		got.Account.Scopes != want.Account.Scopes ||
+		got.Account.Token == nil ||
+		*got.Account.Token != *want.Account.Token {
 		t.Errorf("loaded %+v, want %+v", got, want)
 	}
 }
@@ -295,12 +319,15 @@ func TestPlaintextFileIsMigrated(t *testing.T) {
 	if !migrate {
 		t.Error("a plain-text file doesn't want migrating")
 	}
-	if got.Soloist.APIKey != testKey || got.Account.Token == nil || got.Account.Token.RefreshToken != "<refresh-token>" {
+	if got.Soloist.APIKey != testKey || got.Account.Token == nil ||
+		got.Account.Token.RefreshToken != "<refresh-token>" {
 		t.Fatalf("loaded %+v, want the plain-text secrets", got)
 	}
 
-	s, err := New(context.Background(), Options{SettingsPath: path, DataDir: filepath.Join(dir, "soloist"),
-		DefaultDeviceName: testDeviceName, SecretsKey: testSecretsKey})
+	s, err := New(context.Background(), Options{
+		SettingsPath: path, DataDir: filepath.Join(dir, "soloist"),
+		DefaultDeviceName: testDeviceName, SecretsKey: testSecretsKey,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,8 +350,10 @@ func TestOtherMachineLoadsDisconnected(t *testing.T) {
 		t.Fatal(err)
 	}
 	otherKey := bytes.Repeat([]byte{8}, 32)
-	s, err := New(context.Background(), Options{SettingsPath: path, DataDir: filepath.Join(dir, "soloist"),
-		DefaultDeviceName: testDeviceName, SecretsKey: otherKey})
+	s, err := New(context.Background(), Options{
+		SettingsPath: path, DataDir: filepath.Join(dir, "soloist"),
+		DefaultDeviceName: testDeviceName, SecretsKey: otherKey,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,7 +396,11 @@ func TestUnopenedSecretsAreKept(t *testing.T) {
 		if err := got.Save(path, otherKey); err != nil {
 			t.Fatal(err)
 		}
-		if after, _, err := LoadSettings(path, otherKey); err != nil || after.Soloist.APIKey != "<new-key>" || after.Account.Token != nil {
+		if after, _, err := LoadSettings(
+			path,
+			otherKey,
+		); err != nil || after.Soloist.APIKey != "<new-key>" ||
+			after.Account.Token != nil {
 			t.Errorf("%s: after new secrets: %+v, %v, want only the new key", name, after, err)
 		}
 	}
@@ -395,8 +428,10 @@ func TestChangedSecretsDropTheUnopenedBox(t *testing.T) {
 		if err := secretSettings().Save(path, testSecretsKey); err != nil {
 			t.Fatal(err)
 		}
-		s, err := New(context.Background(), Options{SettingsPath: path, DataDir: filepath.Join(dir, "soloist"),
-			DefaultDeviceName: testDeviceName, SecretsKey: tc.key})
+		s, err := New(context.Background(), Options{
+			SettingsPath: path, DataDir: filepath.Join(dir, "soloist"),
+			DefaultDeviceName: testDeviceName, SecretsKey: tc.key,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -412,7 +447,12 @@ func TestChangedSecretsDropTheUnopenedBox(t *testing.T) {
 				name, got.Soloist.APIKey, got.Account.Token, tc.kept)
 		}
 		if !tc.kept && (got.Soloist.APIKey != "" || got.Account.Token != nil) {
-			t.Errorf("%s: secrets left after the change: key %q, token %+v", name, got.Soloist.APIKey, got.Account.Token)
+			t.Errorf(
+				"%s: secrets left after the change: key %q, token %+v",
+				name,
+				got.Soloist.APIKey,
+				got.Account.Token,
+			)
 		}
 	}
 }

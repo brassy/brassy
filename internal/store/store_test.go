@@ -72,7 +72,9 @@ func TestOpenTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.W.Exec(`DELETE FROM goose_db_version WHERE version_id = (SELECT max(version_id) FROM goose_db_version)`); err != nil {
+	if _, err := db.W.Exec(
+		`DELETE FROM goose_db_version WHERE version_id = (SELECT max(version_id) FROM goose_db_version)`,
+	); err != nil {
 		t.Fatal(err)
 	}
 	_ = db.Close()
@@ -108,7 +110,8 @@ func TestVisibleViewsMigration(t *testing.T) {
 	views := func() int {
 		t.Helper()
 		var n int
-		if err := db.W.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'view' AND name LIKE 'visible_%'`).Scan(&n); err != nil {
+		if err := db.W.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'view' AND name LIKE 'visible_%'`).
+			Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n

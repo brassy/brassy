@@ -127,7 +127,8 @@ func (w *writer) finish(ctx context.Context, missing []int64) error {
 	err := w.s.db.InTx(ctx, func(tx *sql.Tx) error {
 		for _, id := range missing {
 			var albumID sql.NullInt64
-			if err := tx.QueryRowContext(ctx, `SELECT album_id FROM track WHERE id = ?`, id).Scan(&albumID); err != nil {
+			if err := tx.QueryRowContext(ctx, `SELECT album_id FROM track WHERE id = ?`, id).
+				Scan(&albumID); err != nil {
 				return err
 			}
 			if albumID.Valid {
@@ -297,6 +298,8 @@ func khz(rate int) string {
 }
 
 // writeTrack upserts one track and its album, artists, genres and artwork.
+//
+//nolint:gocognit,funlen // to split, see BACKLOG.md
 func (w *writer) writeTrack(ctx context.Context, p parsed) error {
 	tx := w.tx
 	info := p.info
@@ -331,7 +334,14 @@ func (w *writer) writeTrack(ctx context.Context, p parsed) error {
 		}
 	}
 	albumTitle := info.Album
-	groupKey := GroupKey(info.MBAlbumID, albumArtistDisplay, albumTitle, info.Compilation, p.relDir, w.s.opts.SplitAlbumsByFolder)
+	groupKey := GroupKey(
+		info.MBAlbumID,
+		albumArtistDisplay,
+		albumTitle,
+		info.Compilation,
+		p.relDir,
+		w.s.opts.SplitAlbumsByFolder,
+	)
 	if albumTitle == "" {
 		// Untagged files: one album per folder, named after it.
 		dir := p.relDir
@@ -430,7 +440,12 @@ func (w *writer) writeTrack(ctx context.Context, p parsed) error {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO track_genre(track_id, genre_id) VALUES (?, ?)`, trackID, gid); err != nil {
+		if _, err := tx.ExecContext(
+			ctx,
+			`INSERT OR IGNORE INTO track_genre(track_id, genre_id) VALUES (?, ?)`,
+			trackID,
+			gid,
+		); err != nil {
 			return err
 		}
 	}
@@ -443,7 +458,12 @@ func (w *writer) writeTrack(ctx context.Context, p parsed) error {
 	return err
 }
 
-func (w *writer) album(ctx context.Context, key, title, artistDisplay string, artists []string, info *meta.Info) (int64, error) {
+func (w *writer) album(
+	ctx context.Context,
+	key, title, artistDisplay string,
+	artists []string,
+	info *meta.Info,
+) (int64, error) {
 	if id, ok := w.albums[key]; ok {
 		return id, nil
 	}

@@ -73,10 +73,16 @@ func (f *fakeAccounts) requests() []url.Values {
 func newAccountService(t *testing.T, f *fakeAccounts, account AccountSettings) (*Service, string, *time.Time) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), SettingsFile)
-	if err := (Settings{Soloist: SoloistSettings{Mode: soloist.ModeOff}, Account: account}).Save(path, testSecretsKey); err != nil {
+	if err := (Settings{Soloist: SoloistSettings{Mode: soloist.ModeOff}, Account: account}).Save(
+		path,
+		testSecretsKey,
+	); err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(context.Background(), Options{SettingsPath: path, DefaultDeviceName: testDeviceName, Port: testPort, SecretsKey: testSecretsKey})
+	s, err := New(
+		context.Background(),
+		Options{SettingsPath: path, DefaultDeviceName: testDeviceName, Port: testPort, SecretsKey: testSecretsKey},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +198,12 @@ func TestSignInSendsChallengeAndVerifier(t *testing.T) {
 
 func TestSignInWithoutAGrantInTheReplyKeepsTheRequestedScopes(t *testing.T) {
 	f := newFakeAccounts(t)
-	f.reply = map[string]any{"access_token": "access-1", "token_type": "Bearer", "expires_in": 3600, "refresh_token": "refresh-1"}
+	f.reply = map[string]any{
+		"access_token":  "access-1",
+		"token_type":    "Bearer",
+		"expires_in":    3600,
+		"refresh_token": "refresh-1",
+	}
 	s, path, _ := newAccountService(t, f, AccountSettings{ClientID: testClientID})
 	q := authorize(t, s)
 	callback(t, s, url.Values{"code": {"the-code"}, "state": {q.Get("state")}})
@@ -322,21 +333,47 @@ func TestClientIDChangedDuringSignInIsRefused(t *testing.T) {
 func TestAuthorizeNeedsClientIDAndJSON(t *testing.T) {
 	f := newFakeAccounts(t)
 	s, _, _ := newAccountService(t, f, AccountSettings{})
-	if r := callAs(t, s, http.MethodPost, "/desktop/spotify/authorize", "{}", "application/json"); r.status != http.StatusConflict {
+	if r := callAs(
+		t,
+		s,
+		http.MethodPost,
+		"/desktop/spotify/authorize",
+		"{}",
+		"application/json",
+	); r.status != http.StatusConflict {
 		t.Errorf("no client ID: status %d, want 409", r.status)
 	}
 	s, _, _ = newAccountService(t, f, AccountSettings{ClientID: testClientID})
-	if r := callAs(t, s, http.MethodPost, "/desktop/spotify/authorize", "x", "text/plain"); r.status != http.StatusUnsupportedMediaType {
+	if r := callAs(
+		t,
+		s,
+		http.MethodPost,
+		"/desktop/spotify/authorize",
+		"x",
+		"text/plain",
+	); r.status != http.StatusUnsupportedMediaType {
 		t.Errorf("text/plain: status %d, want 415", r.status)
 	}
-	if r := callAs(t, s, http.MethodDelete, "/desktop/spotify/account", "x", "text/plain"); r.status != http.StatusUnsupportedMediaType {
+	if r := callAs(
+		t,
+		s,
+		http.MethodDelete,
+		"/desktop/spotify/account",
+		"x",
+		"text/plain",
+	); r.status != http.StatusUnsupportedMediaType {
 		t.Errorf("text/plain disconnect: status %d, want 415", r.status)
 	}
 }
 
 // expiredToken is a saved token that needs refreshing before use.
 func expiredToken() *oauth2.Token {
-	return &oauth2.Token{AccessToken: "access-0", TokenType: "Bearer", RefreshToken: "refresh-0", Expiry: time.Now().Add(-time.Minute)}
+	return &oauth2.Token{
+		AccessToken:  "access-0",
+		TokenType:    "Bearer",
+		RefreshToken: "refresh-0",
+		Expiry:       time.Now().Add(-time.Minute),
+	}
 }
 
 func TestRefreshedTokenIsSaved(t *testing.T) {
@@ -403,12 +440,23 @@ func TestCallersShareOneRefresh(t *testing.T) {
 
 func TestDisconnectForgetsTheToken(t *testing.T) {
 	f := newFakeAccounts(t)
-	s, path, _ := newAccountService(t, f, AccountSettings{ClientID: testClientID, Token: expiredToken(), Scopes: "user-library-read"})
+	s, path, _ := newAccountService(
+		t,
+		f,
+		AccountSettings{ClientID: testClientID, Token: expiredToken(), Scopes: "user-library-read"},
+	)
 	ts, err := s.TokenSource()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := callAs(t, s, http.MethodDelete, "/desktop/spotify/account", "{}", "application/json"); r.status != http.StatusNoContent {
+	if r := callAs(
+		t,
+		s,
+		http.MethodDelete,
+		"/desktop/spotify/account",
+		"{}",
+		"application/json",
+	); r.status != http.StatusNoContent {
 		t.Fatalf("disconnect: status %d", r.status)
 	}
 	got := load(t, path).Account

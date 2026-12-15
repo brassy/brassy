@@ -47,8 +47,8 @@ func zipFiles(t *testing.T, archive string, files map[string]string, deflate boo
 func writePNG(t *testing.T, path string) {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, 64, 64))
-	for x := 0; x < 64; x++ {
-		for y := 0; y < 64; y++ {
+	for x := range 64 {
+		for y := range 64 {
 			img.Set(x, y, color.RGBA{200, 40, 40, 255})
 		}
 	}
@@ -97,7 +97,8 @@ func TestScanZip(t *testing.T) {
 	// Scanning only reads the archive.
 	after, _ := os.ReadFile(archive)
 	afterStat, _ := os.Stat(archive)
-	if !bytes.Equal(before, after) || !afterStat.ModTime().Equal(beforeStat.ModTime()) || afterStat.Mode() != beforeStat.Mode() {
+	if !bytes.Equal(before, after) || !afterStat.ModTime().Equal(beforeStat.ModTime()) ||
+		afterStat.Mode() != beforeStat.Mode() {
 		t.Error("scanning changed the archive")
 	}
 	if n := e.count(t, "track"); n != 3 {
@@ -109,7 +110,8 @@ func TestScanZip(t *testing.T) {
 		WHERE t.title = 'One'`).Scan(&relDir, &path, &art); err != nil {
 		t.Fatal(err)
 	}
-	if relDir != "Zipper - Packed.zip" || path != filepath.Join(archive, "Zipper - Packed - 01 One.flac") || art == nil {
+	if relDir != "Zipper - Packed.zip" || path != filepath.Join(archive, "Zipper - Packed - 01 One.flac") ||
+		art == nil {
 		t.Errorf("zip track: rel_dir=%q path=%q art=%v", relDir, path, art)
 	}
 	errs := e.sc.Status().Errors
@@ -166,7 +168,12 @@ func TestUnreadableZipKeepsTracks(t *testing.T) {
 			makeTrack(t, filepath.Join(src, "1.flac"), map[string]string{"title": "One", "album": "Packed"})
 			makeTrack(t, filepath.Join(src, "2.flac"), map[string]string{"title": "Two", "album": "Packed"})
 			archive := filepath.Join(e.dir, "Packed.zip")
-			zipFiles(t, archive, map[string]string{"01.flac": filepath.Join(src, "1.flac"), "02.flac": filepath.Join(src, "2.flac")}, false)
+			zipFiles(
+				t,
+				archive,
+				map[string]string{"01.flac": filepath.Join(src, "1.flac"), "02.flac": filepath.Join(src, "2.flac")},
+				false,
+			)
 			// A sibling archive whose name starts the same is still pruned when really gone.
 			sibling := filepath.Join(e.dir, "Packed.zip2.zip")
 			zipFiles(t, sibling, map[string]string{"01.flac": filepath.Join(src, "1.flac")}, false)

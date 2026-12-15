@@ -203,6 +203,7 @@ type file struct {
 	co64       bool
 }
 
+//nolint:gocognit,funlen // a format walk with one branch per box, frame or chunk type; split up it reads worse
 func parse(r io.ReadSeeker, size int64) (*file, error) {
 	var tops []topBox
 	for off := int64(0); off+8 <= size; {
@@ -271,7 +272,8 @@ func parse(r io.ReadSeeker, size int64) (*file, error) {
 	}
 	trak := f.moov.child("trak")
 	mdia := trak.child("mdia")
-	if mdia == nil || mdia.child("mdhd") == nil || mdia.child("minf") == nil || mdia.child("minf").child("stbl") == nil {
+	if mdia == nil || mdia.child("mdhd") == nil || mdia.child("minf") == nil ||
+		mdia.child("minf").child("stbl") == nil {
 		return nil, errors.New("mp4seek: no sample tables")
 	}
 	f.stbl = mdia.child("minf").child("stbl")
@@ -325,6 +327,7 @@ func editStart(b []byte) int64 {
 	return 0
 }
 
+//nolint:gocognit,funlen // a format walk with one branch per box, frame or chunk type; split up it reads worse
 func (f *file) readTables() error {
 	be := binary.BigEndian
 	table := func(typ string, entry int) ([]byte, int, error) {
@@ -438,7 +441,7 @@ func (f *file) sampleAt(t int64) int64 {
 	var s, at int64
 	for _, e := range f.stts {
 		if e[1] > 0 && t < at+e[0]*e[1] {
-			return min(s+(max(0, t-at))/e[1], f.sampleN-1)
+			return min(s+max(0, t-at)/e[1], f.sampleN-1)
 		}
 		s += e[0]
 		at += e[0] * e[1]
@@ -465,6 +468,7 @@ func (f *file) position(k int64) time.Duration {
 	return time.Duration(float64(t) / float64(f.timescale) * float64(time.Second))
 }
 
+//nolint:gocognit,funlen // a format walk with one branch per box, frame or chunk type; split up it reads worse
 func (f *file) header(k int64) ([]byte, int64, int64, error) {
 	be := binary.BigEndian
 	// The chunk holding k, entered at k.

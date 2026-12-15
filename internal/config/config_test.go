@@ -49,8 +49,13 @@ func TestLoadPrecedence(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, err := Load(Options{
-		File:      cfgPath,
-		Environ:   []string{"BRASSY_HTTP__LISTEN=:9100", "BRASSY_SERVER_NAME=Env", "OTHER=1", "BRASSY_SCAN__WATCH=true"},
+		File: cfgPath,
+		Environ: []string{
+			"BRASSY_HTTP__LISTEN=:9100",
+			"BRASSY_SERVER_NAME=Env",
+			"OTHER=1",
+			"BRASSY_SCAN__WATCH=true",
+		},
 		Overrides: map[string]any{"server_name": "Flag"},
 	})
 	if err != nil {
@@ -96,18 +101,24 @@ func TestSubsonicNeedsCredentials(t *testing.T) {
 	if _, err := Load(Options{Environ: []string{"BRASSY_SUBSONIC__ENABLED=true"}}); err == nil {
 		t.Error("subsonic without credentials should not load")
 	}
-	c, err := Load(Options{Environ: []string{"BRASSY_SUBSONIC__ENABLED=true", "BRASSY_SUBSONIC__USERNAME=admin",
-		"BRASSY_SUBSONIC__PASSWORD=secret"}})
+	c, err := Load(Options{Environ: []string{
+		"BRASSY_SUBSONIC__ENABLED=true", "BRASSY_SUBSONIC__USERNAME=admin",
+		"BRASSY_SUBSONIC__PASSWORD=secret",
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !c.Subsonic.Enabled || c.Subsonic.Username != "admin" || c.Subsonic.Password != "secret" {
 		t.Errorf("subsonic = %+v", c.Subsonic)
 	}
-	if _, err := Load(Options{Environ: []string{"BRASSY_SUBSONIC__ENABLED=true", "BRASSY_SUBSONIC__API_KEY=k"}}); err != nil {
+	if _, err := Load(
+		Options{Environ: []string{"BRASSY_SUBSONIC__ENABLED=true", "BRASSY_SUBSONIC__API_KEY=k"}},
+	); err != nil {
 		t.Errorf("an API key alone should do: %v", err)
 	}
-	if _, err := Load(Options{Environ: []string{"BRASSY_SUBSONIC__ENABLED=true", "BRASSY_AUTH__ENABLED=true"}}); err != nil {
+	if _, err := Load(
+		Options{Environ: []string{"BRASSY_SUBSONIC__ENABLED=true", "BRASSY_AUTH__ENABLED=true"}},
+	); err != nil {
 		t.Errorf("with accounts, subsonic needs no credentials: %v", err)
 	}
 }

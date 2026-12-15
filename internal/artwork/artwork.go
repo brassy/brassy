@@ -299,7 +299,8 @@ func FindFolderArt(names []string) string {
 		}
 		base := strings.ToLower(strings.TrimSuffix(name, filepath.Ext(name)))
 		for rank, want := range folderArtNames {
-			if (base == want || strings.HasPrefix(base, want+" ") || strings.HasPrefix(base, want+"_")) && rank < bestRank {
+			if (base == want || strings.HasPrefix(base, want+" ") || strings.HasPrefix(base, want+"_")) &&
+				rank < bestRank {
 				best, bestRank = name, rank
 			}
 		}

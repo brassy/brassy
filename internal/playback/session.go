@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"sort"
 	"sync/atomic"
 	"time"
@@ -321,6 +322,7 @@ func (s *Session) ourURL(uri string) bool {
 // before the persisted one is trusted instead (see handleStatus).
 const resumeSlack = 5 * time.Second
 
+//nolint:gocognit,funlen // to split, see BACKLOG.md
 func (s *Session) handleStatus(st PlayerStatus) {
 	s.log.Trace().Str("state", string(st.State)).Str("uri", st.URI).Dur("pos", st.Position).
 		Dur("dur", st.Duration).Int("vol", st.Volume).Bool("muted", st.Muted).Str("ours", string(s.state)).
@@ -409,7 +411,8 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		// saved position.
 		if !s.resumeOnReturn {
 			if !s.staleOrphan {
-				s.log.Debug().Msg("player reports playing, but the session was not playing when it went away; not continuing it")
+				s.log.Debug().
+					Msg("player reports playing, but the session was not playing when it went away; not continuing it")
 				s.staleOrphan = true
 			}
 			return
@@ -987,7 +990,7 @@ func (s *Session) seekToStart(reported time.Duration) {
 		return
 	}
 	var err error
-	for attempt := 0; attempt < 5; attempt++ {
+	for range 5 {
 		c, cancel := s.playerCtx()
 		err = s.player.Seek(c, target)
 		cancel()
@@ -1257,7 +1260,8 @@ func (s *Session) stopNothingPlayable() error {
 
 // moveTo makes pos current, starting it if the session is active.
 func (s *Session) moveTo(pos int) error {
-	active := s.player != nil && !s.detached && (s.state == StatePlaying || s.state == StateLoading || s.state == StatePaused)
+	active := s.player != nil && !s.detached &&
+		(s.state == StatePlaying || s.state == StateLoading || s.state == StatePaused)
 	if active {
 		return s.load(pos, s.state != StatePaused)
 	}
@@ -1429,13 +1433,17 @@ func (s *Session) queueChanged() {
 	s.dirtyQueue = true
 	s.dirtyState = true
 	if s.svc.bus != nil {
-		s.svc.bus.Publish(events.Event{Type: events.QueueChanged, Key: events.QueueChanged + ":" + s.id, Device: s.id,
-			Data: map[string]any{"deviceId": s.id, "version": s.version}})
+		s.svc.bus.Publish(events.Event{
+			Type: events.QueueChanged, Key: events.QueueChanged + ":" + s.id, Device: s.id,
+			Data: map[string]any{"deviceId": s.id, "version": s.version},
+		})
 	}
 }
 
 // Enqueue adds tracks. With play set, playback starts at startIndex (replace) or
 // at the first added track (append, next).
+//
+//nolint:gocognit // to split, see BACKLOG.md
 func (s *Session) Enqueue(ctx context.Context, ids []int64, mode string, play bool, startIndex int) error {
 	return s.do(ctx, func() error {
 		if len(ids) == 0 {
@@ -1447,7 +1455,8 @@ func (s *Session) Enqueue(ctx context.Context, ids []int64, mode string, play bo
 			if startIndex < 0 || startIndex >= len(ids) {
 				startIndex = 0
 			}
-			if s.player != nil && (s.state == StatePlaying || s.state == StatePaused || s.state == StateLoading) && !play {
+			if s.player != nil && (s.state == StatePlaying || s.state == StatePaused || s.state == StateLoading) &&
+				!play {
 				s.expectStop = true
 				c, cancel := s.playerCtx()
 				_ = s.player.Stop(c)
@@ -1486,7 +1495,7 @@ func (s *Session) Enqueue(ctx context.Context, ids []int64, mode string, play bo
 			for i, id := range ids {
 				items[i] = QueueItem{TrackID: id, Orig: base + i}
 			}
-			s.queue = append(s.queue[:at], append(items, s.queue[at:]...)...)
+			s.queue = slices.Insert(s.queue, at, items...)
 			if !s.shuffle {
 				s.renumber()
 			}
@@ -1540,6 +1549,8 @@ func (s *Session) Move(ctx context.Context, from, to int) error {
 }
 
 // Remove deletes the items at the given positions.
+//
+//nolint:gocognit // to split, see BACKLOG.md
 func (s *Session) Remove(ctx context.Context, positions []int) error {
 	return s.do(ctx, func() error {
 		drop := map[int]bool{}
@@ -1564,7 +1575,7 @@ func (s *Session) Remove(ctx context.Context, positions []int) error {
 		if removedCurrent {
 			// The track that followed the removed one becomes current.
 			newCur = 0
-			for i := 0; i < s.cur; i++ {
+			for i := range s.cur {
 				if !drop[i] {
 					newCur++
 				}
@@ -1711,7 +1722,9 @@ func (s *Session) publish() {
 	s.publishSnapshot()
 	if s.svc.bus != nil {
 		snap := s.Snapshot()
-		s.svc.bus.Publish(events.Event{Type: events.PlayerState, Key: events.PlayerState + ":" + s.id, Device: s.id, Data: snap})
+		s.svc.bus.Publish(
+			events.Event{Type: events.PlayerState, Key: events.PlayerState + ":" + s.id, Device: s.id, Data: snap},
+		)
 	}
 }
 
@@ -1791,8 +1804,10 @@ func (s *Session) persist(force bool) {
 	if s.dirtyQueue || force {
 		queue = append([]QueueItem{}, s.queue...)
 	}
-	st := persistedState{cur: s.cur, pos: s.position(), shuffle: s.shuffle, repeat: s.repeat, token: s.token, seq: s.seq,
-		playing: playing}
+	st := persistedState{
+		cur: s.cur, pos: s.position(), shuffle: s.shuffle, repeat: s.repeat, token: s.token, seq: s.seq,
+		playing: playing,
+	}
 	if err := s.svc.saveSession(s.id, st, queue, s.dirtyQueue || force); err != nil {
 		s.log.Warn().Err(err).Msg("persist session")
 		return

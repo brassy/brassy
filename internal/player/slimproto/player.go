@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"net/url"
@@ -144,13 +145,17 @@ func newPlayer(conn net.Conn, h *Hello, name string, log zerolog.Logger) *Player
 func (p *Player) ID() string { return p.id }
 
 func (p *Player) Info() playback.PlayerInfo {
-	return playback.PlayerInfo{ID: p.id, Name: p.name, Driver: "slimproto", Model: p.hello.Model(),
-		Manufacturer: p.hello.Capabilities["Model"], Address: p.addr.String()}
+	return playback.PlayerInfo{
+		ID: p.id, Name: p.name, Driver: "slimproto", Model: p.hello.Model(),
+		Manufacturer: p.hello.Capabilities["Model"], Address: p.addr.String(),
+	}
 }
 
 func (p *Player) Capabilities() playback.Capabilities {
-	return playback.Capabilities{Formats: p.hello.Formats(), MaxSampleRate: p.hello.MaxSampleRate(),
-		Gapless: true, Volume: true, Seek: true, StartAt: true}
+	return playback.Capabilities{
+		Formats: p.hello.Formats(), MaxSampleRate: p.hello.MaxSampleRate(),
+		Gapless: true, Volume: true, Seek: true, StartAt: true,
+	}
 }
 
 // send writes a frame to the player.
@@ -209,7 +214,11 @@ func sentRequest(req string) (path, rng string) {
 
 // startFrame builds the strm s that plays item from offset, and returns where
 // playback will really start.
-func (p *Player) startFrame(item playback.StreamItem, offset time.Duration, autostart bool) ([]byte, time.Duration, error) {
+func (p *Player) startFrame(
+	item playback.StreamItem,
+	offset time.Duration,
+	autostart bool,
+) ([]byte, time.Duration, error) {
 	format, fields, err := streamFormat(item)
 	if err != nil {
 		return nil, 0, err
@@ -246,7 +255,10 @@ func (p *Player) startFrame(item playback.StreamItem, offset time.Duration, auto
 	default:
 		// Bytes from the middle of a WAV, AIFF, Ogg or M4A file without their
 		// header or index decode as noise or not at all: play from the beginning.
-		p.log.Debug().Int64("track", item.TrackID).Str("mime", item.MIME).Msg("cannot seek in this stream; starting it from the beginning")
+		p.log.Debug().
+			Int64("track", item.TrackID).
+			Str("mime", item.MIME).
+			Msg("cannot seek in this stream; starting it from the beginning")
 		offset = 0
 	}
 	f, err := streamFrame(item, pt, autostart)
@@ -277,9 +289,7 @@ func streamFrame(item playback.StreamItem, pt SeekPoint, autostart bool) ([]byte
 	if len(pt.Query) > 0 {
 		// The stream handler builds the stream from the position on.
 		q := u.Query()
-		for k, v := range pt.Query {
-			q[k] = v
-		}
+		maps.Copy(q, pt.Query)
 		u.RawQuery = q.Encode()
 		from, end = 0, 0
 	}
@@ -561,6 +571,31 @@ func (p *Player) position() time.Duration {
 }
 
 // handleStat updates the state from a STAT report and passes it on.
+// trackOrphanLocked follows what the player plays when nothing started on this connection, and
+// reports whether its input should be checked. The caller holds p.mu.
+func (p *Player) trackOrphanLocked(s *Stat) (checkInput bool) {
+	active := s.OutputFullness > 0 || s.BufferFullness > 0
+	el := time.Duration(s.ElapsedMS) * time.Millisecond
+	switch {
+	case !active:
+		p.orphan, p.orphanSeen = false, false
+	case p.orphanSeen && p.otherInput != nil && (!p.inputChecked || p.otherSource != ""):
+		// A WiiM's Squeezelite client that reconnects while Spotify Connect plays
+		// on it reports playing too: not ours until its input says so, as a start
+		// of ours would take the WiiM back.
+		checkInput = !p.inputChecked && time.Since(p.inputTried) >= inputEvery
+	case p.orphanSeen:
+		// Elapsed time that moves means playing; it stands still while paused.
+		p.orphan, p.orphanPaused = true, el == p.orphanElapsed
+	}
+	if active {
+		p.orphanSeen, p.orphanElapsed = true, el
+		p.orphanDrained = s.BufferSize > 0 && s.BufferFullness == 0
+		p.orphanNoLevels = s.BufferSize == 0
+	}
+	return checkInput
+}
+
 func (p *Player) handleStat(s *Stat) {
 	var sendNext, checkInput bool
 	p.mu.Lock()
@@ -601,26 +636,7 @@ func (p *Player) handleStat(s *Stat) {
 		p.stopped = true
 	}
 	if p.cur == nil && s.Event == "STMt" {
-		// Nothing started on this connection: is the player still playing something?
-		active := s.OutputFullness > 0 || s.BufferFullness > 0
-		el := time.Duration(s.ElapsedMS) * time.Millisecond
-		switch {
-		case !active:
-			p.orphan, p.orphanSeen = false, false
-		case p.orphanSeen && p.otherInput != nil && (!p.inputChecked || p.otherSource != ""):
-			// A WiiM's Squeezelite client that reconnects while Spotify Connect plays
-			// on it reports playing too: not ours until its input says so, as a start
-			// of ours would take the WiiM back.
-			checkInput = !p.inputChecked && time.Since(p.inputTried) >= inputEvery
-		case p.orphanSeen:
-			// Elapsed time that moves means playing; it stands still while paused.
-			p.orphan, p.orphanPaused = true, el == p.orphanElapsed
-		}
-		if active {
-			p.orphanSeen, p.orphanElapsed = true, el
-			p.orphanDrained = s.BufferSize > 0 && s.BufferFullness == 0
-			p.orphanNoLevels = s.BufferSize == 0
-		}
+		checkInput = p.trackOrphanLocked(s)
 	}
 	if s.Event == "STMt" || s.Event == "STMs" || s.Event == "STMp" || s.Event == "STMr" || s.Event == "STMu" {
 		switch {

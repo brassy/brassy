@@ -41,8 +41,17 @@ func (s *Service) createUser(ctx context.Context, username, password string, adm
 				return ErrSetupDone
 			}
 		}
-		row := tx.QueryRowContext(ctx, `INSERT INTO user(username, username_key, password_hash, is_admin, created_at, password_changed_at)
-			VALUES (?, ?, ?, ?, ?, ?) RETURNING `+userCols, name, usernameKey(name), hash, admin, now, now)
+		row := tx.QueryRowContext(
+			ctx,
+			`INSERT INTO user(username, username_key, password_hash, is_admin, created_at, password_changed_at)
+			VALUES (?, ?, ?, ?, ?, ?) RETURNING `+userCols,
+			name,
+			usernameKey(name),
+			hash,
+			admin,
+			now,
+			now,
+		)
 		var err error
 		u, err = scanUser(row)
 		if isUniqueViolation(err) {
@@ -172,6 +181,8 @@ type UserUpdate struct {
 // UpdateUser applies every field of up in one transaction, so it changes all of them or none.
 // A new password signs out every session of the account except keepSession (a Session ID; 0
 // keeps none). The last admin cannot lose the role (ErrLastAdmin).
+//
+//nolint:gocognit // to split, see BACKLOG.md
 func (s *Service) UpdateUser(ctx context.Context, id int64, up UserUpdate, keepSession int64) (User, error) {
 	u, err := s.User(ctx, id)
 	if err != nil {

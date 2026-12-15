@@ -37,7 +37,10 @@ func newFakeSpotify(t *testing.T, handle http.HandlerFunc) *fakeSpotify {
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		f.mu.Lock()
-		f.requests = append(f.requests, fakeRequest{r.Method, r.URL.Path, r.URL.RawQuery, string(b), r.Header.Get("Authorization")})
+		f.requests = append(
+			f.requests,
+			fakeRequest{r.Method, r.URL.Path, r.URL.RawQuery, string(b), r.Header.Get("Authorization")},
+		)
 		h := f.handle
 		f.mu.Unlock()
 		h(w, r)
@@ -71,7 +74,12 @@ func answer(status int, body string) http.HandlerFunc {
 
 // validToken is a saved token good for an hour.
 func validToken() *oauth2.Token {
-	return &oauth2.Token{AccessToken: "access-0", TokenType: "Bearer", RefreshToken: "refresh-0", Expiry: time.Now().Add(time.Hour)}
+	return &oauth2.Token{
+		AccessToken:  "access-0",
+		TokenType:    "Bearer",
+		RefreshToken: "refresh-0",
+		Expiry:       time.Now().Add(time.Hour),
+	}
 }
 
 // newConnectedService starts a service signed in with tok, calling the Web API at api.
@@ -126,8 +134,14 @@ func TestPlayerIsNormalised(t *testing.T) {
 		Device:  &PlayerDevice{ID: "dev-1", Name: "Kitchen", Type: "Speaker", Volume: &vol},
 		Playing: true, PositionMS: 1234, Shuffle: true, Repeat: "context",
 		Track: &Track{
-			URI: "spotify:track:t1", Name: "Song", Artists: []string{"A", "B"}, ArtistURIs: []string{"", ""}, Album: "Album",
-			CoverURL: "https://i.scdn.co/image/big", DurationMS: 200000, URL: "https://open.spotify.com/track/t1",
+			URI:        "spotify:track:t1",
+			Name:       "Song",
+			Artists:    []string{"A", "B"},
+			ArtistURIs: []string{"", ""},
+			Album:      "Album",
+			CoverURL:   "https://i.scdn.co/image/big",
+			DurationMS: 200000,
+			URL:        "https://open.spotify.com/track/t1",
 		},
 	}
 	if !reflect.DeepEqual(p, want) {
@@ -144,7 +158,10 @@ func TestPlayerDecodesContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (&PlayerContext{URI: "spotify:album:0000000000000000000001", Type: "album"}); !reflect.DeepEqual(p.Context, want) {
+	if want := (&PlayerContext{URI: "spotify:album:0000000000000000000001", Type: "album"}); !reflect.DeepEqual(
+		p.Context,
+		want,
+	) {
 		t.Errorf("context %+v, want %+v", p.Context, want)
 	}
 	api.setHandle(answer(http.StatusOK, `{"is_playing": true, "repeat_state": "off", "context": null}`))
@@ -163,7 +180,14 @@ func TestEpisodeAndForeignLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := &Track{URI: "spotify:episode:e1", Name: "Episode", Artists: []string{"Show"}, Album: "Show", CoverURL: "https://i.scdn.co/image/ep", DurationMS: 60000}
+	want := &Track{
+		URI:        "spotify:episode:e1",
+		Name:       "Episode",
+		Artists:    []string{"Show"},
+		Album:      "Show",
+		CoverURL:   "https://i.scdn.co/image/ep",
+		DurationMS: 60000,
+	}
 	if p.Device != nil || !reflect.DeepEqual(p.Track, want) {
 		t.Errorf("player %+v, track %+v; want no device and %+v", p, p.Track, want)
 	}
@@ -187,15 +211,26 @@ func TestQueueDecodesTracksAndEpisodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Track{
-		{URI: "spotify:track:0000000000000000000001", Name: "Next", Artists: []string{"A"}, ArtistURIs: []string{""}, Album: "Album",
-			CoverURL: "https://i.scdn.co/image/big", DurationMS: 200000, URL: "https://open.spotify.com/track/0000000000000000000001"},
-		{URI: "spotify:episode:0000000000000000000002", Name: "Episode", Artists: []string{"Show"}, Album: "Show",
-			CoverURL: "https://i.scdn.co/image/ep", DurationMS: 60000},
+		{
+			URI:        "spotify:track:0000000000000000000001",
+			Name:       "Next",
+			Artists:    []string{"A"},
+			ArtistURIs: []string{""},
+			Album:      "Album",
+			CoverURL:   "https://i.scdn.co/image/big",
+			DurationMS: 200000,
+			URL:        "https://open.spotify.com/track/0000000000000000000001",
+		},
+		{
+			URI: "spotify:episode:0000000000000000000002", Name: "Episode", Artists: []string{"Show"}, Album: "Show",
+			CoverURL: "https://i.scdn.co/image/ep", DurationMS: 60000,
+		},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("queue %+v\nwant %+v", got, want)
 	}
-	if r := api.seen()[0]; r.method != http.MethodGet || r.path != "/v1/me/player/queue" || r.query != "additional_types=track%2Cepisode" {
+	if r := api.seen()[0]; r.method != http.MethodGet || r.path != "/v1/me/player/queue" ||
+		r.query != "additional_types=track%2Cepisode" {
 		t.Errorf("request %+v, want GET /v1/me/player/queue for tracks and episodes", r)
 	}
 
@@ -246,7 +281,10 @@ func TestDevicesWithoutIDAreRestricted(t *testing.T) {
 }
 
 func TestUnauthorizedDropsTheToken(t *testing.T) {
-	api := newFakeSpotify(t, answer(http.StatusUnauthorized, `{"error":{"status":401,"message":"The access token expired"}}`))
+	api := newFakeSpotify(
+		t,
+		answer(http.StatusUnauthorized, `{"error":{"status":401,"message":"The access token expired"}}`),
+	)
 	s, path, _ := newConnectedService(t, validToken(), api)
 	if _, err := mustAPI(t, s).Player(context.Background()); !errors.Is(err, ErrDisconnected) {
 		t.Fatalf("player: %v, want ErrDisconnected", err)
@@ -297,13 +335,24 @@ func TestForbiddenNeedsPremiumOrAllowlisting(t *testing.T) {
 }
 
 func TestPlayerRefusalIsNotForbidden(t *testing.T) {
-	api := newFakeSpotify(t, answer(http.StatusForbidden, `{"error":{"status":403,"message":"Player command failed: Restriction violated","reason":"NO_NEXT_TRACK"}}`))
+	api := newFakeSpotify(
+		t,
+		answer(
+			http.StatusForbidden,
+			`{"error":{"status":403,"message":"Player command failed: Restriction violated","reason":"NO_NEXT_TRACK"}}`,
+		),
+	)
 	s, _, _ := newConnectedService(t, validToken(), api)
 	var pe *PlayerError
 	if err := mustAPI(t, s).Next(context.Background()); !errors.As(err, &pe) || pe.Reason != "NO_NEXT_TRACK" {
 		t.Errorf("next: %v, want a PlayerError NO_NEXT_TRACK", err)
 	}
-	api.setHandle(answer(http.StatusNotFound, `{"error":{"status":404,"message":"Player command failed: No active device found","reason":"NO_ACTIVE_DEVICE"}}`))
+	api.setHandle(
+		answer(
+			http.StatusNotFound,
+			`{"error":{"status":404,"message":"Player command failed: No active device found","reason":"NO_ACTIVE_DEVICE"}}`,
+		),
+	)
 	r := call(t, s, http.MethodPost, "/desktop/spotify/player/play", "{}")
 	if r.status != http.StatusConflict {
 		t.Errorf("play without a device: status %d, want 409", r.status)
@@ -328,7 +377,11 @@ func TestRateLimitSaysRetryAfter(t *testing.T) {
 	before := len(api.seen())
 	r = call(t, s, http.MethodPost, "/desktop/spotify/transfer", `{"deviceId":"dev-1"}`)
 	if r.status != http.StatusTooManyRequests || r.header.Get("Retry-After") == "" {
-		t.Errorf("transfer while waiting: status %d, Retry-After %q; want 429 with a wait", r.status, r.header.Get("Retry-After"))
+		t.Errorf(
+			"transfer while waiting: status %d, Retry-After %q; want 429 with a wait",
+			r.status,
+			r.header.Get("Retry-After"),
+		)
 	}
 	if n := len(api.seen()) - before; n != 0 {
 		t.Errorf("%d requests while waiting, want none", n)
@@ -339,7 +392,10 @@ func TestRateLimitSaysRetryAfter(t *testing.T) {
 }
 
 func TestQueueUnauthorizedDropsTheToken(t *testing.T) {
-	api := newFakeSpotify(t, answer(http.StatusUnauthorized, `{"error":{"status":401,"message":"The access token expired"}}`))
+	api := newFakeSpotify(
+		t,
+		answer(http.StatusUnauthorized, `{"error":{"status":401,"message":"The access token expired"}}`),
+	)
 	s, path, _ := newConnectedService(t, validToken(), api)
 	if _, err := mustAPI(t, s).Queue(context.Background()); !errors.Is(err, ErrDisconnected) {
 		t.Fatalf("queue: %v, want ErrDisconnected", err)
@@ -370,7 +426,11 @@ func TestQueueRateLimit(t *testing.T) {
 	before := len(api.seen())
 	r = call(t, s, http.MethodGet, "/desktop/spotify/queue", "")
 	if r.status != http.StatusTooManyRequests || r.header.Get("Retry-After") == "" {
-		t.Errorf("GET queue while waiting: status %d, Retry-After %q; want 429 with a wait", r.status, r.header.Get("Retry-After"))
+		t.Errorf(
+			"GET queue while waiting: status %d, Retry-After %q; want 429 with a wait",
+			r.status,
+			r.header.Get("Retry-After"),
+		)
 	}
 	if n := len(api.seen()) - before; n != 0 {
 		t.Errorf("%d requests while waiting, want none", n)
@@ -385,7 +445,13 @@ func TestTransferSendsOneDevice(t *testing.T) {
 			t.Errorf("%s: status %d, want 400", body, r.status)
 		}
 	}
-	if r := call(t, s, http.MethodPost, "/desktop/spotify/transfer", `{"deviceId":"dev-2","play":true}`); r.status != http.StatusNoContent {
+	if r := call(
+		t,
+		s,
+		http.MethodPost,
+		"/desktop/spotify/transfer",
+		`{"deviceId":"dev-2","play":true}`,
+	); r.status != http.StatusNoContent {
 		t.Fatalf("transfer: status %d: %s", r.status, r.body)
 	}
 	got := api.seen()
@@ -414,13 +480,28 @@ func TestPlayerActions(t *testing.T) {
 		{"repeat", `{"mode":"track"}`, http.MethodPut, "/v1/me/player/repeat", "state=track"},
 	} {
 		before := len(api.seen())
-		if r := call(t, s, http.MethodPost, "/desktop/spotify/player/"+tc.action, tc.body); r.status != http.StatusNoContent {
+		if r := call(
+			t,
+			s,
+			http.MethodPost,
+			"/desktop/spotify/player/"+tc.action,
+			tc.body,
+		); r.status != http.StatusNoContent {
 			t.Errorf("%s: status %d: %s", tc.action, r.status, r.body)
 			continue
 		}
 		got := api.seen()[before]
 		if got.method != tc.method || got.path != tc.path || got.query != tc.query {
-			t.Errorf("%s: sent %s %s?%s, want %s %s?%s", tc.action, got.method, got.path, got.query, tc.method, tc.path, tc.query)
+			t.Errorf(
+				"%s: sent %s %s?%s, want %s %s?%s",
+				tc.action,
+				got.method,
+				got.path,
+				got.query,
+				tc.method,
+				tc.path,
+				tc.query,
+			)
 		}
 	}
 	before := len(api.seen())
@@ -435,14 +516,27 @@ func TestPlayerActions(t *testing.T) {
 		{"repeat", `{"mode":"all"}`},
 		{"play", `not json`},
 	} {
-		if r := call(t, s, http.MethodPost, "/desktop/spotify/player/"+tc.action, tc.body); r.status != http.StatusBadRequest {
+		if r := call(
+			t,
+			s,
+			http.MethodPost,
+			"/desktop/spotify/player/"+tc.action,
+			tc.body,
+		); r.status != http.StatusBadRequest {
 			t.Errorf("%s %s: status %d, want 400", tc.action, tc.body, r.status)
 		}
 	}
 	if n := len(api.seen()) - before; n != 0 {
 		t.Errorf("%d requests for refused actions, want none", n)
 	}
-	if r := callAs(t, s, http.MethodPost, "/desktop/spotify/player/play", "{}", "text/plain"); r.status != http.StatusUnsupportedMediaType {
+	if r := callAs(
+		t,
+		s,
+		http.MethodPost,
+		"/desktop/spotify/player/play",
+		"{}",
+		"text/plain",
+	); r.status != http.StatusUnsupportedMediaType {
 		t.Errorf("text/plain play: status %d, want 415", r.status)
 	}
 }
@@ -533,7 +627,13 @@ func TestPlayInContextOnADevice(t *testing.T) {
 	const track = "spotify:track:0000000000000000000002"
 	const album = "spotify:album:0000000000000000000001"
 	ctxBody := `{"contextUri":"` + album + `","offsetUri":"` + track + `"`
-	if r := call(t, s, http.MethodPost, "/desktop/spotify/player/play", ctxBody+`,"deviceId":" dev 1 "}`); r.status != http.StatusNoContent {
+	if r := call(
+		t,
+		s,
+		http.MethodPost,
+		"/desktop/spotify/player/play",
+		ctxBody+`,"deviceId":" dev 1 "}`,
+	); r.status != http.StatusNoContent {
 		t.Fatalf("play on a device: status %d: %s", r.status, r.body)
 	}
 	s.poll.mu.Lock()
@@ -543,7 +643,13 @@ func TestPlayInContextOnADevice(t *testing.T) {
 		t.Errorf("poller target %q, want dev 1", target)
 	}
 	// Another action given a deviceId ignores it and sets no target.
-	if r := call(t, s, http.MethodPost, "/desktop/spotify/player/pause", `{"deviceId":"dev-9"}`); r.status != http.StatusNoContent {
+	if r := call(
+		t,
+		s,
+		http.MethodPost,
+		"/desktop/spotify/player/pause",
+		`{"deviceId":"dev-9"}`,
+	); r.status != http.StatusNoContent {
 		t.Fatalf("pause: status %d: %s", r.status, r.body)
 	}
 	s.poll.mu.Lock()
@@ -567,7 +673,13 @@ func TestPlayInContextOnADevice(t *testing.T) {
 	}
 	// A plain play can't take a device.
 	before := len(api.seen())
-	if r := call(t, s, http.MethodPost, "/desktop/spotify/player/play", `{"deviceId":"dev-1"}`); r.status != http.StatusBadRequest {
+	if r := call(
+		t,
+		s,
+		http.MethodPost,
+		"/desktop/spotify/player/play",
+		`{"deviceId":"dev-1"}`,
+	); r.status != http.StatusBadRequest {
 		t.Errorf("plain play with a device: status %d, want 400", r.status)
 	}
 	if n := len(api.seen()) - before; n != 0 {
@@ -591,7 +703,11 @@ func TestActionsWithoutAccount(t *testing.T) {
 func trackJSON(from, n int) string {
 	items := make([]string, n)
 	for i := range items {
-		items[i] = fmt.Sprintf(`{"uri": "spotify:track:%022d", "name": "Track %d", "duration_ms": 1000, "artists": [{"name": "A"}]}`, from+i, from+i)
+		items[i] = fmt.Sprintf(
+			`{"uri": "spotify:track:%022d", "name": "Track %d", "duration_ms": 1000, "artists": [{"name": "A"}]}`,
+			from+i,
+			from+i,
+		)
 	}
 	return strings.Join(items, ",")
 }
@@ -634,7 +750,8 @@ func TestAlbumTakesTwoPagesWithItsCover(t *testing.T) {
 		t.Fatalf("%d tracks, want 60", len(got.Tracks))
 	}
 	for i, tr := range got.Tracks {
-		if tr.URI != fmt.Sprintf("spotify:track:%022d", i) || tr.Album != "Album" || tr.CoverURL != "https://i.scdn.co/image/big" {
+		if tr.URI != fmt.Sprintf("spotify:track:%022d", i) || tr.Album != "Album" ||
+			tr.CoverURL != "https://i.scdn.co/image/big" {
 			t.Errorf("track %d: %+v, want it in order with the album and its cover", i, tr)
 		}
 	}
@@ -672,14 +789,36 @@ func TestPlaylistReadsItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := &PlayingContext{
-		URI: "spotify:playlist:0000000000000000000002", Type: "playlist", Name: "Mix", Owner: "user-1", OwnerID: "user-1",
-		CoverURL: "https://i.scdn.co/image/mosaic", URL: "https://open.spotify.com/playlist/0000000000000000000002", Total: 3,
+		URI:      "spotify:playlist:0000000000000000000002",
+		Type:     "playlist",
+		Name:     "Mix",
+		Owner:    "user-1",
+		OwnerID:  "user-1",
+		CoverURL: "https://i.scdn.co/image/mosaic",
+		URL:      "https://open.spotify.com/playlist/0000000000000000000002",
+		Total:    3,
 		Tracks: []Track{
-			{URI: "spotify:track:0000000000000000000003", Name: "Song", Artists: []string{"A"}, Album: "Album",
-				ArtistURIs: []string{"spotify:artist:0000000000000000000006"}, AlbumURI: "spotify:album:0000000000000000000007",
-				CoverURL: "https://i.scdn.co/image/big", DurationMS: 200000, LinkedFrom: "spotify:track:0000000000000000000005"},
-			{URI: "spotify:episode:0000000000000000000004", Name: "Episode", Artists: []string{"Show"}, Album: "Show",
-				CoverURL: "https://i.scdn.co/image/ep", DurationMS: 60000},
+			{
+				URI:     "spotify:track:0000000000000000000003",
+				Name:    "Song",
+				Artists: []string{"A"},
+				Album:   "Album",
+				ArtistURIs: []string{
+					"spotify:artist:0000000000000000000006",
+				},
+				AlbumURI:   "spotify:album:0000000000000000000007",
+				CoverURL:   "https://i.scdn.co/image/big",
+				DurationMS: 200000,
+				LinkedFrom: "spotify:track:0000000000000000000005",
+			},
+			{
+				URI:        "spotify:episode:0000000000000000000004",
+				Name:       "Episode",
+				Artists:    []string{"Show"},
+				Album:      "Show",
+				CoverURL:   "https://i.scdn.co/image/ep",
+				DurationMS: 60000,
+			},
 		},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -688,7 +827,10 @@ func TestPlaylistReadsItems(t *testing.T) {
 	reqs := api.seen()
 	if len(reqs) != 2 || !strings.Contains(reqs[0].query, "fields=") ||
 		reqs[1].query != "additional_types=track%2Cepisode&limit=50&market=from_token&offset=0" {
-		t.Errorf("requests %+v, want the playlist's fields, then its tracks and episodes relinked for the account's market", reqs)
+		t.Errorf(
+			"requests %+v, want the playlist's fields, then its tracks and episodes relinked for the account's market",
+			reqs,
+		)
 	}
 }
 
@@ -716,8 +858,14 @@ func TestPlaylistContextCarriesItsSettingsAndCompleteness(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/v1/playlists/"+id {
-					answer(http.StatusOK, fmt.Sprintf(`{"name": "Mix", "description": "Road songs", "snapshot_id": "snap-1",
-						"public": true, "collaborative": true, "owner": {"id": "user-1"}, "items": {"total": %d}}`, tc.total))(w, r)
+					answer(
+						http.StatusOK,
+						fmt.Sprintf(`{"name": "Mix", "description": "Road songs", "snapshot_id": "snap-1",
+						"public": true, "collaborative": true, "owner": {"id": "user-1"}, "items": {"total": %d}}`, tc.total),
+					)(
+						w,
+						r,
+					)
 					return
 				}
 				offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
@@ -725,16 +873,30 @@ func TestPlaylistContextCarriesItsSettingsAndCompleteness(t *testing.T) {
 				if tc.total > offset+50 {
 					next = `"more"`
 				}
-				answer(http.StatusOK, fmt.Sprintf(`{"items": [%s], "next": %s, "total": %d}`, tc.items(offset), next, tc.total))(w, r)
+				answer(
+					http.StatusOK,
+					fmt.Sprintf(`{"items": [%s], "next": %s, "total": %d}`, tc.items(offset), next, tc.total),
+				)(
+					w,
+					r,
+				)
 			})
 			s, _, _ := newConnectedService(t, validToken(), api)
 			got, err := mustAPI(t, s).Playlist(context.Background(), id)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.SnapshotID != "snap-1" || got.Description != "Road songs" || !got.Public || !got.Collaborative || got.Complete != tc.complete {
-				t.Errorf("playlist %q %q public %v collaborative %v complete %v; want snap-1, Road songs, true, true, %v",
-					got.SnapshotID, got.Description, got.Public, got.Collaborative, got.Complete, tc.complete)
+			if got.SnapshotID != "snap-1" || got.Description != "Road songs" || !got.Public || !got.Collaborative ||
+				got.Complete != tc.complete {
+				t.Errorf(
+					"playlist %q %q public %v collaborative %v complete %v; want snap-1, Road songs, true, true, %v",
+					got.SnapshotID,
+					got.Description,
+					got.Public,
+					got.Collaborative,
+					got.Complete,
+					tc.complete,
+				)
 			}
 		})
 	}
@@ -762,8 +924,13 @@ func TestShowListsEpisodesNewestFirstWithTheShowsName(t *testing.T) {
 		if n >= 56 {
 			date = "2026-02-01"
 		}
-		return fmt.Sprintf(`{"uri": "spotify:episode:%022d", "name": "Episode %d", "duration_ms": 1000, "release_date": %q,
-			"images": [{"url": "https://i.scdn.co/image/ep"}]}`, n, n, date)
+		return fmt.Sprintf(
+			`{"uri": "spotify:episode:%022d", "name": "Episode %d", "duration_ms": 1000, "release_date": %q,
+			"images": [{"url": "https://i.scdn.co/image/ep"}]}`,
+			n,
+			n,
+			date,
+		)
 	}
 	episodes := func(from, n int) string {
 		items := make([]string, n)
@@ -775,8 +942,14 @@ func TestShowListsEpisodesNewestFirstWithTheShowsName(t *testing.T) {
 	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/shows/" + id:
-			answer(http.StatusOK, `{"name": "Cast", "publisher": "Gone", "external_urls": {"spotify": "https://open.spotify.com/show/`+id+`"},
-				"images": [{"url": "https://i.scdn.co/image/big"}]}`)(w, r)
+			answer(
+				http.StatusOK,
+				`{"name": "Cast", "publisher": "Gone", "external_urls": {"spotify": "https://open.spotify.com/show/`+id+`"},
+				"images": [{"url": "https://i.scdn.co/image/big"}]}`,
+			)(
+				w,
+				r,
+			)
 		case "/v1/shows/" + id + "/episodes":
 			offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 			if offset == 0 {
@@ -807,7 +980,7 @@ func TestShowListsEpisodesNewestFirstWithTheShowsName(t *testing.T) {
 		}
 	}
 	// The four of 2026-02-01 come first in the order Spotify sent them, then the days downward.
-	var first []string
+	first := make([]string, 0, len(got.Tracks[:4]))
 	for _, tr := range got.Tracks[:4] {
 		first = append(first, tr.URI)
 	}
@@ -815,10 +988,17 @@ func TestShowListsEpisodesNewestFirstWithTheShowsName(t *testing.T) {
 		t.Errorf("first episodes %v, want %v", first, want)
 	}
 	if got.Tracks[4].URI != epURI(27) || got.Tracks[len(got.Tracks)-1].URI != epURI(28) {
-		t.Errorf("then %s ... %s; want %s ... %s", got.Tracks[4].URI, got.Tracks[len(got.Tracks)-1].URI, epURI(27), epURI(28))
+		t.Errorf(
+			"then %s ... %s; want %s ... %s",
+			got.Tracks[4].URI,
+			got.Tracks[len(got.Tracks)-1].URI,
+			epURI(27),
+			epURI(28),
+		)
 	}
 	reqs := api.seen()
-	if len(reqs) != 3 || !strings.Contains(reqs[1].query, "market=from_token") || !strings.Contains(reqs[2].query, "offset=50") {
+	if len(reqs) != 3 || !strings.Contains(reqs[1].query, "market=from_token") ||
+		!strings.Contains(reqs[2].query, "offset=50") {
 		t.Errorf("requests %+v, want the show and two pages of episodes for the market", reqs)
 	}
 }
@@ -854,8 +1034,16 @@ func TestContextTracksStopAt500(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Tracks) != maxContextTracks || got.Total != 1200 || got.Name != "Liked Songs" || got.Type != "collection" {
-		t.Errorf("%d tracks of %d, %q %q; want %d of 1200 Liked Songs", len(got.Tracks), got.Total, got.Name, got.Type, maxContextTracks)
+	if len(got.Tracks) != maxContextTracks || got.Total != 1200 || got.Name != "Liked Songs" ||
+		got.Type != "collection" {
+		t.Errorf(
+			"%d tracks of %d, %q %q; want %d of 1200 Liked Songs",
+			len(got.Tracks),
+			got.Total,
+			got.Name,
+			got.Type,
+			maxContextTracks,
+		)
 	}
 	if n := len(api.seen()); n != maxContextTracks/pageSize {
 		t.Errorf("%d requests, want %d", n, maxContextTracks/pageSize)
@@ -880,7 +1068,8 @@ func TestRefusedListIsRestricted(t *testing.T) {
 		s, _, _ := newConnectedService(t, validToken(), api)
 		a := mustAPI(t, s)
 		pl, err := a.Playlist(context.Background(), "0000000000000000000002")
-		if err != nil || pl.Tracks != nil || pl.Unavailable != UnavailableRestricted || pl.Name != "Theirs" || pl.Owner != "Other" {
+		if err != nil || pl.Tracks != nil || pl.Unavailable != UnavailableRestricted || pl.Name != "Theirs" ||
+			pl.Owner != "Other" {
 			t.Errorf("playlist %+v, %v; want its header and restricted tracks", pl, err)
 		}
 		liked, err := a.SavedTracks(context.Background())
@@ -907,8 +1096,12 @@ func TestArtistIsHeaderOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := &PlayingContext{
-		URI: "spotify:artist:0000000000000000000005", Type: "artist", Name: "Band", CoverURL: "https://i.scdn.co/image/band",
-		URL: "https://open.spotify.com/artist/0000000000000000000005", Unavailable: UnavailableRestricted,
+		URI:         "spotify:artist:0000000000000000000005",
+		Type:        "artist",
+		Name:        "Band",
+		CoverURL:    "https://i.scdn.co/image/band",
+		URL:         "https://open.spotify.com/artist/0000000000000000000005",
+		Unavailable: UnavailableRestricted,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("artist %+v\nwant %+v", got, want)
@@ -953,7 +1146,8 @@ func TestSearchAsksForTenOfEachTypeAndMapsThem(t *testing.T) {
 	if got.Artists == nil || len(got.Artists.Items) != 1 {
 		t.Fatalf("artists %+v, want 1", got.Artists)
 	}
-	if ar := got.Artists.Items[0]; ar.Name != "Artist" || ar.CoverURL != "https://i.scdn.co/image/artist" || ar.URL != "" {
+	if ar := got.Artists.Items[0]; ar.Name != "Artist" || ar.CoverURL != "https://i.scdn.co/image/artist" ||
+		ar.URL != "" {
 		t.Errorf("artist %+v, want its cover and no link outside open.spotify.com", ar)
 	}
 }
@@ -977,7 +1171,11 @@ func TestSearchRateLimit(t *testing.T) {
 	})
 	s, _, _ := newConnectedService(t, validToken(), api)
 	var rl *RateLimitError
-	if _, err := mustAPI(t, s).Search(context.Background(), "x", []string{"track"}, 0); !errors.As(err, &rl) || rl.RetryAfter != 3*time.Second {
+	if _, err := mustAPI(
+		t,
+		s,
+	).Search(context.Background(), "x", []string{"track"}, 0); !errors.As(err, &rl) ||
+		rl.RetryAfter != 3*time.Second {
 		t.Errorf("search: %v, want a RateLimitError of 3s", err)
 	}
 }
@@ -1059,7 +1257,11 @@ func TestArtistAlbumsRateLimit(t *testing.T) {
 	})
 	s, _, _ := newConnectedService(t, validToken(), api)
 	var rl *RateLimitError
-	if _, err := mustAPI(t, s).ArtistAlbums(context.Background(), "0000000000000000000005", 0); !errors.As(err, &rl) || rl.RetryAfter != 3*time.Second {
+	if _, err := mustAPI(
+		t,
+		s,
+	).ArtistAlbums(context.Background(), "0000000000000000000005", 0); !errors.As(err, &rl) ||
+		rl.RetryAfter != 3*time.Second {
 		t.Errorf("artist albums: %v, want a RateLimitError of 3s", err)
 	}
 }
@@ -1106,16 +1308,29 @@ func TestRecentlyPlayedDecodes(t *testing.T) {
 	}
 	want := []Played{
 		{
-			Track: Track{URI: "spotify:track:0000000000000000000001", Name: "Song", Artists: []string{"A"},
-				ArtistURIs: []string{"spotify:artist:0000000000000000000005"}, Album: "Album",
-				AlbumURI: "spotify:album:0000000000000000000002", CoverURL: "https://i.scdn.co/image/big", DurationMS: 1000, URL: "https://open.spotify.com/track/0000000000000000000001"},
+			Track: Track{
+				URI:        "spotify:track:0000000000000000000001",
+				Name:       "Song",
+				Artists:    []string{"A"},
+				ArtistURIs: []string{"spotify:artist:0000000000000000000005"},
+				Album:      "Album",
+				AlbumURI:   "spotify:album:0000000000000000000002",
+				CoverURL:   "https://i.scdn.co/image/big",
+				DurationMS: 1000,
+				URL:        "https://open.spotify.com/track/0000000000000000000001",
+			},
 			PlayedAt: "2026-12-05T10:00:00.000Z",
 			Context:  &PlayerContext{URI: "spotify:album:0000000000000000000002", Type: "album"},
-			album: &playedAlbum{uri: "spotify:album:0000000000000000000002", name: "Album", coverURL: "https://i.scdn.co/image/big",
-				url: "https://open.spotify.com/album/0000000000000000000002"},
+			album: &playedAlbum{
+				uri: "spotify:album:0000000000000000000002", name: "Album", coverURL: "https://i.scdn.co/image/big",
+				url: "https://open.spotify.com/album/0000000000000000000002",
+			},
 			artists: []playedArtist{{uri: "spotify:artist:0000000000000000000005", name: "A"}},
 		},
-		{Track: Track{URI: "spotify:track:0000000000000000000003", Name: "Loose"}, PlayedAt: "2026-12-05T09:58:00.000Z"},
+		{
+			Track:    Track{URI: "spotify:track:0000000000000000000003", Name: "Loose"},
+			PlayedAt: "2026-12-05T09:58:00.000Z",
+		},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("recently played %+v\nwant %+v", got, want)
@@ -1123,7 +1338,8 @@ func TestRecentlyPlayedDecodes(t *testing.T) {
 	if full {
 		t.Error("full for 3 plays, want not full")
 	}
-	if reqs := api.seen(); len(reqs) != 1 || reqs[0].path != "/v1/me/player/recently-played" || reqs[0].query != "limit=50" {
+	if reqs := api.seen(); len(reqs) != 1 || reqs[0].path != "/v1/me/player/recently-played" ||
+		reqs[0].query != "limit=50" {
 		t.Errorf("requests %+v, want one GET /v1/me/player/recently-played?limit=50", reqs)
 	}
 }
@@ -1145,7 +1361,11 @@ func TestPlaylistHeaderAsksForItsFields(t *testing.T) {
 		"images": [{"url": "https://i.scdn.co/image/mosaic"}]}`))
 	s, _, _ := newConnectedService(t, validToken(), api)
 	got, err := mustAPI(t, s).PlaylistHeader(context.Background(), "0000000000000000000002")
-	want := PlaylistHeader{Name: "Mix", CoverURL: "https://i.scdn.co/image/mosaic", URL: "https://open.spotify.com/playlist/0000000000000000000002"}
+	want := PlaylistHeader{
+		Name:     "Mix",
+		CoverURL: "https://i.scdn.co/image/mosaic",
+		URL:      "https://open.spotify.com/playlist/0000000000000000000002",
+	}
 	if err != nil || got != want {
 		t.Errorf("header %+v, %v; want %+v", got, err, want)
 	}
@@ -1173,11 +1393,33 @@ func TestPlaylistsMapsWhatTheListShows(t *testing.T) {
 		t.Errorf("request %s?%s, want 20 playlists from 20", req.path, req.query)
 	}
 	want := []PlaylistSummary{
-		{URI: "spotify:playlist:0000000000000000000001", Name: "Mine", CoverURL: "https://i.scdn.co/image/p", Owner: "Me",
-			OwnerID: "user-1", Writable: true, Total: 12, URL: "https://open.spotify.com/playlist/0000000000000000000001"},
-		{URI: "spotify:playlist:0000000000000000000002", Name: "Mix", Owner: "spotify", OwnerID: "spotify", SpotifyOwned: true, Total: 50},
+		{
+			URI:      "spotify:playlist:0000000000000000000001",
+			Name:     "Mine",
+			CoverURL: "https://i.scdn.co/image/p",
+			Owner:    "Me",
+			OwnerID:  "user-1",
+			Writable: true,
+			Total:    12,
+			URL:      "https://open.spotify.com/playlist/0000000000000000000001",
+		},
+		{
+			URI:          "spotify:playlist:0000000000000000000002",
+			Name:         "Mix",
+			Owner:        "spotify",
+			OwnerID:      "spotify",
+			SpotifyOwned: true,
+			Total:        50,
+		},
 		{URI: "spotify:playlist:0000000000000000000003", Name: "Bare", Owner: "Other", OwnerID: "user-2"},
-		{URI: "spotify:playlist:0000000000000000000004", Name: "Shared", Owner: "user-2", OwnerID: "user-2", Collaborative: true, Writable: true},
+		{
+			URI:           "spotify:playlist:0000000000000000000004",
+			Name:          "Shared",
+			Owner:         "user-2",
+			OwnerID:       "user-2",
+			Collaborative: true,
+			Writable:      true,
+		},
 	}
 	if !reflect.DeepEqual(got.Items, want) {
 		t.Errorf("playlists %+v\nwant %+v", got.Items, want)
@@ -1248,7 +1490,12 @@ func TestFollowedArtistsPassTheCursorOn(t *testing.T) {
 		t.Errorf("artists %+v, want the one artist", got.Items)
 	}
 	if got.Total != 45 || !got.HasMore || got.NextCursor != "0000000000000000000001" {
-		t.Errorf("page total %d, more %v, cursor %q; want 45, true, the last id", got.Total, got.HasMore, got.NextCursor)
+		t.Errorf(
+			"page total %d, more %v, cursor %q; want 45, true, the last id",
+			got.Total,
+			got.HasMore,
+			got.NextCursor,
+		)
 	}
 	if _, err := a.FollowedArtists(context.Background(), "0000000000000000000001"); err != nil {
 		t.Fatal(err)

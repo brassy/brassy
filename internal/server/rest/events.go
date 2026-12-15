@@ -24,6 +24,8 @@ type wsMessage struct {
 //	client=<id>  stable id of this browser (stored in localStorage)
 //	player=1     this tab plays audio as the "browser:<id>" player
 //	name=<text>  display name for the browser player
+//
+//nolint:gocognit,funlen // a dispatch with one branch per command or object kind; split up it reads worse
 func (a *API) events(w http.ResponseWriter, r *http.Request) {
 	// websocket.Accept refuses an Origin whose host differs from the request's Host, which is the
 	// upgrade's cross-origin check: http.CrossOriginProtection lets every GET through. With logins

@@ -349,7 +349,9 @@ func (a *API) getMusicDirectory(c *call) (*response, error) {
 			dir.Parent = artistID(al.Artists[0].ID)
 		}
 		if d, err := a.albumDetails(c.ctx, []library.AlbumSummary{al.AlbumSummary}); err == nil && d[al.ID] != nil {
-			dir.Starred, dir.UserRating, dir.PlayCount = timestamp(d[al.ID].StarredAt), d[al.ID].Rating, d[al.ID].PlayCount
+			dir.Starred, dir.UserRating, dir.PlayCount = timestamp(
+				d[al.ID].StarredAt,
+			), d[al.ID].Rating, d[al.ID].PlayCount
 		}
 		resp.Directory = dir
 	default:

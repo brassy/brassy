@@ -56,11 +56,22 @@ func newTestServer(t *testing.T, setup ...func(*API, *store.DB)) *testServer {
 	exec(`INSERT INTO artist(id, name, sort_name, name_key) VALUES (2, '4 Tops', '4 Tops', '4 tops')`)
 	exec(`INSERT INTO genre(id, name) VALUES (1, 'Rock')`)
 	for a := 1; a <= 2; a++ {
-		exec(`INSERT INTO album(id, title, sort_title, album_artist, year, group_key, track_count, duration_ms, added_at, updated_at)
-			VALUES (?, ?, ?, 'The Testers', ?, ?, 3, 540000, ?, 0)`, a, fmt.Sprintf("Album %d", a), fmt.Sprintf("Album %d", a),
-			2000+a, fmt.Sprint(a), 1700000000+a)
+		exec(
+			`INSERT INTO album(id, title, sort_title, album_artist, year, group_key, track_count, duration_ms, added_at, updated_at)
+			VALUES (?, ?, ?, 'The Testers', ?, ?, 3, 540000, ?, 0)`,
+			a,
+			fmt.Sprintf("Album %d", a),
+			fmt.Sprintf("Album %d", a),
+			2000+a,
+			fmt.Sprint(a),
+			1700000000+a,
+		)
 		exec(`INSERT INTO album_artist(album_id, artist_id, position) VALUES (?, 1, 0)`, a)
-		exec(`INSERT INTO album_fts(rowid, title, album_artist) VALUES (?, ?, 'The Testers')`, a, fmt.Sprintf("Album %d", a))
+		exec(
+			`INSERT INTO album_fts(rowid, title, album_artist) VALUES (?, ?, 'The Testers')`,
+			a,
+			fmt.Sprintf("Album %d", a),
+		)
 		for tr := 1; tr <= 3; tr++ {
 			id := a*10 + tr
 			exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, album_id, title, artist, track_no, disc_no,
@@ -187,7 +198,8 @@ func TestAuth(t *testing.T) {
 	}
 	// The extensions are public.
 	r := okResp(t, s.raw("getOpenSubsonicExtensions", url.Values{"f": {"json"}}))
-	if r["openSubsonic"] != true || r["type"] != "brassy" || r["version"] != APIVersion || r["serverVersion"] != "test" {
+	if r["openSubsonic"] != true || r["type"] != "brassy" || r["version"] != APIVersion ||
+		r["serverVersion"] != "test" {
 		t.Errorf("envelope: %v", r)
 	}
 	if exts, _ := r["openSubsonicExtensions"].([]any); len(exts) != 2 {
@@ -226,7 +238,8 @@ func TestXMLAndPost(t *testing.T) {
 	if doc.Status != "ok" || doc.Album.ID != "al-1" || doc.Album.Name != "Album 1" || len(doc.Album.Songs) != 3 {
 		t.Fatalf("album: %s", body)
 	}
-	if doc.Album.Songs[0].ID != "tr-11" || len(doc.Album.Songs[0].Genres) != 1 || doc.Album.Songs[0].Genres[0].Name != "Rock" {
+	if doc.Album.Songs[0].ID != "tr-11" || len(doc.Album.Songs[0].Genres) != 1 ||
+		doc.Album.Songs[0].Genres[0].Name != "Rock" {
 		t.Errorf("song: %+v", doc.Album.Songs[0])
 	}
 	if !strings.Contains(string(body), `xmlns="http://subsonic.org/restapi"`) {
@@ -308,7 +321,7 @@ func TestListsAndAnnotations(t *testing.T) {
 		return list(okResp(t, s.get("getAlbumList2", params...))["albumList2"], "album")
 	}
 	ids := func(l []any) string {
-		var out []string
+		out := make([]string, 0, len(l))
 		for _, v := range l {
 			out = append(out, v.(map[string]any)["id"].(string))
 		}
@@ -398,10 +411,20 @@ func TestListsAndAnnotations(t *testing.T) {
 	if len(rs) != 4 {
 		t.Errorf("random songs: %d", len(rs))
 	}
-	if rs := list(okResp(t, s.get("getRandomSongs", "fromYear", "2002", "toYear", "2002"))["randomSongs"], "song"); len(rs) != 3 {
+	if rs := list(
+		okResp(t, s.get("getRandomSongs", "fromYear", "2002", "toYear", "2002"))["randomSongs"],
+		"song",
+	); len(
+		rs,
+	) != 3 {
 		t.Errorf("random songs by year: %d", len(rs))
 	}
-	if gs := list(okResp(t, s.get("getSongsByGenre", "genre", "Rock", "count", "2", "offset", "4"))["songsByGenre"], "song"); len(gs) != 2 ||
+	if gs := list(
+		okResp(t, s.get("getSongsByGenre", "genre", "Rock", "count", "2", "offset", "4"))["songsByGenre"],
+		"song",
+	); len(
+		gs,
+	) != 2 ||
 		gs[0].(map[string]any)["id"] != "tr-22" {
 		t.Errorf("songs by genre: %v", gs)
 	}
@@ -446,14 +469,16 @@ func TestPlaylists(t *testing.T) {
 	s := newTestServer(t)
 	pl := obj(okResp(t, s.get("createPlaylist", "name", "Mix", "songId", "tr-11", "songId", "tr-21")), "playlist")
 	id, _ := pl["id"].(string)
-	if !strings.HasPrefix(id, "pl-") || pl["songCount"] != 2.0 || pl["owner"] != "admin" || len(list(pl, "entry")) != 2 {
+	if !strings.HasPrefix(id, "pl-") || pl["songCount"] != 2.0 || pl["owner"] != "admin" ||
+		len(list(pl, "entry")) != 2 {
 		t.Fatalf("created: %v", pl)
 	}
 	okResp(t, s.get("updatePlaylist", "playlistId", id, "name", "Mix 2", "songIndexToRemove", "0",
 		"songIdToAdd", "tr-12", "songIdToAdd", "tr-13"))
 	pl = obj(okResp(t, s.get("getPlaylist", "id", id)), "playlist")
-	var got []string
-	for _, e := range list(pl, "entry") {
+	entries := list(pl, "entry")
+	got := make([]string, 0, len(entries))
+	for _, e := range entries {
 		got = append(got, e.(map[string]any)["id"].(string))
 	}
 	if pl["name"] != "Mix 2" || strings.Join(got, ",") != "tr-21,tr-12,tr-13" {
@@ -486,7 +511,8 @@ func TestMedia(t *testing.T) {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusPartialContent || string(body) != "234" || resp.Header.Get("Content-Type") != "audio/flac" {
+	if resp.StatusCode != http.StatusPartialContent || string(body) != "234" ||
+		resp.Header.Get("Content-Type") != "audio/flac" {
 		t.Errorf("stream: %d %q %v", resp.StatusCode, body, resp.Header)
 	}
 
@@ -519,7 +545,11 @@ func TestMedia(t *testing.T) {
 
 func TestSystem(t *testing.T) {
 	s := newTestServer(t)
-	if u := obj(okResp(t, s.get("getUser", "username", "admin")), "user"); u["streamRole"] != true || u["username"] != "admin" {
+	if u := obj(
+		okResp(t, s.get("getUser", "username", "admin")),
+		"user",
+	); u["streamRole"] != true ||
+		u["username"] != "admin" {
 		t.Errorf("user: %v", u)
 	}
 	if r := s.get("getUser", "username", "other"); errCode(r) != codeNotFound {
@@ -593,8 +623,9 @@ func TestPlaylistEditsKeepSwitchedOffEntries(t *testing.T) {
 		return strings.Join(out, ",")
 	}
 	entries := func(pl map[string]any) string {
-		var got []string
-		for _, e := range list(pl, "entry") {
+		entries := list(pl, "entry")
+		got := make([]string, 0, len(entries))
+		for _, e := range entries {
 			got = append(got, e.(map[string]any)["id"].(string))
 		}
 		return strings.Join(got, ",")
@@ -635,7 +666,10 @@ func TestMusicFolderID(t *testing.T) {
 	})
 	albums := func(params ...string) []any {
 		t.Helper()
-		return list(okResp(t, s.get("getAlbumList2", append([]string{"type", "alphabeticalByName"}, params...)...))["albumList2"], "album")
+		return list(
+			okResp(t, s.get("getAlbumList2", append([]string{"type", "alphabeticalByName"}, params...)...))["albumList2"],
+			"album",
+		)
 	}
 	if got := albums(); len(got) != 2 {
 		t.Errorf("all folders: %d albums", len(got))

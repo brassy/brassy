@@ -389,6 +389,8 @@ type playerRequest struct {
 
 // action returns the Web API call for an action and its argument, refusing unknown actions and
 // missing or out-of-range arguments.
+//
+//nolint:gocognit // a dispatch with one branch per command or object kind; split up it reads worse
 func (req playerRequest) action(name string) (func(context.Context, *webAPI) error, error) {
 	switch name {
 	case "play":
@@ -411,7 +413,8 @@ func (req playerRequest) action(name string) (func(context.Context, *webAPI) err
 		if !strings.HasPrefix(req.ContextURI, "spotify:") || len(req.ContextURI) == len("spotify:") {
 			return nil, errors.New("play in a context needs contextUri, a spotify: URI")
 		}
-		if req.OffsetURI != "" && !strings.HasPrefix(req.OffsetURI, "spotify:track:") && !strings.HasPrefix(req.OffsetURI, "spotify:episode:") {
+		if req.OffsetURI != "" && !strings.HasPrefix(req.OffsetURI, "spotify:track:") &&
+			!strings.HasPrefix(req.OffsetURI, "spotify:episode:") {
 			return nil, errors.New("play in a context needs offsetUri, a spotify:track: or spotify:episode: URI")
 		}
 		contextURI, offsetURI, deviceID := req.ContextURI, req.OffsetURI, strings.TrimSpace(req.DeviceID)
@@ -496,7 +499,12 @@ func (s *Service) serveTransfer(w http.ResponseWriter, r *http.Request) {
 // playback it changed; target is the device a transfer moves it to, or "". Errors answer 409
 // (no account, or the playback refused it), 403 (Premium or allowlisting needed), 429 with
 // Retry-After, or 502. While Spotify asks to wait, it answers 429 without calling it.
-func (s *Service) runWebAPI(w http.ResponseWriter, r *http.Request, target string, f func(context.Context, *webAPI) error) {
+func (s *Service) runWebAPI(
+	w http.ResponseWriter,
+	r *http.Request,
+	target string,
+	f func(context.Context, *webAPI) error,
+) {
 	if d := s.poll.heldFor(); d > 0 {
 		tooMany(w, d)
 		return
@@ -798,7 +806,8 @@ func homeOffset(w http.ResponseWriter, r *http.Request) (int, bool) {
 // passed through wrap, with runWebAPI's errors. A section Spotify refuses with a 403 or 404
 // answers an empty page, so that the others still show.
 func serveHomePage[T any](s *Service, w http.ResponseWriter, r *http.Request, failed string, offset int,
-	fetch func(context.Context, *webAPI, uint64) (*Page[T], error), wrap func(*Page[T]) any) {
+	fetch func(context.Context, *webAPI, uint64) (*Page[T], error), wrap func(*Page[T]) any,
+) {
 	if d := s.poll.heldFor(); d > 0 {
 		tooMany(w, d)
 		return
@@ -884,7 +893,11 @@ func (s *Service) serveTopArtists(w http.ResponseWriter, r *http.Request) {
 	reconnect := !hasAllOf(s.settings.Account.Scopes, "user-top-read")
 	s.mu.Unlock()
 	if reconnect {
-		writeJSON(w, http.StatusOK, topArtistsView{Unavailable: UnavailableReconnect, Page: &Page[ArtistSummary]{Items: []ArtistSummary{}}})
+		writeJSON(
+			w,
+			http.StatusOK,
+			topArtistsView{Unavailable: UnavailableReconnect, Page: &Page[ArtistSummary]{Items: []ArtistSummary{}}},
+		)
 		return
 	}
 	serveHomePage(s, w, r, "Spotify didn't send your top artists", 0,

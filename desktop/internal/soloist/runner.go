@@ -298,6 +298,8 @@ func (r *Runner) runLaunch(ctx context.Context) {
 // launchOnce runs Soloist once and stays connected to it until it exits, it can't be kept
 // connected or ctx is cancelled. It returns once the process has exited; stable says whether a
 // connection stayed up for stableAfter, and err says why it ended, nil after ctx was cancelled.
+//
+//nolint:funlen // wires the components up in order; split up it reads worse
 func (r *Runner) launchOnce(ctx context.Context) (expired, stable bool, err error) {
 	cfg := r.cfg
 	for _, dir := range []string{cfg.DataDir, cfg.CacheDir} {

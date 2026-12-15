@@ -76,7 +76,14 @@ func TestOffset(t *testing.T) {
 		}
 	}
 
-	if _, err := Offset(bytes.NewReader([]byte("fLaC not ogg at all, but long enough")), 36, time.Second); !errors.Is(err, ErrNotVorbis) {
+	if _, err := Offset(
+		bytes.NewReader([]byte("fLaC not ogg at all, but long enough")),
+		36,
+		time.Second,
+	); !errors.Is(
+		err,
+		ErrNotVorbis,
+	) {
 		t.Errorf("not Ogg: %v", err)
 	}
 	opus := filepath.Join(dir, "a.opus")

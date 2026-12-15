@@ -89,7 +89,7 @@ func SettingsPath(configPath string) string {
 // load as empty: no API key and no account connected. migrate reports a file that has secrets in
 // plain text, which the caller saves again to seal them.
 func LoadSettings(path string, key []byte) (s Settings, migrate bool, err error) {
-	f := fileSettings{Settings: Settings{Soloist: SoloistSettings{Mode: soloist.ModeOff}}}
+	f := fileSettings{Soloist: SoloistSettings{Mode: soloist.ModeOff}}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return f.Settings, false, nil

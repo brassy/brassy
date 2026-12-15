@@ -9,10 +9,15 @@ import (
 	"github.com/brassy/brassy/internal/library"
 )
 
-func fp(f float64) *float64 { return &f }
+//go:fix inline
 
 func TestReplayGainFactor(t *testing.T) {
-	tagged := library.Track{RGTrackGain: fp(-6), RGTrackPeak: fp(0.5), RGAlbumGain: fp(-8), RGAlbumPeak: fp(0.9)}
+	tagged := library.Track{
+		RGTrackGain: new(-6.0),
+		RGTrackPeak: new(0.5),
+		RGAlbumGain: new(-8.0),
+		RGAlbumPeak: new(0.9),
+	}
 	db := func(f float64) float64 { return math.Pow(10, f/20) }
 	cases := []struct {
 		name     string
@@ -27,8 +32,8 @@ func TestReplayGainFactor(t *testing.T) {
 		{"album", ReplayGain{Mode: RGAlbum}, tagged, true, db(-8)},
 		{"auto in order", ReplayGain{Mode: RGAuto}, tagged, false, db(-8)},
 		{"auto shuffled", ReplayGain{Mode: RGAuto}, tagged, true, db(-6)},
-		{"album falls back to track", ReplayGain{Mode: RGAlbum}, library.Track{RGTrackGain: fp(-3)}, false, db(-3)},
-		{"track falls back to album", ReplayGain{Mode: RGTrack}, library.Track{RGAlbumGain: fp(-4)}, false, db(-4)},
+		{"album falls back to track", ReplayGain{Mode: RGAlbum}, library.Track{RGTrackGain: new(-3.0)}, false, db(-3)},
+		{"track falls back to album", ReplayGain{Mode: RGTrack}, library.Track{RGAlbumGain: new(-4.0)}, false, db(-4)},
 		{"preamp", ReplayGain{Mode: RGTrack, Preamp: 4}, tagged, false, db(-2)},
 		// +10 dB is 3.16; a peak of 0.5 allows 2.
 		{"clipping prevented", ReplayGain{Mode: RGTrack, Preamp: 16, PreventClipping: true}, tagged, false, 2},

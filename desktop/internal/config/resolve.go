@@ -47,7 +47,10 @@ func (c *Config) Resolve(ctx context.Context, discover Discover) (changed bool, 
 	}
 	if len(found) == 0 {
 		if to.IsValid() {
-			return false, fmt.Errorf("the Brassy server at %s didn't answer discovery; give its http://host:port address instead", c.Server)
+			return false, fmt.Errorf(
+				"the Brassy server at %s didn't answer discovery; give its http://host:port address instead",
+				c.Server,
+			)
 		}
 		return false, ErrNoServer
 	}

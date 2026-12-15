@@ -55,10 +55,25 @@ const firstWait = time.Second
 
 func main() {
 	var o config.Overrides
-	flag.StringVar(&o.Server, "server", "", "Brassy server host[:port] for Slimproto (default: the saved one, or discovery)")
-	flag.StringVar(&o.HTTP, "http", "", "Brassy server base URL, http(s)://host:port (default: the saved one, or discovery)")
+	flag.StringVar(
+		&o.Server,
+		"server",
+		"",
+		"Brassy server host[:port] for Slimproto (default: the saved one, or discovery)",
+	)
+	flag.StringVar(
+		&o.HTTP,
+		"http",
+		"",
+		"Brassy server base URL, http(s)://host:port (default: the saved one, or discovery)",
+	)
 	flag.StringVar(&o.Name, "name", "", "player name (default: the saved one, or the computer name)")
-	flag.IntVar(&o.Port, "port", 0, "loopback port of the UI (default: the saved one, or "+strconv.Itoa(config.DefaultPort)+")")
+	flag.IntVar(
+		&o.Port,
+		"port",
+		0,
+		"loopback port of the UI (default: the saved one, or "+strconv.Itoa(config.DefaultPort)+")",
+	)
 	debug := flag.Bool("debug", false, "log at debug level")
 	flag.Parse()
 
@@ -79,6 +94,8 @@ func main() {
 }
 
 // run starts the app and returns once it quits.
+//
+//nolint:funlen // wires the components up in order; split up it reads worse
 func run(o config.Overrides) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -135,7 +152,12 @@ func run(o config.Overrides) error {
 	desktop := http.NewServeMux()
 	desktop.Handle("/desktop/spotify/", sp)
 	desktop.Handle("/", conn)
-	px = proxy.New(ui, proxy.Meta{PlayerID: playerID, Version: version.Version + " (" + version.Commit + ")"}, cfg.Port, desktop)
+	px = proxy.New(
+		ui,
+		proxy.Meta{PlayerID: playerID, Version: version.Version + " (" + version.ShortCommit() + ")"},
+		cfg.Port,
+		desktop,
+	)
 
 	srv := &http.Server{Handler: px, ReadHeaderTimeout: 10 * time.Second}
 	for _, ln := range lns {
@@ -279,7 +301,9 @@ func newSpotify(ctx context.Context, path string, port int) (*spotify.Service, e
 	}
 	key, err := secrets.MachineKey(ctx)
 	if err != nil {
-		log.Error().Err(err).Msg("spotify: no key to seal secrets with; the API key and sign-in can't be loaded or saved")
+		log.Error().
+			Err(err).
+			Msg("spotify: no key to seal secrets with; the API key and sign-in can't be loaded or saved")
 	}
 	opts.SecretsKey = key
 	if dir, err := os.UserCacheDir(); err == nil {

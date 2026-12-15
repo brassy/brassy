@@ -22,7 +22,9 @@ import (
 // no longer carries once it starts past the header; the Ogg Vorbis page, sent
 // after the header pages the decoder needs first; or the M4A sample, sent after a
 // head rebuilt to start there.
-func seeker(lib *library.Service) func(ctx context.Context, trackID int64, pos time.Duration) (slimproto.SeekPoint, error) {
+func seeker(
+	lib *library.Service,
+) func(ctx context.Context, trackID int64, pos time.Duration) (slimproto.SeekPoint, error) {
 	return func(ctx context.Context, trackID int64, pos time.Duration) (slimproto.SeekPoint, error) {
 		tf, err := lib.TrackFile(ctx, trackID)
 		if err != nil {
@@ -61,15 +63,26 @@ func seeker(lib *library.Service) func(ctx context.Context, trackID int64, pos t
 		if err != nil {
 			return slimproto.SeekPoint{}, err
 		}
-		return slimproto.SeekPoint{Offset: pt.Offset, End: pt.End, AudioEnd: pt.End, At: pt.At, PCM: &slimproto.PCMFormat{
-			Bits: pt.Format.Bits, Rate: pt.Format.Rate, Channels: pt.Format.Channels, BigEndian: pt.Format.BigEndian,
-		}}, nil
+		return slimproto.SeekPoint{
+			Offset:   pt.Offset,
+			End:      pt.End,
+			AudioEnd: pt.End,
+			At:       pt.At,
+			PCM: &slimproto.PCMFormat{
+				Bits:      pt.Format.Bits,
+				Rate:      pt.Format.Rate,
+				Channels:  pt.Format.Channels,
+				BigEndian: pt.Format.BigEndian,
+			},
+		}, nil
 	}
 }
 
 // flacFrameAt finds the FLAC frame a stream cut off at a byte offset ended in, for
 // continuing it on a player that kept playing across a restart.
-func flacFrameAt(lib *library.Service) func(ctx context.Context, trackID int64, off int64) (int64, time.Duration, error) {
+func flacFrameAt(
+	lib *library.Service,
+) func(ctx context.Context, trackID int64, off int64) (int64, time.Duration, error) {
 	return func(ctx context.Context, trackID int64, off int64) (int64, time.Duration, error) {
 		tf, err := lib.TrackFile(ctx, trackID)
 		if err != nil {
@@ -96,6 +109,8 @@ func mp4Point(pt mp4seek.Point, pos time.Duration) slimproto.SeekPoint {
 	if pos <= 0 && !pt.MoovLast {
 		return slimproto.SeekPoint{AudioEnd: pt.End}
 	}
-	return slimproto.SeekPoint{At: pt.At, AudioEnd: pt.End,
-		Query: url.Values{"mp4sample": {strconv.FormatInt(pt.Sample, 10)}}}
+	return slimproto.SeekPoint{
+		At: pt.At, AudioEnd: pt.End,
+		Query: url.Values{"mp4sample": {strconv.FormatInt(pt.Sample, 10)}},
+	}
 }

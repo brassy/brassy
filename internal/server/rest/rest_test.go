@@ -39,6 +39,7 @@ type testServer struct {
 // forAuthModes runs fn against a server with logins off and one with logins on, where the test
 // acts as an admin with an API token.
 func forAuthModes(t *testing.T, fn func(t *testing.T, s *testServer)) {
+	t.Helper()
 	t.Run("auth=off", func(t *testing.T) { fn(t, newTestServer(t)) })
 	t.Run("auth=on", func(t *testing.T) {
 		s := newTestServerAuth(t)
@@ -63,10 +64,16 @@ func (s *testServer) header() http.Header {
 	return h
 }
 
-func newTestServer(t *testing.T) *testServer { return newServer(t, false) }
+func newTestServer(t *testing.T) *testServer {
+	t.Helper()
+	return newServer(t, false)
+}
 
 // newTestServerAuth returns a server with logins on and no accounts yet.
-func newTestServerAuth(t *testing.T) *testServer { return newServer(t, true) }
+func newTestServerAuth(t *testing.T) *testServer {
+	t.Helper()
+	return newServer(t, true)
+}
 
 func newServer(t *testing.T, withAuth bool) *testServer {
 	t.Helper()
@@ -88,7 +95,11 @@ func newServer(t *testing.T, withAuth bool) *testServer {
 		exec(`INSERT INTO album(id, title, sort_title, album_artist, year, group_key, track_count, added_at, updated_at)
 			VALUES (?, ?, ?, 'The Testers', ?, ?, 3, ?, 0)`, a, fmt.Sprintf("Album %d", a), fmt.Sprintf("Album %d", a), 2000+a, fmt.Sprint(a), a)
 		exec(`INSERT INTO album_artist(album_id, artist_id, position) VALUES (?, 1, 0)`, a)
-		exec(`INSERT INTO album_fts(rowid, title, album_artist) VALUES (?, ?, 'The Testers')`, a, fmt.Sprintf("Album %d", a))
+		exec(
+			`INSERT INTO album_fts(rowid, title, album_artist) VALUES (?, ?, 'The Testers')`,
+			a,
+			fmt.Sprintf("Album %d", a),
+		)
 		for tr := 1; tr <= 3; tr++ {
 			id := a*10 + tr
 			exec(`INSERT INTO track(id, root_id, path, rel_dir, size, mtime, album_id, title, artist, track_no, disc_no,
@@ -170,10 +181,12 @@ func (s *testServer) do(t *testing.T, method, path string, body any, want int) m
 
 func TestLibraryEndpoints(t *testing.T) { forAuthModes(t, testLibraryEndpoints) }
 
+//nolint:thelper // a test body that forAuthModes runs in each auth mode, not a helper
 func testLibraryEndpoints(t *testing.T, s *testServer) {
 	page := s.do(t, "GET", "/albums?limit=1&sort=year&order=desc", nil, 200)
 	items := page["items"].([]any)
-	if len(items) != 1 || items[0].(map[string]any)["title"] != "Album 2" || page["total"].(float64) != 2 || page["next"] == nil {
+	if len(items) != 1 || items[0].(map[string]any)["title"] != "Album 2" || page["total"].(float64) != 2 ||
+		page["next"] == nil {
 		t.Fatalf("albums page: %v", page)
 	}
 	next := s.do(t, "GET", "/albums?limit=1&sort=year&order=desc&cursor="+page["next"].(string), nil, 200)
@@ -228,6 +241,7 @@ func testLibraryEndpoints(t *testing.T, s *testServer) {
 
 func TestBrowserPlayback(t *testing.T) { forAuthModes(t, testBrowserPlayback) }
 
+//nolint:thelper // a test body that forAuthModes runs in each auth mode, not a helper
 func testBrowserPlayback(t *testing.T, s *testServer) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -292,11 +306,15 @@ func testBrowserPlayback(t *testing.T, s *testServer) {
 		}
 	}
 	s.do(t, "POST", dev+"/next", nil, 200)
-	if cmd := read(events.BrowserCommand)["data"].(map[string]any); !strings.HasPrefix(cmd["url"].(string), "/stream/12?") {
+	if cmd := read(events.BrowserCommand)["data"].(map[string]any); !strings.HasPrefix(
+		cmd["url"].(string),
+		"/stream/12?",
+	) {
 		t.Fatalf("next: %v", cmd)
 	}
 	s.do(t, "POST", dev+"/seek", map[string]any{"positionMs": 5000}, 200)
-	if cmd := read(events.BrowserCommand)["data"].(map[string]any); cmd["cmd"] != "seek" || cmd["positionMs"].(float64) != 5000 {
+	if cmd := read(events.BrowserCommand)["data"].(map[string]any); cmd["cmd"] != "seek" ||
+		cmd["positionMs"].(float64) != 5000 {
 		t.Fatalf("seek: %v", cmd)
 	}
 	q := s.do(t, "GET", dev+"/queue", nil, 200)
@@ -323,9 +341,10 @@ func testBrowserPlayback(t *testing.T, s *testServer) {
 
 func TestPlaylistEndpoints(t *testing.T) { forAuthModes(t, testPlaylistEndpoints) }
 
+//nolint:thelper // a test body that forAuthModes runs in each auth mode, not a helper
 func testPlaylistEndpoints(t *testing.T, s *testServer) {
 	ids := func(p map[string]any) string {
-		var out []string
+		out := make([]string, 0, len(p["tracks"].([]any)))
 		for _, tr := range p["tracks"].([]any) {
 			out = append(out, fmt.Sprint(tr.(map[string]any)["id"]))
 		}
@@ -411,6 +430,7 @@ func testPlaylistEndpoints(t *testing.T, s *testServer) {
 
 func TestSwitchRoot(t *testing.T) { forAuthModes(t, testSwitchRoot) }
 
+//nolint:thelper // a test body that forAuthModes runs in each auth mode, not a helper
 func testSwitchRoot(t *testing.T, s *testServer) {
 	updateID := func() float64 {
 		t.Helper()
@@ -418,7 +438,14 @@ func testSwitchRoot(t *testing.T, s *testServer) {
 	}
 	// The current state changes nothing and starts no scan.
 	before := updateID()
-	if r := s.do(t, "PATCH", "/roots/1", map[string]any{"enabled": true}, 200); r["enabled"] != true || r["available"] != true {
+	if r := s.do(
+		t,
+		"PATCH",
+		"/roots/1",
+		map[string]any{"enabled": true},
+		200,
+	); r["enabled"] != true ||
+		r["available"] != true {
 		t.Fatalf("no-op switch: %v", r)
 	}
 	if updateID() != before {
@@ -468,6 +495,7 @@ func testSwitchRoot(t *testing.T, s *testServer) {
 
 func TestListenBrainzSettings(t *testing.T) { forAuthModes(t, testListenBrainzSettings) }
 
+//nolint:thelper // a test body that forAuthModes runs in each auth mode, not a helper
 func testListenBrainzSettings(t *testing.T, s *testServer) {
 	lb := func(m map[string]any) map[string]any { return m["listenBrainz"].(map[string]any) }
 	if got := lb(s.do(t, "GET", "/settings", nil, 200)); got["enabled"] != false {
@@ -475,10 +503,14 @@ func testListenBrainzSettings(t *testing.T, s *testServer) {
 	}
 	s.do(t, "PUT", "/settings", map[string]any{"listenBrainz": map[string]any{"token": "wrong"}}, 400)
 	// A request refused for another field stores no token.
-	s.do(t, "PUT", "/settings", map[string]any{"listenBrainz": map[string]any{"token": "good"},
-		"replayGain": map[string]any{"mode": "loud"}}, 400)
-	s.do(t, "PUT", "/settings", map[string]any{"listenBrainz": map[string]any{"token": "good"},
-		"musicDirs": []string{"/path/to/missing"}}, 400)
+	s.do(t, "PUT", "/settings", map[string]any{
+		"listenBrainz": map[string]any{"token": "good"},
+		"replayGain":   map[string]any{"mode": "loud"},
+	}, 400)
+	s.do(t, "PUT", "/settings", map[string]any{
+		"listenBrainz": map[string]any{"token": "good"},
+		"musicDirs":    []string{"/path/to/missing"},
+	}, 400)
 	if got := lb(s.do(t, "GET", "/settings", nil, 200)); got["enabled"] != false {
 		t.Fatalf("after a refused request: %v", got)
 	}
@@ -486,21 +518,26 @@ func testListenBrainzSettings(t *testing.T, s *testServer) {
 	if got["enabled"] != true || got["user"] != "tester" || got["token"] != nil {
 		t.Errorf("connected: %v", got)
 	}
-	if got := lb(s.do(t, "PUT", "/settings", map[string]any{"listenBrainz": map[string]any{"token": ""}}, 200)); got["enabled"] != false {
+	if got := lb(
+		s.do(t, "PUT", "/settings", map[string]any{"listenBrainz": map[string]any{"token": ""}}, 200),
+	); got["enabled"] != false {
 		t.Errorf("disconnected: %v", got)
 	}
 }
 
 func TestReplayGainSettings(t *testing.T) { forAuthModes(t, testReplayGainSettings) }
 
+//nolint:thelper // a test body that forAuthModes runs in each auth mode, not a helper
 func testReplayGainSettings(t *testing.T, s *testServer) {
 	rg := s.do(t, "GET", "/settings", nil, 200)["replayGain"].(map[string]any)
 	if rg["mode"] != "off" || rg["preventClipping"] != true {
 		t.Fatalf("defaults: %v", rg)
 	}
 	set := s.do(t, "PUT", "/settings", map[string]any{
-		"replayGain": map[string]any{"mode": "album", "preamp": 3, "preventClipping": false}}, 200)
-	if rg := set["replayGain"].(map[string]any); rg["mode"] != "album" || rg["preamp"] != 3.0 || rg["preventClipping"] != false {
+		"replayGain": map[string]any{"mode": "album", "preamp": 3, "preventClipping": false},
+	}, 200)
+	if rg := set["replayGain"].(map[string]any); rg["mode"] != "album" || rg["preamp"] != 3.0 ||
+		rg["preventClipping"] != false {
 		t.Errorf("after update: %v", rg)
 	}
 	s.do(t, "PUT", "/settings", map[string]any{"replayGain": map[string]any{"mode": "loud"}}, 400)

@@ -13,9 +13,15 @@ func TestClient(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch cmd := r.URL.Query().Get("command"); {
 		case cmd == "getStatusEx":
-			_, _ = w.Write([]byte(`{"DeviceName":"Living Room","firmware":"Linkplay.0.0","project":"WiiM_Pro","uuid":"00000000"}`))
+			_, _ = w.Write(
+				[]byte(`{"DeviceName":"Living Room","firmware":"Linkplay.0.0","project":"WiiM_Pro","uuid":"00000000"}`),
+			)
 		case cmd == "getPlayerStatus":
-			_, _ = w.Write([]byte(`{"type":"0","mode":"31","status":"play","vol":"35","mute":"0","Title":"48656c6c6f","curpos":"1000","totlen":"200000"}`))
+			_, _ = w.Write(
+				[]byte(
+					`{"type":"0","mode":"31","status":"play","vol":"35","mute":"0","Title":"48656c6c6f","curpos":"1000","totlen":"200000"}`,
+				),
+			)
 		case strings.HasPrefix(cmd, "setPlayerCmd:vol:"):
 			vol = strings.TrimPrefix(cmd, "setPlayerCmd:vol:")
 			_, _ = w.Write([]byte("OK"))

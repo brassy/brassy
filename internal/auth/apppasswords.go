@@ -123,24 +123,12 @@ func (s *Service) CreateAppPassword(ctx context.Context, userID int64, name stri
 
 // AppPasswords lists the user's app passwords, newest first, without their secrets.
 func (s *Service) AppPasswords(ctx context.Context, userID int64) ([]AppPassword, error) {
-	rows, err := s.db.R.QueryContext(ctx, `SELECT id, name, created_at, last_used_at FROM app_password
-		WHERE user_id = ? ORDER BY created_at DESC, id DESC`, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []AppPassword
-	for rows.Next() {
-		ap := AppPassword{UserID: userID}
-		var created int64
-		var used sql.NullInt64
-		if err := rows.Scan(&ap.ID, &ap.Name, &created, &used); err != nil {
-			return nil, err
-		}
-		ap.CreatedAt, ap.LastUsedAt = time.Unix(created, 0), unixOrNil(used)
-		out = append(out, ap)
-	}
-	return out, rows.Err()
+	return listOwned(
+		ctx, s, "app_password", userID,
+		func(id int64, name string, created time.Time, used *time.Time) AppPassword {
+			return AppPassword{ID: id, UserID: userID, Name: name, CreatedAt: created, LastUsedAt: used}
+		},
+	)
 }
 
 // DeleteAppPassword revokes one of the user's app passwords.

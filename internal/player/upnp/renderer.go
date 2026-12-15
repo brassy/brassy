@@ -71,15 +71,26 @@ func newRenderer(ctx context.Context, desc *Description, o rendererOptions) *Ren
 		host = u.Hostname()
 	}
 	r := &Renderer{
-		desc: desc, client: o.Client, hub: o.Hub, callback: strings.TrimSuffix(o.Callback, "/"), onGone: o.OnGone,
-		log:    o.Log.With().Str("renderer", desc.FriendlyName).Str("udn", desc.UDN).Logger(),
-		status: make(chan playback.PlayerStatus, 16),
-		subs:   map[string]*subscription{}, evented: map[string]bool{}, wake: make(chan struct{}, 1), wakeNow: make(chan struct{}, 1),
-		done: make(chan struct{}),
+		desc:     desc,
+		client:   o.Client,
+		hub:      o.Hub,
+		callback: strings.TrimSuffix(o.Callback, "/"),
+		onGone:   o.OnGone,
+		log:      o.Log.With().Str("renderer", desc.FriendlyName).Str("udn", desc.UDN).Logger(),
+		status:   make(chan playback.PlayerStatus, 16),
+		subs:     map[string]*subscription{},
+		evented:  map[string]bool{},
+		wake:     make(chan struct{}, 1),
+		wakeNow:  make(chan struct{}, 1),
+		done:     make(chan struct{}),
 	}
 	r.info = playback.PlayerInfo{
-		ID: desc.UDN, Name: desc.FriendlyName, Driver: "upnp", Model: strings.TrimSpace(desc.ModelName + " " + desc.ModelNumber),
-		Manufacturer: desc.Manufacturer, Address: host,
+		ID:           desc.UDN,
+		Name:         desc.FriendlyName,
+		Driver:       "upnp",
+		Model:        strings.TrimSpace(desc.ModelName + " " + desc.ModelNumber),
+		Manufacturer: desc.Manufacturer,
+		Address:      host,
 	}
 	if r.info.Name == "" {
 		r.info.Name = desc.ModelName
@@ -131,7 +142,7 @@ func (r *Renderer) has(service string) bool {
 func sinkMIMEs(sink string) []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, pi := range strings.Split(sink, ",") {
+	for pi := range strings.SplitSeq(sink, ",") {
 		parts := strings.Split(strings.TrimSpace(pi), ":")
 		if len(parts) < 3 || !strings.HasPrefix(parts[0], "http-get") {
 			continue
@@ -184,7 +195,12 @@ func (r *Renderer) Load(ctx context.Context, item playback.StreamItem, autoplay 
 		// Many renderers accept Seek on a loaded, stopped transport, so playback
 		// starts at the right place. Those that refuse are sought by the session
 		// once playing (muted in the meantime), so the error is not fatal.
-		if _, err := r.avt(ctx, "Seek", Arg{"Unit", "REL_TIME"}, Arg{"Target", formatTarget(item.StartAt)}); err != nil {
+		if _, err := r.avt(
+			ctx,
+			"Seek",
+			Arg{"Unit", "REL_TIME"},
+			Arg{"Target", formatTarget(item.StartAt)},
+		); err != nil {
 			r.log.Debug().Err(err).Msg("Seek before Play refused")
 		}
 	}
@@ -200,7 +216,7 @@ func (r *Renderer) Load(ctx context.Context, item playback.StreamItem, autoplay 
 // play sends Play, retrying while the renderer is still transitioning (error 701).
 func (r *Renderer) play(ctx context.Context) error {
 	var err error
-	for attempt := 0; attempt < 6; attempt++ {
+	for range 6 {
 		_, err = r.avt(ctx, "Play", Arg{"Speed", "1"})
 		if err == nil || !IsUPnPError(err, ErrTransitionNotAvailable) {
 			return err
@@ -408,8 +424,10 @@ func (r *Renderer) subscribeAll(ctx context.Context) {
 		r.mu.Lock()
 		s := r.subs[name]
 		if s == nil {
-			s = &subscription{service: name, eventURL: svc.EventURL,
-				callback: r.callback + EventPath + url.PathEscape(r.desc.UDN) + "/" + name}
+			s = &subscription{
+				service: name, eventURL: svc.EventURL,
+				callback: r.callback + EventPath + url.PathEscape(r.desc.UDN) + "/" + name,
+			}
 			r.subs[name] = s
 		}
 		r.mu.Unlock()

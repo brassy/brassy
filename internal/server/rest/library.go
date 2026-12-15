@@ -145,7 +145,7 @@ func (a *API) folders(w http.ResponseWriter, r *http.Request) error {
 func (a *API) search(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	var types []string
-	for _, t := range strings.Split(q.Get("types"), ",") {
+	for t := range strings.SplitSeq(q.Get("types"), ",") {
 		if t = strings.TrimSpace(t); t != "" {
 			switch t {
 			case "artist", "album", "track":
@@ -274,6 +274,8 @@ func (a *API) getSettings(w http.ResponseWriter, r *http.Request) error {
 
 // putSettings updates the music folders, ReplayGain and the ListenBrainz token. Protocol toggles are read
 // from the config file at start-up and are reported here but not changed.
+//
+//nolint:gocognit,funlen // to split, see BACKLOG.md
 func (a *API) putSettings(w http.ResponseWriter, r *http.Request) error {
 	var body struct {
 		MusicDirs  *[]string            `json:"musicDirs"`

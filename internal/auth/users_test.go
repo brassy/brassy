@@ -39,13 +39,13 @@ func TestUsers(t *testing.T) {
 	}
 
 	// The last admin can be neither demoted nor deleted; once there is another, it can.
-	if _, err := s.UpdateUser(ctx, admin.ID, UserUpdate{Admin: ptr(false)}, 0); !errors.Is(err, ErrLastAdmin) {
+	if _, err := s.UpdateUser(ctx, admin.ID, UserUpdate{Admin: new(false)}, 0); !errors.Is(err, ErrLastAdmin) {
 		t.Fatalf("demote last admin err = %v", err)
 	}
 	if err := s.DeleteUser(ctx, admin.ID); !errors.Is(err, ErrLastAdmin) {
 		t.Fatalf("delete last admin err = %v", err)
 	}
-	if _, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Admin: ptr(true)}, 0); err != nil {
+	if _, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Admin: new(true)}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DeleteUser(ctx, admin.ID); err != nil {
@@ -55,7 +55,7 @@ func TestUsers(t *testing.T) {
 		t.Fatalf("delete again err = %v", err)
 	}
 
-	if _, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Username: ptr("robert")}, 0); err != nil {
+	if _, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Username: new("robert")}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Authenticate(ctx, "robert", "correct horse bob"); err != nil {
@@ -149,7 +149,7 @@ func TestUsernameCaseFolding(t *testing.T) {
 		t.Fatalf("Authenticate with other case: %v", err)
 	}
 	other := mustUser(t, s, "Straße", false)
-	if _, err := s.UpdateUser(ctx, other.ID, UserUpdate{Username: ptr("zoÉ")}, 0); !errors.Is(err, ErrUsernameTaken) {
+	if _, err := s.UpdateUser(ctx, other.ID, UserUpdate{Username: new("zoÉ")}, 0); !errors.Is(err, ErrUsernameTaken) {
 		t.Fatalf("rename onto a folded duplicate err = %v", err)
 	}
 }
@@ -165,20 +165,41 @@ func TestUpdateUserAtomic(t *testing.T) {
 	bp := func(v bool) *bool { return &v }
 
 	// The rename collides, so the new password must not be applied either.
-	if _, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Username: sp("ANN"), Password: sp("a different password")}, 0); !errors.Is(err, ErrUsernameTaken) {
+	if _, err := s.UpdateUser(
+		ctx,
+		bob.ID,
+		UserUpdate{Username: sp("ANN"), Password: sp("a different password")},
+		0,
+	); !errors.Is(
+		err,
+		ErrUsernameTaken,
+	) {
 		t.Fatalf("err = %v", err)
 	}
 	if _, err := s.Authenticate(ctx, "bob", "correct horse bob"); err != nil {
 		t.Fatalf("password changed although the update failed: %v", err)
 	}
 	// Demoting the last admin fails after the rename in the same update: no rename either.
-	if _, err := s.UpdateUser(ctx, admin.ID, UserUpdate{Username: sp("root"), Admin: bp(false)}, 0); !errors.Is(err, ErrLastAdmin) {
+	if _, err := s.UpdateUser(
+		ctx,
+		admin.ID,
+		UserUpdate{Username: sp("root"), Admin: bp(false)},
+		0,
+	); !errors.Is(
+		err,
+		ErrLastAdmin,
+	) {
 		t.Fatalf("err = %v", err)
 	}
 	if u, _ := s.User(ctx, admin.ID); u.Username != "admin" || !u.IsAdmin {
 		t.Fatalf("partly applied: %+v", u)
 	}
-	u, err := s.UpdateUser(ctx, bob.ID, UserUpdate{Username: sp("robert"), Password: sp("a different password"), Admin: bp(true)}, 0)
+	u, err := s.UpdateUser(
+		ctx,
+		bob.ID,
+		UserUpdate{Username: sp("robert"), Password: sp("a different password"), Admin: bp(true)},
+		0,
+	)
 	if err != nil || u.Username != "robert" || !u.IsAdmin {
 		t.Fatalf("UpdateUser = %+v, %v", u, err)
 	}

@@ -205,7 +205,7 @@ func envMap(environ []string) map[string]any {
 		key = strings.ReplaceAll(key, "__", ".")
 		if listKeys[key] {
 			var items []string
-			for _, p := range strings.Split(val, ",") {
+			for p := range strings.SplitSeq(val, ",") {
 				if p = strings.TrimSpace(p); p != "" {
 					items = append(items, p)
 				}
@@ -269,7 +269,12 @@ func (c *Config) Validate() error {
 	}
 	// With auth.enabled, /rest logs in with accounts and the subsonic credentials are ignored.
 	if s := c.Subsonic; s.Enabled && !c.Auth.Enabled && (s.Username == "" || s.Password == "") && s.APIKey == "" {
-		errs = append(errs, errors.New("subsonic.enabled needs subsonic.username and subsonic.password, or subsonic.api_key (or auth.enabled)"))
+		errs = append(
+			errs,
+			errors.New(
+				"subsonic.enabled needs subsonic.username and subsonic.password, or subsonic.api_key (or auth.enabled)",
+			),
+		)
 	}
 	return errors.Join(errs...)
 }

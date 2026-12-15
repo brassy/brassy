@@ -60,7 +60,7 @@ func (s *Server) cliConn(ctx context.Context, c net.Conn) {
 	for sc.Scan() {
 		line := strings.TrimRight(sc.Text(), "\r")
 		var args []string
-		for _, f := range strings.Fields(line) {
+		for f := range strings.FieldsSeq(line) {
 			a, err := url.PathUnescape(f)
 			if err != nil {
 				a = f
@@ -111,7 +111,7 @@ func cliTerms(result map[string]any) string {
 // colons inside a term cannot split it.
 func cliEscape(s string) string {
 	var b strings.Builder
-	for i := 0; i < len(s); i++ {
+	for i := range len(s) {
 		c := s[i]
 		if 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || strings.IndexByte("-_.~", c) >= 0 {
 			b.WriteByte(c)
@@ -236,6 +236,8 @@ type transport interface {
 
 // control runs a transport command on the player's session, and reports whether
 // it is one.
+//
+//nolint:gocognit,funlen // a dispatch with one branch per command or object kind; split up it reads worse
 func control(ctx context.Context, sess transport, st playback.PlayerStatus, cmd []string) (bool, error) {
 	arg := func(i int) string {
 		if i < len(cmd) {
@@ -362,7 +364,8 @@ func (s *Server) player(mac string) *Player {
 // playlist entry, at the session's index. Every known field is sent, whatever
 // the tags ask for.
 func statusResult(p *Player, st playback.PlayerStatus, item *playback.StreamItem, snap *playback.Snapshot,
-	args []string) map[string]any {
+	args []string,
+) map[string]any {
 	res := map[string]any{
 		"player_name": p.name, "player_connected": 1, "player_ip": p.addr.String(), "power": 1,
 		"mode": lmsMode(st.State), "mixer volume": lmsVolume(st), "can_seek": 1, "rate": 1,
@@ -392,8 +395,10 @@ func statusResult(p *Player, st playback.PlayerStatus, item *playback.StreamItem
 		}
 	}
 	m := item.Meta
-	t := map[string]any{"playlist index": index, "id": item.TrackID, "title": m.Title, "artist": m.Artist,
-		"album": m.Album, "duration": item.Duration.Seconds()}
+	t := map[string]any{
+		"playlist index": index, "id": item.TrackID, "title": m.Title, "artist": m.Artist,
+		"album": m.Album, "duration": item.Duration.Seconds(),
+	}
 	if m.AlbumArtist != "" {
 		t["albumartist"] = m.AlbumArtist
 	}
@@ -451,8 +456,9 @@ func lmsMode(s playback.State) string {
 		return "play"
 	case playback.StatePaused:
 		return "pause"
+	default:
+		return "stop"
 	}
-	return "stop"
 }
 
 // lmsVolume is the volume as players report it: negative while muted.

@@ -46,30 +46,54 @@ func withTags(extra ...string) []string {
 }
 
 var fixtures = []fixture{
-	{name: "flac_24_96", file: "a.flac", pic: true,
-		args: append(withTags(mbTags...), "-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample", "24")},
-	{name: "flac_16_44", file: "b.flac",
-		args: append(withTags(), "-c:a", "flac", "-sample_fmt", "s16")},
-	{name: "mp3_cbr_id3v24", file: "a.mp3", pic: true,
-		args: append(withTags(mbTags...), "-c:a", "libmp3lame", "-b:a", "192k", "-id3v2_version", "4")},
-	{name: "mp3_vbr_id3v23", file: "b.mp3",
-		args: append(withTags(), "-c:a", "libmp3lame", "-q:a", "4", "-id3v2_version", "3")},
-	{name: "m4a_aac", file: "a.m4a", pic: true,
-		args: append(withTags(), "-c:a", "aac", "-b:a", "128k")},
-	{name: "m4a_alac", file: "b.m4a",
-		args: append(withTags(), "-c:a", "alac", "-sample_fmt", "s16p")},
-	{name: "wav_s16_id3", file: "a.wav",
-		args: append(withTags(), "-c:a", "pcm_s16le", "-write_id3v2", "1")},
-	{name: "wav_s24_info", file: "b.wav",
-		args: append(withTags(), "-c:a", "pcm_s24le")},
-	{name: "aiff_s16_id3", file: "a.aiff",
-		args: append(withTags(), "-c:a", "pcm_s16be", "-write_id3v2", "1")},
-	{name: "ogg_vorbis", file: "a.ogg",
-		args: append(withTags(mbTags...), "-c:a", "libvorbis", "-q:a", "3")},
-	{name: "ogg_opus", file: "a.opus",
-		args: append(withTags(), "-c:a", "libopus", "-b:a", "96k")},
-	{name: "ogg_flac", file: "c.oga",
-		args: append(withTags(), "-c:a", "flac", "-f", "ogg")},
+	{
+		name: "flac_24_96", file: "a.flac", pic: true,
+		args: append(withTags(mbTags...), "-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample", "24"),
+	},
+	{
+		name: "flac_16_44", file: "b.flac",
+		args: append(withTags(), "-c:a", "flac", "-sample_fmt", "s16"),
+	},
+	{
+		name: "mp3_cbr_id3v24", file: "a.mp3", pic: true,
+		args: append(withTags(mbTags...), "-c:a", "libmp3lame", "-b:a", "192k", "-id3v2_version", "4"),
+	},
+	{
+		name: "mp3_vbr_id3v23", file: "b.mp3",
+		args: append(withTags(), "-c:a", "libmp3lame", "-q:a", "4", "-id3v2_version", "3"),
+	},
+	{
+		name: "m4a_aac", file: "a.m4a", pic: true,
+		args: append(withTags(), "-c:a", "aac", "-b:a", "128k"),
+	},
+	{
+		name: "m4a_alac", file: "b.m4a",
+		args: append(withTags(), "-c:a", "alac", "-sample_fmt", "s16p"),
+	},
+	{
+		name: "wav_s16_id3", file: "a.wav",
+		args: append(withTags(), "-c:a", "pcm_s16le", "-write_id3v2", "1"),
+	},
+	{
+		name: "wav_s24_info", file: "b.wav",
+		args: append(withTags(), "-c:a", "pcm_s24le"),
+	},
+	{
+		name: "aiff_s16_id3", file: "a.aiff",
+		args: append(withTags(), "-c:a", "pcm_s16be", "-write_id3v2", "1"),
+	},
+	{
+		name: "ogg_vorbis", file: "a.ogg",
+		args: append(withTags(mbTags...), "-c:a", "libvorbis", "-q:a", "3"),
+	},
+	{
+		name: "ogg_opus", file: "a.opus",
+		args: append(withTags(), "-c:a", "libopus", "-b:a", "96k"),
+	},
+	{
+		name: "ogg_flac", file: "c.oga",
+		args: append(withTags(), "-c:a", "flac", "-f", "ogg"),
+	},
 }
 
 // golden is the stable subset of Info compared against testdata.
@@ -152,8 +176,10 @@ func generate(t *testing.T, ffmpeg, dir string, fx fixture) string {
 		rate = "48000"
 	}
 	out := filepath.Join(dir, fx.file)
-	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=" + rate + ":duration=2"}
+	args := []string{
+		"-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=" + rate + ":duration=2",
+	}
 	if fx.pic {
 		cover := filepath.Join(dir, "cover.png")
 		if _, err := os.Stat(cover); err != nil {

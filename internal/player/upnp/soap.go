@@ -53,10 +53,17 @@ const (
 )
 
 // Call invokes action on the service at controlURL and returns the output arguments.
-func Call(ctx context.Context, client *http.Client, controlURL, serviceType, action string, args ...Arg) (map[string]string, error) {
+func Call(
+	ctx context.Context,
+	client *http.Client,
+	controlURL, serviceType, action string,
+	args ...Arg,
+) (map[string]string, error) {
 	var body bytes.Buffer
 	body.WriteString(`<?xml version="1.0" encoding="utf-8"?>`)
-	body.WriteString(`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body>`)
+	body.WriteString(
+		`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body>`,
+	)
 	fmt.Fprintf(&body, `<u:%s xmlns:u="%s">`, action, serviceType)
 	for _, a := range args {
 		fmt.Fprintf(&body, "<%s>", a.Name)

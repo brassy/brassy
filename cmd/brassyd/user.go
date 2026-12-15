@@ -39,6 +39,8 @@ type userIO struct {
 }
 
 // runUser runs "brassyd user ...". It opens the database directly, so it works while the server runs.
+//
+//nolint:gocognit,funlen // to split, see BACKLOG.md
 func runUser(ctx context.Context, args []string, uio userIO, environ []string) error {
 	fs := flag.NewFlagSet("brassyd user", flag.ContinueOnError)
 	fs.SetOutput(uio.stderr)

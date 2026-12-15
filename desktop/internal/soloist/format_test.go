@@ -39,8 +39,10 @@ func TestFormatParser(t *testing.T) {
 		},
 		{
 			name: "other lines in between",
-			lines: []string{"codec: vorbis", "vorbis_info.bitrate_nominal: 160000", "bitrate: 160000 bits/s",
-				"FileStreamer file average bitrate: 158000", "sample rate: 44100 Hz"},
+			lines: []string{
+				"codec: vorbis", "vorbis_info.bitrate_nominal: 160000", "bitrate: 160000 bits/s",
+				"FileStreamer file average bitrate: 158000", "sample rate: 44100 Hz",
+			},
 			want: []Format{{Codec: "vorbis", Bitrate: 160000, SampleRate: 44100}},
 		},
 		{
@@ -152,7 +154,10 @@ func TestFormatFollowsTrack(t *testing.T) {
 	var s state
 	// A stream logged before the first track arrives is that track's.
 	s.setFormat(flac, anchor)
-	s.apply(Event{Type: EvPlaybackState, Status: "playing", Item: track("spotify:track:t1")}, anchor.Add(10*time.Second))
+	s.apply(
+		Event{Type: EvPlaybackState, Status: "playing", Item: track("spotify:track:t1")},
+		anchor.Add(10*time.Second),
+	)
 	if f := format(&s); f == nil || *f != flac {
 		t.Fatalf("format on the first track = %+v, want %+v", f, flac)
 	}

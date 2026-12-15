@@ -109,8 +109,10 @@ func resolveEntry(dir, entry string) (string, bool) {
 // importPlaylists syncs the playlist files found while scanning dirs with the
 // database: new files are added, changed ones rewritten, and playlists whose file
 // is gone from those folders removed. It reports whether anything changed.
-func (s *Scanner) importPlaylists(ctx context.Context, root Root, dirs []string, files []string) (bool, error) {
-	existing, err := s.importedPlaylists(ctx, root, dirs)
+//
+//nolint:gocognit // to split, see BACKLOG.md
+func (s *Scanner) importPlaylists(ctx context.Context, dirs, files []string) (bool, error) {
+	existing, err := s.importedPlaylists(ctx, dirs)
 	if err != nil {
 		return false, err
 	}
@@ -180,7 +182,7 @@ type importedPlaylist struct {
 }
 
 // importedPlaylists returns the playlists imported from files under dirs, by file path.
-func (s *Scanner) importedPlaylists(ctx context.Context, root Root, dirs []string) (map[string]*importedPlaylist, error) {
+func (s *Scanner) importedPlaylists(ctx context.Context, dirs []string) (map[string]*importedPlaylist, error) {
 	out := map[string]*importedPlaylist{}
 	for _, d := range dirs {
 		d = normPath(filepath.Clean(d))

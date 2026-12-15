@@ -108,8 +108,10 @@ func New(o Options) *Server {
 	}
 	id := make([]byte, 16)
 	_, _ = rand.Read(id)
-	return &Server{o: o, log: o.Log.With().Str("component", "slimproto").Logger(), uuid: hex.EncodeToString(id),
-		players: map[string]*Player{}}
+	return &Server{
+		o: o, log: o.Log.With().Str("component", "slimproto").Logger(), uuid: hex.EncodeToString(id),
+		players: map[string]*Player{},
+	}
 }
 
 // Addr returns the TCP listener's address once Run is listening.
@@ -153,11 +155,9 @@ func (s *Server) Run(ctx context.Context) error {
 		s.mu.Lock()
 		s.cliAddr = cli.Addr()
 		s.mu.Unlock()
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			s.serveCLI(ctx, cli)
-		}()
+		})
 	}
 	go func() {
 		<-ctx.Done()
@@ -184,11 +184,9 @@ func (s *Server) Run(ctx context.Context) error {
 			_ = c.Close()
 			continue
 		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			s.serve(ctx, c)
-		}()
+		})
 	}
 }
 
@@ -225,6 +223,8 @@ func (s *Server) discovery(conn net.PacketConn) {
 }
 
 // serve runs one player connection: HELO first, then STAT reports until it closes.
+//
+//nolint:funlen // wires the components up in order; split up it reads worse
 func (s *Server) serve(ctx context.Context, c net.Conn) {
 	defer c.Close()
 	// Shutting down closes the connection, which ends the read loop; otherwise the
@@ -296,10 +296,19 @@ func (s *Server) serve(ctx context.Context, c net.Conn) {
 				continue
 			}
 			if st.Event != "STMt" {
-				s.log.Debug().Str("device", p.id).Str("event", st.Event).Uint32("elapsedMs", st.ElapsedMS).Msg("player event")
+				s.log.Debug().
+					Str("device", p.id).
+					Str("event", st.Event).
+					Uint32("elapsedMs", st.ElapsedMS).
+					Msg("player event")
 			} else {
-				s.log.Trace().Str("device", p.id).Uint32("buffer", st.BufferFullness).Uint32("bufferSize", st.BufferSize).
-					Uint32("output", st.OutputFullness).Uint32("elapsedMs", st.ElapsedMS).Msg("player status")
+				s.log.Trace().
+					Str("device", p.id).
+					Uint32("buffer", st.BufferFullness).
+					Uint32("bufferSize", st.BufferSize).
+					Uint32("output", st.OutputFullness).
+					Uint32("elapsedMs", st.ElapsedMS).
+					Msg("player status")
 			}
 			p.handleStat(st)
 		case "BYE!":

@@ -60,10 +60,12 @@ func TestParseLastChange(t *testing.T) {
 func TestSOAP(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("SOAPACTION") == `"urn:schemas-upnp-org:service:AVTransport:1#Play"` {
-			w.WriteHeader(500)
-			_, _ = w.Write([]byte(`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault><detail>` +
-				`<UPnPError xmlns="urn:schemas-upnp-org:control-1-0"><errorCode>701</errorCode>` +
-				`<errorDescription>Transition not available</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>`))
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write(
+				[]byte(`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault><detail>` +
+					`<UPnPError xmlns="urn:schemas-upnp-org:control-1-0"><errorCode>701</errorCode>` +
+					`<errorDescription>Transition not available</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>`),
+			)
 			return
 		}
 		_, _ = w.Write([]byte(`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>` +
@@ -99,7 +101,10 @@ func TestDescription(t *testing.T) {
 	if d.FriendlyName != "Living Room" || avt.ControlURL != "http://192.168.1.20:49152/upnp/control/rendertransport1" {
 		t.Fatalf("description = %+v", d)
 	}
-	if _, err := ParseDescription([]byte(`<root><device><deviceType>urn:schemas-upnp-org:device:MediaServer:1</deviceType></device></root>`), "http://x/"); err == nil {
+	if _, err := ParseDescription(
+		[]byte(`<root><device><deviceType>urn:schemas-upnp-org:device:MediaServer:1</deviceType></device></root>`),
+		"http://x/",
+	); err == nil {
 		t.Error("a MediaServer must be rejected")
 	}
 }
@@ -146,7 +151,11 @@ func TestDurations(t *testing.T) {
 	if formatTarget(3723*time.Second) != "1:02:03" || formatDIDLDuration(1500*time.Millisecond) != "0:00:01.500" {
 		t.Error("format")
 	}
-	if got := sinkMIMEs("http-get:*:audio/flac:*,http-get:*:audio/mpeg:DLNA.ORG_PN=MP3,rtsp-rtp-udp:*:audio/L16:*,http-get:*:audio/flac:*"); len(got) != 2 {
+	if got := sinkMIMEs(
+		"http-get:*:audio/flac:*,http-get:*:audio/mpeg:DLNA.ORG_PN=MP3,rtsp-rtp-udp:*:audio/L16:*,http-get:*:audio/flac:*",
+	); len(
+		got,
+	) != 2 {
 		t.Errorf("sinkMIMEs = %v", got)
 	}
 }
@@ -165,7 +174,14 @@ func TestSOAPRetriesDroppedConnection(t *testing.T) {
 			`<u:PlayResponse xmlns:u="urn:schemas-upnp-org:service:AVTransport:1"></u:PlayResponse></s:Body></s:Envelope>`))
 	}))
 	defer srv.Close()
-	if _, err := Call(context.Background(), srv.Client(), srv.URL, AVTransport1, "Play", Arg{"InstanceID", "0"}); err != nil {
+	if _, err := Call(
+		context.Background(),
+		srv.Client(),
+		srv.URL,
+		AVTransport1,
+		"Play",
+		Arg{"InstanceID", "0"},
+	); err != nil {
 		t.Fatalf("Play after a dropped connection: %v", err)
 	}
 	if calls != 2 {
@@ -174,7 +190,10 @@ func TestSOAPRetriesDroppedConnection(t *testing.T) {
 }
 
 func TestPickURI(t *testing.T) {
-	if got := pickURI("THIRD-DLNA", "http://192.168.1.10:8080/stream/1?s=a&n=1"); got != "http://192.168.1.10:8080/stream/1?s=a&n=1" {
+	if got := pickURI(
+		"THIRD-DLNA",
+		"http://192.168.1.10:8080/stream/1?s=a&n=1",
+	); got != "http://192.168.1.10:8080/stream/1?s=a&n=1" {
 		t.Errorf("pickURI = %q", got)
 	}
 	if got := pickURI("spotify:track:x", "http://x/"); got != "spotify:track:x" {

@@ -1,10 +1,41 @@
-# Build output
+# OS and editor droppings
+.DS_Store
+*.swp
+*~
+.idea/
+.vscode/
+
+# Local config and secrets: never committed; .env.example documents them
+config.yaml
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.crt
+
+# Session handoffs: local only (see AGENTS.md)
+/sessions/
+
+# Review rounds from the review-loop plugin: local only
+/reviews/
+
+# Claude Code: settings, hooks and skills are per user, not part of the repo
+.claude/
+
+# Obsidian, when the repo is opened as a vault
+.obsidian/workspace.json
+.trash/
+
+# Go build output and release staging
 /bin/
 /brassyd
 /dist/
+/.archive/
+
+# Web build output and dependencies
 web/dist/*
 !web/dist/.gitkeep
-web/node_modules/
 node_modules/
 
 # Local runtime data (DB, artwork cache, logs)
@@ -13,12 +44,6 @@ node_modules/
 *.db-wal
 *.db-shm
 *.log
-
-# Local config and secrets
-config.yaml
-.env
-.env.*
-!.env.example
 
 # Generated test media (never commit real audio)
 /testdata/*
@@ -38,15 +63,3 @@ config.yaml
 *.opus
 *.pcap
 *.pcapng
-
-# Editors / OS
-.DS_Store
-.idea/
-.vscode/
-*.swp
-.claude/settings.local.json
-.claude/worktrees/
-
-# Local plans, handoffs and review logs
-sessions/
-reviews/
