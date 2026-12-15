@@ -150,7 +150,7 @@ Releases follow [docs/RELEASING.md](docs/RELEASING.md).
 
 - Standard library first; a new dependency needs a reason, a licence on the
   allowlist in [docs/LICENSING.md](docs/LICENSING.md) and a `make notices` run
-  in the same commit.
+  (`make desktop-notices` for `desktop/`) in the same commit.
 - No CGO outside `desktop/`: release binaries are static and cross-compiled, so
   SQLite is `modernc.org/sqlite`.
 - Logging is zerolog (`github.com/rs/zerolog`).

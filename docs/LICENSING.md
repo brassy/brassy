@@ -38,12 +38,12 @@ listing the specs and documents used.
 
 **Allowed:** MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, MPL-2.0
 (file-level copyleft; OK when the files are unmodified), 0BSD for web packages,
-and Unlicense for the desktop app only (`make desktop-check`), for
-brassy/player's FLAC decoder. The enforced lists are `allowed=` in
-[`scripts/notices.sh`](../scripts/notices.sh) for the server's Go modules,
-`allowed` in [`scripts/notices-web.mjs`](../scripts/notices-web.mjs) for the npm
-packages bundled into the web UI, and `ALLOWED_DESKTOP_LICENSES` in the
-`Makefile`; change them and this list together.
+and Unlicense for the desktop app only, for brassy/player's FLAC decoder. The
+enforced lists are `allowed=` in [`scripts/notices.sh`](../scripts/notices.sh)
+for the Go modules, `allowed` in
+[`scripts/notices-web.mjs`](../scripts/notices-web.mjs) for the npm packages
+bundled into the web UI, and `DESKTOP_EXTRA_LICENSES` in the `Makefile` for the
+desktop app's additions; change them and this list together.
 
 **Needs review:** LGPL. It is acceptable only for dynamically loaded or
 WASM-embedded libraries, with a documented rationale.
@@ -54,8 +54,10 @@ WASM-embedded libraries, with a documented rationale.
 modules (with `go-licenses`) and of the npm packages the web UI bundle includes
 (read from its source maps), and fails when
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) is stale; `make notices`
-rewrites it. Build tools that ship nothing, such as `lightningcss` (MPL-2.0),
-are not checked; they are used unmodified.
+rewrites it. `make desktop-check` does the same for the Go modules Brassy.app
+links, with [desktop/THIRD_PARTY_NOTICES.md](../desktop/THIRD_PARTY_NOTICES.md),
+which `make desktop-app` copies into the app. Build tools that ship nothing,
+such as `lightningcss` (MPL-2.0), are not checked; they are used unmodified.
 
 `rsvg-convert` (librsvg, LGPL) is used unmodified by `make desktop-icon` only,
 to redraw the desktop app's icon. It is a developer tool, not a dependency: only

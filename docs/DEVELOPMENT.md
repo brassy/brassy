@@ -77,7 +77,7 @@ brassy/
 ├── AGENTS.md                # working rules; CLAUDE.md only imports it
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
-├── THIRD_PARTY_NOTICES.md   # written by make notices
+├── THIRD_PARTY_NOTICES.md   # written by make notices; desktop/ has its own
 └── LICENSE
 ```
 
@@ -107,9 +107,11 @@ implement `playback.Player`. Nothing in `internal/library` or
 | `make notices`                  | Writes THIRD_PARTY_NOTICES.md from the Go modules the release binaries link and the npm packages in the web UI they embed, after checking their licences                                              |
 | `make notices-check`            | Fails on a licence off the allowlist, or when THIRD_PARTY_NOTICES.md is stale                                                                                                                         |
 | `make desktop`                  | `make web`, then builds the desktop app with cgo into `bin/brassy-desktop`                                                                                                                            |
-| `make desktop-app`              | `make desktop`, then wraps it as `bin/Brassy.app` with its icon                                                                                                                                       |
+| `make desktop-app`              | `make desktop`, then wraps it as `bin/Brassy.app` with its icon and `desktop/THIRD_PARTY_NOTICES.md`                                                                                                  |
 | `make desktop-icon`             | Redraws the app icon (`desktop/build/AppIcon.icns` and `appicon.png`) from `desktop/build/icon.svg`. Needs `rsvg-convert` (`brew install librsvg`); the outputs are committed, so other targets don't |
-| `make desktop-check`            | `go vet`, `golangci-lint run`, `go test -race` and `go-licenses check` inside `desktop/`. CI doesn't run it, since it needs macOS and brassy/player                                                   |
+| `make desktop-check`            | `desktop-notices-check`, then `go vet`, `golangci-lint run` and `go test -race` inside `desktop/`. CI doesn't run it, since it needs macOS and brassy/player                                          |
+| `make desktop-notices`          | Writes `desktop/THIRD_PARTY_NOTICES.md` from the Go modules Brassy.app links, after checking their licences. Needs what `make desktop` does                                                           |
+| `make desktop-notices-check`    | Fails on a licence off the allowlist, or when `desktop/THIRD_PARTY_NOTICES.md` is stale                                                                                                               |
 | `make web-deps`                 | Installs the web dependencies                                                                                                                                                                         |
 | `make clean`                    | Removes the build output                                                                                                                                                                              |
 | `make fixtures`                 | Generates short sine-wave test albums with ffmpeg and tags them: 4 albums by default, in FLAC, MP3, M4A, WAV, AIFF and Ogg, at 44.1 kHz except every second FLAC album at 96 kHz                      |

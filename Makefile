@@ -10,11 +10,12 @@ LDFLAGS   := -s -w \
 	-X $(PKG)/internal/version.Commit=$(COMMIT) \
 	-X $(PKG)/internal/version.Date=$(DATE)
 PRETTIER  := npx --yes prettier@3.10.1
-# The server's lists are in scripts/notices.sh and scripts/notices-web.mjs;
+# Licences the desktop app may link beyond allowed= in scripts/notices.sh;
 # docs/LICENSING.md explains them.
-ALLOWED_DESKTOP_LICENSES := MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,MPL-2.0,Unlicense
+DESKTOP_EXTRA_LICENSES := Unlicense
 
 .PHONY: all dev run web web-deps build install desktop desktop-app desktop-icon desktop-check \
+	desktop-notices desktop-notices-check \
 	check check-go check-web test test-go test-web race vet lint lint-go lint-web fmt fmt-check \
 	api-check audit notices notices-check fixtures changelog-draft release-notes \
 	release-check release-snapshot clean
@@ -50,6 +51,7 @@ desktop-app: desktop
 	mkdir -p "$(DESKTOP_APP)/Contents/MacOS" "$(DESKTOP_APP)/Contents/Resources"
 	cp $(DESKTOP_BIN) "$(DESKTOP_APP)/Contents/MacOS/Brassy"
 	cp $(DESKTOP_ICON)/AppIcon.icns "$(DESKTOP_APP)/Contents/Resources/AppIcon.icns"
+	cp desktop/THIRD_PARTY_NOTICES.md "$(DESKTOP_APP)/Contents/Resources/"
 	printf '%s\n' \
 	  '<?xml version="1.0" encoding="UTF-8"?>' \
 	  '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
@@ -77,16 +79,21 @@ desktop-icon:
 	cp $$set/icon_512x512@2x.png $(DESKTOP_ICON)/appicon.png; \
 	rm -rf $$tmp
 
-# go-licenses is run with the go binary of the toolchain go.mod selects: when the go command
-# switches toolchains itself, go-licenses fails to recognise standard library packages. The
-# desktop module's own packages are ignored: they are this repository's code, under its LICENSE,
-# which go-licenses doesn't find from desktop/.
-# Unlicense is allowed here only, for brassy/player's FLAC decoder (docs/LICENSING.md).
-desktop-check:
+desktop-check: desktop-notices-check
 	cd desktop && $(DESKTOP_ENV) $(GO) vet ./...
 	cd desktop && $(DESKTOP_ENV) golangci-lint run
 	cd desktop && $(DESKTOP_ENV) $(GO) test -race ./...
-	cd desktop && $(DESKTOP_ENV) GOTOOLCHAIN=local "$$($(GO) env GOROOT)/bin/go" run github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION) check ./... --allowed_licenses=$(ALLOWED_DESKTOP_LICENSES) --ignore github.com/brassy/brassy/desktop
+
+# desktop/THIRD_PARTY_NOTICES.md from the Go modules Brassy.app links, after a
+# licence check; desktop-notices-check fails when the file is stale. Like the
+# app, it needs macOS and read access to brassy/player. go-licenses runs with
+# the go binary of the toolchain go.mod selects: when the go command switches
+# toolchains itself, go-licenses fails to recognise standard library packages.
+# Unlicense is allowed here only; docs/LICENSING.md says why.
+desktop-notices desktop-notices-check:
+	PATH="$$($(GO) env GOROOT)/bin:$$PATH" GOTOOLCHAIN=local $(DESKTOP_ENV) \
+		scripts/notices.sh $(if $(filter desktop-notices-check,$@),--check) \
+		-C desktop --pkgs . --cgo --allow $(DESKTOP_EXTRA_LICENSES)
 
 run: build
 	./$(BIN) $(ARGS)
@@ -160,8 +167,6 @@ notices notices-check: web-deps
 	$(PNPM) -C web --silent build --outDir "$$tmp/web" --emptyOutDir --sourcemap --logLevel silent >/dev/null; \
 	node scripts/notices-web.mjs "$$tmp/web" >"$$tmp/web.md"; \
 	scripts/notices.sh $(if $(filter notices-check,$@),--check) "$$tmp/web.md"
-
-GO_LICENSES_VERSION     := v2.0.1
 
 fixtures:
 	./testdata/gen/fixtures.sh
