@@ -4,10 +4,10 @@ go 1.27.5
 
 require (
 	github.com/brassy/brassy v0.0.0
-	github.com/brassy/player v0.1.0
+	github.com/brassy/player v0.2.0
 	github.com/coder/websocket v1.8.14
 	github.com/hashicorp/mdns v1.0.7
-	github.com/rs/zerolog v1.34.0
+	github.com/rs/zerolog v1.35.1
 	github.com/wailsapp/wails/v3 v3.1.0
 	golang.org/x/oauth2 v0.38.0
 )
@@ -18,8 +18,7 @@ require (
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/hajimehoshi/go-mp3 v0.3.4 // indirect
 	github.com/icza/bitio v1.1.0 // indirect
-	github.com/jfreymuth/oggvorbis v1.0.5 // indirect
-	github.com/jfreymuth/vorbis v1.0.2 // indirect
+	github.com/jfreymuth/oggvorbis v1.0.6 // indirect
 	github.com/mattn/go-colorable v0.1.14 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/mewkiz/flac v1.0.14 // indirect
