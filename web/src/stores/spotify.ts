@@ -501,9 +501,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
     inFlight = true;
     polledAt = Date.now();
     try {
-      setState(
-        await api.spotifyState(watchers.some((w) => w.mode === 'page') ? 'page' : 'background'),
-      );
+      setState(await api.spotifyState(wantsPage() ? 'page' : 'background'));
       error.value = '';
     } catch (e) {
       error.value = e instanceof Error ? e.message : String(e);
@@ -522,6 +520,10 @@ export const useSpotifyStore = defineStore('spotify', () => {
    */
   const watchers: { mode: SpotifyWatchMode; hidden: boolean }[] = [];
   let tick: ReturnType<typeof setInterval> | undefined;
+
+  /** A hidden window shows no page, so it only keeps the background's slow poll alive. */
+  const wantsPage = () =>
+    document.visibilityState === 'visible' && watchers.some((w) => w.mode === 'page');
 
   /** Moves the clock on, and polls when due: each second, or each tick after a command. */
   function onTick() {
@@ -557,7 +559,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
     watchers.push(entry);
     schedule();
     // The poll already running may be the background's; the page wants its own at once.
-    if (mode === 'page' && polling) {
+    if (mode === 'page' && polling && wantsPage()) {
       if (inFlight) pollAgain = true;
       else void refresh();
     }
