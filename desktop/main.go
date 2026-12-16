@@ -29,6 +29,7 @@ import (
 
 	"github.com/brassy/brassy/desktop/internal/config"
 	"github.com/brassy/brassy/desktop/internal/connect"
+	"github.com/brassy/brassy/desktop/internal/nowplaying"
 	"github.com/brassy/brassy/desktop/internal/proxy"
 	"github.com/brassy/brassy/desktop/internal/secrets"
 	"github.com/brassy/brassy/desktop/internal/spotify"
@@ -151,6 +152,8 @@ func run(o config.Overrides) error {
 	// The Spotify routes answer whether or not Brassy is connected.
 	desktop := http.NewServeMux()
 	desktop.Handle("/desktop/spotify/", sp)
+	nowPlaying := nowplaying.New(nowplaying.System, "http://127.0.0.1:"+strconv.Itoa(cfg.Port))
+	desktop.Handle("/desktop/nowplaying", nowPlaying)
 	desktop.Handle("/", conn)
 	px = proxy.New(
 		ui,
@@ -186,6 +189,7 @@ func run(o config.Overrides) error {
 		Mac:  application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		OnShutdown: func() {
 			cancel()
+			nowPlaying.Close()
 			// Before the server: a launched Soloist is stopped, and waited for, here.
 			sp.Stop()
 			sctx, scancel := context.WithTimeout(context.Background(), 2*time.Second)
