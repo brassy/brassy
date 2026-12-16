@@ -46,8 +46,9 @@ export function formatStream(f: SoloistFormat): { label: string; hires: boolean 
   return { label: `${codec} ${Math.round(f.bitrate / 1000)}k`, hires: false };
 }
 
-export function artUrl(id: number | undefined, size = 300): string | undefined {
-  return id ? `/art/${id}?size=${size}` : undefined;
+/** `version` keys the cached image to its bytes, since an artwork id can be reused. */
+export function artUrl(id: number | undefined, size = 300, version?: string): string | undefined {
+  return id ? `/art/${id}?size=${size}${version ? `&v=${version}` : ''}` : undefined;
 }
 
 export function formatBytes(n: number): string {

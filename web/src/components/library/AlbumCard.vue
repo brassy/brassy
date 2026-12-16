@@ -37,6 +37,7 @@ function onPlay() {
     <RouterLink :to="{ name: 'album', params: { id: album.id } }" class="block rounded-md">
       <CoverArt
         :artwork-id="album.artwork?.id"
+        :artwork-version="album.artwork?.version"
         :alt="`Cover of ${album.title}`"
         class="shadow-sm"
       />

@@ -207,7 +207,7 @@ func TestBrowseTrackResource(t *testing.T) {
 		t.Errorf("duration = %q", tr.Res.Duration)
 	}
 	album := e.children(t, "albums").Containers[0]
-	if !strings.HasSuffix(album.AlbumArt, "/art/5?size=600") {
+	if !strings.HasSuffix(album.AlbumArt, "/art/5?size=600&v=h") {
 		t.Errorf("album art = %q", album.AlbumArt)
 	}
 }

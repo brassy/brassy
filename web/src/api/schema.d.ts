@@ -1051,6 +1051,8 @@ export interface components {
             id: number;
             /** @description Dominant colour, #rrggbb */
             color?: string;
+            /** @description Identifies the image bytes; add it as v to the /art URL so a reused id never serves a stale image */
+            version?: string;
         };
         PlaylistSummary: {
             /** Format: int64 */

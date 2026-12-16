@@ -137,6 +137,7 @@ function setVolume(v: number) {
         <CoverArt
           v-else
           :artwork-id="m.artworkId ?? undefined"
+          :artwork-version="m.artworkVersion"
           :size="64"
           class="w-12 shrink-0"
           alt=""

@@ -76,6 +76,7 @@ const rows = computed(() => {
     >
       <CoverArt
         :artwork-id="t.artwork?.id"
+        :artwork-version="t.artwork?.version"
         :size="1200"
         :alt="`Cover of ${t.album}`"
         class="w-full shadow-2xl"

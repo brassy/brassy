@@ -943,6 +943,7 @@ components:
       properties:
         id: { type: integer, format: int64 }
         color: { type: string, description: "Dominant colour, #rrggbb" }
+        version: { type: string, description: "Identifies the image bytes; add it as v to the /art URL so a reused id never serves a stale image" }
     PlaylistSummary:
       type: object
       required: [id, name, readOnly, trackCount, durationMs, createdAt, updatedAt]

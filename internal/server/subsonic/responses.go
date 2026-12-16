@@ -337,13 +337,20 @@ func coverArt(a *library.Artwork) string {
 	if a == nil {
 		return ""
 	}
-	return prefixArtwork + strconv.FormatInt(a.ID, 10)
+	id := prefixArtwork + strconv.FormatInt(a.ID, 10)
+	if a.Version != "" {
+		id += "-" + a.Version // clients cache by this id, and artwork ids can be reused
+	}
+	return id
 }
 
 // parseID splits a prefixed id. Bare numbers are taken as tracks.
 func parseID(s string) (prefix string, id int64, ok bool) {
 	for _, p := range []string{prefixArtist, prefixAlbum, prefixTrack, prefixPlaylist, prefixArtwork} {
 		if rest, found := strings.CutPrefix(s, p); found {
+			if p == prefixArtwork {
+				rest, _, _ = strings.Cut(rest, "-")
+			}
 			n, err := strconv.ParseInt(rest, 10, 64)
 			return p, n, err == nil && n > 0
 		}

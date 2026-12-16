@@ -10,8 +10,18 @@ import (
 	"time"
 )
 
-// ServeHTTP serves GET /art/{id}?size=N. The response is immutable for a given
-// id and size, so it carries an ETag and a one-year Cache-Control.
+// Path is the URL path of artwork id at size. version, from the library's
+// Artwork.Version, keys the cache to the image bytes: ids can be reused.
+func Path(id int64, version string, size int) string {
+	p := fmt.Sprintf("/art/%d?size=%d", id, size)
+	if version != "" {
+		p += "&v=" + version
+	}
+	return p
+}
+
+// ServeHTTP serves GET /art/{id}?size=N&v=V. The response is immutable for a
+// given id, size and v, so it carries an ETag and a one-year Cache-Control.
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {

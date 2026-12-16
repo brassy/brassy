@@ -172,6 +172,8 @@ get an entry.
 
 ### Fixed
 
+- An album no longer shows another album's cover, which a browser or app that
+  had cached an older library's artwork could do.
 - On the Spotify search results, a relinked track plays and queues as the track
   it was found as.
 - With `lan_only` on, Brassy refuses UPnP event notifications from outside the

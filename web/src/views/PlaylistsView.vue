@@ -51,6 +51,7 @@ async function create(name: string) {
           <CoverArt
             v-if="p.artwork"
             :artwork-id="p.artwork.id"
+            :artwork-version="p.artwork.version"
             :size="300"
             alt=""
             rounded="rounded-lg"

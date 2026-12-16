@@ -22,15 +22,19 @@ const playlistCols = `p.id, p.name, IFNULL(p.comment, ''), p.source_path IS NOT 
 	(SELECT IFNULL(SUM(t.duration_ms), 0) FROM playlist_item i JOIN visible_track t ON t.id = i.track_id
 	  WHERE i.playlist_id = p.id),
 	(SELECT IFNULL(t.artwork_id, a.artwork_id) FROM playlist_item i JOIN visible_track t ON t.id = i.track_id
-	  LEFT JOIN album a ON a.id = t.album_id WHERE i.playlist_id = p.id ORDER BY i.position LIMIT 1)`
+	  LEFT JOIN album a ON a.id = t.album_id WHERE i.playlist_id = p.id ORDER BY i.position LIMIT 1),
+	IFNULL((SELECT substr(w.hash, 1, 12) FROM artwork w WHERE w.id = (SELECT IFNULL(t.artwork_id, a.artwork_id)
+	  FROM playlist_item i JOIN visible_track t ON t.id = i.track_id LEFT JOIN album a ON a.id = t.album_id
+	  WHERE i.playlist_id = p.id ORDER BY i.position LIMIT 1)), '')`
 
 func scanPlaylist(sc interface{ Scan(...any) error }) (PlaylistSummary, error) {
 	var p PlaylistSummary
 	var art sql.NullInt64
+	var version string
 	err := sc.Scan(&p.ID, &p.Name, &p.Comment, &p.ReadOnly, &p.CreatedAt, &p.UpdatedAt, &p.TrackCount,
-		&p.DurationMS, &art)
+		&p.DurationMS, &art, &version)
 	if art.Valid {
-		p.Artwork = &Artwork{ID: art.Int64}
+		p.Artwork = &Artwork{ID: art.Int64, Version: version}
 	}
 	return p, err
 }

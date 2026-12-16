@@ -14,6 +14,7 @@ defineProps<{ artists: ArtistSummary[] }>();
       >
         <CoverArt
           :artwork-id="a.artwork?.id"
+          :artwork-version="a.artwork?.version"
           :size="64"
           class="w-8"
           rounded="rounded-full"

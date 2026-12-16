@@ -58,7 +58,7 @@ func TestPlaylistLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	if p.Name != "Road trip" || trackIDs(p) != "3 1 3" || p.TrackCount != 3 || p.DurationMS != 180000 ||
-		p.ReadOnly || p.Artwork == nil || p.Artwork.ID != 7 {
+		p.ReadOnly || p.Artwork == nil || p.Artwork.ID != 7 || p.Artwork.Version != "h" {
 		t.Fatalf("created %+v (tracks %s)", p.PlaylistSummary, trackIDs(p))
 	}
 

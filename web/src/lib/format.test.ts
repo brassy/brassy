@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { formatDuration, formatPlayedAt, formatQuality, formatStream, isHiRes } from './format';
+import {
+  artUrl,
+  formatDuration,
+  formatPlayedAt,
+  formatQuality,
+  formatStream,
+  isHiRes,
+} from './format';
 
 describe('format', () => {
+  it('keys artwork URLs to the image version', () => {
+    expect(artUrl(8, 300)).toBe('/art/8?size=300');
+    expect(artUrl(8, 300, 'abc123')).toBe('/art/8?size=300&v=abc123');
+    expect(artUrl(undefined, 300, 'abc123')).toBeUndefined();
+  });
+
   it('formats durations', () => {
     expect(formatDuration(0)).toBe('0:00');
     expect(formatDuration(61_000)).toBe('1:01');

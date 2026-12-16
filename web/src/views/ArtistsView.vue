@@ -82,6 +82,7 @@ function jump(letter: string) {
           >
             <CoverArt
               :artwork-id="a.artwork?.id"
+              :artwork-version="a.artwork?.version"
               :size="64"
               class="w-10 shrink-0"
               rounded="rounded-full"

@@ -52,6 +52,7 @@ async function shuffle() {
     <header class="flex flex-col gap-6 sm:flex-row sm:items-start">
       <CoverArt
         :artwork-id="album.artwork?.id"
+        :artwork-version="album.artwork?.version"
         :size="600"
         :alt="`Cover of ${album.title}`"
         class="w-48 shrink-0 shadow-2xl sm:w-56"

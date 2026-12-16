@@ -22,6 +22,7 @@ export type NowPlayingState = {
   linked?: { track: SpotifyTrack; suffix: string };
   /** One of the two, by kind: Brassy's artwork, or Spotify's cover URL. */
   artworkId: number | null;
+  artworkVersion?: string;
   coverUrl: string;
   to: { name: string };
   playing: boolean;
@@ -76,6 +77,7 @@ export function useNowPlayingSource() {
       title: t?.title ?? null,
       subtitle: `${t?.artist ?? ''}${suffix}`,
       artworkId: t?.artwork?.id ?? null,
+      artworkVersion: t?.artwork?.version,
       coverUrl: '',
       to: { name: 'now-playing' },
       playing: player.playing,

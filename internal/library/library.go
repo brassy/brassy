@@ -76,7 +76,7 @@ func ftsQuery(q string) string {
 }
 
 const albumCols = `a.id, a.title, a.album_artist, IFNULL(a.year, 0), a.compilation, a.track_count, a.disc_count,
-	a.duration_ms, IFNULL(a.best_format, ''), a.added_at, a.artwork_id, IFNULL(w.color, ''),
+	a.duration_ms, IFNULL(a.best_format, ''), a.added_at, a.artwork_id, IFNULL(w.color, ''), IFNULL(substr(w.hash, 1, 12), ''),
 	IFNULL(ast.starred_at, 0), IFNULL(ast.rating, 0),
 	EXISTS (SELECT 1 FROM visible_track t WHERE t.album_id = a.id AND (t.rel_dir LIKE '%.zip' OR t.rel_dir LIKE '%.zip/%'))`
 
@@ -86,11 +86,11 @@ const albumFrom = ` FROM visible_album a LEFT JOIN artwork w ON w.id = a.artwork
 func scanAlbum(sc interface{ Scan(...any) error }) (AlbumSummary, error) {
 	var a AlbumSummary
 	var artID sql.NullInt64
-	var color string
+	var color, version string
 	err := sc.Scan(&a.ID, &a.Title, &a.AlbumArtist, &a.Year, &a.Compilation, &a.TrackCount, &a.DiscCount,
-		&a.DurationMS, &a.BestFormat, &a.AddedAt, &artID, &color, &a.StarredAt, &a.Rating, &a.InArchive)
+		&a.DurationMS, &a.BestFormat, &a.AddedAt, &artID, &color, &version, &a.StarredAt, &a.Rating, &a.InArchive)
 	if artID.Valid {
-		a.Artwork = &Artwork{ID: artID.Int64, Color: color}
+		a.Artwork = &Artwork{ID: artID.Int64, Color: color, Version: version}
 	}
 	return a, err
 }
@@ -226,7 +226,7 @@ func (s *Service) Album(ctx context.Context, id int64) (*Album, error) {
 		albumFrom+` WHERE a.id = ?`, id)
 	var a Album
 	var artID sql.NullInt64
-	var color string
+	var color, version string
 	err := row.Scan(
 		&a.ID,
 		&a.Title,
@@ -240,6 +240,7 @@ func (s *Service) Album(ctx context.Context, id int64) (*Album, error) {
 		&a.AddedAt,
 		&artID,
 		&color,
+		&version,
 		&a.StarredAt,
 		&a.Rating,
 		&a.InArchive,
@@ -253,7 +254,7 @@ func (s *Service) Album(ctx context.Context, id int64) (*Album, error) {
 		return nil, err
 	}
 	if artID.Valid {
-		a.Artwork = &Artwork{ID: artID.Int64, Color: color}
+		a.Artwork = &Artwork{ID: artID.Int64, Color: color, Version: version}
 	}
 	a.Artists, err = s.refs(ctx, `SELECT ar.id, ar.name FROM album_artist aa JOIN artist ar ON ar.id = aa.artist_id
 		WHERE aa.album_id = ? ORDER BY aa.position`, id)
@@ -344,7 +345,7 @@ func (s *Service) refs(ctx context.Context, q string, args ...any) ([]ArtistRef,
 const trackCols = `t.id, t.title, t.artist, IFNULL(t.album_id, 0), IFNULL(a.title, ''), IFNULL(a.album_artist, ''),
 	IFNULL(t.track_no, 0), IFNULL(t.disc_no, 0), IFNULL(t.year, 0), t.duration_ms, t.codec, t.container, t.mime,
 	IFNULL(t.sample_rate, 0), IFNULL(t.bit_depth, 0), IFNULL(t.channels, 0), IFNULL(t.bitrate, 0), t.lossless,
-	t.size, IFNULL(t.artwork_id, a.artwork_id), IFNULL(w.color, ''), t.rg_track_gain, t.rg_album_gain,
+	t.size, IFNULL(t.artwork_id, a.artwork_id), IFNULL(w.color, ''), IFNULL(substr(w.hash, 1, 12), ''), t.rg_track_gain, t.rg_album_gain,
 	t.rg_track_peak, t.rg_album_peak, IFNULL(t.mbid, ''), t.rel_dir, t.path, IFNULL(tst.starred_at, 0),
 	IFNULL(tst.rating, 0), IFNULL(tst.play_count, 0)`
 
@@ -355,7 +356,7 @@ const trackFrom = ` FROM visible_track t LEFT JOIN album a ON a.id = t.album_id
 func scanTrack(sc interface{ Scan(...any) error }) (Track, error) {
 	var t Track
 	var artID sql.NullInt64
-	var color, relDir, path string
+	var color, version, relDir, path string
 	err := sc.Scan(
 		&t.ID,
 		&t.Title,
@@ -378,6 +379,7 @@ func scanTrack(sc interface{ Scan(...any) error }) (Track, error) {
 		&t.Size,
 		&artID,
 		&color,
+		&version,
 		&t.RGTrackGain,
 		&t.RGAlbumGain,
 		&t.RGTrackPeak,
@@ -390,7 +392,7 @@ func scanTrack(sc interface{ Scan(...any) error }) (Track, error) {
 		&t.PlayCount,
 	)
 	if artID.Valid {
-		t.Artwork = &Artwork{ID: artID.Int64, Color: color}
+		t.Artwork = &Artwork{ID: artID.Int64, Color: color, Version: version}
 	}
 	base := path[strings.LastIndexAny(path, `/\`)+1:]
 	if relDir != "" {
@@ -545,13 +547,17 @@ func (s *Service) Artists(ctx context.Context, f ArtistFilter) (Page[ArtistSumma
 	return Page[ArtistSummary]{Items: items, Total: total, Next: nextCursor(offset, len(items), total)}, nil
 }
 
+// artistArt is the artwork id of an artist's newest album that has one.
+const artistArt = `(SELECT a.artwork_id FROM album_artist aa JOIN visible_album a ON a.id = aa.album_id
+		  WHERE aa.artist_id = ar.id AND a.artwork_id IS NOT NULL ORDER BY a.year DESC LIMIT 1)`
+
 func (s *Service) queryArtists(ctx context.Context, tail string, args ...any) ([]ArtistSummary, error) {
 	rows, err := s.query(ctx, `SELECT ar.id, ar.name, ar.sort_name,
 		(SELECT COUNT(*) FROM album_artist aa JOIN visible_album a ON a.id = aa.album_id WHERE aa.artist_id = ar.id),
 		(SELECT COUNT(*) FROM track_artist ta JOIN visible_track t ON t.id = ta.track_id
 		  WHERE ta.artist_id = ar.id AND ta.role = 'artist'),
-		(SELECT a.artwork_id FROM album_artist aa JOIN visible_album a ON a.id = aa.album_id
-		  WHERE aa.artist_id = ar.id AND a.artwork_id IS NOT NULL ORDER BY a.year DESC LIMIT 1),
+		`+artistArt+`,
+		IFNULL((SELECT substr(hash, 1, 12) FROM artwork WHERE id = `+artistArt+`), ''),
 		IFNULL((SELECT starred_at FROM artist_stats WHERE artist_id = ar.id), 0),
 		IFNULL((SELECT rating FROM artist_stats WHERE artist_id = ar.id), 0)
 		FROM visible_artist ar `+tail, args...)
@@ -563,6 +569,7 @@ func (s *Service) queryArtists(ctx context.Context, tail string, args ...any) ([
 	for rows.Next() {
 		var a ArtistSummary
 		var art sql.NullInt64
+		var version string
 		if err := rows.Scan(
 			&a.ID,
 			&a.Name,
@@ -570,13 +577,14 @@ func (s *Service) queryArtists(ctx context.Context, tail string, args ...any) ([
 			&a.AlbumCount,
 			&a.TrackCount,
 			&art,
+			&version,
 			&a.StarredAt,
 			&a.Rating,
 		); err != nil {
 			return nil, err
 		}
 		if art.Valid {
-			a.Artwork = &Artwork{ID: art.Int64}
+			a.Artwork = &Artwork{ID: art.Int64, Version: version}
 		}
 		out = append(out, a)
 	}

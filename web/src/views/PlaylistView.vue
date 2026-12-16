@@ -98,6 +98,7 @@ function drop(to: number) {
       <CoverArt
         v-if="playlist.artwork"
         :artwork-id="playlist.artwork.id"
+        :artwork-version="playlist.artwork.version"
         :size="600"
         alt=""
         class="w-48 shrink-0 shadow-2xl sm:w-56"
@@ -214,7 +215,12 @@ function drop(to: number) {
           :aria-label="`Play ${t.title}`"
           @click="playFrom(i)"
         >
-          <CoverArt :artwork-id="t.artwork?.id" :size="64" alt="" />
+          <CoverArt
+            :artwork-id="t.artwork?.id"
+            :artwork-version="t.artwork?.version"
+            :size="64"
+            alt=""
+          />
           <AudioLines
             v-if="t.id === player.track?.id"
             class="absolute inset-0 m-auto h-5 w-5 text-white drop-shadow"

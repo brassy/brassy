@@ -4,7 +4,13 @@ import { computed, ref, watch } from 'vue';
 import { artUrl } from '@/lib/format';
 
 const props = withDefaults(
-  defineProps<{ artworkId?: number; size?: number; alt?: string; rounded?: string }>(),
+  defineProps<{
+    artworkId?: number;
+    artworkVersion?: string;
+    size?: number;
+    alt?: string;
+    rounded?: string;
+  }>(),
   {
     size: 300,
     alt: '',
@@ -13,10 +19,12 @@ const props = withDefaults(
 );
 const failed = ref(false);
 watch(
-  () => props.artworkId,
+  () => [props.artworkId, props.artworkVersion],
   () => (failed.value = false),
 );
-const src = computed(() => (failed.value ? undefined : artUrl(props.artworkId, props.size)));
+const src = computed(() =>
+  failed.value ? undefined : artUrl(props.artworkId, props.size, props.artworkVersion),
+);
 </script>
 
 <template>

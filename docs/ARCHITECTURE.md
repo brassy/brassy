@@ -139,7 +139,9 @@ flowchart TB
   demand. Requested sizes snap up to 64, 128, 300, 600 or 1200 px; `size=0`
   serves the original. Originals and resized JPEGs are cached on disk under
   `data_dir/art/`. A dominant colour is computed at scan time for UI accents.
-- Served at `GET /art/{id}?size=N` with `ETag` and long cache headers.
+- Served at `GET /art/{id}?size=N&v=V` with `ETag` and long cache headers. An id
+  can be reused after a rescan, so every URL the server hands out carries `V`,
+  the first 12 characters of the image's hash, and a new image gets a new URL.
 
 ### Stream service (`internal/stream`)
 

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/brassy/brassy/internal/artwork"
 	"github.com/brassy/brassy/internal/library"
 	"github.com/brassy/brassy/internal/stream"
 )
@@ -491,7 +492,7 @@ func artURL(ctx context.Context, a *library.Artwork) string {
 	if a == nil {
 		return ""
 	}
-	return fmt.Sprintf("%s/art/%d?size=600", baseURL(ctx), a.ID)
+	return baseURL(ctx) + artwork.Path(a.ID, a.Version, 600)
 }
 
 type baseURLKey struct{}

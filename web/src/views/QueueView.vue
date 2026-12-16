@@ -140,7 +140,12 @@ function drop(to: number) {
             :aria-label="`Play ${it.track.title}`"
             @click="pb.playIndex(it.position)"
           >
-            <CoverArt :artwork-id="it.track.artwork?.id" :size="64" alt="" />
+            <CoverArt
+              :artwork-id="it.track.artwork?.id"
+              :artwork-version="it.track.artwork?.version"
+              :size="64"
+              alt=""
+            />
             <AudioLines
               v-if="it.position === current"
               class="absolute inset-0 m-auto h-5 w-5 text-white drop-shadow"

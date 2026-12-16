@@ -638,8 +638,9 @@ Other endpoints answer `404` with error code 0.
   wrong credentials, 50 read-only playlist, 70 not found) with HTTP 200, except
   for unknown endpoints.
 - **IDs** are prefixed strings: `ar-` artists, `al-` albums, `tr-` songs, `pl-`
-  playlists and `co-` artwork. `getCoverArt` also accepts song, album, artist
-  and playlist IDs.
+  playlists and `co-` artwork. A `co-` ID ends in `-` and the image version
+  (`co-8-abc123def456`), so clients that cache by ID refetch a changed image.
+  `getCoverArt` also accepts song, album, artist and playlist IDs.
 - **Folder browsing** (`getIndexes`, `getMusicDirectory`) follows the tags
   rather than the file system: the index lists album artists, an artist's
   directory holds their albums, and an album's directory holds its songs.

@@ -38,6 +38,8 @@ type ArtistRef struct {
 type Artwork struct {
 	ID    int64  `json:"id"`
 	Color string `json:"color,omitempty"`
+	// Version identifies the image bytes; clients add it to the URL so a reused id never serves a stale image.
+	Version string `json:"version,omitempty"`
 }
 
 // AlbumSummary is an album in a list.

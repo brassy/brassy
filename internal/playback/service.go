@@ -10,6 +10,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/brassy/brassy/internal/artwork"
 	"github.com/brassy/brassy/internal/events"
 	"github.com/brassy/brassy/internal/library"
 	"github.com/brassy/brassy/internal/store"
@@ -271,7 +272,7 @@ func (s *Service) streamItem(info PlayerInfo, t library.Track, token string, seq
 		meta.Genre = t.Genres[0]
 	}
 	if t.Artwork != nil {
-		meta.ArtURL = fmt.Sprintf("%s/art/%d?size=600", base, t.Artwork.ID)
+		meta.ArtURL = base + artwork.Path(t.Artwork.ID, t.Artwork.Version, 600)
 		meta.ArtworkID = t.Artwork.ID
 	}
 	return StreamItem{

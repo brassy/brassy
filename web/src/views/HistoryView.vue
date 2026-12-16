@@ -63,7 +63,13 @@ function deviceLabel(p: { deviceId?: string; device?: string }): string {
               :aria-label="`Play ${p.track.title}`"
               @click="pb.enqueue({ trackIds: [p.track.id] }, 'replace', true)"
             >
-              <CoverArt :artwork-id="p.track.artwork?.id" :size="64" class="w-10" alt="" />
+              <CoverArt
+                :artwork-id="p.track.artwork?.id"
+                :artwork-version="p.track.artwork?.version"
+                :size="64"
+                class="w-10"
+                alt=""
+              />
             </button>
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm" :title="p.track.title">{{ p.track.title }}</p>
