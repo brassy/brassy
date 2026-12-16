@@ -540,7 +540,8 @@ rescan and about
   default accent.
 - Keyboard shortcuts: `space` play/pause, `←`/`→` seek 10 s, `shift+←`/`shift+→`
   previous and next track, `/` focus search, `q` open the queue. The playback
-  keys act on what the now-playing bar shows.
+  keys act on what the now-playing bar shows, and so do the media keys and the
+  macOS Now Playing widget in the desktop app.
 - Accessibility: every control has a label, focus rings are visible, and
   `prefers-reduced-motion` is respected.
 - Performance budget: under 200 KB JS gzipped for the initial load, and smooth

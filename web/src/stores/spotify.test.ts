@@ -197,6 +197,28 @@ describe('spotify store polling', () => {
     ]);
   });
 
+  it('keeps polling a hidden window only for a watcher that asks to', async () => {
+    inApp();
+    const s = useSpotifyStore();
+    const plain = watch(s, 'background');
+    await vi.advanceTimersByTimeAsync(0);
+    setVisibility('hidden');
+    const before = stateCalls();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(stateCalls()).toBe(before);
+
+    const kept = s.watch('background', { hidden: true });
+    unwatchers.push(kept);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(stateCalls()).toBeGreaterThan(before);
+
+    kept();
+    const after = stateCalls();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(stateCalls()).toBe(after);
+    plain();
+  });
+
   it('polls until every watcher has gone, and an unwatch counts once', async () => {
     inApp();
     const s = useSpotifyStore();
