@@ -425,16 +425,34 @@ func statusResult(p *Player, st playback.PlayerStatus, item *playback.StreamItem
 	}
 	if m.ArtworkID != 0 {
 		// A path on this server's HTTP port; the WiiM Home app fetches it itself.
-		t["coverid"] = strconv.FormatInt(m.ArtworkID, 10)
-		t["artwork_url"] = CoverPath(m.ArtworkID)
+		t["coverid"] = CoverID(m.ArtworkID, m.ArtworkVer)
+		t["artwork_url"] = CoverPath(m.ArtworkID, m.ArtworkVer)
 	}
 	res["playlist_loop"] = []map[string]any{t}
 	return res
 }
 
+// CoverID names an image for a player that caches covers by id. The version
+// makes it change with the bytes, since artwork ids can be reused.
+func CoverID(id int64, version string) string {
+	if version == "" {
+		return strconv.FormatInt(id, 10)
+	}
+	return strconv.FormatInt(id, 10) + "-" + version
+}
+
+// ParseCoverID returns the artwork id in a CoverID.
+func ParseCoverID(s string) (int64, bool) {
+	n, _, _ := strings.Cut(s, "-")
+	id, err := strconv.ParseInt(n, 10, 64)
+	return id, err == nil && id > 0
+}
+
 // CoverPath is where a player's controller fetches artwork id; Brassy serves it
-// at /music/{id}/{file}.
-func CoverPath(id int64) string { return "/music/" + strconv.FormatInt(id, 10) + "/cover.jpg" }
+// at /music/{coverid}/{file}.
+func CoverPath(id int64, version string) string {
+	return "/music/" + CoverID(id, version) + "/cover.jpg"
+}
 
 // CoverSize returns the size a cover file name asks for, such as 300 for
 // cover_300x300.jpg, or 0 for the full image.

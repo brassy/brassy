@@ -528,9 +528,9 @@ and TCP 3483.
   a WiiM also applies that volume itself, which would lower it twice, is not
   known yet (to verify). `stop` and `power 1` are ignored, since a WiiM sends
   them when it is pointed at the server. Covers are served at
-  `/music/{artworkId}/cover.jpg` (`cover_WxH.jpg` resizes); the WiiM Home app
-  fetches them itself. If port 9090 is taken (by a Lyrion Music Server, for
-  example), Brassy logs a warning and players play without track info.
+  `/music/{artworkId}-{version}/cover.jpg` (`cover_WxH.jpg` resizes); the WiiM
+  Home app fetches them itself. If port 9090 is taken (by a Lyrion Music Server,
+  for example), Brassy logs a warning and players play without track info.
 - **Shutdown** closes player connections at once.
 - **Other inputs (WiiM):** the Squeezelite client of a WiiM keeps reporting our
   stream as playing after Spotify Connect or another input takes the WiiM, and

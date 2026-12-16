@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"net/http"
-	"strconv"
 
 	"github.com/brassy/brassy/internal/netutil"
 	"github.com/brassy/brassy/internal/player/slimproto"
@@ -33,8 +32,8 @@ func runSlimproto(ctx context.Context, env driverEnv) error {
 	env.mux.Handle("/jsonrpc.js", netutil.LANOnly(env.cfg.LANOnly, s.JSONRPC()))
 	env.mux.Handle("GET /music/{id}/{file}", netutil.LANOnly(env.cfg.LANOnly, http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
-			id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-			if err != nil {
+			id, ok := slimproto.ParseCoverID(r.PathValue("id"))
+			if !ok {
 				http.NotFound(w, r)
 				return
 			}

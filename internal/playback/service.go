@@ -274,6 +274,7 @@ func (s *Service) streamItem(info PlayerInfo, t library.Track, token string, seq
 	if t.Artwork != nil {
 		meta.ArtURL = base + artwork.Path(t.Artwork.ID, t.Artwork.Version, 600)
 		meta.ArtworkID = t.Artwork.ID
+		meta.ArtworkVer = t.Artwork.Version
 	}
 	return StreamItem{
 		TrackID: t.ID, URL: StreamURL(base, t.ID, token, seq), MIME: t.MIME, Codec: t.Codec, Meta: meta,
