@@ -82,7 +82,9 @@ moves what is playing to another player.
 
 Choose **This browser** in the device menu. The browser plays the original
 files, so it needs to support their format (FLAC works in current Chrome,
-Firefox and Safari).
+Firefox and Safari). The browser's media keys and media controls pause and
+resume it, and skip tracks and seek through the server (to verify in Chrome and
+Safari).
 
 ### Desktop app (macOS)
 

@@ -513,7 +513,11 @@ rescan and about
 - `useBrowserPlayer`: wraps the `<audio>` element when "This browser" is the
   active device, and reports status back. The desktop app plays through its own
   player, so there the UI registers no browser player (no `player=1` on the
-  event stream).
+  event stream). It registers `navigator.mediaSession` handlers for next,
+  previous and seek, which act through the server on the browser's own player
+  id, never the selected device, and keeps `playbackState` and the position in
+  step with the element. Play and pause keep the browser's default handling (to
+  verify in Chrome and Safari).
 
 ## UX principles
 

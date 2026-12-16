@@ -31,6 +31,13 @@ export interface BrowserStatus {
 
 type Reporter = (s: BrowserStatus) => void;
 
+/** What the browser's media keys do, routed through the server on this browser's own player. */
+export interface MediaActions {
+  next(): Promise<unknown>;
+  previous(): Promise<unknown>;
+  seek(positionMs: number): Promise<unknown>;
+}
+
 export class BrowserPlayer {
   readonly audio: HTMLAudioElement;
   private url = '';
@@ -41,7 +48,10 @@ export class BrowserPlayer {
   private ctx?: AudioContext;
   private gainNode?: GainNode;
 
-  constructor(private report: Reporter) {
+  constructor(
+    private report: Reporter,
+    actions?: MediaActions,
+  ) {
     this.audio = new Audio();
     this.audio.preload = 'auto';
     const a = this.audio;
@@ -63,6 +73,7 @@ export class BrowserPlayer {
     a.addEventListener('timeupdate', () => {
       if (Date.now() - this.lastReport > 5000) send();
     });
+    if (actions) this.setActionHandlers(actions);
   }
 
   status(extra: Partial<BrowserStatus> = {}): BrowserStatus {
@@ -85,7 +96,9 @@ export class BrowserPlayer {
 
   private send(extra: Partial<BrowserStatus> = {}) {
     this.lastReport = Date.now();
-    this.report(this.status(extra));
+    const status = this.status(extra);
+    this.syncMediaSession(status);
+    this.report(status);
   }
 
   async handle(c: BrowserCommand) {
@@ -156,6 +169,51 @@ export class BrowserPlayer {
     } catch (e) {
       // Usually the autoplay policy: report paused so the UI shows a play button.
       this.send({ state: 'paused', error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  // play and pause are left to the browser's default handling, so a resume stays a direct
+  // user gesture for audio.play().
+  private setActionHandlers(actions: MediaActions) {
+    if (!('mediaSession' in navigator)) return;
+    const run = (f: () => Promise<unknown>) => () => void f().catch(() => {});
+    const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
+      ['nexttrack', run(actions.next)],
+      ['previoustrack', run(actions.previous)],
+      [
+        'seekto',
+        (d) => {
+          if (d.seekTime !== undefined) void actions.seek(d.seekTime * 1000).catch(() => {});
+        },
+      ],
+    ];
+    for (const [action, handler] of handlers) {
+      try {
+        navigator.mediaSession.setActionHandler(action, handler);
+      } catch {
+        /* action unsupported */
+      }
+    }
+  }
+
+  private syncMediaSession(s: BrowserStatus) {
+    if (!('mediaSession' in navigator)) return;
+    const session = navigator.mediaSession;
+    try {
+      if (s.state === 'playing' || s.state === 'loading') session.playbackState = 'playing';
+      else if (s.state === 'paused') session.playbackState = 'paused';
+      else if (s.state === 'stopped') session.playbackState = 'none';
+      if (s.durationMs > 0) {
+        session.setPositionState({
+          duration: s.durationMs / 1000,
+          position: Math.min(s.positionMs, s.durationMs) / 1000,
+          playbackRate: this.audio.playbackRate || 1,
+        });
+      } else {
+        session.setPositionState();
+      }
+    } catch {
+      /* unsupported */
     }
   }
 

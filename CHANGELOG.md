@@ -23,6 +23,8 @@ get an entry.
   links.
 - Brassy.app answers headphone and keyboard media keys and shows its track in
   the macOS Now Playing widget.
+- In a browser, media keys and the browser's media controls skip tracks and seek
+  This browser's playback.
 - `SECURITY.md` says how to report a vulnerability privately.
 - Releases on GitHub carry their notes from this changelog.
 - Your Spotify recently played and playlists on the Home page.
