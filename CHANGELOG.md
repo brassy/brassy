@@ -164,6 +164,8 @@ get an entry.
 
 ### Fixed
 
+- The player menu shows the move-playback button on players with a long model
+  name, where it was pushed out of view.
 - An album no longer shows another album's cover, which a browser, Subsonic app
   or WiiM that had cached an older library's artwork could do.
 - With `lan_only` on, Brassy refuses UPnP event notifications from outside the
