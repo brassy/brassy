@@ -490,6 +490,58 @@ describe('SpotifyDetail', () => {
     expect(wrapper.find('[data-testid="spotify-detail-resume"]').exists()).toBe(false);
   });
 
+  describe("with the Soloist's paused track moved to another device", () => {
+    const held = (uri: string) =>
+      state({
+        player: null,
+        devices: [
+          { id: 'dev-tv', name: 'TV', type: 'TV', active: false, volume: 50 },
+          { id: 'dev-mac', name: 'Test Mac', type: 'Computer', active: false, volume: 50 },
+        ].map((d) => ({ ...d, restricted: false, soloist: d.id === 'dev-mac' })),
+        soloist: {
+          mode: 'launch',
+          state: 'ready',
+          deviceName: 'Test Mac',
+          remote: false,
+          snapshot: {
+            loggedIn: true,
+            active: false,
+            deviceName: 'Test Mac',
+            playing: false,
+            track: { ...track(2), uri, source: 'queue' },
+            context: { uri: albumUri, name: 'Test Album', coverUrl: '' },
+            positionMs: 30_000,
+            volume: 70,
+            shuffle: false,
+            repeatContext: false,
+            repeatTrack: false,
+          },
+        },
+      });
+
+    it('resumes it there', async () => {
+      const { wrapper, posts } = await setup(held(track(2).uri));
+      useSpotifyStore().setStart('dev-tv');
+      await flushPromises();
+      await wrapper.get('[data-testid="spotify-detail-resume"]').trigger('click');
+      await flushPromises();
+      expect(posts()).toEqual([
+        [
+          '/desktop/spotify/player/play',
+          { trackUri: track(2).uri, positionMs: 30_000, deviceId: 'dev-tv' },
+        ],
+      ]);
+    });
+
+    it("offers no Resume for an episode it can't resume", async () => {
+      const { wrapper } = await setup(held('spotify:episode:0000000000000000000003'));
+      expect(wrapper.find('[data-testid="spotify-detail-resume"]').exists()).toBe(true);
+      useSpotifyStore().setStart('dev-tv');
+      await flushPromises();
+      expect(wrapper.find('[data-testid="spotify-detail-resume"]').exists()).toBe(false);
+    });
+  });
+
   it("lists an artist's popular tracks from the Soloist's queue, without clicks", async () => {
     const st = state();
     st.player!.context = { uri: 'spotify:artist:0000000000000000000007', type: 'artist' };

@@ -95,6 +95,57 @@ describe('SpotifyAlbumCard play button', () => {
     expect(w.emitted('play')).toBeUndefined();
   });
 
+  /** The Soloist's paused track, of uri and source, in the album, moved to Kitchen. */
+  function held(uri: string, source: string) {
+    const s = state(false, albumUri);
+    const track = s.player!.track!;
+    s.player = null;
+    s.devices = [
+      { id: 'dev-2', name: 'Kitchen', type: 'Speaker', active: false, volume: 30 },
+      { id: 'dev-mac', name: 'Test Mac', type: 'Computer', active: false, volume: 50 },
+    ].map((d) => ({ ...d, restricted: false, soloist: d.id === 'dev-mac' }));
+    s.soloist.snapshot = {
+      loggedIn: true,
+      active: false,
+      deviceName: 'Test Mac',
+      playing: false,
+      track: { ...track, uri, source },
+      context: { uri: albumUri, name: 'Test Album', coverUrl: '' },
+      positionMs: 61_000,
+      volume: 50,
+      shuffle: false,
+      repeatContext: false,
+      repeatTrack: false,
+    };
+    const r = setup(s);
+    useSpotifyStore().setStart('dev-2');
+    return r;
+  }
+
+  it("resumes the Soloist's paused album on the device it was moved to", async () => {
+    const uri = `spotify:track:${id(3)}`;
+    const { wrapper: w, posts } = held(uri, 'context');
+    await flushPromises();
+    expect(button(w).attributes('aria-label')).toBe('Resume Test Album');
+    await button(w).trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([
+      [
+        '/desktop/spotify/player/play',
+        'POST',
+        { contextUri: albumUri, offsetUri: uri, positionMs: 61_000, deviceId: 'dev-2' },
+      ],
+    ]);
+  });
+
+  it("offers Play, not Resume, for a moved episode it can't resume", async () => {
+    const { wrapper: w } = held(`spotify:episode:${id(4)}`, 'queue');
+    await flushPromises();
+    expect(button(w).attributes('aria-label')).toBe('Play Test Album');
+    await button(w).trigger('click');
+    expect(w.emitted('play')).toHaveLength(1);
+  });
+
   it('stays a hover Play for another context and emits play', async () => {
     const { wrapper: w, posts } = setup(state(true, `spotify:album:${id(9)}`));
     expect(button(w).attributes('aria-label')).toBe('Play Test Album');

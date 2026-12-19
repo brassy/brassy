@@ -240,6 +240,41 @@ export const useSpotifyStore = defineStore('spotify', () => {
   });
 
   /**
+   * The device the Soloist's paused track was moved to by a pick while the account has no
+   * playback; null when the track waits on the Soloist, or there is none. The track resumes there
+   * on Play. The Soloist stays the page's playback, which shows the track on that device.
+   */
+  const heldOn = computed(() => {
+    const s = state.value;
+    const d = startDevice.value;
+    if (!s?.account.connected || !s.soloist.snapshot?.track || s.soloist.snapshot.active)
+      return null;
+    return accountIdle.value && !pending.value && d && !d.soloist ? d : null;
+  });
+  /** Where a held track resumes from, once a seek set it; null before. */
+  const resumeAt = ref<number | null>(null);
+  watchRef(
+    () => [heldOn.value?.id, state.value?.soloist.snapshot?.track?.uri],
+    () => {
+      resumeAt.value = null;
+    },
+  );
+  /**
+   * What Play sends for the held track: its album, playlist or show with it as the offset when it
+   * came from there (Spotify documents an offset only for the first two: a show's is to verify),
+   * else a track alone; null for an episode outside them, which can't play alone.
+   */
+  const resumeWhat = computed(() => {
+    const snap = state.value?.soloist.snapshot;
+    const uri = snap?.track?.uri;
+    if (!uri) return null;
+    const ctx = soloistContext(snap);
+    if (snap.track!.source === 'context' && ['album', 'playlist', 'show'].includes(ctx?.type ?? ''))
+      return { contextUri: ctx!.uri, offsetUri: uri };
+    return uri.startsWith('spotify:track:') ? { trackUri: uri } : null;
+  });
+
+  /**
    * An artist's popular tracks, which Spotify doesn't list for apps: those the Soloist playing
    * them has reported. It only reports the tracks ahead, so they are collected as the playback
    * advances, in the order seen, kept here so no page switch loses them, and start over with
@@ -309,6 +344,20 @@ export const useSpotifyStore = defineStore('spotify', () => {
     if (!np.playing && np.positionMs === 0 && known?.uri === np.track!.uri) {
       np.positionMs = known.positionMs;
     }
+    const held = heldOn.value;
+    if (held) {
+      // The track waits on the picked device: the Soloist's stream, volume and play state are not
+      // the device's.
+      Object.assign(np, {
+        source: 'account',
+        deviceName: held.name,
+        deviceType: held.type,
+        playing: false,
+        volume: null,
+        format: null,
+      });
+      if (resumeAt.value !== null) np.positionMs = resumeAt.value;
+    }
     return np;
   });
 
@@ -321,7 +370,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
     () => [playing.value?.track?.uri, state.value?.account.connected] as const,
     ([uri]) => {
       const t = playing.value?.track;
-      if (!uri || !t || playing.value?.source !== 'soloist') return;
+      if (!uri || !t || (playing.value?.source !== 'soloist' && !heldOn.value)) return;
       if (t.albumUri || t.artistUris?.length) return;
       if (!uri.startsWith('spotify:track:') || linksAsked.has(uri)) return;
       if (!state.value?.account.connected) return;
@@ -347,7 +396,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
 
   /** The Soloist's queued tracks, when the page follows it; the account's come from the app's API. */
   const upcoming = computed<NonNullable<SpotifyNowPlaying['track']>[]>(() => {
-    if (!followSoloist.value) return [];
+    if (!followSoloist.value || heldOn.value) return [];
     return (state.value?.soloist.snapshot?.upcoming ?? []).map((t) => ({
       ...t,
       artists: t.artists ?? [],
@@ -373,7 +422,10 @@ export const useSpotifyStore = defineStore('spotify', () => {
     else if (p?.track && p.positionMs > 0) {
       accountPosition.value = { uri: p.track.uri, positionMs: p.positionMs };
     }
+    const wasHeld = !!heldOn.value;
     state.value = next;
+    // Once the account plays the held track, the pick has done its work.
+    if (wasHeld && next.player?.track) startId.value = '';
     const t = pending.value;
     if (
       t &&
@@ -479,31 +531,52 @@ export const useSpotifyStore = defineStore('spotify', () => {
   // Each control goes to the playback the page shows: the Soloist's, or else the account's.
   const viaAccount = () => !followSoloist.value;
 
-  const play = () =>
-    send(() =>
+  /** Plays the held track on its device from where it was left. */
+  function resume(d: SpotifyDevice) {
+    const what = resumeWhat.value;
+    if (!what) return Promise.reject(new Error(`This can't be resumed on ${d.name}`));
+    const positionMs = Math.max(0, Math.round(resumeAt.value ?? playing.value?.positionMs ?? 0));
+    return send(() => api.spotifyPlayer({ action: 'play', ...what, positionMs, deviceId: d.id }));
+  }
+  const play = () => {
+    const d = heldOn.value;
+    if (d) return resume(d);
+    return send(() =>
       viaAccount()
         ? api.spotifyPlayer({ action: 'play' })
         : api.spotifySoloist({ command: 'play' }),
     );
+  };
   const pause = () =>
     send(() =>
       viaAccount()
         ? api.spotifyPlayer({ action: 'pause' })
         : api.spotifySoloist({ command: 'pause' }),
     );
+  // A held track takes only Play and seek: the other controls would reach the Soloist.
+  const control = (f: () => Promise<void>) => (heldOn.value ? Promise.resolve() : send(f));
   const next = () =>
-    send(() =>
+    control(() =>
       viaAccount()
         ? api.spotifyPlayer({ action: 'next' })
         : api.spotifySoloist({ command: 'skip_next' }),
     );
   const previous = () =>
-    send(() =>
+    control(() =>
       viaAccount()
         ? api.spotifyPlayer({ action: 'previous' })
         : api.spotifySoloist({ command: 'skip_prev' }),
     );
-  const seek = (ms: number) =>
+  const seek = (ms: number) => {
+    if (heldOn.value) {
+      // Nothing plays yet: the position only says where Play starts.
+      resumeAt.value = Math.max(0, Math.round(ms));
+      anchor.value = { positionMs: resumeAt.value, at: Date.now() };
+      return Promise.resolve();
+    }
+    return seekNow(ms);
+  };
+  const seekNow = (ms: number) =>
     send(() => {
       const positionMs = Math.max(0, Math.round(ms));
       return viaAccount()
@@ -511,7 +584,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
         : api.spotifySoloist({ command: 'seek', positionMs });
     });
   const setVolume = (v: number) =>
-    send(() => {
+    control(() => {
       const volume = Math.min(100, Math.max(0, Math.round(v)));
       return viaAccount()
         ? api.spotifyPlayer({ action: 'volume', volume })
@@ -540,13 +613,13 @@ export const useSpotifyStore = defineStore('spotify', () => {
     return setVolume(v != null && v > 0 ? 0 : (lastVolume.value ?? DEFAULT_UNMUTE));
   };
   const setShuffle = (enabled: boolean) =>
-    send(() =>
+    control(() =>
       viaAccount()
         ? api.spotifyPlayer({ action: 'shuffle', enabled })
         : api.spotifySoloist({ command: 'set_shuffle', enabled }),
     );
   const setRepeat = (mode: SpotifyRepeat) =>
-    send(async () => {
+    control(async () => {
       if (viaAccount()) return api.spotifyPlayer({ action: 'repeat', mode });
       // Soloist has a switch for each; how the two combine is undocumented, so repeating the
       // track leaves the context switch as it is.
@@ -623,6 +696,8 @@ export const useSpotifyStore = defineStore('spotify', () => {
     accountIdle,
     nowPlaying,
     followSoloist,
+    held: computed(() => !!heldOn.value),
+    canResume: computed(() => !!resumeWhat.value),
     upcoming,
     positionMs,
     refresh,

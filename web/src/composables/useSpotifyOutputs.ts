@@ -44,12 +44,16 @@ export function useSpotifyOutputs() {
   });
 
   // With no account playback there is nothing to move: a pick chooses where the next play
-  // starts. The Soloist's paused track, shown then, can only be resumed on the Soloist.
+  // starts, and takes the Soloist's paused track, shown then, along to resume there.
   const idle = computed(() => spotify.accountIdle);
   const isStart = (d: SpotifyDevice) => idle.value && d.id === spotify.startDevice?.id;
-  // The Soloist whose paused track the page shows while the account has no playback.
+  // The device a paused track waits on while the account has no playback: the Soloist, or the
+  // device a pick moved the track to.
   const holds = (d: SpotifyDevice) =>
-    idle.value && d.soloist && spotify.followSoloist && !!spotify.nowPlaying?.track;
+    idle.value &&
+    spotify.followSoloist &&
+    !!spotify.nowPlaying?.track &&
+    (spotify.held ? isStart(d) : d.soloist);
 
   /**
    * The Spotify output marked as chosen: the device the bar shows Spotify on, or with no playback
@@ -82,7 +86,7 @@ export function useSpotifyOutputs() {
       state = 'Ready';
     }
     const notes = [
-      isStart(d) && 'Starts here',
+      isStart(d) && !(spotify.held && holds(d)) && 'Starts here',
       state,
       d.restricted ? "Can't be controlled from here" : kind,
     ];
@@ -94,7 +98,8 @@ export function useSpotifyOutputs() {
   // keeps playing or paused as it was: picking an output never starts anything, for Brassy or
   // Spotify. Spotify's own "keep the state" pauses a moved playback, so play is sent as it was.
   // When Spotify plays, Brassy pauses once the transfer went through. With no playback, a pick
-  // only makes the device the start device, and the Soloist holding a paused track takes the bar.
+  // only makes the device the start device; a paused track the Soloist holds moves there and
+  // takes the bar.
   async function pick(d: SpotifyDevice) {
     if (idle.value) {
       spotify.setStart(d.id);

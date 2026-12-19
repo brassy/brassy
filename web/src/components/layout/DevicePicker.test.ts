@@ -362,7 +362,7 @@ describe('DevicePicker', () => {
     await rows[1]!.trigger('click');
     expect(useSourceStore().kind).toBe('spotify');
     expect(w.get('button[aria-haspopup]').text()).toBe('Test MacSpotify');
-    // Another start device doesn't take the mark from the Soloist the bar shows.
+    // Another device takes the paused track: it is marked and reads Paused, the Soloist is not.
     const open = async () => {
       if (!w.find('[role="listbox"]').exists())
         await w.get('button[aria-haspopup]').trigger('click');
@@ -371,8 +371,9 @@ describe('DevicePicker', () => {
     await w.get('[data-spotify-device="sp-2"]').trigger('click');
     await open();
     expect(w.findAll('[aria-selected="true"]')).toHaveLength(1);
-    expect(w.get('[data-spotify-device="sp-4"]').attributes('aria-selected')).toBe('true');
-    expect(w.get('[data-spotify-device="sp-2"]').text()).toContain('Starts here');
+    expect(w.get('[data-spotify-device="sp-2"]').attributes('aria-selected')).toBe('true');
+    expect(w.get('[data-spotify-device="sp-2"]').text()).toBe('KitchenPaused · Speaker');
+    expect(w.get('[data-spotify-device="sp-4"]').text()).not.toContain('Paused');
     w.unmount();
   });
 
