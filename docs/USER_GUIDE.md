@@ -87,11 +87,16 @@ Firefox and Safari).
 ### Desktop app (macOS)
 
 The desktop app, for macOS 13 or later, shows the web UI in its own window and
-plays through a player built into the app. There is no download yet: build it
-with `make desktop-app` (see [DEVELOPMENT.md](DEVELOPMENT.md#make-targets)) and
-open `bin/Brassy.app`. Its player library, brassy/player, is private for now, so
-building the app needs access to that repository (see
-[DEVELOPMENT.md](DEVELOPMENT.md#prerequisites)).
+plays through a player built into the app. Releases from 0.13.0 on carry it as
+`Brassy-<version>-macos-arm64.zip`, for Apple silicon: unzip it and move
+`Brassy.app` to Applications. The app isn't notarized, so macOS blocks its first
+start; right-click it and choose **Open**, or run
+`xattr -d com.apple.quarantine /Applications/Brassy.app`.
+
+To build it yourself, run `make desktop-app` (see
+[DEVELOPMENT.md](DEVELOPMENT.md#make-targets)) and open `bin/Brassy.app`. Its
+player library, brassy/player, is private for now, so building the app needs
+access to that repository (see [DEVELOPMENT.md](DEVELOPMENT.md#prerequisites)).
 
 On first start, the app finds Brassy on the network by itself. If it finds none,
 or the saved server doesn't answer, the window says so and tries again, after
@@ -99,7 +104,7 @@ or the saved server doesn't answer, the window says so and tries again, after
 type the server's address there (`<server-ip>`, or `http://<server-ip>:8080` if
 the server doesn't answer discovery) or search the network again. The app
 remembers the server it connects to. You can also name it at start with
-`open bin/Brassy.app --args -server <server-ip>`, adding
+`open /Applications/Brassy.app --args -server <server-ip>`, adding
 `-http http://<server-ip>:8080` as above. `-name` sets the player's name and
 `-debug` logs at debug level. Its player is listed as **This computer** in the
 device menu and is the one selected. Brassy sends it audio over Slimproto, so

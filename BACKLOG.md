@@ -19,6 +19,10 @@ not work. An idea that needs more than a paragraph gets its own file in
       `importPlaylists` in the scanner; `UpdateUser`, `putSettings`, `runUser`,
       and the library's `Albums` and `Folder`. Split each behind its existing
       tests; playback changes need checking on a WiiM.
+- [ ] **Build Brassy.app in the release workflow** — the app is built and
+      uploaded by hand, ad-hoc signed and arm64 only. A macOS job needs a token
+      that reads brassy/player, and a Developer ID certificate and notarization
+      so macOS opens it without a warning.
 - [ ] **Multi-room sync over Slimproto** — several players in step, as LMS does.
 - [ ] **OpenHome** (Playlist, Info and Time services) — for renderers that
       support it.

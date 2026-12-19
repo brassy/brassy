@@ -41,6 +41,21 @@ and, only if they all pass, GoReleaser builds the archives and the
 `ghcr.io/brassy/brassyd` image and creates a draft GitHub release with these
 notes. Review the draft, then publish it.
 
+Brassy.app is not built by CI. Before publishing, on an Apple silicon Mac with
+access to brassy/player, at the tagged commit:
+
+1. `make desktop-app`.
+2. Copy the bundle without the `._` files a non-APFS volume adds, sign it ad hoc
+   and zip it:
+   ```sh
+   tmp=$(mktemp -d)
+   ditto --norsrc --noextattr bin/Brassy.app "$tmp/Brassy.app"
+   codesign --force --deep -s - "$tmp/Brassy.app"
+   (cd "$tmp" && ditto -c -k --norsrc --noextattr --keepParent Brassy.app \
+     Brassy-X.Y.Z-macos-arm64.zip)
+   ```
+3. `gh release upload vX.Y.Z "$tmp/Brassy-X.Y.Z-macos-arm64.zip"`.
+
 `make release-snapshot` runs GoReleaser locally into `dist/` without publishing;
 `make release-check` validates `.goreleaser.yaml`.
 
