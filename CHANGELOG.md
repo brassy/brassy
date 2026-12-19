@@ -13,6 +13,8 @@ get an entry.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-19
+
 ### Added
 
 - Release archives include THIRD_PARTY_NOTICES.md, the licences of the Go
@@ -30,8 +32,7 @@ get an entry.
   episodes.
 - On the Spotify page, you can remove tracks from a playlist you own and drag
   them into a new order.
-- On the Spotify page, you can change the cover of a playlist you own. Spotify
-  asks to reconnect once more.
+- On the Spotify page, you can change the cover of a playlist you own.
 - On the Spotify page, you can rename a playlist you own, change its
   description, and delete it.
 - On the Spotify page, a track can be added to one of your playlists, or to a
@@ -39,8 +40,7 @@ get an entry.
 - On the Spotify page, an album's header saves it to your library, and an
   artist's or playlist's header follows it.
 - On the Spotify page, a menu on each track adds it to the queue and saves it to
-  or removes it from Liked Songs. Spotify now asks for more permissions, so the
-  Spotify page asks you to reconnect once.
+  or removes it from Liked Songs.
 - On the Spotify page, playlists, Liked Songs and an artist's popular tracks
   show each track's album, in its own column where the list is wide enough and
   under the title otherwise; the album name opens that album.
@@ -50,6 +50,11 @@ get an entry.
   too.
 - The player bar's speaker button mutes and unmutes Spotify too, by setting its
   volume to 0 and back to the last level.
+- In the desktop app with Spotify connected, the search box in the top bar
+  searches the library and Spotify for songs, albums and artists, with Spotify's
+  results below the library's; a song plays on the picked output.
+- Open an album or artist from a Spotify search result and play it: an album
+  lists its tracks, an artist its albums; Back returns to the search.
 - In the desktop app with Spotify connected, the search box lists your recent
   searches when focused empty, each with where it searched; a search is
   remembered when you press Enter or use one of its results.
@@ -76,26 +81,28 @@ get an entry.
   → About shows the app's version beside the server's. It plays FLAC, WAV, AIFF,
   MP3, Ogg Vorbis, AAC and ALAC.
 - The desktop app can run Spotify Soloist, Spotify's Connect receiver, so this
-  Mac shows up in the Spotify app as a speaker, or connect to a Soloist running
-  elsewhere. Soloist is installed separately.
+  Mac shows up in the Spotify app as a speaker, named "This computer" by
+  default, or connect to a Soloist running elsewhere. Soloist 2.0.0.1 or newer
+  is installed separately; the app hands it the API key with `setup-api-key`.
 - The desktop app can connect your Spotify account, with the client ID of your
-  own Spotify developer app.
+  own Spotify developer app. It seals the Spotify sign-in and the Soloist API
+  key in `spotify.json` with a key tied to this Mac; after moving to another
+  Mac, connect Spotify and enter the API key again.
 - In the desktop app, a Spotify page shows what plays on your Spotify account
   and on Soloist. The controls are in the player bar.
-- In the desktop app, connecting Spotify now also asks to read your playlists,
-  Liked Songs, recently played tracks and top artists, so the Spotify page can
-  list their tracks and show what played last. Until you allow it, the Spotify
-  page and Spotify settings ask for it with an **Allow access** button.
+- When Spotify needs a permission it wasn't given, the Spotify page and Spotify
+  settings ask for it with an **Allow access** button.
 - In the desktop app, the Spotify page shows the album, playlist or Liked Songs
   that plays, with its running time and its tracks, the playing one marked;
-  click a track to play it there.
+  click a track to play it there. The player bar's track opens it.
+- An album, playlist, Liked Songs or artist opened on the Spotify page looks
+  like the one that plays: the same header with its owner, track count and
+  running time, plus a Play button when it isn't what plays and a Resume button
+  when it plays but is paused; with a connected account, an artist that plays
+  also lists its albums.
 - In the desktop app, the Spotify page lists an artist's popular tracks while
   Soloist plays them, from the tracks Soloist reports as played and queued (to
   verify); Spotify gives apps no such list. The rows only show; they don't play.
-- In the desktop app, search Spotify for songs, albums and artists; a song plays
-  on the picked output.
-- Open an album or artist from a Spotify search result and play it: an album
-  lists its tracks, an artist its albums.
 - Spotify albums in search results and in an artist's albums show a Play button
   on hover, like albums in the library.
 - The desktop app answers what played last on Spotify at
@@ -103,23 +110,26 @@ get an entry.
   other albums, playlists, artists or Liked Songs.
 - In the desktop app, the Spotify page shows your recently played, playlists,
   saved albums and top artists. Click one to open it, or hover and press Play.
-  What plays shows after a click on the player bar's Spotify track. Reconnect
-  Spotify to allow reading what played and your top artists.
+  What plays shows after a click on the player bar's Spotify track.
 - In the desktop app, the Devices page lists your Spotify Connect devices, such
   as the WiiM, below Brassy's players, and moves Spotify's playback between
-  them. The Soloist's state shows on its device row. With nothing playing on
-  Spotify, it and the output picker mark the device Spotify starts on, Soloist
-  unless you pick another one; a paused Soloist track shows on the Spotify page,
-  and picking Soloist puts it in the player bar.
+  them. A device that Spotify's Web API reports only by its id shows its real
+  name, asked of the device on the local network, or else its type, such as
+  "Receiver". The Soloist's state shows on its device row. With nothing playing
+  on Spotify, it and the output picker mark the device Spotify starts on,
+  Soloist unless you pick another one; a paused Soloist track shows on the
+  Spotify page, and picking Soloist puts it in the player bar.
 - In the desktop app, the player bar shows and controls Spotify while it plays,
-  on any page.
+  on any page. Starting Brassy pauses Spotify and playing Spotify pauses Brassy,
+  so the two never play at once.
 - In the desktop app, the queue page shows what plays next on Spotify while the
   player bar shows Spotify.
 - In the desktop app, the output picker also lists your Spotify Connect devices.
   It marks one choice, which the player bar controls: picking a Brassy player
   shows Brassy in the bar, and picking a Spotify device moves Spotify's playback
-  there, playing or paused as it was, and shows Spotify. While it shows Spotify,
-  Brassy's player says that Brassy plays there.
+  there, playing or paused as it was (with nothing playing, the held track
+  moves), and shows Spotify. While it shows Spotify, Brassy's player says that
+  Brassy plays there.
 - In the desktop app, starting Brassy while the player bar shows Spotify says
   which player it plays on.
 - In the desktop app, the player bar shows the quality of what plays on a
@@ -139,74 +149,30 @@ get an entry.
   are renamed to match. Env vars use `BRASSY_` (was `MUSICD_`); data lives in
   `…/brassyd` with `brassy.db`; the default server name is `Brassy`. Sessions,
   API tokens (`brassy_` prefix) and app passwords from before the rename no
-  longer work: sign in again and create new ones.
-- The web UI says Brassy; its saved theme, player choice and recent searches
-  start fresh once.
-- **Breaking:** the desktop app is now Brassy.app (`io.github.brassy.Brassy`).
-  Its settings live in `~/Library/Application Support/Brassy`; connect it to the
-  server and link Spotify again once.
-- In the desktop app with Spotify connected, the search box in the top bar
-  searches the library and Spotify, with Spotify's results below the library's;
-  the Spotify page no longer has a search box of its own, and an album or artist
-  opened from a result opens on it, its Back returning to the search.
-- In the desktop app, the Soloist the app runs is named "This computer" by
-  default, not the Mac's hostname. A name you saved is kept.
-- On the Spotify page, an opened album no longer shows the playing context under
-  it; the playing song is marked in the list, and the player bar's track opens
-  the playing context.
-- An album, playlist, Liked Songs or artist opened on the Spotify page now looks
-  like the one that plays: the same header with its owner, track count and
-  running time, plus a Play button when it isn't what plays and a Resume button
-  when it plays but is paused; with a connected account, an artist that plays
-  also lists its albums.
+  longer work: sign in again and create new ones. The web UI's saved theme,
+  player choice and recent searches start fresh once.
 - Album cards highlight on mouse hover, like artist, folder and track rows.
 - Players and Spotify Connect devices show an icon for their kind (computer,
   phone, speaker, streamer and so on) in the Devices page and the output picker.
   For Brassy's own players the kind is guessed from the name, model and
   manufacturer.
-- The desktop app seals the Spotify sign-in and the Soloist API key in
-  `spotify.json` with a key tied to this Mac, so a copy of the file doesn't
-  reveal them. After moving to another Mac, connect Spotify and enter the API
-  key again.
 - Building from source needs Go 1.27.5 or later.
 
 ### Fixed
 
-- With nothing playing on Spotify, picking another device moves the paused track
-  there, and Play resumes it from where it stopped.
-- Picking another device while Spotify is paused no longer fails with "Spotify
-  didn't take the command": the paused track moves there, and Play resumes it.
 - An album no longer shows another album's cover, which a browser, Subsonic app
   or WiiM that had cached an older library's artwork could do.
-- On the Spotify search results, a relinked track plays and queues as the track
-  it was found as.
 - With `lan_only` on, Brassy refuses UPnP event notifications from outside the
   local network, as it already did for streams, artwork, UPnP browsing and
   Slimproto.
-- A Spotify album or artist opened from a name on another page, such as the
-  queue, no longer leaves pages opened earlier behind it, so Back returns to the
-  Spotify home.
-- The desktop app shows the real name of a Spotify Connect device, such as a
-  WiiM, that Spotify's Web API reports only by its id, by asking the device on
-  the local network.
-- A Spotify device whose name still comes through only as an id shows as its
-  type, such as "Receiver", with the id in its tooltip.
-- The accent colour follows the album artwork while the player bar shows
-  Spotify.
 - The accent colour taken from the artwork no longer comes out nearly white on
   the dark theme or nearly black on the light one, and a colourless cover uses
-  the default accent.
-- On the Spotify page, an artist opened from a name, or listed in Recently
-  played, shows its own image and name instead of a blank placeholder.
+  the default accent. It follows Spotify's artwork too.
 - On a WiiM's Squeezelite side, Brassy notices when Spotify Connect or another
   input takes the WiiM, and lets go of it as it does on the UPnP side. It used
   to show its track still playing, silently, until the end of the track, and
   starting it again on the WiiM did nothing. A WiiM whose Squeezelite client
   reconnects while Spotify plays on it is no longer taken back from Spotify.
-- In the desktop app, starting Brassy pauses Spotify (moving Brassy's playback
-  to another player included), and playing Spotify from the player bar, or
-  moving playing Spotify in the output picker, pauses Brassy, so the two no
-  longer play at once.
 - A player that was paused when Brassy stopped no longer starts playing when it
   reconnects. A WiiM reports playing after a restart even when it had been
   paused.
@@ -237,9 +203,6 @@ get an entry.
   WiiM skipped them after a second. The stream also stops before tags stored
   after the audio, which played as a burst of noise at the end of an AIFF track
   after a seek.
-- The desktop app no longer puts the Soloist API key on Soloist's command line,
-  where other users of the Mac could see it; it hands it over with Soloist's
-  `setup-api-key`, so Soloist 2.0.0.1 or newer is needed.
 
 ## [0.12.0] - 2026-12-02
 
@@ -657,7 +620,8 @@ get an entry.
 - `log.level` accepts `trace`, which logs every status report from the players.
 - `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.
 
-[Unreleased]: https://github.com/brassy/brassy/compare/v0.12.0...master
+[Unreleased]: https://github.com/brassy/brassy/compare/v0.13.0...master
+[0.13.0]: https://github.com/brassy/brassy/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/brassy/brassy/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/brassy/brassy/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/brassy/brassy/compare/v0.9.0...v0.10.0
