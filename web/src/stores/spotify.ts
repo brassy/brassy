@@ -188,7 +188,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
    */
   const devices = computed(() => {
     const list = state.value?.devices ?? [];
-    const on = pending.value?.id ?? state.value?.player?.device?.id;
+    const on = pending.value?.id ?? accountHeld.value?.id ?? state.value?.player?.device?.id;
     return on ? list.map((d) => ({ ...d, active: d.id === on })) : list;
   });
 
@@ -244,13 +244,38 @@ export const useSpotifyStore = defineStore('spotify', () => {
    * playback; null when the track waits on the Soloist, or there is none. The track resumes there
    * on Play. The Soloist stays the page's playback, which shows the track on that device.
    */
-  const heldOn = computed(() => {
+  const soloistHeld = computed(() => {
     const s = state.value;
     const d = startDevice.value;
     if (!s?.account.connected || !s.soloist.snapshot?.track || s.soloist.snapshot.active)
       return null;
     return accountIdle.value && !pending.value && d && !d.soloist ? d : null;
   });
+  /**
+   * The device a pick moved the account's paused track to: Spotify answers a transfer of paused
+   * playback with a server error, so it waits there for Play. Dropped once the account plays,
+   * changes track or reaches that device.
+   */
+  const moved = shallowRef<{ deviceId: string; uri: string } | null>(null);
+  const accountHeld = computed(() => {
+    const m = moved.value;
+    const p = state.value?.player;
+    if (!m || !p?.track || p.playing || p.track.uri !== m.uri || pending.value) return null;
+    const d = state.value?.devices?.find((x) => x.id === m.deviceId);
+    return d && !d.restricted && d.id !== p.device?.id ? d : null;
+  });
+  /**
+   * Holds the account's paused track on a device, or drops the hold for the device it is on.
+   * Returns false when there is no paused track to hold.
+   */
+  function holdOn(deviceId: string) {
+    const p = state.value?.player;
+    if (!p?.track || p.playing) return false;
+    moved.value = deviceId === p.device?.id ? null : { deviceId, uri: p.track.uri };
+    return true;
+  }
+  /** The device a paused track waits on for Play, other than the one that last played it. */
+  const heldOn = computed(() => accountHeld.value ?? soloistHeld.value);
   /** Where a held track resumes from, once a seek set it; null before. */
   const resumeAt = ref<number | null>(null);
   watchRef(
@@ -268,6 +293,13 @@ export const useSpotifyStore = defineStore('spotify', () => {
    * else a track alone; null for an episode outside them, which can't play alone.
    */
   const resumeWhat = computed(() => {
+    const p = state.value?.player;
+    if (accountHeld.value && p?.track) {
+      const ctx = p.context;
+      if (ctx && ['album', 'playlist', 'show'].includes(ctx.type))
+        return { contextUri: ctx.uri, offsetUri: p.track.uri };
+      return p.track.uri.startsWith('spotify:track:') ? { trackUri: p.track.uri } : null;
+    }
     const snap = state.value?.soloist.snapshot;
     const uri = snap?.track?.uri;
     if (!uri) return null;
@@ -310,7 +342,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
       const p = s.player;
       if (!p) return null;
       const t = pending.value;
-      return {
+      return asHeld({
         source: 'account',
         deviceName: t ? t.name : (p.device?.name ?? ''),
         deviceType: t ? t.type : (p.device?.type ?? ''),
@@ -336,7 +368,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
           : soloistPlaysAccount(s.soloist.snapshot, p.track?.uri)
             ? soloistContext(s.soloist.snapshot!)
             : null,
-      };
+      });
     }
     const snap = s.soloist.snapshot;
     if (!snap?.track) return null;
@@ -347,22 +379,27 @@ export const useSpotifyStore = defineStore('spotify', () => {
     if (!np.playing && np.positionMs === 0 && known?.uri === np.track!.uri) {
       np.positionMs = known.positionMs;
     }
-    const held = heldOn.value;
-    if (held) {
-      // The track waits on the picked device: the Soloist's stream, volume and play state are not
-      // the device's.
-      Object.assign(np, {
-        source: 'account',
-        deviceName: held.name,
-        deviceType: held.type,
-        playing: false,
-        volume: null,
-        format: null,
-      });
-      if (resumeAt.value !== null) np.positionMs = resumeAt.value;
-    }
-    return np;
+    return asHeld(np);
   });
+  /**
+   * A track waiting on the picked device: the playing device's stream, volume and play state are
+   * not that device's.
+   */
+  function asHeld(np: SpotifyNowPlaying): SpotifyNowPlaying {
+    const d = heldOn.value;
+    if (!d) return np;
+    Object.assign(np, {
+      source: 'account',
+      deviceName: d.name,
+      deviceType: d.type,
+      playing: false,
+      volume: null,
+      format: null,
+      restricted: false,
+    });
+    if (resumeAt.value !== null) np.positionMs = resumeAt.value;
+    return np;
+  }
 
   // The Soloist reports a track by names only, so the URIs of its artists and album, which make
   // the names links, are asked of Spotify once per track.
@@ -425,10 +462,14 @@ export const useSpotifyStore = defineStore('spotify', () => {
     else if (p?.track && p.positionMs > 0) {
       accountPosition.value = { uri: p.track.uri, positionMs: p.positionMs };
     }
-    const wasHeld = !!heldOn.value;
+    const wasHeld = !!soloistHeld.value;
     state.value = next;
     // Once the account plays the held track, the pick has done its work.
     if (wasHeld && next.player?.track) startId.value = '';
+    const m = moved.value;
+    if (m && (!p?.track || p.playing || p.track.uri !== m.uri || p.device?.id === m.deviceId)) {
+      moved.value = null;
+    }
     const t = pending.value;
     if (
       t &&
@@ -696,6 +737,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
     devicesLoading,
     startDevice,
     setStart,
+    holdOn,
     accountIdle,
     nowPlaying,
     followSoloist,

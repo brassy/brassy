@@ -17,11 +17,13 @@ const np = computed(() => spotify.nowPlaying);
 const fetched = useQuery({
   queryKey: computed(() => ['spotify-queue', np.value?.track?.uri ?? '']),
   queryFn: () => api.spotifyQueue(),
-  enabled: computed(() => !!np.value?.track && !spotify.followSoloist),
+  enabled: computed(() => !!np.value?.track && !spotify.followSoloist && !spotify.held),
   staleTime: 0,
 });
 
 const tracks = computed(() => {
+  // A held track's queue starts once Play does.
+  if (spotify.held) return [];
   if (spotify.followSoloist) return spotify.upcoming;
   return (fetched.data.value?.tracks ?? []).map((t) => ({
     ...t,
@@ -29,7 +31,7 @@ const tracks = computed(() => {
     url: t.url || spotifyUrl(t.uri),
   }));
 });
-const pending = computed(() => !spotify.followSoloist && fetched.isPending.value);
+const pending = computed(() => !spotify.followSoloist && !spotify.held && fetched.isPending.value);
 const failure = computed(() => {
   const e = fetched.error.value;
   return !spotify.followSoloist && e ? e.message : '';

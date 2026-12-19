@@ -279,19 +279,21 @@ player bar to see what plays again.
 
 Spotify's devices are outputs, like Brassy's players: the **Devices** page lists
 them under **Spotify Connect**, below Brassy's **Players**, and so does the
-output picker. **Use** on a Spotify device moves the playback there, playing or
-paused as it was, and shows Spotify in the player bar; greyed-out devices don't
-take commands from other apps. With nothing playing on Spotify, there is no
-playback to move: the device Spotify starts on is marked "Starts here", Soloist
-(this computer) by default. When the Soloist holds a paused track, **Use** on
-another device moves that track there, shown in the player bar as paused on that
-device, and **Play** resumes it there from where it stopped (a podcast episode
-only when it was playing from its show or a playlist; from a show, to verify);
-only Play and seeking work until then. Otherwise **Use** on another device makes
-it the one Spotify starts on, without playing anything, until the app reloads.
-The Soloist's row says what it is doing, such as "Ready"; a **Soloist** notice
-appears there only when something needs doing, such as picking it in the Spotify
-app or downloading a new build.
+output picker. **Use** on a Spotify device moves the playback there and shows
+Spotify in the player bar. Playing music keeps playing; Spotify won't move
+paused playback, so a paused track is shown as paused on that device and
+**Play** resumes it there, as for the Soloist's track below. Greyed-out devices
+don't take commands from other apps. With nothing playing on Spotify, there is
+no playback to move: the device Spotify starts on is marked "Starts here",
+Soloist (this computer) by default. When the Soloist holds a paused track,
+**Use** on another device moves that track there, shown in the player bar as
+paused on that device, and **Play** resumes it there from where it stopped (a
+podcast episode only when it was playing from its show or a playlist; from a
+show, to verify); only Play and seeking work until then. Otherwise **Use** on
+another device makes it the one Spotify starts on, without playing anything,
+until the app reloads. The Soloist's row says what it is doing, such as "Ready";
+a **Soloist** notice appears there only when something needs doing, such as
+picking it in the Spotify app or downloading a new build.
 
 While Spotify plays, the player bar at the bottom of every page shows and
 controls it instead of Brassy's player, and so do the keyboard shortcuts; it

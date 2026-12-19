@@ -560,6 +560,46 @@ describe('DevicePicker', () => {
     w.unmount();
   });
 
+  it('holds a paused track on the picked device when Spotify refuses to move it', async () => {
+    const state = spotifyState({
+      playing: false,
+      devices: [sd('sp-1', 'Living room', { active: true }), sd('sp-2', 'Kitchen')],
+    });
+    const fetch = vi.fn((url: string) =>
+      Promise.resolve(
+        url.endsWith('/transfer')
+          ? new Response("Spotify didn't take the command", { status: 502 })
+          : new Response(url.includes('/desktop/spotify/state') ? JSON.stringify(state) : ''),
+      ),
+    );
+    vi.stubGlobal('fetch', fetch);
+    setActivePinia(createPinia());
+    brassyPlaying();
+    const spotify = useSpotifyStore();
+    spotify.state = state;
+
+    let w = await openPicker();
+    await w.get('[data-spotify-device="sp-2"]').trigger('click');
+    await flushPromises();
+    expect(useToastsStore().toasts).toEqual([]);
+    expect(useSourceStore().kind).toBe('spotify');
+    expect(spotify.held).toBe(true);
+    expect(spotify.nowPlaying).toMatchObject({ deviceName: 'Kitchen', playing: false });
+    w.unmount();
+
+    w = await openPicker();
+    const rows = w.findAll('[data-spotify-device]');
+    expect(rows.map((r) => r.text())).toEqual(['Living roomSpeaker', 'KitchenPaused · Speaker']);
+    expect(rows[1]!.attributes('aria-selected')).toBe('true');
+    // Picking the device it is paused on drops the hold, with no second transfer.
+    fetch.mockClear();
+    await rows[0]!.trigger('click');
+    await flushPromises();
+    expect(fetch.mock.calls.map(([u]) => u).filter((u) => u.endsWith('/transfer'))).toEqual([]);
+    expect(spotify.held).toBe(false);
+    w.unmount();
+  });
+
   it('hands the bar to Spotify on a restricted device it plays on, without a command', async () => {
     const fetch = vi.fn((_url: string) => Promise.resolve(new Response('')));
     vi.stubGlobal('fetch', fetch);

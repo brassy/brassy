@@ -174,6 +174,8 @@ get an entry.
 
 - With nothing playing on Spotify, picking another device moves the paused track
   there, and Play resumes it from where it stopped.
+- Picking another device while Spotify is paused no longer fails with "Spotify
+  didn't take the command": the paused track moves there, and Play resumes it.
 - An album no longer shows another album's cover, which a browser, Subsonic app
   or WiiM that had cached an older library's artwork could do.
 - On the Spotify search results, a relinked track plays and queues as the track

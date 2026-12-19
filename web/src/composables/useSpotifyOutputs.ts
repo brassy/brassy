@@ -1,4 +1,5 @@
 import { computed } from 'vue';
+import { ApiError } from '@/api/client';
 import type { SpotifyDevice } from '@/api/types';
 import { spotifyDeviceName, spotifyDeviceTitle } from '@/lib/deviceIcon';
 import { usePlayback } from '@/composables/usePlayback';
@@ -100,7 +101,7 @@ export function useSpotifyOutputs() {
   // Spotify. Spotify's own "keep the state" pauses a moved playback, so play is sent as it was.
   // When Spotify plays, Brassy pauses once the transfer went through. With no playback, a pick
   // only makes the device the start device; a paused track the Soloist holds moves there and
-  // takes the bar.
+  // takes the bar. A paused playback Spotify won't transfer waits on the device for Play.
   async function pick(d: SpotifyDevice) {
     if (idle.value) {
       spotify.setStart(d.id);
@@ -109,9 +110,17 @@ export function useSpotifyOutputs() {
     }
     if (d.active) return source.select('spotify');
     const playing = !!spotify.nowPlaying?.playing;
+    if (spotify.held && !playing) {
+      spotify.holdOn(d.id);
+      return source.select('spotify');
+    }
     try {
       await spotify.transfer(d.id, playing);
     } catch (e) {
+      // The app answers 502 for Spotify's server error.
+      if (!playing && e instanceof ApiError && e.status === 502 && spotify.holdOn(d.id)) {
+        return source.select('spotify');
+      }
       toasts.push(e instanceof Error ? e.message : String(e), 'error');
       return;
     }

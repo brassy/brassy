@@ -969,6 +969,98 @@ describe('spotify store sources', () => {
     });
   });
 
+  describe("the account's paused track moved to another device", () => {
+    const kitchen = {
+      id: 'dev-2',
+      name: 'Kitchen',
+      type: 'Speaker',
+      active: false,
+      volume: 30,
+      restricted: false,
+      soloist: false,
+    };
+    const living = { ...kitchen, id: 'dev-1', name: 'Living room', volume: 40 };
+    const held = async (context: { uri: string; type: string } | null = null) => {
+      inApp();
+      const p = state().player!;
+      current = state({
+        player: { ...p, playing: false, positionMs: 61_000, context },
+        devices: [living, kitchen],
+      });
+      const s = useSpotifyStore();
+      watch(s);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(s.holdOn('dev-2')).toBe(true);
+      fetchMock.mockClear();
+      return s;
+    };
+
+    it('shows the track paused on the picked device, and Play resumes it there', async () => {
+      const s = await held({ uri: 'spotify:album:0000000000000000000009', type: 'album' });
+      expect(s.held).toBe(true);
+      expect(s.nowPlaying).toMatchObject({
+        source: 'account',
+        deviceName: 'Kitchen',
+        playing: false,
+        volume: null,
+      });
+      expect(s.devices.find((d) => d.active)?.id).toBe('dev-2');
+      await s.play();
+      expect(posts()).toEqual([
+        [
+          '/desktop/spotify/player/play',
+          {
+            contextUri: 'spotify:album:0000000000000000000009',
+            offsetUri: 'spotify:track:0000000000000000000001',
+            positionMs: 61_000,
+            deviceId: 'dev-2',
+          },
+        ],
+      ]);
+    });
+
+    it('plays the track alone outside an album, playlist or show, from a seek', async () => {
+      const s = await held({ uri: 'spotify:user:x:collection', type: 'collection' });
+      await s.seek(90_000);
+      expect(posts()).toEqual([]);
+      await s.play();
+      expect(posts()[0]![1]).toEqual({
+        trackUri: 'spotify:track:0000000000000000000001',
+        positionMs: 90_000,
+        deviceId: 'dev-2',
+      });
+    });
+
+    it('sends no other control to the device that paused', async () => {
+      const s = await held();
+      await Promise.all([s.next(), s.previous(), s.setVolume(10), s.setShuffle(true)]);
+      expect(posts()).toEqual([]);
+    });
+
+    it('drops the hold when its own device is picked, or the account plays', async () => {
+      const s = await held();
+      s.holdOn('dev-1');
+      expect(s.held).toBe(false);
+      s.holdOn('dev-2');
+      current = { ...current, player: { ...current.player!, playing: true } };
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(s.held).toBe(false);
+      current = { ...current, player: { ...current.player!, playing: false } };
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(s.held).toBe(false);
+    });
+
+    it('holds nothing while the account plays', async () => {
+      inApp();
+      current = state({ devices: [living, kitchen] });
+      const s = useSpotifyStore();
+      watch(s);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(s.holdOn('dev-2')).toBe(false);
+      expect(s.held).toBe(false);
+    });
+  });
+
   it('shows nothing playing when neither the account nor the Soloist has a track', async () => {
     inApp();
     const solo = soloistState();
