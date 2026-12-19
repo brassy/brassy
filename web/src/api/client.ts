@@ -285,11 +285,11 @@ export const api = {
         (types?.length ? `&type=${types.join(',')}` : '') +
         (offset ? `&offset=${offset}` : ''),
     ),
-  /** An artist's albums and singles, 10 from offset (default 0); id is the artist's base62 id. */
-  spotifyArtistAlbums: (id: string, offset?: number) =>
+  /** An artist's albums or singles, 10 from offset (default 0); id is the artist's base62 id. */
+  spotifyArtistAlbums: (id: string, group: 'album' | 'single', offset?: number) =>
     desktopRequest<SpotifyPage<SpotifyAlbumSummary>>(
       'GET',
-      `/artist-albums?id=${enc(id)}` + (offset ? `&offset=${offset}` : ''),
+      `/artist-albums?id=${enc(id)}&group=${group}` + (offset ? `&offset=${offset}` : ''),
     ),
   /**
    * What played last: the last track and the last of each context before it. before is the cursor

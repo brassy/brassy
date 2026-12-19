@@ -1266,7 +1266,7 @@ func TestArtistAlbumsAsksForAlbumsAndSinglesWithNoMarketAndMapsThem(t *testing.T
 	api := newFakeSpotify(t, answer(http.StatusOK, `{"total": 25, "items": [null, `+
 		album(1, "2020")+`,`+album(2, "2020-05")+`,`+album(3, "2020-05-01")+`,`+album(4, "")+`]}`))
 	s, _, _ := newConnectedService(t, validToken(), api)
-	got, err := mustAPI(t, s).ArtistAlbums(context.Background(), "0000000000000000000005", 10)
+	got, err := mustAPI(t, s).ArtistAlbums(context.Background(), "0000000000000000000005", "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1296,7 +1296,7 @@ func TestArtistAlbumsRateLimit(t *testing.T) {
 	if _, err := mustAPI(
 		t,
 		s,
-	).ArtistAlbums(context.Background(), "0000000000000000000005", 0); !errors.As(err, &rl) ||
+	).ArtistAlbums(context.Background(), "0000000000000000000005", "single", 0); !errors.As(err, &rl) ||
 		rl.RetryAfter != 3*time.Second {
 		t.Errorf("artist albums: %v, want a RateLimitError of 3s", err)
 	}

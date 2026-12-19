@@ -845,11 +845,15 @@ func (a *webAPI) Search(ctx context.Context, q string, types []string, offset in
 	return out, nil
 }
 
-// ArtistAlbums lists the albums and singles of the artist id, searchLimit of them from offset.
-// Compilations and appearances are left out. Items Spotify sends as null are skipped.
-func (a *webAPI) ArtistAlbums(ctx context.Context, id string, offset int) (*Page[AlbumSummary], error) {
+// ArtistAlbums lists the releases of the artist id in group (album or single; both when empty),
+// searchLimit of them from offset. Compilations and appearances are left out. Items Spotify sends
+// as null are skipped.
+func (a *webAPI) ArtistAlbums(ctx context.Context, id, group string, offset int) (*Page[AlbumSummary], error) {
+	if group == "" {
+		group = "album,single"
+	}
 	query := url.Values{
-		"include_groups": {"album,single"}, "limit": {strconv.Itoa(searchLimit)},
+		"include_groups": {group}, "limit": {strconv.Itoa(searchLimit)},
 		"offset": {strconv.Itoa(offset)},
 	}
 	var body apiPage[*apiAlbum]

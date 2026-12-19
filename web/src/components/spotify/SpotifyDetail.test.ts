@@ -74,14 +74,14 @@ function album(patch: Partial<Context> = {}): Context {
   };
 }
 
-function summary(n: number): SpotifyAlbumSummary {
+function summary(n: number, type: SpotifyAlbumSummary['type'] = 'album'): SpotifyAlbumSummary {
   return {
     uri: `spotify:album:00000000000000000000${String(n).padStart(2, '0')}`,
     name: `Album ${n}`,
     artists: ['Test Artist'],
     coverUrl: '',
     year: '2020',
-    type: 'album',
+    type,
     url: '',
   };
 }
@@ -90,8 +90,9 @@ const albumsPage = (
   from: number,
   to: number,
   hasMore: boolean,
+  type: SpotifyAlbumSummary['type'] = 'album',
 ): SpotifyPage<SpotifyAlbumSummary> => ({
-  items: Array.from({ length: to - from + 1 }, (_, i) => summary(from + i)),
+  items: Array.from({ length: to - from + 1 }, (_, i) => summary(from + i, type)),
   total: 12,
   hasMore,
   next: to,
@@ -150,8 +151,13 @@ async function setup(
       return respond(200, context);
     }
     if (url.startsWith('/desktop/spotify/artist-albums?')) {
-      const offset = new URL(url, 'http://localhost').searchParams.get('offset');
-      return respond(200, offset === '10' ? albumsPage(11, 12, false) : albumsPage(1, 10, true));
+      const params = new URL(url, 'http://localhost').searchParams;
+      if (params.get('group') === 'single')
+        return respond(200, albumsPage(21, 22, false, 'single'));
+      return respond(
+        200,
+        params.get('offset') === '10' ? albumsPage(11, 12, false) : albumsPage(1, 10, true),
+      );
     }
     return respond(404);
   });
@@ -469,7 +475,7 @@ describe('SpotifyDetail', () => {
       }),
     );
     expect(wrapper.find('[data-testid="spotify-detail-albums"]').exists()).toBe(true);
-    expect(wrapper.findAll('[data-testid="spotify-detail-album"]')).toHaveLength(10);
+    expect(wrapper.findAll('[data-testid="spotify-detail-album"]')).toHaveLength(12);
     expect(wrapper.find('[data-testid="spotify-detail-play"]').exists()).toBe(false);
   });
 
@@ -854,7 +860,7 @@ describe('SpotifyDetail with a target', () => {
     expect(rows()).toHaveLength(0);
   });
 
-  it("lists an artist's albums, fetches more, and plays the artist", async () => {
+  it("lists an artist's albums and singles apart, fetches more, and plays the artist", async () => {
     const { wrapper, fetchMock, posts } = await setup(idle(), artistContext(), {
       target: target({ type: 'artist', uri: artistUri, name: 'Test Artist' }),
     });
@@ -862,12 +868,21 @@ describe('SpotifyDetail with a target', () => {
       fetchMock.mock.calls
         .map(([u]) => u)
         .filter((u) => u.startsWith('/desktop/spotify/artist-albums?'));
-    expect(urls()).toEqual([`/desktop/spotify/artist-albums?id=0000000000000000000007`]);
-    expect(cards(wrapper)).toHaveLength(10);
+    const base = '/desktop/spotify/artist-albums?id=0000000000000000000007';
+    expect(urls()).toEqual([`${base}&group=album`, `${base}&group=single`]);
+    const group = (g: string) =>
+      wrapper
+        .get(`[data-testid="spotify-detail-group-${g}"]`)
+        .findAll('[data-testid="spotify-detail-album"]');
+    const albums = () => group('album');
+    const singles = () => group('single');
+    expect(albums()).toHaveLength(10);
+    expect(singles()).toHaveLength(2);
+    expect(singles()[0]!.text()).not.toContain('Single');
     await wrapper.get('[data-testid="spotify-detail-more"]').trigger('click');
     await flushPromises();
-    expect(urls()[1]).toBe(`/desktop/spotify/artist-albums?id=0000000000000000000007&offset=10`);
-    expect(cards(wrapper)).toHaveLength(12);
+    expect(urls()[2]).toBe(`${base}&group=album&offset=10`);
+    expect(albums()).toHaveLength(12);
     expect(wrapper.find('[data-testid="spotify-detail-more"]').exists()).toBe(false);
 
     await wrapper.get('[data-testid="spotify-detail-play"]').trigger('click');
@@ -907,7 +922,7 @@ describe('SpotifyDetail with a target', () => {
     });
     expect(rows()).toHaveLength(0);
     expect(wrapper.text()).not.toContain('Playing on Spotify');
-    expect(cards(wrapper)).toHaveLength(10);
+    expect(cards(wrapper)).toHaveLength(12);
   });
 
   it("shows the Soloist's popular tracks above the albums of an artist that plays", async () => {
@@ -938,7 +953,7 @@ describe('SpotifyDetail with a target', () => {
       expect.stringContaining('Sine 2'),
       expect.stringContaining('Sine 3'),
     ]);
-    expect(cards(wrapper)).toHaveLength(10);
+    expect(cards(wrapper)).toHaveLength(12);
     const order = wrapper.html();
     expect(order.indexOf('spotify-detail-tracks')).toBeLessThan(
       order.indexOf('spotify-detail-albums'),

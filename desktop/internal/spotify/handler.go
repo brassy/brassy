@@ -765,14 +765,19 @@ func (s *Service) serveTrack(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// serveArtistAlbums answers the page of the albums and singles of the artist ?id= (base62) from
-// ?offset= (0 to 1000), fetched from the Web API on each request, with runWebAPI's errors and 400
-// for a bad id or offset.
+// serveArtistAlbums answers the page of the releases of the artist ?id= (base62) in ?group= (album
+// or single; both when missing) from ?offset= (0 to 1000), fetched from the Web API on each
+// request, with runWebAPI's errors and 400 for a bad id, group or offset.
 func (s *Service) serveArtistAlbums(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	id := q.Get("id")
 	if !base62(id) {
 		http.Error(w, "id must be a Spotify id", http.StatusBadRequest)
+		return
+	}
+	group := q.Get("group")
+	if group != "" && group != "album" && group != "single" {
+		http.Error(w, "group must be album or single", http.StatusBadRequest)
 		return
 	}
 	offset := 0
@@ -792,7 +797,7 @@ func (s *Service) serveArtistAlbums(w http.ResponseWriter, r *http.Request) {
 	api, _, err := s.webAPI()
 	var res *Page[AlbumSummary]
 	if err == nil {
-		res, err = api.ArtistAlbums(ctx, id, offset)
+		res, err = api.ArtistAlbums(ctx, id, group, offset)
 	}
 	if err != nil {
 		s.webAPIError(w, r, err, "Spotify didn't send the artist's albums")

@@ -13,6 +13,11 @@ get an entry.
 
 ## [Unreleased]
 
+### Added
+
+- On the Spotify page, an artist lists its singles and EPs apart from its
+  albums, so they no longer hide behind every album.
+
 ## [0.13.0] - 2026-12-19
 
 ### Added

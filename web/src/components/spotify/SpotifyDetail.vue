@@ -364,34 +364,46 @@ const artistId = computed(
       .split(':')
       .pop() ?? '',
 );
-const albums = useInfiniteQuery({
-  queryKey: computed(() => ['spotify-artist-albums', contextUri(ctx.value?.uri ?? '')]),
-  queryFn: ({ pageParam }) => api.spotifyArtistAlbums(artistId.value, pageParam),
-  initialPageParam: 0,
-  getNextPageParam: (last) => (last.hasMore ? last.next : undefined),
-  enabled: computed(() => isArtist.value && !!artistId.value && connected.value),
-  staleTime: 5 * 60_000,
-});
-const albumList = computed(() =>
-  (albums.data.value?.pages ?? [])
-    .flatMap((p) => p.items)
-    .map((a) => ({ ...a, artists: a.artists ?? [] })),
+// An artist's albums and its singles are two lists, each with its own pages: Spotify sends all the
+// albums before any single, so one list would bury the singles behind the albums.
+function releases(group: 'album' | 'single') {
+  const query = useInfiniteQuery({
+    queryKey: computed(() => ['spotify-artist-albums', contextUri(ctx.value?.uri ?? ''), group]),
+    queryFn: ({ pageParam }) => api.spotifyArtistAlbums(artistId.value, group, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.hasMore ? last.next : undefined),
+    enabled: computed(() => isArtist.value && !!artistId.value && connected.value),
+    staleTime: 5 * 60_000,
+  });
+  const list = computed(() =>
+    (query.data.value?.pages ?? [])
+      .flatMap((p) => p.items)
+      .map((a) => ({ ...a, artists: a.artists ?? [] })),
+  );
+  async function more() {
+    const r = await query.fetchNextPage();
+    if (r.isError) fail(r.error);
+  }
+  return { group, query, list, more };
+}
+const releaseLists = [
+  { title: 'Albums', moreLabel: 'Show more albums', ...releases('album') },
+  { title: 'Singles and EPs', moreLabel: 'Show more singles', ...releases('single') },
+];
+const albumsPending = computed(
+  () => connected.value && releaseLists.some((r) => r.query.isPending.value),
 );
-const albumsPending = computed(() => connected.value && albums.isPending.value);
+const albumsEmpty = computed(() => releaseLists.every((r) => !r.list.value.length));
 const albumsFailure = computed(() => {
   // A failed next page keeps the albums already listed and toasts instead.
-  const e = connected.value && !albumList.value.length ? albums.error.value : null;
+  if (!connected.value || !albumsEmpty.value) return '';
+  const e = releaseLists.find((r) => r.query.error.value)?.query.error.value;
   return e ? e.message || "Spotify didn't send the albums." : '';
 });
 
-async function showMore() {
-  const r = await albums.fetchNextPage();
-  if (r.isError) fail(r.error);
-}
-
-const albumLabels: Record<string, string> = { single: 'Single', compilation: 'Compilation' };
+// Spotify types an EP as a single, so the singles list labels neither.
 const albumSubtitle = (a: SpotifyAlbumSummary) =>
-  [a.year, albumLabels[a.type]].filter(Boolean).join(' · ');
+  [a.year, a.type === 'compilation' ? 'Compilation' : ''].filter(Boolean).join(' · ');
 
 const list = ref<HTMLElement | null>(null);
 watch(
@@ -723,33 +735,41 @@ watch(
       <p v-else-if="albumsFailure" class="text-sm text-red-500" role="alert">
         {{ albumsFailure }}
       </p>
-      <p v-else-if="!albumList.length" class="text-sm text-zinc-500">
+      <p v-else-if="albumsEmpty" class="text-sm text-zinc-500">
         Spotify lists no albums for this artist.
       </p>
-      <template v-else>
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4">
-          <SpotifyAlbumCard
-            v-for="(a, i) in albumList"
-            :key="`${i}-${a.uri}`"
-            :album="a"
-            :subtitle="albumSubtitle(a)"
-            :playable="canPlay"
-            :uri="a.uri"
-            data-testid="spotify-detail-album"
-            @open="openAlbum(a)"
-            @play="playContext(a.uri)"
-          />
-        </div>
-        <button
-          v-if="albums.hasNextPage.value"
-          type="button"
-          class="btn mt-3"
-          data-testid="spotify-detail-more"
-          :disabled="albums.isFetchingNextPage.value"
-          @click="showMore"
+      <template v-for="r in releaseLists" v-else :key="r.group">
+        <section
+          v-if="r.list.value.length"
+          class="mt-8 first:mt-0"
+          :aria-label="r.title"
+          :data-testid="`spotify-detail-group-${r.group}`"
         >
-          Show more albums
-        </button>
+          <h3 class="mb-3 text-lg font-semibold">{{ r.title }}</h3>
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4">
+            <SpotifyAlbumCard
+              v-for="(a, i) in r.list.value"
+              :key="`${i}-${a.uri}`"
+              :album="a"
+              :subtitle="albumSubtitle(a)"
+              :playable="canPlay"
+              :uri="a.uri"
+              data-testid="spotify-detail-album"
+              @open="openAlbum(a)"
+              @play="playContext(a.uri)"
+            />
+          </div>
+          <button
+            v-if="r.query.hasNextPage.value"
+            type="button"
+            class="btn mt-3"
+            data-testid="spotify-detail-more"
+            :disabled="r.query.isFetchingNextPage.value"
+            @click="r.more"
+          >
+            {{ r.moreLabel }}
+          </button>
+        </section>
       </template>
     </div>
   </section>
