@@ -18,7 +18,13 @@ jobs:
     with:
       notices: true
       release: false
-      setup: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      use-node: true
+      node-version: "22"
+      # ffmpeg makes the test fixtures (tests skip without it); pnpm builds
+      # the web UI whose npm licences make notices-check lists.
+      setup: |
+        sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        npm install -g "$(node -p "require('./web/package.json').packageManager")"
 
   web:
     uses: "tallica/workflows/.github/workflows/check.yml@v1"
