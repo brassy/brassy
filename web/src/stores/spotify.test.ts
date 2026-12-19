@@ -185,6 +185,21 @@ describe('spotify store polling', () => {
     expect(stateUrls().at(-1)).toBe('/desktop/spotify/state?mode=background');
   });
 
+  it('asks for the background mode while the window is hidden, whatever page is open', async () => {
+    inApp();
+    const s = useSpotifyStore();
+    unwatchers.push(s.watch('background', { hidden: true }));
+    watch(s, 'page');
+    await vi.advanceTimersByTimeAsync(0);
+    setVisibility('hidden');
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(stateUrls().slice(-3)).toEqual(Array(3).fill('/desktop/spotify/state?mode=background'));
+
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(stateUrls().at(-1)).toBe('/desktop/spotify/state');
+  });
+
   it('polls for the page at once when it arrives during a background poll', async () => {
     inApp();
     const s = useSpotifyStore();
@@ -195,6 +210,28 @@ describe('spotify store polling', () => {
       '/desktop/spotify/state?mode=background',
       '/desktop/spotify/state',
     ]);
+  });
+
+  it('keeps polling a hidden window only for a watcher that asks to', async () => {
+    inApp();
+    const s = useSpotifyStore();
+    const plain = watch(s, 'background');
+    await vi.advanceTimersByTimeAsync(0);
+    setVisibility('hidden');
+    const before = stateCalls();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(stateCalls()).toBe(before);
+
+    const kept = s.watch('background', { hidden: true });
+    unwatchers.push(kept);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(stateCalls()).toBeGreaterThan(before);
+
+    kept();
+    const after = stateCalls();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(stateCalls()).toBe(after);
+    plain();
   });
 
   it('polls until every watcher has gone, and an unwatch counts once', async () => {

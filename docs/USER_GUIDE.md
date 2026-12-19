@@ -82,7 +82,9 @@ moves what is playing to another player.
 
 Choose **This browser** in the device menu. The browser plays the original
 files, so it needs to support their format (FLAC works in current Chrome,
-Firefox and Safari).
+Firefox and Safari). The browser's media keys and media controls pause and
+resume it, and skip tracks and seek through the server (to verify in Chrome and
+Safari).
 
 ### Desktop app (macOS)
 
@@ -122,6 +124,14 @@ Heard on a Mac, through the built-in player:
 - AAC and ALAC in `.m4a` files play gaplessly, and seeking in them lands where
   you click.
 
+The media keys, headphone buttons and the macOS Now Playing widget in the menu
+bar or Control Center act on what the player bar shows: Brassy on the selected
+player, a WiiM included, or Spotify. F8 and next and previous were heard with
+the window in front. What the widget shows (title, artist, album, cover and
+position), its progress bar seeking, which keys reach the app while its window
+is hidden or minimised, how AirPods and wired headsets behave, and the controls
+on a WiiM or Spotify are to verify.
+
 Opus and the server's ReplayGain, applied per track on top of the volume, are to
 verify. Raw AAC (`.aac`) files are not added to the library, so they play
 nowhere yet; use M4A.
@@ -129,7 +139,6 @@ nowhere yet; use M4A.
 Limits of this first version:
 
 - macOS 13 or later only.
-- No media keys and no Now Playing entry in the menu bar or Control Center.
 - The app is not signed or notarised yet.
 
 #### Spotify

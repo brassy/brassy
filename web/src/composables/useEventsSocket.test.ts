@@ -50,6 +50,38 @@ describe('startEventsSocket', () => {
     mod.stopEventsSocket();
   });
 
+  it('sends media keys to the own player of This browser, whatever device is selected', async () => {
+    const handlers = new Map<string, (d: { seekTime?: number }) => void>();
+    Object.defineProperty(navigator, 'mediaSession', {
+      value: {
+        setActionHandler: (a: string, h: (d: { seekTime?: number }) => void) => handlers.set(a, h),
+        setPositionState: vi.fn(),
+      },
+      configurable: true,
+    });
+    try {
+      const { api } = await import('@/api/client');
+      const next = vi.spyOn(api, 'next').mockResolvedValue({} as never);
+      const previous = vi.spyOn(api, 'previous').mockResolvedValue({} as never);
+      const seek = vi.spyOn(api, 'seek').mockResolvedValue({} as never);
+      const { useDevicesStore } = await import('@/stores/devices');
+      const devices = useDevicesStore();
+      const { mod } = await start();
+      devices.select('slimproto:other');
+      handlers.get('nexttrack')!({});
+      handlers.get('previoustrack')!({});
+      handlers.get('seekto')!({ seekTime: 12.5 });
+      expect(next).toHaveBeenCalledWith(devices.browserId);
+      expect(previous).toHaveBeenCalledWith(devices.browserId);
+      expect(seek).toHaveBeenCalledWith(devices.browserId, 12500);
+      expect(devices.activeId).not.toBe(devices.browserId);
+      mod.stopEventsSocket();
+    } finally {
+      // @ts-expect-error removing the stub
+      delete navigator.mediaSession;
+    }
+  });
+
   it('registers no browser player in the desktop app', async () => {
     const meta = document.createElement('meta');
     meta.name = 'brassy-desktop-player';

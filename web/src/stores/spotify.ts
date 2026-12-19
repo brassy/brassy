@@ -501,7 +501,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
     inFlight = true;
     polledAt = Date.now();
     try {
-      setState(await api.spotifyState(watchers.includes('page') ? 'page' : 'background'));
+      setState(await api.spotifyState(wantsPage() ? 'page' : 'background'));
       error.value = '';
     } catch (e) {
       error.value = e instanceof Error ? e.message : String(e);
@@ -514,9 +514,16 @@ export const useSpotifyStore = defineStore('spotify', () => {
     }
   }
 
-  /** Who wants the state: a page that shows it, or the app's player bar. One entry per watch. */
-  const watchers: SpotifyWatchMode[] = [];
+  /**
+   * Who wants the state: a page that shows it, or the app's player bar. One entry per watch;
+   * `hidden` ones keep polling while the window is hidden.
+   */
+  const watchers: { mode: SpotifyWatchMode; hidden: boolean }[] = [];
   let tick: ReturnType<typeof setInterval> | undefined;
+
+  /** A hidden window shows no page, so it only keeps the background's slow poll alive. */
+  const wantsPage = () =>
+    document.visibilityState === 'visible' && watchers.some((w) => w.mode === 'page');
 
   /** Moves the clock on, and polls when due: each second, or each tick after a command. */
   function onTick() {
@@ -526,7 +533,9 @@ export const useSpotifyStore = defineStore('spotify', () => {
   }
 
   function schedule() {
-    const run = watchers.length > 0 && document.visibilityState === 'visible';
+    const run =
+      watchers.length > 0 &&
+      (document.visibilityState === 'visible' || watchers.some((w) => w.hidden));
     if (run && !tick) {
       void refresh();
       tick = setInterval(onTick, tickMs);
@@ -537,18 +546,20 @@ export const useSpotifyStore = defineStore('spotify', () => {
   }
 
   /**
-   * Polls while the window is visible, until the returned function is called. Polling lasts
-   * while any watch does; the app's service polls Spotify fully while any of them is a 'page'
-   * and slowly otherwise. Does nothing outside the desktop app.
+   * Polls while the window is visible, or hidden too when `hidden` is set, until the returned
+   * function is called. Polling lasts while any watch does; the app's service polls Spotify
+   * fully while any of them is a 'page' and slowly otherwise. Does nothing outside the desktop
+   * app.
    */
-  function watch(mode: SpotifyWatchMode): () => void {
+  function watch(mode: SpotifyWatchMode, { hidden = false } = {}): () => void {
     if (!desktopPlayerId()) return () => {};
     if (!watchers.length) document.addEventListener('visibilitychange', schedule);
     const polling = !!tick;
-    watchers.push(mode);
+    const entry = { mode, hidden };
+    watchers.push(entry);
     schedule();
     // The poll already running may be the background's; the page wants its own at once.
-    if (mode === 'page' && polling) {
+    if (mode === 'page' && polling && wantsPage()) {
       if (inFlight) pollAgain = true;
       else void refresh();
     }
@@ -556,7 +567,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
     return () => {
       if (done) return;
       done = true;
-      watchers.splice(watchers.indexOf(mode), 1);
+      watchers.splice(watchers.indexOf(entry), 1);
       if (!watchers.length) document.removeEventListener('visibilitychange', schedule);
       schedule();
     };

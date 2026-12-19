@@ -513,7 +513,11 @@ rescan and about
 - `useBrowserPlayer`: wraps the `<audio>` element when "This browser" is the
   active device, and reports status back. The desktop app plays through its own
   player, so there the UI registers no browser player (no `player=1` on the
-  event stream).
+  event stream). It registers `navigator.mediaSession` handlers for next,
+  previous and seek, which act through the server on the browser's own player
+  id, never the selected device, and keeps `playbackState` and the position in
+  step with the element. Play and pause keep the browser's default handling (to
+  verify in Chrome and Safari).
 
 ## UX principles
 
@@ -540,7 +544,8 @@ rescan and about
   default accent.
 - Keyboard shortcuts: `space` play/pause, `←`/`→` seek 10 s, `shift+←`/`shift+→`
   previous and next track, `/` focus search, `q` open the queue. The playback
-  keys act on what the now-playing bar shows.
+  keys act on what the now-playing bar shows, and so do the media keys and the
+  macOS Now Playing widget in the desktop app.
 - Accessibility: every control has a label, focus rings are visible, and
   `prefers-reduced-motion` is respected.
 - Performance budget: under 200 KB JS gzipped for the initial load, and smooth

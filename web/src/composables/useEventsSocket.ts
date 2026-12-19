@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/vue-query';
-import { reportUnauthorized } from '@/api/client';
+import { api, reportUnauthorized } from '@/api/client';
 import type { Device, Session } from '@/api/types';
 import { connected, connectedAt, disconnectedAt } from '@/lib/connection';
 import { useAuthStore } from '@/stores/auth';
@@ -71,7 +71,11 @@ export function startEventsSocket(queryClient: QueryClient) {
   let serverVersion: string | null = null;
   const desktop = desktopPlayerId() !== null;
   if (!desktop) {
-    player = new BrowserPlayer((status) => send({ type: 'browser.status', data: status }));
+    player = new BrowserPlayer((status) => send({ type: 'browser.status', data: status }), {
+      next: () => api.next(devices.browserId),
+      previous: () => api.previous(devices.browserId),
+      seek: (ms) => api.seek(devices.browserId, ms),
+    });
   }
   let attempt = 0;
 

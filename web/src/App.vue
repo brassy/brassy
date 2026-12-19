@@ -6,6 +6,7 @@ import MobileNav from '@/components/layout/MobileNav.vue';
 import NowPlayingBar from '@/components/layout/NowPlayingBar.vue';
 import ToastHost from '@/components/layout/ToastHost.vue';
 import TopBar from '@/components/layout/TopBar.vue';
+import { useDesktopNowPlaying } from '@/composables/useDesktopNowPlaying';
 import { useKeyboard } from '@/composables/useKeyboard';
 import { useNowPlayingSource } from '@/composables/useNowPlayingSource';
 import { coverColor } from '@/lib/coverColor';
@@ -14,6 +15,7 @@ import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
 
 useKeyboard();
+useDesktopNowPlaying();
 const spotify = useSpotifyStore();
 let unwatch: (() => void) | undefined;
 onMounted(() => (unwatch = spotify.watch('background')));

@@ -21,6 +21,10 @@ get an entry.
   modules linked into `brassyd` and the npm packages in its web UI.
 - Brassy.app includes THIRD_PARTY_NOTICES.md, the licences of the Go modules it
   links.
+- Brassy.app answers headphone and keyboard media keys and shows its track in
+  the macOS Now Playing widget.
+- In a browser, media keys and the browser's media controls skip tracks and seek
+  This browser's playback.
 - `SECURITY.md` says how to report a vulnerability privately.
 - Releases on GitHub carry their notes from this changelog.
 - Your Spotify recently played and playlists on the Home page.
@@ -160,6 +164,8 @@ get an entry.
 
 ### Fixed
 
+- The player menu shows the move-playback button on players with a long model
+  name, where it was pushed out of view.
 - An album no longer shows another album's cover, which a browser, Subsonic app
   or WiiM that had cached an older library's artwork could do.
 - With `lan_only` on, Brassy refuses UPnP event notifications from outside the

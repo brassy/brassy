@@ -554,6 +554,47 @@ type StreamItem struct {
   `_spotify-connect._tcp` and each receiver's ZeroConf `getInfo`, in the
   background, at most once every two minutes, with the names kept for the app's
   lifetime (PROTOCOLS.md §5, "Device names from the LAN").
+- The media keys, headset buttons and the macOS Now Playing widget control what
+  the player bar shows (`desktop/internal/nowplaying`). The page decides: it has
+  the source the bar shows, the login and the actions, while Go holds no session
+  and the Slimproto client has no pause or metadata. Go only bridges to the
+  MediaPlayer framework (`MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`,
+  through cgo and Objective-C, every call on the main queue). The page in
+  desktop mode opens one WebSocket, `GET /desktop/nowplaying`, which carries the
+  state up and the commands down; the Wails JS runtime isn't served to a page
+  loaded from the proxy. A newer page replaces an older one, which is closed
+  with code 4000 and doesn't reconnect. When the page goes, sends a `null`
+  title, or the app quits, Now Playing is cleared and playback reported stopped;
+  with no page, a command answers "no actionable item". The page sends, on a
+  change rather than on clock ticks, since macOS moves the position on by
+  itself:
+
+  | Field        | Meaning                                                        |
+  | ------------ | -------------------------------------------------------------- |
+  | `type`       | `"state"`                                                      |
+  | `title`      | string, or `null` to clear Now Playing                         |
+  | `artist`     | string                                                         |
+  | `album`      | string                                                         |
+  | `durationMs` | the track's length; 0 when unknown                             |
+  | `positionMs` | the position when sent                                         |
+  | `sentAt`     | `Date.now()` when sent; the trip's time is added while playing |
+  | `playing`    | whether it plays; playback rate 1 or 0                         |
+  | `canSeek`    | whether the widget's scrubber is enabled                       |
+  | `disabled`   | every command disabled, as the bar's buttons are               |
+  | `art`        | `{"brassyId": id}` or `{"spotifyUrl": url}`, or left out       |
+
+  Go refuses a message of any other shape, and sends back `{"cmd": …}`:
+  `toggle`, `play`, `pause`, `next`, `previous`, or `seek` with `positionMs`.
+  Skip, seek forward and back, rating, like, dislike and bookmark are disabled,
+  so the widget shows no dead buttons. Go fetches the artwork itself, never a
+  URL as the page gives it: Brassy art from the proxy's own `/art/{id}?size=600`
+  on loopback, Spotify art only over https from Spotify's image hosts
+  (`i.scdn.co`, `mosaic.scdn.co` and three on `spotifycdn.com`; which of them
+  serve covers is to verify). Another host's art is dropped and the text kept,
+  and a redirect is followed only to those hosts. A fetch has 5 s and 4 MiB, the
+  last image is kept for reuse, and a change of art cancels the fetch under way.
+  Which keys reach the app while its window is hidden or minimised, and AirPods'
+  and wired headsets' events, are to verify.
 
 ## Key flows
 

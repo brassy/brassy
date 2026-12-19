@@ -244,7 +244,7 @@ function pickSpotify(d: SpotifyDevice) {
 <style scoped>
 @reference '../../styles/main.css';
 .device-row {
-  @apply flex w-full items-center gap-3 px-4 py-2.5 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800;
+  @apply flex w-full min-w-0 items-center gap-3 px-4 py-2.5 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800;
 }
 .section-label {
   @apply px-4 pt-2.5 pb-1 text-xs font-medium text-zinc-500;
