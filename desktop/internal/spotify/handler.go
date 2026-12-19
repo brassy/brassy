@@ -387,40 +387,53 @@ type playerRequest struct {
 	DeviceID string `json:"deviceId"`
 }
 
+// play validates the play action's arguments and returns its Web API call.
+func (req playerRequest) play() (func(context.Context, *webAPI) error, error) {
+	var positionMS int64
+	if req.PositionMS != nil {
+		if *req.PositionMS < 0 {
+			return nil, errors.New("play needs positionMs of 0 or more")
+		}
+		positionMS = *req.PositionMS
+	}
+	if req.TrackURI != "" {
+		if req.ContextURI != "" || req.OffsetURI != "" {
+			return nil, errors.New("play of a track takes neither contextUri nor offsetUri")
+		}
+		if !strings.HasPrefix(req.TrackURI, "spotify:track:") || len(req.TrackURI) == len("spotify:track:") {
+			return nil, errors.New("play of a track needs trackUri, a spotify:track: URI")
+		}
+		trackURI, deviceID := req.TrackURI, strings.TrimSpace(req.DeviceID)
+		return func(ctx context.Context, a *webAPI) error { return a.PlayTrack(ctx, trackURI, deviceID, positionMS) }, nil
+	}
+	if req.ContextURI == "" && req.OffsetURI == "" {
+		if req.PositionMS != nil {
+			return nil, errors.New("play from a position needs contextUri or trackUri")
+		}
+		if strings.TrimSpace(req.DeviceID) != "" {
+			return nil, errors.New("play on a device needs contextUri or trackUri")
+		}
+		return func(ctx context.Context, a *webAPI) error { return a.Play(ctx) }, nil
+	}
+	if !strings.HasPrefix(req.ContextURI, "spotify:") || len(req.ContextURI) == len("spotify:") {
+		return nil, errors.New("play in a context needs contextUri, a spotify: URI")
+	}
+	if req.OffsetURI != "" && !strings.HasPrefix(req.OffsetURI, "spotify:track:") &&
+		!strings.HasPrefix(req.OffsetURI, "spotify:episode:") {
+		return nil, errors.New("play in a context needs offsetUri, a spotify:track: or spotify:episode: URI")
+	}
+	contextURI, offsetURI, deviceID := req.ContextURI, req.OffsetURI, strings.TrimSpace(req.DeviceID)
+	return func(ctx context.Context, a *webAPI) error {
+		return a.PlayContext(ctx, contextURI, offsetURI, deviceID, positionMS)
+	}, nil
+}
+
 // action returns the Web API call for an action and its argument, refusing unknown actions and
 // missing or out-of-range arguments.
-//
-//nolint:gocognit // a dispatch with one branch per command or object kind; split up it reads worse
 func (req playerRequest) action(name string) (func(context.Context, *webAPI) error, error) {
 	switch name {
 	case "play":
-		if req.TrackURI != "" {
-			if req.ContextURI != "" || req.OffsetURI != "" {
-				return nil, errors.New("play of a track takes neither contextUri nor offsetUri")
-			}
-			if !strings.HasPrefix(req.TrackURI, "spotify:track:") || len(req.TrackURI) == len("spotify:track:") {
-				return nil, errors.New("play of a track needs trackUri, a spotify:track: URI")
-			}
-			trackURI, deviceID := req.TrackURI, strings.TrimSpace(req.DeviceID)
-			return func(ctx context.Context, a *webAPI) error { return a.PlayTrack(ctx, trackURI, deviceID) }, nil
-		}
-		if req.ContextURI == "" && req.OffsetURI == "" {
-			if strings.TrimSpace(req.DeviceID) != "" {
-				return nil, errors.New("play on a device needs contextUri or trackUri")
-			}
-			return func(ctx context.Context, a *webAPI) error { return a.Play(ctx) }, nil
-		}
-		if !strings.HasPrefix(req.ContextURI, "spotify:") || len(req.ContextURI) == len("spotify:") {
-			return nil, errors.New("play in a context needs contextUri, a spotify: URI")
-		}
-		if req.OffsetURI != "" && !strings.HasPrefix(req.OffsetURI, "spotify:track:") &&
-			!strings.HasPrefix(req.OffsetURI, "spotify:episode:") {
-			return nil, errors.New("play in a context needs offsetUri, a spotify:track: or spotify:episode: URI")
-		}
-		contextURI, offsetURI, deviceID := req.ContextURI, req.OffsetURI, strings.TrimSpace(req.DeviceID)
-		return func(ctx context.Context, a *webAPI) error {
-			return a.PlayContext(ctx, contextURI, offsetURI, deviceID)
-		}, nil
+		return req.play()
 	case "pause":
 		return func(ctx context.Context, a *webAPI) error { return a.Pause(ctx) }, nil
 	case "next":
