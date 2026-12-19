@@ -1,7 +1,14 @@
+package nowplaying
+
+// The Objective-C lives in a preamble rather than a .m file: Go adds -lobjc for
+// each package with .m files, and Wails already has some, so ld warns of a duplicate.
+
+/*
+#cgo CFLAGS: -x objective-c -fobjc-arc
 #import <AppKit/AppKit.h>
 #import <MediaPlayer/MediaPlayer.h>
 
-#include "_cgo_export.h"
+extern int npCommand(int code, double position);
 
 // State below is touched on the main queue only.
 static BOOL closed;
@@ -144,3 +151,5 @@ void npClose(void) {
 		dispatch_async(dispatch_get_main_queue(), stop);
 	}
 }
+*/
+import "C"

@@ -1,7 +1,6 @@
 package nowplaying
 
 /*
-#cgo CFLAGS: -fobjc-arc
 #cgo LDFLAGS: -framework AppKit -framework MediaPlayer
 #include <stdlib.h>
 
@@ -59,7 +58,7 @@ func cbool(b bool) C.int {
 	return 0
 }
 
-// Codes of the remote commands, as native_darwin.m sends them.
+// Codes of the remote commands, as objc_darwin.go sends them.
 var commandNames = [...]string{CmdToggle, CmdPlay, CmdPause, CmdNext, CmdPrevious, CmdSeek}
 
 // npCommand is called on the main thread by a remote command handler; it must not block.
