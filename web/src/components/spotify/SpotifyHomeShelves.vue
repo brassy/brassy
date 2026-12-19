@@ -56,6 +56,7 @@ function playPlaylist(uri: string) {
         <SpotifyAlbumCard
           :album="recent.card(e)"
           :subtitle="recent.subtitle(e)"
+          :artists="recent.artists(e)"
           :playable="playable"
           :uri="e.context?.uri"
           :openable="!!e.context"

@@ -324,6 +324,24 @@ describe('SpotifyHome', () => {
     expect(browse.current.value).toMatchObject({ type: 'artist', name: 'Artist 1' });
   });
 
+  it("names a recent album's artists, each opening that artist and not the album", async () => {
+    const { wrapper } = await setup(
+      answers({ recent: { unavailable: '', entries: [entry(8, 'album'), entry(7, 'playlist')] } }),
+    );
+    const browse = useSpotifyBrowse();
+    const [albumCard, playlistCard] = cards(wrapper, 'recent');
+    expect(albumCard!.text()).toContain('Test Artist');
+    expect(albumCard!.text()).not.toContain('Album');
+    expect(playlistCard!.text()).toContain('Playlist');
+    expect(playlistCard!.find('[data-testid="spotify-artist-link"]').exists()).toBe(false);
+    await albumCard!.get('[data-testid="spotify-artist-link"]').trigger('click');
+    expect(browse.current.value).toMatchObject({
+      type: 'artist',
+      uri: `spotify:artist:${id(90)}`,
+      name: 'Test Artist',
+    });
+  });
+
   it('shows a recent artist with its own image and name from its context', async () => {
     const artistEntry = entry(9, 'artist');
     artistEntry.context!.name = 'Track Artist';

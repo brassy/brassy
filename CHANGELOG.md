@@ -17,6 +17,8 @@ get an entry.
 
 - On the Spotify page, an artist lists its singles and EPs apart from its
   albums, so they no longer hide behind every album.
+- Recently played Spotify albums name their artists, and a click on a name opens
+  that artist.
 
 ## [0.13.0] - 2026-12-19
 

@@ -2,6 +2,7 @@
 import { Disc3 } from '@lucide/vue';
 import { computed } from 'vue';
 import CardPlayButton from '@/components/common/CardPlayButton.vue';
+import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { contextUri, useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
@@ -10,6 +11,7 @@ import { useToastsStore } from '@/stores/toasts';
 // cover opens it and a Play button shows on hover. Play is offered only when the account can take
 // commands. An artist's cover is round; with openable false the cover opens nothing. With uri set,
 // the card whose uri is what Spotify plays shows Pause, or Resume while paused, in place of Play.
+// With artists set, the subtitle is their names, each opening that artist.
 const props = withDefaults(
   defineProps<{
     album: { name: string; coverUrl: string };
@@ -18,6 +20,7 @@ const props = withDefaults(
     round?: boolean;
     openable?: boolean;
     uri?: string;
+    artists?: { names: string[]; uris?: string[] | null };
   }>(),
   { round: false, openable: true },
 );
@@ -86,10 +89,21 @@ function onPlay() {
       @click.stop="onPlay"
     />
     <div class="mt-2 min-w-0">
-      <p class="truncate text-sm font-medium" :title="album.name">
+      <p
+        class="truncate text-sm font-medium"
+        :class="{ 'hover:underline': openable }"
+        :title="album.name"
+      >
         {{ album.name }}
       </p>
-      <p class="truncate text-xs text-zinc-500">{{ subtitle }}</p>
+      <p class="truncate text-xs text-zinc-500">
+        <SpotifyArtists
+          v-if="artists?.names.length"
+          :names="artists.names"
+          :uris="artists.uris"
+          data-testid="spotify-card-artists"
+        /><template v-else>{{ subtitle }}</template>
+      </p>
     </div>
   </div>
 </template>

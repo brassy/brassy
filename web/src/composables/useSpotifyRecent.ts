@@ -21,7 +21,8 @@ export const recentKindLabels = {
 /**
  * What played last on the account, as the Spotify page's home and the main Home list it: one query
  * key, so they share a cache. Each entry is a context (album, playlist, artist, Liked Songs) or a
- * bare track; `card` names and covers it, `open` shows it on the Spotify page and `play` starts it.
+ * bare track; `card` names and covers it, `artists` names an album's or a track's artists, `open`
+ * shows it on the Spotify page and `play` starts it.
  */
 export function useSpotifyRecent() {
   const spotify = useSpotifyStore();
@@ -107,6 +108,11 @@ export function useSpotifyRecent() {
   };
   const subtitle = (e: SpotifyRecentEntry) =>
     e.context ? recentKindLabels[e.context.type] : names(e);
+  // An album or a bare track names its artists, as links, in place of its kind.
+  const artists = (e: SpotifyRecentEntry) =>
+    !e.context || e.context.type === 'album'
+      ? { names: e.track.artists ?? [], uris: e.track.artistUris }
+      : undefined;
 
   function open(e: SpotifyRecentEntry) {
     const c = e.context;
@@ -131,5 +137,5 @@ export function useSpotifyRecent() {
     void (e.context ? playback.playContext(e.context.uri) : playback.playTrack(e.track.uri));
   }
 
-  return { query, entries, error, reconnect, card, subtitle, open, play };
+  return { query, entries, error, reconnect, card, subtitle, artists, open, play };
 }

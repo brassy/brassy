@@ -32,6 +32,7 @@ const {
   reconnect: recentReconnect,
   card: recentCard,
   subtitle: recentSubtitle,
+  artists: recentArtists,
   open: openRecent,
   play: playRecent,
 } = useSpotifyRecent();
@@ -105,6 +106,7 @@ const more = useShowMore();
         :key="`${i}-${e.context?.uri ?? e.track.uri}`"
         :album="recentCard(e)"
         :subtitle="recentSubtitle(e)"
+        :artists="recentArtists(e)"
         :playable="playable"
         :uri="e.context?.uri"
         :openable="!!e.context"
