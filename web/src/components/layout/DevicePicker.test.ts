@@ -419,6 +419,18 @@ describe('DevicePicker', () => {
     expect(rows[0]!.attributes('aria-label')).toBe('Show Spotify on Test Mac in the player bar');
     await rows[0]!.trigger('click');
     expect(useSourceStore().kind).toBe('spotify');
+    // Moved to Kitchen, the track is shown on Kitchen's own row, not on another one named for it.
+    const open = async () => {
+      if (!w.find('[role="listbox"]').exists())
+        await w.get('button[aria-haspopup]').trigger('click');
+    };
+    await open();
+    await w.get('[data-spotify-device="sp-2"]').trigger('click');
+    await open();
+    expect(w.findAll('[data-spotify-device]').map((r) => r.text())).toEqual([
+      'KitchenPaused · Speaker',
+    ]);
+    expect(w.findAll('[aria-selected="true"]')).toHaveLength(1);
     w.unmount();
   });
 
