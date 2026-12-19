@@ -859,6 +859,20 @@ describe('spotify store sources', () => {
       expect(posts()[0]![1]).toMatchObject({ positionMs: 90_000 });
     });
 
+    it('drops the seek position when another device is picked', async () => {
+      const s = await held();
+      await s.seek(90_000);
+      s.setStart('');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(s.positionMs).toBe(61_000);
+      s.setStart('dev-2');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(s.positionMs).toBe(61_000);
+      fetchMock.mockClear();
+      await s.play();
+      expect(posts()[0]![1]).toMatchObject({ positionMs: 61_000 });
+    });
+
     it.each([
       ['it has no context', {}, false],
       ['it came from the queue', { source: 'queue' }, true],

@@ -256,7 +256,10 @@ export const useSpotifyStore = defineStore('spotify', () => {
   watchRef(
     () => [heldOn.value?.id, state.value?.soloist.snapshot?.track?.uri],
     () => {
+      if (resumeAt.value === null) return;
       resumeAt.value = null;
+      // The bar counts from the anchor, which the seek set: a poll repeating the position won't.
+      anchor.value = { positionMs: nowPlaying.value?.positionMs ?? 0, at: Date.now() };
     },
   );
   /**
