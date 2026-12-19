@@ -362,7 +362,7 @@ describe('DevicePicker', () => {
     await rows[1]!.trigger('click');
     expect(useSourceStore().kind).toBe('spotify');
     expect(w.get('button[aria-haspopup]').text()).toBe('Test MacSpotify');
-    // Another start device doesn't take the mark from the Soloist the bar shows.
+    // Another device takes the paused track: it is marked and reads Paused, the Soloist is not.
     const open = async () => {
       if (!w.find('[role="listbox"]').exists())
         await w.get('button[aria-haspopup]').trigger('click');
@@ -371,8 +371,9 @@ describe('DevicePicker', () => {
     await w.get('[data-spotify-device="sp-2"]').trigger('click');
     await open();
     expect(w.findAll('[aria-selected="true"]')).toHaveLength(1);
-    expect(w.get('[data-spotify-device="sp-4"]').attributes('aria-selected')).toBe('true');
-    expect(w.get('[data-spotify-device="sp-2"]').text()).toContain('Starts here');
+    expect(w.get('[data-spotify-device="sp-2"]').attributes('aria-selected')).toBe('true');
+    expect(w.get('[data-spotify-device="sp-2"]').text()).toBe('KitchenPaused · Speaker');
+    expect(w.get('[data-spotify-device="sp-4"]').text()).not.toContain('Paused');
     w.unmount();
   });
 
@@ -418,6 +419,18 @@ describe('DevicePicker', () => {
     expect(rows[0]!.attributes('aria-label')).toBe('Show Spotify on Test Mac in the player bar');
     await rows[0]!.trigger('click');
     expect(useSourceStore().kind).toBe('spotify');
+    // Moved to Kitchen, the track is shown on Kitchen's own row, not on another one named for it.
+    const open = async () => {
+      if (!w.find('[role="listbox"]').exists())
+        await w.get('button[aria-haspopup]').trigger('click');
+    };
+    await open();
+    await w.get('[data-spotify-device="sp-2"]').trigger('click');
+    await open();
+    expect(w.findAll('[data-spotify-device]').map((r) => r.text())).toEqual([
+      'KitchenPaused · Speaker',
+    ]);
+    expect(w.findAll('[aria-selected="true"]')).toHaveLength(1);
     w.unmount();
   });
 
@@ -544,6 +557,46 @@ describe('DevicePicker', () => {
     expect(fetch.mock.calls.map(([u]) => u).filter((u) => u.endsWith('/pause'))).toEqual([]);
     expect(useSourceStore().kind).toBe('brassy');
     expect(useToastsStore().toasts.map((t) => t.message)).toContain('Device not found');
+    w.unmount();
+  });
+
+  it('holds a paused track on the picked device when Spotify refuses to move it', async () => {
+    const state = spotifyState({
+      playing: false,
+      devices: [sd('sp-1', 'Living room', { active: true }), sd('sp-2', 'Kitchen')],
+    });
+    const fetch = vi.fn((url: string) =>
+      Promise.resolve(
+        url.endsWith('/transfer')
+          ? new Response("Spotify didn't take the command", { status: 502 })
+          : new Response(url.includes('/desktop/spotify/state') ? JSON.stringify(state) : ''),
+      ),
+    );
+    vi.stubGlobal('fetch', fetch);
+    setActivePinia(createPinia());
+    brassyPlaying();
+    const spotify = useSpotifyStore();
+    spotify.state = state;
+
+    let w = await openPicker();
+    await w.get('[data-spotify-device="sp-2"]').trigger('click');
+    await flushPromises();
+    expect(useToastsStore().toasts).toEqual([]);
+    expect(useSourceStore().kind).toBe('spotify');
+    expect(spotify.held).toBe(true);
+    expect(spotify.nowPlaying).toMatchObject({ deviceName: 'Kitchen', playing: false });
+    w.unmount();
+
+    w = await openPicker();
+    const rows = w.findAll('[data-spotify-device]');
+    expect(rows.map((r) => r.text())).toEqual(['Living roomSpeaker', 'KitchenPaused · Speaker']);
+    expect(rows[1]!.attributes('aria-selected')).toBe('true');
+    // Picking the device it is paused on drops the hold, with no second transfer.
+    fetch.mockClear();
+    await rows[0]!.trigger('click');
+    await flushPromises();
+    expect(fetch.mock.calls.map(([u]) => u).filter((u) => u.endsWith('/transfer'))).toEqual([]);
+    expect(spotify.held).toBe(false);
     w.unmount();
   });
 

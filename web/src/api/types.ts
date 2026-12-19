@@ -342,6 +342,8 @@ export type SpotifyPlayerAction =
       offsetUri?: string;
       /** Plays this track alone; never with contextUri or offsetUri. */
       trackUri?: string;
+      /** Starts this far into the track; needs contextUri or trackUri. */
+      positionMs?: number;
       deviceId?: string;
     }
   | { action: 'seek'; positionMs: number }

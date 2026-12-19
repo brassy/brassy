@@ -41,6 +41,8 @@ export type NowPlayingState = {
   clock: number;
   /** Whether the controls wait. */
   disabled: boolean;
+  /** A paused track waits on its device: only Play and seek do anything. */
+  held: boolean;
   /** Whether they wait for Brassy or its player to come back. */
   reconnecting: boolean;
 };
@@ -93,6 +95,7 @@ export function useNowPlayingSource() {
       badge: t ? { label: formatQuality(t), hires: isHiRes(t) } : null,
       clock: player.now,
       disabled: reconnecting.value,
+      held: false,
       reconnecting: reconnecting.value,
     };
   };
@@ -101,10 +104,12 @@ export function useNowPlayingSource() {
     const np = spotify.nowPlaying!;
     const t = np.track!;
     // A restricted device refuses every command: the controls wait as for an unreachable app.
-    const disabled = !!spotify.error || np.restricted;
+    const noResume = spotify.held && !spotify.canResume;
+    const disabled = !!spotify.error || np.restricted || noResume;
     const suffix =
       (np.deviceName ? ` · on ${spotifyDeviceName(np.deviceName, np.deviceType)}` : '') +
-      (np.restricted ? " · can't be controlled from here" : '');
+      (np.restricted ? " · can't be controlled from here" : '') +
+      (noResume ? " · can't be resumed there" : '');
     return {
       kind: 'spotify',
       title: t.name,
@@ -128,6 +133,7 @@ export function useNowPlayingSource() {
       badge: np.source === 'soloist' && np.format ? formatStream(np.format) : null,
       clock: spotify.now,
       disabled,
+      held: spotify.held,
       reconnecting: false,
     };
   };

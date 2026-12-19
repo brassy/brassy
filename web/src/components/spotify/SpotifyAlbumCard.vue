@@ -31,7 +31,9 @@ const state = computed<'idle' | 'playing' | 'paused'>(() => {
   const np = spotify.nowPlaying;
   if (!props.uri || !props.playable || !np?.context) return 'idle';
   if (contextUri(np.context.uri) !== contextUri(props.uri)) return 'idle';
-  return np.playing ? 'playing' : 'paused';
+  if (np.playing) return 'playing';
+  // A moved track that can't resume there plays the card from its start instead.
+  return spotify.held && !spotify.canResume ? 'idle' : 'paused';
 });
 
 function onPlay() {

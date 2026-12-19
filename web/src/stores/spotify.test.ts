@@ -782,6 +782,285 @@ describe('spotify store sources', () => {
     expect(posts()).toEqual([['/desktop/spotify/soloist', { command: 'play' }]]);
   });
 
+  describe('a paused Soloist track moved to another device', () => {
+    const kitchen = {
+      id: 'dev-2',
+      name: 'Kitchen',
+      type: 'Speaker',
+      active: false,
+      volume: 30,
+      restricted: false,
+      soloist: false,
+    };
+    const mac = { ...kitchen, id: 'dev-mac', name: 'Test Mac', type: 'Computer', soloist: true };
+    const held = async (
+      source: { source?: string } = {},
+      context = true,
+      uri?: string,
+      ctxUri = 'spotify:album:0000000000000000000009',
+    ) => {
+      inApp();
+      const solo = soloistState();
+      const snapshot = {
+        ...solo.soloist.snapshot!,
+        active: false,
+        playing: false,
+        positionMs: 61_000,
+        context: context ? { uri: ctxUri, name: '', coverUrl: '' } : null,
+      };
+      snapshot.track = { ...snapshot.track!, source: 'context', ...source };
+      if (uri) snapshot.track.uri = uri;
+      current = {
+        ...solo,
+        account,
+        player: null,
+        devices: [mac, kitchen],
+        soloist: { ...solo.soloist, snapshot },
+      };
+      const s = useSpotifyStore();
+      watch(s);
+      await vi.advanceTimersByTimeAsync(0);
+      s.setStart('dev-2');
+      fetchMock.mockClear();
+      return s;
+    };
+
+    it('shows the track paused on the picked device, and Play resumes it there', async () => {
+      const s = await held();
+      expect(s.held).toBe(true);
+      expect(s.nowPlaying).toMatchObject({
+        source: 'account',
+        deviceName: 'Kitchen',
+        playing: false,
+        volume: null,
+        format: null,
+      });
+      expect(s.upcoming).toEqual([]);
+      await s.play();
+      expect(posts()).toEqual([
+        [
+          '/desktop/spotify/player/play',
+          {
+            contextUri: 'spotify:album:0000000000000000000009',
+            offsetUri: 'spotify:track:0000000000000000000002',
+            positionMs: 61_000,
+            deviceId: 'dev-2',
+          },
+        ],
+      ]);
+    });
+
+    it('seeks only the resume position before it plays', async () => {
+      const s = await held();
+      await s.seek(90_000);
+      expect(posts()).toEqual([]);
+      expect(s.positionMs).toBe(90_000);
+      await s.play();
+      expect(posts()[0]![1]).toMatchObject({ positionMs: 90_000 });
+    });
+
+    it('drops the seek position when another device is picked', async () => {
+      const s = await held();
+      await s.seek(90_000);
+      s.setStart('');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(s.positionMs).toBe(61_000);
+      s.setStart('dev-2');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(s.positionMs).toBe(61_000);
+      fetchMock.mockClear();
+      await s.play();
+      expect(posts()[0]![1]).toMatchObject({ positionMs: 61_000 });
+    });
+
+    it.each([
+      ['it has no context', {}, false],
+      ['it came from the queue', { source: 'queue' }, true],
+    ])('plays the track alone when %s', async (_why, source, context) => {
+      const s = await held(source, context);
+      await s.play();
+      expect(posts()[0]![1]).toEqual({
+        trackUri: 'spotify:track:0000000000000000000002',
+        positionMs: 61_000,
+        deviceId: 'dev-2',
+      });
+    });
+
+    it("resumes from the account's last position while the Soloist reports 0", async () => {
+      const s = await held();
+      s.setStart('');
+      const snap = { ...current.soloist.snapshot!, positionMs: 0 };
+      const p = state().player!;
+      const track = { ...p.track!, uri: snap.track!.uri };
+      // The account last played the track on the Soloist, then let go of it.
+      current = {
+        ...current,
+        soloist: { ...current.soloist, snapshot: snap },
+        player: { ...p, playing: false, track, positionMs: 42_000 },
+      };
+      await vi.advanceTimersByTimeAsync(1000);
+      current = { ...current, player: null };
+      await vi.advanceTimersByTimeAsync(1000);
+      s.setStart('dev-2');
+      expect(s.held).toBe(true);
+      expect(s.positionMs).toBe(42_000);
+      fetchMock.mockClear();
+      await s.play();
+      expect(posts()[0]![1]).toMatchObject({ positionMs: 42_000, deviceId: 'dev-2' });
+    });
+
+    it.each([
+      ['playlist', 'spotify:playlist:0000000000000000000008'],
+      ['show', 'spotify:show:0000000000000000000004'],
+    ])('plays an episode inside its %s', async (_kind, ctxUri) => {
+      const episode = 'spotify:episode:0000000000000000000003';
+      const s = await held({}, true, episode, ctxUri);
+      expect(s.canResume).toBe(true);
+      await s.play();
+      expect(posts()[0]![1]).toEqual({
+        contextUri: ctxUri,
+        offsetUri: episode,
+        positionMs: 61_000,
+        deviceId: 'dev-2',
+      });
+    });
+
+    it.each([
+      ['alone', {}, false],
+      ['from the queue', { source: 'queue' }, true],
+    ])("can't resume an episode %s, and sends nothing", async (_where, source, context) => {
+      const show = 'spotify:show:0000000000000000000004';
+      const s = await held(source, context, 'spotify:episode:0000000000000000000003', show);
+      expect(s.held).toBe(true);
+      expect(s.canResume).toBe(false);
+      await expect(s.play()).rejects.toThrow("can't be resumed on Kitchen");
+      expect(posts()).toEqual([]);
+    });
+
+    it('sends no other control to the Soloist', async () => {
+      const s = await held();
+      await Promise.all([
+        s.next(),
+        s.previous(),
+        s.setVolume(10),
+        s.toggleMute(),
+        s.setShuffle(true),
+        s.setRepeat('context'),
+      ]);
+      expect(posts()).toEqual([]);
+    });
+
+    it('is not held on the Soloist, or once the picked device leaves the list', async () => {
+      const s = await held();
+      s.setStart('dev-mac');
+      expect(s.held).toBe(false);
+      expect(s.nowPlaying?.source).toBe('soloist');
+      s.setStart('dev-gone');
+      expect(s.held).toBe(false);
+    });
+
+    it('clears the pick once the account plays the track', async () => {
+      const s = await held();
+      current = { ...state(), devices: [mac, kitchen], soloist: current.soloist };
+      await s.play();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(s.held).toBe(false);
+      expect(s.startDevice?.id).toBe('dev-mac');
+    });
+  });
+
+  describe("the account's paused track moved to another device", () => {
+    const kitchen = {
+      id: 'dev-2',
+      name: 'Kitchen',
+      type: 'Speaker',
+      active: false,
+      volume: 30,
+      restricted: false,
+      soloist: false,
+    };
+    const living = { ...kitchen, id: 'dev-1', name: 'Living room', volume: 40 };
+    const held = async (context: { uri: string; type: string } | null = null) => {
+      inApp();
+      const p = state().player!;
+      current = state({
+        player: { ...p, playing: false, positionMs: 61_000, context },
+        devices: [living, kitchen],
+      });
+      const s = useSpotifyStore();
+      watch(s);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(s.holdOn('dev-2')).toBe(true);
+      fetchMock.mockClear();
+      return s;
+    };
+
+    it('shows the track paused on the picked device, and Play resumes it there', async () => {
+      const s = await held({ uri: 'spotify:album:0000000000000000000009', type: 'album' });
+      expect(s.held).toBe(true);
+      expect(s.nowPlaying).toMatchObject({
+        source: 'account',
+        deviceName: 'Kitchen',
+        playing: false,
+        volume: null,
+      });
+      expect(s.devices.find((d) => d.active)?.id).toBe('dev-2');
+      await s.play();
+      expect(posts()).toEqual([
+        [
+          '/desktop/spotify/player/play',
+          {
+            contextUri: 'spotify:album:0000000000000000000009',
+            offsetUri: 'spotify:track:0000000000000000000001',
+            positionMs: 61_000,
+            deviceId: 'dev-2',
+          },
+        ],
+      ]);
+    });
+
+    it('plays the track alone outside an album, playlist or show, from a seek', async () => {
+      const s = await held({ uri: 'spotify:user:x:collection', type: 'collection' });
+      await s.seek(90_000);
+      expect(posts()).toEqual([]);
+      await s.play();
+      expect(posts()[0]![1]).toEqual({
+        trackUri: 'spotify:track:0000000000000000000001',
+        positionMs: 90_000,
+        deviceId: 'dev-2',
+      });
+    });
+
+    it('sends no other control to the device that paused', async () => {
+      const s = await held();
+      await Promise.all([s.next(), s.previous(), s.setVolume(10), s.setShuffle(true)]);
+      expect(posts()).toEqual([]);
+    });
+
+    it('drops the hold when its own device is picked, or the account plays', async () => {
+      const s = await held();
+      s.holdOn('dev-1');
+      expect(s.held).toBe(false);
+      s.holdOn('dev-2');
+      current = { ...current, player: { ...current.player!, playing: true } };
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(s.held).toBe(false);
+      current = { ...current, player: { ...current.player!, playing: false } };
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(s.held).toBe(false);
+    });
+
+    it('holds nothing while the account plays', async () => {
+      inApp();
+      current = state({ devices: [living, kitchen] });
+      const s = useSpotifyStore();
+      watch(s);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(s.holdOn('dev-2')).toBe(false);
+      expect(s.held).toBe(false);
+    });
+  });
+
   it('shows nothing playing when neither the account nor the Soloist has a track', async () => {
     inApp();
     const solo = soloistState();

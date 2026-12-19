@@ -621,6 +621,42 @@ func TestPlayTrackAndBareContext(t *testing.T) {
 	}
 }
 
+func TestPlayFromAPosition(t *testing.T) {
+	api := newFakeSpotify(t, answer(http.StatusNoContent, ""))
+	s, _, _ := newConnectedService(t, validToken(), api)
+	const track = "spotify:track:0000000000000000000002"
+	const album = "spotify:album:0000000000000000000001"
+	for i, tc := range []struct{ body, want string }{
+		{
+			`{"contextUri":"` + album + `","offsetUri":"` + track + `","positionMs":61000,"deviceId":"d"}`,
+			`{"context_uri":"` + album + `","offset":{"uri":"` + track + `"},"position_ms":61000}`,
+		},
+		{`{"trackUri":"` + track + `","positionMs":5}`, `{"uris":["` + track + `"],"position_ms":5}`},
+		{`{"trackUri":"` + track + `","positionMs":0}`, `{"uris":["` + track + `"]}`},
+	} {
+		if r := call(t, s, http.MethodPost, "/desktop/spotify/player/play", tc.body); r.status != http.StatusNoContent {
+			t.Fatalf("%s: status %d: %s", tc.body, r.status, r.body)
+		}
+		if got := api.seen()[i]; got.body != tc.want {
+			t.Errorf("%s: sent %s, want %s", tc.body, got.body, tc.want)
+		}
+	}
+	before := len(api.seen())
+	for _, body := range []string{
+		`{"positionMs":1000}`,
+		`{"positionMs":0}`,
+		`{"positionMs":1000,"deviceId":"d"}`,
+		`{"trackUri":"` + track + `","positionMs":-1}`,
+	} {
+		if r := call(t, s, http.MethodPost, "/desktop/spotify/player/play", body); r.status != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", body, r.status)
+		}
+	}
+	if n := len(api.seen()) - before; n != 0 {
+		t.Errorf("%d requests for refused plays, want none", n)
+	}
+}
+
 func TestPlayInContextOnADevice(t *testing.T) {
 	api := newFakeSpotify(t, answer(http.StatusNoContent, ""))
 	s, _, _ := newConnectedService(t, validToken(), api)

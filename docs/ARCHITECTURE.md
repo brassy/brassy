@@ -384,13 +384,16 @@ type StreamItem struct {
   last to verify), with `contextUri` alone plays the album or artist from its
   start (to verify), with `trackUri` alone plays that one track (to verify), and
   with `deviceId` on that Spotify Connect device even when no session exists,
-  pause, next, previous, seek, volume, shuffle, repeat) and
-  `POST /desktop/spotify/transfer` (one device id; Spotify takes exactly one),
-  and `GET /desktop/spotify/queue` answers what is queued after the playing
-  track, fetched from Spotify on each request and never by the poller. Ten
-  routes change the library, add to the queue, edit a playlist or check the
-  library, each needing a connected account (else 409) and, but for the check, a
-  JSON body, with the errors above: `POST /desktop/spotify/queue`
+  and with `positionMs` that far into the track (to verify), pause, next,
+  previous, seek, volume, shuffle, repeat) and `POST /desktop/spotify/transfer`
+  (one device id; Spotify takes exactly one; Spotify answers a transfer of
+  paused playback with a 500, so the web UI holds a paused track on the picked
+  device and starts it there with play on Play), and
+  `GET /desktop/spotify/queue` answers what is queued after the playing track,
+  fetched from Spotify on each request and never by the poller. Ten routes
+  change the library, add to the queue, edit a playlist or check the library,
+  each needing a connected account (else 409) and, but for the check, a JSON
+  body, with the errors above: `POST /desktop/spotify/queue`
   (`{uri, deviceId?}`, a track or episode; 204), `PUT` and
   `DELETE /desktop/spotify/library` (`{uris}`, 1 to 40 track, album, show,
   artist or playlist URIs, which Spotify saves or follows and removes or

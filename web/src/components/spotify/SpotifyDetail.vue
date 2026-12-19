@@ -185,7 +185,12 @@ function playHeader(uri: string) {
 }
 // The item that plays, paused: Resume continues it where it stopped.
 const canResume = computed(
-  () => isPlaying.value && !!np.value && !np.value.playing && canPlay.value,
+  () =>
+    isPlaying.value &&
+    !!np.value &&
+    !np.value.playing &&
+    canPlay.value &&
+    (!spotify.held || spotify.canResume),
 );
 function resume() {
   spotify.play().catch(fail);

@@ -1,4 +1,5 @@
 import { computed } from 'vue';
+import { ApiError } from '@/api/client';
 import type { SpotifyDevice } from '@/api/types';
 import { spotifyDeviceName, spotifyDeviceTitle } from '@/lib/deviceIcon';
 import { usePlayback } from '@/composables/usePlayback';
@@ -29,8 +30,9 @@ export function useSpotifyOutputs() {
     const list = spotify.devices;
     const np = spotify.nowPlaying;
     if (!np?.track || list.some((d) => d.active)) return list;
-    // With no account playback the track is the Soloist's: its own row stands for it when listed.
-    if (idle.value && list.some((d) => d.soloist)) return list;
+    // With no account playback the track is the Soloist's: its own row stands for it when listed,
+    // and the picked device's row while it holds the track.
+    if (idle.value && (spotify.held || list.some((d) => d.soloist))) return list;
     const here: SpotifyDevice = {
       id: '',
       name: np.deviceName || 'Spotify',
@@ -44,12 +46,16 @@ export function useSpotifyOutputs() {
   });
 
   // With no account playback there is nothing to move: a pick chooses where the next play
-  // starts. The Soloist's paused track, shown then, can only be resumed on the Soloist.
+  // starts, and takes the Soloist's paused track, shown then, along to resume there.
   const idle = computed(() => spotify.accountIdle);
   const isStart = (d: SpotifyDevice) => idle.value && d.id === spotify.startDevice?.id;
-  // The Soloist whose paused track the page shows while the account has no playback.
+  // The device a paused track waits on while the account has no playback: the Soloist, or the
+  // device a pick moved the track to.
   const holds = (d: SpotifyDevice) =>
-    idle.value && d.soloist && spotify.followSoloist && !!spotify.nowPlaying?.track;
+    idle.value &&
+    spotify.followSoloist &&
+    !!spotify.nowPlaying?.track &&
+    (spotify.held ? isStart(d) : d.soloist);
 
   /**
    * The Spotify output marked as chosen: the device the bar shows Spotify on, or with no playback
@@ -82,7 +88,7 @@ export function useSpotifyOutputs() {
       state = 'Ready';
     }
     const notes = [
-      isStart(d) && 'Starts here',
+      isStart(d) && !(spotify.held && holds(d)) && 'Starts here',
       state,
       d.restricted ? "Can't be controlled from here" : kind,
     ];
@@ -94,7 +100,8 @@ export function useSpotifyOutputs() {
   // keeps playing or paused as it was: picking an output never starts anything, for Brassy or
   // Spotify. Spotify's own "keep the state" pauses a moved playback, so play is sent as it was.
   // When Spotify plays, Brassy pauses once the transfer went through. With no playback, a pick
-  // only makes the device the start device, and the Soloist holding a paused track takes the bar.
+  // only makes the device the start device; a paused track the Soloist holds moves there and
+  // takes the bar. A paused playback Spotify won't transfer waits on the device for Play.
   async function pick(d: SpotifyDevice) {
     if (idle.value) {
       spotify.setStart(d.id);
@@ -103,9 +110,17 @@ export function useSpotifyOutputs() {
     }
     if (d.active) return source.select('spotify');
     const playing = !!spotify.nowPlaying?.playing;
+    if (spotify.held && !playing) {
+      spotify.holdOn(d.id);
+      return source.select('spotify');
+    }
     try {
       await spotify.transfer(d.id, playing);
     } catch (e) {
+      // The app answers 502 for Spotify's server error.
+      if (!playing && e instanceof ApiError && e.status === 502 && spotify.holdOn(d.id)) {
+        return source.select('spotify');
+      }
       toasts.push(e instanceof Error ? e.message : String(e), 'error');
       return;
     }

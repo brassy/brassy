@@ -5,6 +5,7 @@ import type { SpotifyState } from '@/api/types';
 import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { connected } from '@/lib/connection';
 import { useDevicesStore } from '@/stores/devices';
+import { useSourceStore } from '@/stores/nowPlayingSource';
 import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
 import FormatBadge from '@/components/common/FormatBadge.vue';
@@ -92,6 +93,80 @@ describe('NowPlayingBar', () => {
     player.set(session('loading', 4));
     await vi.advanceTimersByTimeAsync(750);
     expect(button().attributes('aria-busy')).toBe('true');
+    w.unmount();
+  });
+
+  /** The bar with the Soloist's paused track, of uri, moved to Kitchen. */
+  function mountHeld(uri?: string) {
+    connected.value = true;
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const spotify = useSpotifyStore();
+    const base = spotifyPlaying();
+    const track = { ...base.player!.track!, artists: ['Test Artist'] };
+    if (uri) track.uri = uri;
+    spotify.state = {
+      ...base,
+      player: null,
+      devices: [
+        {
+          id: 'dev-2',
+          name: 'Kitchen',
+          type: 'Speaker',
+          active: false,
+          volume: 30,
+          restricted: false,
+          soloist: false,
+        },
+      ],
+      soloist: {
+        ...base.soloist,
+        snapshot: {
+          loggedIn: true,
+          active: false,
+          deviceName: 'Test Mac',
+          playing: false,
+          track,
+          positionMs: 0,
+          volume: 50,
+          shuffle: false,
+          repeatContext: false,
+          repeatTrack: false,
+        },
+      },
+    };
+    spotify.setStart('dev-2');
+    useSourceStore().select('spotify');
+    const w = mount(NowPlayingBar, {
+      global: {
+        plugins: [pinia],
+        stubs: { RouterLink: { props: ['to'], template: '<a :data-to="to.name"><slot /></a>' } },
+      },
+    });
+    const off = (label: string) => w.get(`button[aria-label="${label}"]`).attributes('disabled');
+    return { spotify, w, off };
+  }
+
+  it('shows a paused Soloist track moved to another device with only Play and seek enabled', async () => {
+    const { spotify, w, off } = mountHeld();
+    const play = vi.spyOn(spotify, 'play').mockResolvedValue();
+    expect(w.text()).toContain('on Kitchen');
+    expect(w.text()).not.toContain('Soloist');
+    expect(off('Play')).toBeUndefined();
+    for (const label of ['Shuffle', 'Previous track', 'Next track', 'Repeat: off']) {
+      expect(off(label)).toBeDefined();
+    }
+    expect(w.find('button[aria-label="Mute"]').exists()).toBe(false);
+    expect(w.get('input[aria-label="Volume"]').attributes('disabled')).toBeDefined();
+    await w.get('button[aria-label="Play"]').trigger('click');
+    expect(play).toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("disables Play, saying why, for a moved episode it can't resume", () => {
+    const { w, off } = mountHeld('spotify:episode:0000000000000000000003');
+    expect(w.text()).toContain("can't be resumed there");
+    expect(off('Play')).toBeDefined();
     w.unmount();
   });
 

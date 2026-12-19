@@ -168,7 +168,7 @@ function setVolume(v: number) {
           class="hidden md:inline-flex"
           size="sm"
           label="Shuffle"
-          :disabled="m.disabled"
+          :disabled="m.disabled || m.held"
           :active="m.shuffle"
           @click="src.toggleShuffle()"
         >
@@ -177,7 +177,7 @@ function setVolume(v: number) {
         <IconButton
           class="hidden sm:inline-flex"
           label="Previous track"
-          :disabled="m.disabled"
+          :disabled="m.disabled || m.held"
           @click="src.previous()"
         >
           <SkipBack class="h-5 w-5 fill-current" aria-hidden="true" />
@@ -206,14 +206,14 @@ function setVolume(v: number) {
             aria-hidden="true"
           />
         </IconButton>
-        <IconButton label="Next track" :disabled="m.disabled" @click="src.next()">
+        <IconButton label="Next track" :disabled="m.disabled || m.held" @click="src.next()">
           <SkipForward class="h-5 w-5 fill-current" aria-hidden="true" />
         </IconButton>
         <IconButton
           class="hidden md:inline-flex"
           size="sm"
           :label="`Repeat: ${m.repeat}`"
-          :disabled="m.disabled"
+          :disabled="m.disabled || m.held"
           :active="m.repeat !== 'off'"
           @click="src.cycleRepeat()"
         >
