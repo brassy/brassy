@@ -144,7 +144,7 @@ function switchToBrassy() {
 }
 
 describe('QueueView on Spotify', () => {
-  it("lists the account's upcoming tracks, with no queue editing", async () => {
+  it("lists the account's upcoming tracks, with no editing of Brassy's queue", async () => {
     const { wrapper, fetchMock } = setup(accountState(), [track(2), track(3)]);
     await flushPromises();
     expect(wrapper.get('[data-testid="spotify-queue"]').text()).toContain('Up next on Spotify');
@@ -154,7 +154,16 @@ describe('QueueView on Spotify', () => {
       expect.stringContaining('Song 3'),
     ]);
     expect(wrapper.text()).toContain('Song 1');
-    expect(wrapper.findAll('button')).toHaveLength(0);
+    // Each row has its track menu and an upcoming one skips ahead; nothing removes, moves or clears.
+    expect(
+      wrapper.findAll('button').map((b) => b.attributes('aria-label') ?? b.attributes('title')),
+    ).toEqual([
+      expect.any(String),
+      'Skip to Song 2',
+      expect.any(String),
+      'Skip to Song 3',
+      expect.any(String),
+    ]);
     expect(urls(fetchMock)).toContain('/desktop/spotify/queue');
     expect(urls(fetchMock).filter((u) => u.includes('/queue'))).toEqual(['/desktop/spotify/queue']);
   });

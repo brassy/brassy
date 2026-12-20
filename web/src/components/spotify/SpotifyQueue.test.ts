@@ -74,4 +74,39 @@ describe('SpotifyQueue', () => {
     expect(fetchMock.mock.calls.some(([url]) => url.includes('/queue'))).toBe(false);
     w.unmount();
   });
+
+  it('skips ahead to a clicked row, one Next at a time', async () => {
+    const fetchMock = vi.fn((_url: string, _init?: RequestInit) =>
+      Promise.resolve(new Response('{}', { status: 200 })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const spotify = useSpotifyStore();
+    spotify.state = {
+      ...idle,
+      soloist: {
+        ...idle.soloist,
+        snapshot: { ...idle.soloist.snapshot!, upcoming: [track(2), track(3), track(4)] },
+      },
+    };
+    const w = mount(SpotifyQueue, {
+      global: { plugins: [pinia, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
+    });
+    const skips = w.findAll('[data-testid="spotify-queue-skip"]');
+    expect(skips.map((b) => b.attributes('aria-label'))).toEqual([
+      'Skip to Sine 2',
+      'Skip to Sine 3',
+      'Skip to Sine 4',
+    ]);
+    await w.findAll('[data-testid="spotify-queue-row"]')[2]!.trigger('click');
+    await flushPromises();
+    const sent = fetchMock.mock.calls
+      .filter(([, init]) => init?.method === 'POST')
+      .map(([url, init]) => [url, JSON.parse(String(init!.body))]);
+    expect(sent).toEqual(
+      Array.from({ length: 3 }, () => ['/desktop/spotify/soloist', { command: 'skip_next' }]),
+    );
+    w.unmount();
+  });
 });

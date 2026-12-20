@@ -19,6 +19,8 @@ get an entry.
   with a link to your own copy and a button to play it.
 - Back and forward arrows in the top bar, and ⌘[ and ⌘], step through the pages
   you visited, which the desktop app had no way to do.
+- On the Spotify queue, a click on an upcoming track skips ahead to it, and each
+  track has the menu to queue, save or add it to a playlist.
 
 ## [0.14.0] - 2026-12-20
 
