@@ -995,13 +995,16 @@ type recentEntry struct {
 }
 
 // recentContext names a context of what played last for the page. Name and CoverURL are empty
-// when Spotify didn't give them.
+// when Spotify didn't give them. Artists and ArtistURIs are an album's own, which can differ from
+// the played track's guests.
 type recentContext struct {
-	URI      string `json:"uri"`
-	Type     string `json:"type"`
-	Name     string `json:"name"`
-	CoverURL string `json:"coverUrl"`
-	URL      string `json:"url"`
+	URI        string   `json:"uri"`
+	Type       string   `json:"type"`
+	Name       string   `json:"name"`
+	CoverURL   string   `json:"coverUrl"`
+	URL        string   `json:"url"`
+	Artists    []string `json:"artists,omitempty"`
+	ArtistURIs []string `json:"artistUris,omitempty"`
 }
 
 // serveRecent answers what played last on the account: the last track, then the last track of
@@ -1101,6 +1104,9 @@ func (p Played) namedContext(ref contextRef) *recentContext {
 	case "album":
 		if al := p.album; al != nil {
 			c.Name, c.CoverURL = al.name, al.coverURL
+			for _, ar := range al.artists {
+				c.Artists, c.ArtistURIs = append(c.Artists, ar.name), append(c.ArtistURIs, ar.uri)
+			}
 			if al.uri == c.URI {
 				c.URL = al.url
 			}

@@ -923,7 +923,8 @@ func TestRecentNamesAlbumsArtistsAndLikedSongsWithoutCalls(t *testing.T) {
 				{"uri": "spotify:artist:0000000000000000000006", "name": "B"}],
 			"album": {"uri": "spotify:album:0000000000000000000001", "name": "Album",
 				"external_urls": {"spotify": "https://open.spotify.com/album/0000000000000000000001"},
-				"images": [{"url": "https://i.scdn.co/image/big"}]}},
+				"images": [{"url": "https://i.scdn.co/image/big"}],
+				"artists": [{"uri": "spotify:artist:0000000000000000000005", "name": "A"}]}},
 			"played_at": "2026-12-05T10:00:00.000Z", "context": {"type": "x", "uri": %q}}`, n, contextURI)
 	}
 	api := newFakeSpotify(t, answer(http.StatusOK, recentJSON(
@@ -947,6 +948,9 @@ func TestRecentNamesAlbumsArtistsAndLikedSongsWithoutCalls(t *testing.T) {
 			Name:     "Album",
 			CoverURL: "https://i.scdn.co/image/big",
 			URL:      "https://open.spotify.com/album/0000000000000000000001",
+			// The album's own artist, not the track's guest B.
+			Artists:    []string{"A"},
+			ArtistURIs: []string{"spotify:artist:0000000000000000000005"},
 		},
 		{
 			URI:      "spotify:artist:0000000000000000000006",
@@ -974,6 +978,9 @@ func TestRecentNamesAlbumsArtistsAndLikedSongsWithoutCalls(t *testing.T) {
 			Name:     "Album",
 			CoverURL: "https://i.scdn.co/image/big",
 			URL:      "https://open.spotify.com/album/0000000000000000000008",
+			// The album's own artist, not the track's guest B.
+			Artists:    []string{"A"},
+			ArtistURIs: []string{"spotify:artist:0000000000000000000005"},
 		},
 	}
 	if !reflect.DeepEqual(got, want) {

@@ -342,6 +342,24 @@ describe('SpotifyHome', () => {
     });
   });
 
+  it("names a recent album's own artists over the played track's guests", async () => {
+    const albumEntry = entry(8, 'album');
+    albumEntry.context!.artists = ['Album Artist'];
+    albumEntry.context!.artistUris = [`spotify:artist:${id(91)}`];
+    const { wrapper } = await setup(
+      answers({ recent: { unavailable: '', entries: [albumEntry] } }),
+    );
+    const browse = useSpotifyBrowse();
+    const card = cards(wrapper, 'recent')[0]!;
+    expect(card.text()).toContain('Album Artist');
+    expect(card.text()).not.toContain('Test Artist');
+    await card.get('[data-testid="spotify-artist-link"]').trigger('click');
+    expect(browse.current.value).toMatchObject({
+      uri: `spotify:artist:${id(91)}`,
+      name: 'Album Artist',
+    });
+  });
+
   it('shows a recent artist with its own image and name from its context', async () => {
     const artistEntry = entry(9, 'artist');
     artistEntry.context!.name = 'Track Artist';

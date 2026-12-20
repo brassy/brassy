@@ -108,28 +108,33 @@ export function useSpotifyRecent() {
   };
   const subtitle = (e: SpotifyRecentEntry) =>
     e.context ? recentKindLabels[e.context.type] : names(e);
-  // An album or a bare track names its artists, as links, in place of its kind.
-  const artists = (e: SpotifyRecentEntry) =>
-    !e.context || e.context.type === 'album'
+  // An album or a bare track names its artists, as links, in place of its kind; an album its own,
+  // or the track's when Spotify sent none.
+  const artists = (e: SpotifyRecentEntry) => {
+    const c = e.context;
+    if (c?.artists?.length) return { names: c.artists, uris: c.artistUris };
+    return !c || c.type === 'album'
       ? { names: e.track.artists ?? [], uris: e.track.artistUris }
       : undefined;
+  };
 
   function open(e: SpotifyRecentEntry) {
     const c = e.context;
     if (!c) return;
     const { name, coverUrl } = card(e);
-    if (c.type === 'album')
+    if (c.type === 'album') {
+      const by = artists(e);
       openAlbum({
         uri: c.uri,
         name,
-        artists: e.track.artists ?? [],
-        artistUris: e.track.artistUris ?? [],
+        artists: by?.names ?? [],
+        artistUris: by?.uris ?? [],
         coverUrl,
         year: '',
         type: 'album',
         url: c.url,
       });
-    else if (c.type === 'artist') openArtistByUri(c.uri, name);
+    } else if (c.type === 'artist') openArtistByUri(c.uri, name);
     else openContext(c.uri, c.type, name, coverUrl);
   }
   function play(e: SpotifyRecentEntry) {

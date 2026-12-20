@@ -191,7 +191,7 @@ export type SpotifyPlaylistRef = { uri: string; name: string };
 
 /**
  * What a track of GET /desktop/spotify/recent played from. name and coverUrl are empty when
- * Spotify gave none.
+ * Spotify gave none; artists and artistUris are an album's own, missing for other kinds.
  */
 export type SpotifyRecentContext = {
   uri: string;
@@ -199,6 +199,8 @@ export type SpotifyRecentContext = {
   name: string;
   coverUrl: string;
   url: string;
+  artists?: string[];
+  artistUris?: string[];
 };
 
 /** The track last played from a context; context is null for a track played from none. */

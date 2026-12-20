@@ -400,14 +400,14 @@ with no Spotify results says so.
 With a connected account, no opened page showing and what plays not opened from
 the player bar, the page shows the home (`SpotifyHome`): rows of recently played
 (`/desktop/spotify/recent`, cards that open or play the album, playlist, artist
-or Liked Songs, or just play a track played from none; an album's or a track's
-card names its artists, each opening that artist), with "Show more" while
-Spotify has older plays (`before=` the last answer's `before`; an infinite
-query, and an entry whose context an earlier page shows is dropped; whether
-Spotify returns plays older than the newest 50 is to verify), "Made for you"
-(the playlists with `spotifyOwned`, only when there are any, to verify), your
-playlists (`/playlists`), saved albums (`/saved-albums`) and top artists
-(`/top-artists`); each is its own query (`['spotify-recent']`,
+or Liked Songs, or just play a track played from none; an album's card names the
+album's own artists and a track's card the track's, each opening that artist),
+with "Show more" while Spotify has older plays (`before=` the last answer's
+`before`; an infinite query, and an entry whose context an earlier page shows is
+dropped; whether Spotify returns plays older than the newest 50 is to verify),
+"Made for you" (the playlists with `spotifyOwned`, only when there are any, to
+verify), your playlists (`/playlists`), saved albums (`/saved-albums`) and top
+artists (`/top-artists`); each is its own query (`['spotify-recent']`,
 `['spotify-playlists']`, `['spotify-saved-albums']`, `['spotify-top-artists']`,
 5 min), so a failure or an `unavailable: "reconnect"` (the `SpotifyAllowAccess`
 notice) affects that row only, and an empty row is left out. Playlists and saved

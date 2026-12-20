@@ -255,6 +255,10 @@ type apiItem struct {
 		Name         string            `json:"name"`
 		ExternalURLs map[string]string `json:"external_urls"`
 		Images       []apiImage        `json:"images"`
+		Artists      []struct {
+			URI  string `json:"uri"`
+			Name string `json:"name"`
+		} `json:"artists"`
 	} `json:"album"`
 	// An episode has its show and its own images.
 	Show *struct {
@@ -608,6 +612,7 @@ type Played struct {
 
 type playedAlbum struct {
 	uri, name, coverURL, url string
+	artists                  []playedArtist
 }
 
 type playedArtist struct {
@@ -653,6 +658,9 @@ func (a *webAPI) RecentlyPlayed(ctx context.Context, before string) (played []Pl
 				name:     al.Name,
 				coverURL: widest(al.Images),
 				url:      openURL(al.ExternalURLs["spotify"]),
+			}
+			for _, ar := range al.Artists {
+				p.album.artists = append(p.album.artists, playedArtist{uri: ar.URI, name: ar.Name})
 			}
 		}
 		for _, ar := range it.Track.Artists {
