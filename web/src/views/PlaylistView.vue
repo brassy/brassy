@@ -27,6 +27,7 @@ import { usePlaylists } from '@/composables/usePlaylists';
 import { useRowDrag } from '@/composables/useRowDrag';
 import { inArchive } from '@/lib/archive';
 import { formatDuration, formatLongDuration } from '@/lib/format';
+import { shuffled } from '@/lib/shuffle';
 import { usePlayerStore } from '@/stores/player';
 import { useToastsStore } from '@/stores/toasts';
 
@@ -50,12 +51,7 @@ function playFrom(index: number) {
   void pb.enqueue({ playlistId: playlistId.value }, 'replace', true, index);
 }
 async function shuffle() {
-  const ids = playlist.value?.tracks.map((t) => t.id) ?? [];
-  for (let i = ids.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [ids[i], ids[j]] = [ids[j]!, ids[i]!];
-  }
-  await pb.enqueue({ trackIds: ids });
+  await pb.enqueue({ trackIds: shuffled(playlist.value?.tracks.map((t) => t.id) ?? []) });
 }
 // Exports leave out tracks stored in zip archives, which other players cannot open.
 const archived = computed(

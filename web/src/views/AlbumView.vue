@@ -16,6 +16,7 @@ import AlbumLocation from '@/components/library/AlbumLocation.vue';
 import TrackList from '@/components/library/TrackList.vue';
 import { usePlayback } from '@/composables/usePlayback';
 import { archiveName } from '@/lib/archive';
+import { shuffled } from '@/lib/shuffle';
 import { formatLongDuration } from '@/lib/format';
 
 const props = defineProps<{ id: string }>();
@@ -38,11 +39,7 @@ function playFrom(index: number) {
 }
 async function shuffle() {
   const ids = album.value?.discs.flatMap((d) => d.tracks.map((t) => t.id)) ?? [];
-  for (let i = ids.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [ids[i], ids[j]] = [ids[j]!, ids[i]!];
-  }
-  await pb.enqueue({ trackIds: ids });
+  await pb.enqueue({ trackIds: shuffled(ids) });
 }
 </script>
 
