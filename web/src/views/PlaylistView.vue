@@ -16,6 +16,7 @@ import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '@/api/client';
 import CoverArt from '@/components/common/CoverArt.vue';
+import DetailHeader from '@/components/common/DetailHeader.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import ModalDialog from '@/components/common/ModalDialog.vue';
@@ -94,88 +95,83 @@ function drop(to: number) {
   <LoadingSpinner v-if="q.isPending.value" />
   <EmptyState v-else-if="q.isError.value" title="Playlist not found" />
   <article v-else-if="playlist" class="p-4 md:p-8">
-    <header class="flex flex-col gap-6 sm:flex-row sm:items-start">
-      <CoverArt
-        :artwork-id="playlist.artwork?.id"
-        :artwork-version="playlist.artwork?.version"
-        :size="600"
-        alt=""
-        class="w-48 shrink-0 shadow-2xl sm:w-56"
-        rounded="rounded-lg"
-      >
-        <template #fallback><ListMusic class="h-1/3 w-1/3" aria-hidden="true" /></template>
-      </CoverArt>
-      <div class="min-w-0">
-        <p
-          class="flex items-center gap-1 text-xs font-semibold tracking-wider text-zinc-500 uppercase"
+    <DetailHeader :title="playlist.name">
+      <template #cover>
+        <CoverArt
+          :artwork-id="playlist.artwork?.id"
+          :artwork-version="playlist.artwork?.version"
+          :size="600"
+          alt=""
+          class="w-48 shrink-0 shadow-2xl sm:w-56"
+          rounded="rounded-lg"
         >
-          <template v-if="playlist.readOnly">
-            <FileMusic class="h-3.5 w-3.5" aria-hidden="true" /> Playlist file · read-only
-          </template>
-          <template v-else>Playlist</template>
-        </p>
-        <h1 class="mt-1 text-3xl font-bold tracking-tight break-words md:text-4xl">
-          {{ playlist.name }}
-        </h1>
-        <p v-if="playlist.comment" class="mt-1 text-sm text-zinc-500">{{ playlist.comment }}</p>
-        <p class="mt-2 text-sm text-zinc-500">
-          {{ playlist.trackCount }} tracks
-          <template v-if="playlist.durationMs">
-            · {{ formatLongDuration(playlist.durationMs) }}</template
-          >
-        </p>
-        <div class="mt-5 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            class="btn-primary-lg"
-            :disabled="playlist.trackCount === 0"
-            @click="playFrom(0)"
-          >
-            <Play class="h-4 w-4 fill-current" aria-hidden="true" /> Play
-          </button>
-          <button
-            type="button"
-            class="action disabled:opacity-50"
-            :disabled="playlist.trackCount === 0"
-            @click="shuffle"
-          >
-            <Shuffle class="h-4 w-4" aria-hidden="true" /> Shuffle
-          </button>
-          <PlayMenu
-            v-if="playlist.trackCount"
-            :source="{ playlistId: playlist.id }"
-            :label="playlist.name"
-          />
-          <button
-            v-if="editable"
-            type="button"
-            class="icon-action"
-            aria-label="Rename"
-            @click="renaming = true"
-          >
-            <Pencil class="h-4 w-4" aria-hidden="true" />
-          </button>
-          <a
-            :href="api.playlistExportUrl(playlist.id)"
-            class="icon-action"
-            aria-label="Export as .m3u8"
-            title="Export as .m3u8"
-            @click="noteArchived"
-          >
-            <Download class="h-4 w-4" aria-hidden="true" />
-          </a>
-          <button
-            v-if="editable"
-            type="button"
-            class="icon-action hover:text-red-500"
-            aria-label="Delete playlist"
-            @click="deleting = true"
-          >
-            <Trash2 class="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
+          <template #fallback><ListMusic class="h-1/3 w-1/3" aria-hidden="true" /></template>
+        </CoverArt>
+      </template>
+      <template #label>
+        <template v-if="playlist.readOnly">
+          <FileMusic class="h-3.5 w-3.5" aria-hidden="true" /> Playlist file · read-only
+        </template>
+        <template v-else>Playlist</template>
+      </template>
+      <p v-if="playlist.comment" class="mt-1 text-sm text-zinc-500">{{ playlist.comment }}</p>
+      <p class="mt-2 text-sm text-zinc-500">
+        {{ playlist.trackCount }} tracks
+        <template v-if="playlist.durationMs">
+          · {{ formatLongDuration(playlist.durationMs) }}</template
+        >
+      </p>
+      <div class="mt-5 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          class="btn-primary-lg"
+          :disabled="playlist.trackCount === 0"
+          @click="playFrom(0)"
+        >
+          <Play class="h-4 w-4 fill-current" aria-hidden="true" /> Play
+        </button>
+        <button
+          type="button"
+          class="action disabled:opacity-50"
+          :disabled="playlist.trackCount === 0"
+          @click="shuffle"
+        >
+          <Shuffle class="h-4 w-4" aria-hidden="true" /> Shuffle
+        </button>
+        <PlayMenu
+          v-if="playlist.trackCount"
+          :source="{ playlistId: playlist.id }"
+          :label="playlist.name"
+        />
+        <button
+          v-if="editable"
+          type="button"
+          class="icon-action"
+          aria-label="Rename"
+          @click="renaming = true"
+        >
+          <Pencil class="h-4 w-4" aria-hidden="true" />
+        </button>
+        <a
+          :href="api.playlistExportUrl(playlist.id)"
+          class="icon-action"
+          aria-label="Export as .m3u8"
+          title="Export as .m3u8"
+          @click="noteArchived"
+        >
+          <Download class="h-4 w-4" aria-hidden="true" />
+        </a>
+        <button
+          v-if="editable"
+          type="button"
+          class="icon-action hover:text-red-500"
+          aria-label="Delete playlist"
+          @click="deleting = true"
+        >
+          <Trash2 class="h-4 w-4" aria-hidden="true" />
+        </button>
       </div>
-    </header>
+    </DetailHeader>
 
     <EmptyState
       v-if="playlist.tracks.length === 0"
