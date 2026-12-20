@@ -599,6 +599,7 @@ web/
 │   │   ├── library/    # AlbumCard, AlbumGrid, TrackList, ArtistChips, FileInfoDialog
 │   │   ├── account/    # CredentialList (API tokens and app passwords)
 │   │   ├── playlists/  # AddToPlaylistDialog, PlaylistNameDialog
+│   │   ├── settings/   # one component per section of the Settings page
 │   │   ├── spotify/    # the desktop app's Spotify page, Devices section and Settings section
 │   │   └── common/     # MediaCard, DetailHeader, PageHeader, TrackRow, IconButton, SelectMenu, ModalDialog, SliderBar, FormatBadge, CopyButton
 │   ├── lib/            # plain helpers: formatting, colours, storage, desktop detection, …
