@@ -81,7 +81,7 @@ async function save() {
             v-model="name"
             type="text"
             autofocus
-            class="rounded-lg border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+            class="field-lg"
             :aria-invalid="!nameValid"
             data-testid="spotify-playlist-name"
           />
@@ -94,7 +94,7 @@ async function save() {
           <textarea
             v-model="description"
             rows="3"
-            class="rounded-lg border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+            class="field-lg"
             data-testid="spotify-playlist-description"
           />
         </label>

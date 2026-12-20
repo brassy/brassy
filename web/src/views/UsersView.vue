@@ -162,7 +162,4 @@ async function remove(u: User) {
 .icon {
   @apply inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-zinc-500/15;
 }
-.field {
-  @apply rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-sm dark:border-zinc-700;
-}
 </style>

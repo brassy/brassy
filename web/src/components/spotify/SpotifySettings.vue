@@ -202,7 +202,7 @@ const signInError = (() => {
             autocomplete="off"
             placeholder="/path/to/soloist"
             aria-label="Soloist binary path"
-            class="field"
+            class="field-pill block w-full"
           />
           <div class="flex flex-wrap items-center gap-2">
             <input
@@ -213,7 +213,7 @@ const signInError = (() => {
                 settings.data.value.soloist.hasApiKey ? 'Saved. Type to replace' : 'API key'
               "
               aria-label="Soloist API key"
-              class="field min-w-0 flex-1"
+              class="field-pill block w-full min-w-0 flex-1"
             />
             <button
               v-if="settings.data.value.soloist.hasApiKey"
@@ -230,7 +230,7 @@ const signInError = (() => {
             type="text"
             autocomplete="off"
             aria-label="Spotify device name"
-            class="field"
+            class="field-pill block w-full"
           />
         </template>
         <template v-else-if="mode === 'connect'">
@@ -240,7 +240,7 @@ const signInError = (() => {
             autocomplete="off"
             placeholder="127.0.0.1:9000"
             aria-label="Soloist address"
-            class="field"
+            class="field-pill block w-full"
           />
           <p v-if="remote" class="text-sm text-amber-600 dark:text-amber-400" role="alert">
             This isn't this Mac. Soloist's WebSocket has no password, so anyone on that network can
@@ -269,7 +269,7 @@ const signInError = (() => {
           autocomplete="off"
           placeholder="Client ID"
           aria-label="Spotify client ID"
-          class="field min-w-0 flex-1"
+          class="field-pill block w-full min-w-0 flex-1"
         />
         <button
           class="btn-outline"
@@ -321,10 +321,3 @@ const signInError = (() => {
     </template>
   </section>
 </template>
-
-<style scoped>
-@reference '../../styles/main.css';
-.field {
-  @apply block w-full rounded-full border border-zinc-300 bg-transparent px-4 py-1.5 text-sm dark:border-zinc-700;
-}
-</style>

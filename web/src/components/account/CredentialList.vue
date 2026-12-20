@@ -91,7 +91,7 @@ async function revoke(c: Credential) {
         :aria-label="`Name of the new ${noun}`"
         maxlength="100"
         required
-        class="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-sm dark:border-zinc-700"
+        class="field min-w-0 flex-1"
       />
       <button
         class="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-zinc-950"

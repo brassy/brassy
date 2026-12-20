@@ -85,7 +85,7 @@ async function more() {
           maxlength="100"
           placeholder="New playlist"
           aria-label="New playlist name"
-          class="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-sm dark:border-zinc-700"
+          class="field min-w-0 flex-1"
         />
         <button type="submit" class="btn-primary" :disabled="busy || !newName.trim()">
           <Plus class="h-4 w-4" aria-hidden="true" /> Create

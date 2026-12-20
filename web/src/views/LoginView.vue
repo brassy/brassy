@@ -38,13 +38,19 @@ async function submit() {
       <h1 class="text-2xl font-semibold tracking-tight">Log in to Brassy</h1>
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-500">Username</span>
-        <input v-model="username" class="field" autocomplete="username" required autofocus />
+        <input
+          v-model="username"
+          class="field-lg w-full"
+          autocomplete="username"
+          required
+          autofocus
+        />
       </label>
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-500">Password</span>
         <input
           v-model="password"
-          class="field"
+          class="field-lg w-full"
           type="password"
           autocomplete="current-password"
           required
@@ -62,9 +68,6 @@ async function submit() {
 
 <style scoped>
 @reference '../styles/main.css';
-.field {
-  @apply w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700;
-}
 .primary {
   @apply rounded-lg bg-accent px-4 py-2 font-medium text-zinc-950 disabled:opacity-50;
 }

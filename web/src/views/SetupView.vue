@@ -43,7 +43,7 @@ async function submit() {
         <span class="mb-1 block text-sm text-zinc-500">Setup code</span>
         <input
           v-model="code"
-          class="field font-mono tracking-widest uppercase"
+          class="field-lg w-full font-mono tracking-widest uppercase"
           autocomplete="one-time-code"
           required
           autofocus
@@ -51,13 +51,13 @@ async function submit() {
       </label>
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-500">Username</span>
-        <input v-model="username" class="field" autocomplete="username" required />
+        <input v-model="username" class="field-lg w-full" autocomplete="username" required />
       </label>
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-500">Password (at least 8 characters)</span>
         <input
           v-model="password"
-          class="field"
+          class="field-lg w-full"
           type="password"
           autocomplete="new-password"
           minlength="8"
@@ -68,7 +68,7 @@ async function submit() {
         <span class="mb-1 block text-sm text-zinc-500">Repeat the password</span>
         <input
           v-model="repeat"
-          class="field"
+          class="field-lg w-full"
           type="password"
           autocomplete="new-password"
           required
@@ -82,9 +82,6 @@ async function submit() {
 
 <style scoped>
 @reference '../styles/main.css';
-.field {
-  @apply w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700;
-}
 .primary {
   @apply rounded-lg bg-accent px-4 py-2 font-medium text-zinc-950 disabled:opacity-50;
 }

@@ -165,10 +165,3 @@ async function logout() {
     </section>
   </div>
 </template>
-
-<style scoped>
-@reference '../styles/main.css';
-.field {
-  @apply rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-sm dark:border-zinc-700;
-}
-</style>

@@ -185,7 +185,7 @@ function setTheme(t: Theme) {
           v-model="newDir"
           placeholder="/path/to/music"
           aria-label="Folder path"
-          class="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 font-mono text-sm dark:border-zinc-700"
+          class="field min-w-0 flex-1 font-mono"
         />
         <button
           class="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-zinc-950"
@@ -318,7 +318,7 @@ function setTheme(t: Theme) {
           autocomplete="off"
           placeholder="User token"
           aria-label="ListenBrainz user token"
-          class="min-w-0 flex-1 rounded-full border border-zinc-300 bg-transparent px-4 py-1.5 text-sm dark:border-zinc-700"
+          class="field-pill min-w-0 flex-1"
         />
         <button class="btn-outline" type="submit" :disabled="lbSaving || !lbToken.trim()">
           Connect

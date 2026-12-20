@@ -20,13 +20,7 @@ function submit() {
     <form class="flex flex-col gap-4" @submit.prevent="submit">
       <label class="flex flex-col gap-1 text-sm">
         <span class="text-zinc-500">Name</span>
-        <input
-          v-model="name"
-          type="text"
-          maxlength="200"
-          autofocus
-          class="rounded-lg border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
-        />
+        <input v-model="name" type="text" maxlength="200" autofocus class="field-lg" />
       </label>
       <div class="flex justify-end gap-2">
         <button type="button" class="btn-ghost" @click="emit('close')">Cancel</button>
