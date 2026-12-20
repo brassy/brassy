@@ -164,6 +164,9 @@ export type SpotifyAlbumSummary = {
   url: string;
 };
 
+/** Which of an artist's releases GET /desktop/spotify/artist-albums lists. */
+export type SpotifyReleaseGroup = 'album' | 'single' | 'compilation' | 'appears_on';
+
 /** An artist a Spotify search found. */
 export type SpotifyArtistSummary = { uri: string; name: string; coverUrl: string; url: string };
 

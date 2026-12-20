@@ -664,7 +664,7 @@ func TestArtistAlbumsRoute(t *testing.T) {
 		{"text offset", "?id=" + id + "&offset=x"},
 		{"negative offset", "?id=" + id + "&offset=-1"},
 		{"offset past the cap", "?id=" + id + "&offset=1001"},
-		{"another group", "?id=" + id + "&group=compilation"},
+		{"another group", "?id=" + id + "&group=album,single"},
 	} {
 		if r := call(t, s, http.MethodGet, path+tc.query, ""); r.status != http.StatusBadRequest {
 			t.Errorf("%s: status %d, want 400", tc.name, r.status)
@@ -674,7 +674,7 @@ func TestArtistAlbumsRoute(t *testing.T) {
 		t.Errorf("%d requests for bad input, want none", n)
 	}
 
-	r := call(t, s, http.MethodGet, path+"?id="+id+"&group=single&offset=20", "")
+	r := call(t, s, http.MethodGet, path+"?id="+id+"&group=appears_on&offset=20", "")
 	if r.status != http.StatusOK || r.header.Get("Cache-Control") != "no-store" {
 		t.Fatalf(
 			"artist albums: status %d, Cache-Control %q; want 200 and no-store",
@@ -689,7 +689,7 @@ func TestArtistAlbumsRoute(t *testing.T) {
 	}
 	req := api.seen()[len(api.seen())-1]
 	if q, _ := url.ParseQuery(req.query); req.path != "/v1/artists/"+id+"/albums" || q.Get("offset") != "20" ||
-		q.Get("include_groups") != "single" {
+		q.Get("include_groups") != "appears_on" {
 		t.Errorf("Spotify got %s?%s", req.path, req.query)
 	}
 }

@@ -439,45 +439,45 @@ type StreamItem struct {
   `next`, the offset its following page starts at: the page's offset plus the
   items Spotify sent, the null ones the app skips included.
   `GET /desktop/spotify/artist-albums?id=&group=&offset=` answers a page of up
-  to 10 releases of that artist in `group` (`album` or `single`, both when
-  missing, else 400; `id` base62, else 400; `offset` as for the search), fetched
-  on each request with no market, since Spotify takes the account's country from
-  the token there (to verify with a Development Mode token).
-  `GET /desktop/spotify/track?id=` answers one track (`id` base62, else 400)
-  with the URIs of its artists and album, fetched on each request: the Soloist
-  reports a track by names only, and the web UI asks once per Soloist track so
-  that the names link. `GET /desktop/spotify/context?uri=` answers the album,
-  playlist, artist, show or Liked Songs (`spotify:user:<id>:collection`; the
-  form Spotify sends is to verify; a playlist's legacy
-  `spotify:user:<id>:playlist:<id>` form too) a playback plays from, also
-  fetched on each request and never by the poller: its name, owner (and, for a
-  playlist, `ownerId`, `snapshotId`, `description`, `public`, `collaborative`
-  and `complete`, which is true when `tracks` holds every item of the playlist,
-  none cut off at 500 or skipped, so that a track's index is its position there;
-  to verify against a playlist of unplayable items), cover, link, the track
-  count Spotify reports and its first 500 tracks in order, at most 10 pages of
-  50; other URIs answer 400. Spotify lists a playlist's items only for playlists
-  the user owns or collaborates on: when it refuses a playlist, its items or
-  Liked Songs with a 403 or 404, the answer has `tracks: null` and `unavailable`
-  `restricted`, or `reconnect` while the sign-in lacks a scope that kind of list
-  needs (the playlist scopes for a playlist, `user-library-read` for Liked
-  Songs; an album, an artist or a show never). A show's `tracks` are its
-  episodes (`/shows/{id}/episodes` for the account's market, at most 500, as
-  many pages of 50), sorted newest first by release date since Spotify documents
-  no order (believed newest first, so that the cap of 500 keeps the newest; to
-  verify), each with the show's name as `album` and, when it has no artist, as
-  its artist; `owner` is empty, since Spotify no longer sends a publisher, and
-  `total` is the episode count (to verify with a real account). An artist's
-  tracks are always `restricted`, since Spotify no longer lists them for a
-  developer app; the web page lists an artist's popular tracks from the Soloist
-  instead (its `queue_changed` frames' `source: context` entries, collected as
-  the playback advances; the list URI shape
-  `spotify:list:<segment>:artist_<id>`, mapped to the artist, was seen on a real
-  Soloist, the `previous` entries are to verify). Soloist's snapshot drops its
-  queue when the context changes. Liked Songs' owner is the account's name,
-  fetched then if the poller hasn't yet. `GET /desktop/spotify/recent` answers
-  what played last (the Spotify page's home shows it), also fetched on each
-  request and never by the poller: Spotify's last 50 played tracks
+  to 10 releases of that artist in `group` (`album`, `single`, `compilation` or
+  `appears_on`; albums and singles when missing; else 400; `id` base62, else
+  400; `offset` as for the search), fetched on each request with no market,
+  since Spotify takes the account's country from the token there (to verify with
+  a Development Mode token). `GET /desktop/spotify/track?id=` answers one track
+  (`id` base62, else 400) with the URIs of its artists and album, fetched on
+  each request: the Soloist reports a track by names only, and the web UI asks
+  once per Soloist track so that the names link.
+  `GET /desktop/spotify/context?uri=` answers the album, playlist, artist, show
+  or Liked Songs (`spotify:user:<id>:collection`; the form Spotify sends is to
+  verify; a playlist's legacy `spotify:user:<id>:playlist:<id>` form too) a
+  playback plays from, also fetched on each request and never by the poller: its
+  name, owner (and, for a playlist, `ownerId`, `snapshotId`, `description`,
+  `public`, `collaborative` and `complete`, which is true when `tracks` holds
+  every item of the playlist, none cut off at 500 or skipped, so that a track's
+  index is its position there; to verify against a playlist of unplayable
+  items), cover, link, the track count Spotify reports and its first 500 tracks
+  in order, at most 10 pages of 50; other URIs answer 400. Spotify lists a
+  playlist's items only for playlists the user owns or collaborates on: when it
+  refuses a playlist, its items or Liked Songs with a 403 or 404, the answer has
+  `tracks: null` and `unavailable` `restricted`, or `reconnect` while the
+  sign-in lacks a scope that kind of list needs (the playlist scopes for a
+  playlist, `user-library-read` for Liked Songs; an album, an artist or a show
+  never). A show's `tracks` are its episodes (`/shows/{id}/episodes` for the
+  account's market, at most 500, as many pages of 50), sorted newest first by
+  release date since Spotify documents no order (believed newest first, so that
+  the cap of 500 keeps the newest; to verify), each with the show's name as
+  `album` and, when it has no artist, as its artist; `owner` is empty, since
+  Spotify no longer sends a publisher, and `total` is the episode count (to
+  verify with a real account). An artist's tracks are always `restricted`, since
+  Spotify no longer lists them for a developer app; the web page lists an
+  artist's popular tracks from the Soloist instead (its `queue_changed` frames'
+  `source: context` entries, collected as the playback advances; the list URI
+  shape `spotify:list:<segment>:artist_<id>`, mapped to the artist, was seen on
+  a real Soloist, the `previous` entries are to verify). Soloist's snapshot
+  drops its queue when the context changes. Liked Songs' owner is the account's
+  name, fetched then if the poller hasn't yet. `GET /desktop/spotify/recent`
+  answers what played last (the Spotify page's home shows it), also fetched on
+  each request and never by the poller: Spotify's last 50 played tracks
   (`/me/player/recently-played`), kept as the newest track of each album,
   playlist, artist or Liked Songs played, newest first, up to 9 `entries`, each
   with its `track`, `playedAt` and `context` (`uri`, `type`, `name`, `coverUrl`,

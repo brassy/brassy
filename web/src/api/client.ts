@@ -32,6 +32,7 @@ import type {
   SpotifyPlaylistRef,
   SpotifyPlaylistSummary,
   SpotifyRecent,
+  SpotifyReleaseGroup,
   SpotifyTrack,
   SpotifyPlayerAction,
   SpotifyLibraryContains,
@@ -285,8 +286,8 @@ export const api = {
         (types?.length ? `&type=${types.join(',')}` : '') +
         (offset ? `&offset=${offset}` : ''),
     ),
-  /** An artist's albums or singles, 10 from offset (default 0); id is the artist's base62 id. */
-  spotifyArtistAlbums: (id: string, group: 'album' | 'single', offset?: number) =>
+  /** An artist's releases in group, 10 from offset (default 0); id is the artist's base62 id. */
+  spotifyArtistAlbums: (id: string, group: SpotifyReleaseGroup, offset?: number) =>
     desktopRequest<SpotifyPage<SpotifyAlbumSummary>>(
       'GET',
       `/artist-albums?id=${enc(id)}&group=${group}` + (offset ? `&offset=${offset}` : ''),

@@ -282,12 +282,13 @@ device that takes no commands from other apps, songs are only shown.
 An album or artist opens on the Spotify page. Click an album to see its tracks:
 click a track to play it within the album, or **Play** to play the album from
 its start. Click an artist to see its albums and, below them, its singles and
-EPs, and click one to open it; **Play** plays the artist, and Spotify picks what
-it starts with. An artist shows albums, not tracks, because Spotify no longer
-lets apps list an artist's tracks. An album or artist that already plays has no
-**Play**: while paused it shows **Resume**, which continues it where it stopped,
-and the player bar pauses it. **Back** returns to the search results, and the
-home button to the Spotify home.
+EPs, its compilations and the releases it appears on, and click one to open it;
+**Play** plays the artist, and Spotify picks what it starts with. An artist
+shows albums, not tracks, because Spotify no longer lets apps list an artist's
+tracks. An album or artist that already plays has no **Play**: while paused it
+shows **Resume**, which continues it where it stopped, and the player bar pauses
+it. **Back** returns to the search results, and the home button to the Spotify
+home.
 
 An opened album or artist takes the place of what plays on the Spotify page; the
 song that plays is marked in the results and the album. Click the track in the

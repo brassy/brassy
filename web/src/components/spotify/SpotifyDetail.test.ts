@@ -154,6 +154,12 @@ async function setup(
       const params = new URL(url, 'http://localhost').searchParams;
       if (params.get('group') === 'single')
         return respond(200, albumsPage(21, 22, false, 'single'));
+      if (params.get('group') === 'compilation')
+        return respond(200, albumsPage(31, 31, false, 'compilation'));
+      if (params.get('group') === 'appears_on') {
+        const guest = { ...summary(41, 'compilation'), artists: ['Various Artists'] };
+        return respond(200, { items: [guest], total: 1, hasMore: false, next: 1 });
+      }
       return respond(
         200,
         params.get('offset') === '10' ? albumsPage(11, 12, false) : albumsPage(1, 10, true),
@@ -475,7 +481,7 @@ describe('SpotifyDetail', () => {
       }),
     );
     expect(wrapper.find('[data-testid="spotify-detail-albums"]').exists()).toBe(true);
-    expect(wrapper.findAll('[data-testid="spotify-detail-album"]')).toHaveLength(12);
+    expect(wrapper.findAll('[data-testid="spotify-detail-album"]')).toHaveLength(14);
     expect(wrapper.find('[data-testid="spotify-detail-play"]').exists()).toBe(false);
   });
 
@@ -860,7 +866,7 @@ describe('SpotifyDetail with a target', () => {
     expect(rows()).toHaveLength(0);
   });
 
-  it("lists an artist's albums and singles apart, fetches more, and plays the artist", async () => {
+  it("lists an artist's albums, singles, compilations and appearances apart, fetches more, and plays the artist", async () => {
     const { wrapper, fetchMock, posts } = await setup(idle(), artistContext(), {
       target: target({ type: 'artist', uri: artistUri, name: 'Test Artist' }),
     });
@@ -869,7 +875,12 @@ describe('SpotifyDetail with a target', () => {
         .map(([u]) => u)
         .filter((u) => u.startsWith('/desktop/spotify/artist-albums?'));
     const base = '/desktop/spotify/artist-albums?id=0000000000000000000007';
-    expect(urls()).toEqual([`${base}&group=album`, `${base}&group=single`]);
+    expect(urls()).toEqual([
+      `${base}&group=album`,
+      `${base}&group=single`,
+      `${base}&group=compilation`,
+      `${base}&group=appears_on`,
+    ]);
     const group = (g: string) =>
       wrapper
         .get(`[data-testid="spotify-detail-group-${g}"]`)
@@ -879,9 +890,12 @@ describe('SpotifyDetail with a target', () => {
     expect(albums()).toHaveLength(10);
     expect(singles()).toHaveLength(2);
     expect(singles()[0]!.text()).not.toContain('Single');
+    // The compilations list needs no label; an appearance names whose release it is.
+    expect(group('compilation')[0]!.text()).not.toContain('Compilation');
+    expect(group('appears_on')[0]!.text()).toContain('Various Artists');
     await wrapper.get('[data-testid="spotify-detail-more"]').trigger('click');
     await flushPromises();
-    expect(urls()[2]).toBe(`${base}&group=album&offset=10`);
+    expect(urls()[4]).toBe(`${base}&group=album&offset=10`);
     expect(albums()).toHaveLength(12);
     expect(wrapper.find('[data-testid="spotify-detail-more"]').exists()).toBe(false);
 
@@ -922,7 +936,7 @@ describe('SpotifyDetail with a target', () => {
     });
     expect(rows()).toHaveLength(0);
     expect(wrapper.text()).not.toContain('Playing on Spotify');
-    expect(cards(wrapper)).toHaveLength(12);
+    expect(cards(wrapper)).toHaveLength(14);
   });
 
   it("shows the Soloist's popular tracks above the albums of an artist that plays", async () => {
@@ -953,7 +967,7 @@ describe('SpotifyDetail with a target', () => {
       expect.stringContaining('Sine 2'),
       expect.stringContaining('Sine 3'),
     ]);
-    expect(cards(wrapper)).toHaveLength(12);
+    expect(cards(wrapper)).toHaveLength(14);
     const order = wrapper.html();
     expect(order.indexOf('spotify-detail-tracks')).toBeLessThan(
       order.indexOf('spotify-detail-albums'),

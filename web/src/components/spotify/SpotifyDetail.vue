@@ -14,7 +14,12 @@ import {
 import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
 import { computed, nextTick, ref, watch } from 'vue';
 import { api } from '@/api/client';
-import type { SpotifyAlbumSummary, SpotifyBrowseTarget, SpotifyTrack } from '@/api/types';
+import type {
+  SpotifyAlbumSummary,
+  SpotifyBrowseTarget,
+  SpotifyReleaseGroup,
+  SpotifyTrack,
+} from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import SpotifyAllowAccess from '@/components/spotify/SpotifyAllowAccess.vue';
@@ -364,9 +369,9 @@ const artistId = computed(
       .split(':')
       .pop() ?? '',
 );
-// An artist's albums and its singles are two lists, each with its own pages: Spotify sends all the
-// albums before any single, so one list would bury the singles behind the albums.
-function releases(group: 'album' | 'single') {
+// An artist's releases are a list per group, each with its own pages: Spotify sends a group only
+// after the whole group before it, so one list would bury the singles behind the albums.
+function releases(group: SpotifyReleaseGroup) {
   const query = useInfiniteQuery({
     queryKey: computed(() => ['spotify-artist-albums', contextUri(ctx.value?.uri ?? ''), group]),
     queryFn: ({ pageParam }) => api.spotifyArtistAlbums(artistId.value, group, pageParam),
@@ -389,6 +394,8 @@ function releases(group: 'album' | 'single') {
 const releaseLists = [
   { title: 'Albums', moreLabel: 'Show more albums', ...releases('album') },
   { title: 'Singles and EPs', moreLabel: 'Show more singles', ...releases('single') },
+  { title: 'Compilations', moreLabel: 'Show more compilations', ...releases('compilation') },
+  { title: 'Appears on', moreLabel: 'Show more appearances', ...releases('appears_on') },
 ];
 const albumsPending = computed(
   () => connected.value && releaseLists.some((r) => r.query.isPending.value),
@@ -402,8 +409,13 @@ const albumsFailure = computed(() => {
 });
 
 // Spotify types an EP as a single, so the singles list labels neither.
-const albumSubtitle = (a: SpotifyAlbumSummary) =>
-  [a.year, a.type === 'compilation' ? 'Compilation' : ''].filter(Boolean).join(' · ');
+const albumSubtitle = (a: SpotifyAlbumSummary, group: SpotifyReleaseGroup) =>
+  [a.year, a.type === 'compilation' && group !== 'compilation' ? 'Compilation' : '']
+    .filter(Boolean)
+    .join(' · ');
+// A release the artist appears on is someone else's, so its card names whose.
+const albumArtists = (a: SpotifyAlbumSummary, group: SpotifyReleaseGroup) =>
+  group === 'appears_on' ? { names: a.artists ?? [], uris: a.artistUris } : undefined;
 
 const list = ref<HTMLElement | null>(null);
 watch(
@@ -751,7 +763,8 @@ watch(
               v-for="(a, i) in r.list.value"
               :key="`${i}-${a.uri}`"
               :album="a"
-              :subtitle="albumSubtitle(a)"
+              :subtitle="albumSubtitle(a, r.group)"
+              :artists="albumArtists(a, r.group)"
               :playable="canPlay"
               :uri="a.uri"
               data-testid="spotify-detail-album"

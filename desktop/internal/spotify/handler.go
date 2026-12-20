@@ -765,9 +765,10 @@ func (s *Service) serveTrack(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// serveArtistAlbums answers the page of the releases of the artist ?id= (base62) in ?group= (album
-// or single; both when missing) from ?offset= (0 to 1000), fetched from the Web API on each
-// request, with runWebAPI's errors and 400 for a bad id, group or offset.
+// serveArtistAlbums answers the page of the releases of the artist ?id= (base62) in ?group= (album,
+// single, compilation or appears_on; albums and singles when missing) from ?offset= (0 to 1000),
+// fetched from the Web API on each request, with runWebAPI's errors and 400 for a bad id, group or
+// offset.
 func (s *Service) serveArtistAlbums(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	id := q.Get("id")
@@ -776,8 +777,8 @@ func (s *Service) serveArtistAlbums(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	group := q.Get("group")
-	if group != "" && group != "album" && group != "single" {
-		http.Error(w, "group must be album or single", http.StatusBadRequest)
+	if group != "" && !slices.Contains([]string{"album", "single", "compilation", "appears_on"}, group) {
+		http.Error(w, "group must be album, single, compilation or appears_on", http.StatusBadRequest)
 		return
 	}
 	offset := 0

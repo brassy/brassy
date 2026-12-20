@@ -853,8 +853,8 @@ func (a *webAPI) Search(ctx context.Context, q string, types []string, offset in
 	return out, nil
 }
 
-// ArtistAlbums lists the releases of the artist id in group (album or single; both when empty),
-// searchLimit of them from offset. Compilations and appearances are left out. Items Spotify sends
+// ArtistAlbums lists the releases of the artist id in group (album, single, compilation or
+// appears_on; albums and singles when empty), searchLimit of them from offset. Items Spotify sends
 // as null are skipped.
 func (a *webAPI) ArtistAlbums(ctx context.Context, id, group string, offset int) (*Page[AlbumSummary], error) {
 	if group == "" {
