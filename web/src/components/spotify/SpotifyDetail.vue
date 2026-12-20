@@ -6,6 +6,7 @@ import {
   ExternalLink,
   GripVertical,
   Heart,
+  Library,
   ListMusic,
   Play,
   Podcast,
@@ -35,6 +36,8 @@ import {
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { libraryUri, useLibraryState, useSpotifyLibrary } from '@/composables/useSpotifyLibrary';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { useLibraryMatch } from '@/composables/useLibraryMatch';
+import { usePlayback } from '@/composables/usePlayback';
 import { useToastsStore } from '@/stores/toasts';
 import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
@@ -417,6 +420,30 @@ const albumSubtitle = (a: SpotifyAlbumSummary, group: SpotifyReleaseGroup) =>
 const albumArtists = (a: SpotifyAlbumSummary, group: SpotifyReleaseGroup) =>
   group === 'appears_on' ? { names: a.artists ?? [], uris: a.artistUris } : undefined;
 
+// The library's own copy of the album or artist, which plays lossless on any player. An album
+// page needs its artist: from the card or search result that opened it, or the playing track.
+const localPlayback = usePlayback();
+const local = useLibraryMatch(() => {
+  const title = data.value?.name || ctx.value?.name;
+  if (!title) return null;
+  if (type.value === 'artist') return { artist: title };
+  if (type.value !== 'album') return null;
+  const artist = props.target ? props.target.artists?.[0] : current.value?.artists[0];
+  return artist ? { artist, album: title } : null;
+});
+const localLink = computed(() => {
+  const m = local.value;
+  if (type.value === 'artist' && m.artistId) {
+    const id = m.artistId;
+    return { to: { name: 'artist', params: { id } }, exact: true, source: { artistId: id } };
+  }
+  if (type.value === 'album' && m.albumId) {
+    const id = m.albumId;
+    return { to: { name: 'album', params: { id } }, exact: !!m.exact, source: { albumId: id } };
+  }
+  return null;
+});
+
 const list = ref<HTMLElement | null>(null);
 watch(
   () => [current.value?.uri, tracks.value.length, isPlaying.value] as const,
@@ -494,7 +521,7 @@ watch(
           ><template v-if="np && !np.playing"> · Paused</template>
         </p>
         <div
-          v-if="url || keep || owned || canResume || (canPlay && ctx && !isPlaying)"
+          v-if="url || keep || owned || canResume || (canPlay && ctx && !isPlaying) || localLink"
           class="mt-2 flex min-h-[34px] flex-wrap items-center gap-3"
         >
           <a
@@ -559,6 +586,30 @@ watch(
             :description="data.description ?? ''"
             @deleted="deleted"
           />
+          <RouterLink
+            v-if="localLink"
+            :to="localLink.to"
+            class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium"
+            :class="
+              localLink.exact
+                ? 'bg-accent text-zinc-950'
+                : 'ring-1 ring-zinc-300 hover:bg-zinc-500/10 dark:ring-zinc-600'
+            "
+            :title="localLink.exact ? undefined : 'The library has another edition'"
+            data-testid="spotify-detail-local"
+          >
+            <Library class="h-3 w-3" aria-hidden="true" />
+            {{ localLink.exact ? 'In your library' : 'Possibly in your library' }}
+          </RouterLink>
+          <button
+            v-if="localLink"
+            type="button"
+            class="btn"
+            data-testid="spotify-detail-play-local"
+            @click="localPlayback.enqueue(localLink.source)"
+          >
+            <Play class="h-4 w-4" aria-hidden="true" /> Play from library
+          </button>
         </div>
       </div>
     </header>
@@ -765,6 +816,7 @@ watch(
               :album="a"
               :subtitle="albumSubtitle(a, r.group)"
               :artists="albumArtists(a, r.group)"
+              :library-artist="a.artists?.[0] ?? name"
               :playable="canPlay"
               :uri="a.uri"
               data-testid="spotify-detail-album"

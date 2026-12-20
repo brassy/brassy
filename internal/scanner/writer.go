@@ -8,9 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
-
-	"golang.org/x/text/unicode/norm"
 
 	"github.com/brassy/brassy/internal/artwork"
 	"github.com/brassy/brassy/internal/library"
@@ -34,8 +31,8 @@ type writer struct {
 	pending int
 	changed bool
 
-	artists       map[string]int64 // Norm(name) -> id
-	genres        map[string]int64 // Norm(name) -> id
+	artists       map[string]int64 // library.NameKey(name) -> id
+	genres        map[string]int64 // library.NameKey(name) -> id
 	albums        map[string]int64 // group_key -> id
 	artworks      map[string]int64 // hash -> id
 	albumArtists  map[int64]bool   // albums whose artist links were refreshed in this scan
@@ -504,7 +501,7 @@ func (w *writer) album(
 }
 
 func (w *writer) artist(ctx context.Context, name string) (int64, error) {
-	key := Norm(name)
+	key := library.NameKey(name)
 	if id, ok := w.artists[key]; ok {
 		return id, nil
 	}
@@ -522,7 +519,7 @@ func (w *writer) artist(ctx context.Context, name string) (int64, error) {
 }
 
 func (w *writer) genre(ctx context.Context, name string) (int64, error) {
-	key := Norm(name)
+	key := library.NameKey(name)
 	if id, ok := w.genres[key]; ok {
 		return id, nil
 	}
@@ -545,8 +542,8 @@ func (w *writer) splitArtists(names []string) []string {
 	seen := map[string]bool{}
 	add := func(n string) {
 		n = strings.TrimSpace(n)
-		if n != "" && !seen[Norm(n)] {
-			seen[Norm(n)] = true
+		if n != "" && !seen[library.NameKey(n)] {
+			seen[library.NameKey(n)] = true
 			out = append(out, n)
 		}
 	}
@@ -578,7 +575,7 @@ func GroupKey(mbAlbumID, albumArtist, album string, compilation bool, relDir str
 	if compilation && artist == "" {
 		artist = VariousArtists
 	}
-	key := "tag:" + Norm(artist) + "|" + Norm(album)
+	key := "tag:" + library.NameKey(artist) + "|" + library.NameKey(album)
 	if splitByFolder {
 		dir := relDir
 		if discDirRe.MatchString(filepath.Base(dir)) {
@@ -587,12 +584,6 @@ func GroupKey(mbAlbumID, albumArtist, album string, compilation bool, relDir str
 		key += "|" + dir
 	}
 	return key
-}
-
-// Norm lowercases, applies NFKC, trims and collapses internal whitespace.
-func Norm(s string) string {
-	s = norm.NFKC.String(strings.ToLower(s))
-	return strings.Join(strings.FieldsFunc(s, unicode.IsSpace), " ")
 }
 
 // SortName moves a leading English article to the end: "The Band" -> "Band, The".

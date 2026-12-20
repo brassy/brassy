@@ -2,6 +2,7 @@
 import { Disc3 } from '@lucide/vue';
 import { computed } from 'vue';
 import CardPlayButton from '@/components/common/CardPlayButton.vue';
+import LibraryMatchBadge from '@/components/spotify/LibraryMatchBadge.vue';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { contextUri, useSpotifyStore } from '@/stores/spotify';
@@ -11,7 +12,8 @@ import { useToastsStore } from '@/stores/toasts';
 // cover opens it and a Play button shows on hover. Play is offered only when the account can take
 // commands. An artist's cover is round; with openable false the cover opens nothing. With uri set,
 // the card whose uri is what Spotify plays shows Pause, or Resume while paused, in place of Play.
-// With artists set, their names, each opening that artist, come before the subtitle.
+// With artists set, their names, each opening that artist, come before the subtitle. With
+// libraryArtist set, an album the library holds under that artist has a badge on its cover.
 const props = withDefaults(
   defineProps<{
     album: { name: string; coverUrl: string };
@@ -21,6 +23,7 @@ const props = withDefaults(
     openable?: boolean;
     uri?: string;
     artists?: { names: string[]; uris?: string[] | null };
+    libraryArtist?: string;
   }>(),
   { round: false, openable: true },
 );
@@ -80,6 +83,7 @@ function onPlay() {
         </div>
       </div>
     </button>
+    <LibraryMatchBadge v-if="libraryArtist" :artist="libraryArtist" :album="album.name" />
     <CardPlayButton
       v-if="playable"
       class="right-2 bottom-[3.25rem]"

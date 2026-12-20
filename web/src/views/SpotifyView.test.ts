@@ -14,6 +14,9 @@ import NowPlayingBar from '@/components/layout/NowPlayingBar.vue';
 import SpotifyDevices from '@/components/spotify/SpotifyDevices.vue';
 import SpotifyView from './SpotifyView.vue';
 
+/** The library lookup of the Spotify pages, which answers no match here. */
+const matchUrl = '/api/v1/library/match';
+
 const disconnected = {
   configured: false,
   connected: false,
@@ -77,6 +80,7 @@ async function setup(
   meta.content = 'slimproto:00:00:00:00:00:00';
   document.head.append(meta);
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url === matchUrl) return respond(200, { results: [] });
     if (init?.method === 'POST') return respond(204);
     if (url === '/desktop/spotify/state') return respond(200, current);
     if (url === '/desktop/spotify/settings') return respond(200, settings);
@@ -297,7 +301,9 @@ describe('SpotifyView playback', () => {
     expect(wrapper.text()).toContain('Connect your Spotify account');
 
     expect(wrapper.find('button[aria-label="Pause"]').exists()).toBe(false);
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    expect(
+      fetchMock.mock.calls.some(([u, init]) => init?.method === 'POST' && u !== matchUrl),
+    ).toBe(false);
   });
 
   it('has no transport, seek or volume of its own', async () => {
@@ -375,7 +381,9 @@ describe('SpotifyView playback', () => {
 
     await wrapper.get('button[aria-label="Move Spotify to Test Mac"]').trigger('click');
     await flushPromises();
-    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    const post = fetchMock.mock.calls.find(
+      ([u, init]) => init?.method === 'POST' && u !== matchUrl,
+    )!;
     expect(post[0]).toBe('/desktop/spotify/transfer');
     expect(JSON.parse(post[1]!.body as string)).toEqual({ deviceId: 'dev-mac', play: false });
   });
@@ -401,7 +409,9 @@ describe('SpotifyView playback', () => {
     await flushPromises();
     expect(row('dev-wiim').text()).toContain('Starts here');
     expect(row('dev-mac').text()).not.toContain('Starts here');
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    expect(
+      fetchMock.mock.calls.some(([u, init]) => init?.method === 'POST' && u !== matchUrl),
+    ).toBe(false);
   });
 });
 
@@ -454,7 +464,9 @@ describe('SpotifyView context', () => {
 
     await rows[0]!.trigger('click');
     await flushPromises();
-    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    const post = fetchMock.mock.calls.find(
+      ([u, init]) => init?.method === 'POST' && u !== matchUrl,
+    )!;
     expect(post[0]).toBe('/desktop/spotify/player/play');
     expect(JSON.parse(post[1]!.body as string)).toEqual({
       contextUri: uri,

@@ -1,7 +1,9 @@
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import type { SpotifyState } from '@/api/types';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import type { MatchResult, SpotifyState } from '@/api/types';
 import { useSpotifyStore } from '@/stores/spotify';
 import SpotifyAlbumCard from './SpotifyAlbumCard.vue';
 
@@ -169,5 +171,52 @@ describe('SpotifyAlbumCard play button', () => {
       uri: artistUri,
     });
     expect(button(w).attributes('aria-label')).toBe('Pause Test Album');
+  });
+});
+
+describe('SpotifyAlbumCard library badge', () => {
+  async function mountWith(answers: MatchResult[]) {
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+      const { items } = JSON.parse(String(init!.body)) as { items: unknown[] };
+      return Promise.resolve(
+        new Response(JSON.stringify({ results: items.map((_, i) => answers[i] ?? {}) })),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/albums/:id', name: 'album', component: { template: '<p />' } }],
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const cards = ['One', 'Two', 'Three'].map((name) =>
+      mount(SpotifyAlbumCard, {
+        props: { album: { name, coverUrl: '' }, subtitle: '', playable: false, libraryArtist: 'X' },
+        global: { plugins: [router, [VueQueryPlugin, { queryClient }]] },
+      }),
+    );
+    await flushPromises();
+    return { cards, fetchMock };
+  }
+  const badge = (w: VueWrapper) => w.find('[data-testid="library-match-badge"]');
+
+  it('asks for a grid of cards at once and marks the albums the library holds', async () => {
+    const { cards, fetchMock } = await mountWith([
+      { artistId: 1, albumId: 4, exact: true },
+      { artistId: 1, albumId: 5 },
+      { artistId: 1 },
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toEqual({
+      items: [
+        { artist: 'X', album: 'One' },
+        { artist: 'X', album: 'Two' },
+        { artist: 'X', album: 'Three' },
+      ],
+    });
+    expect(badge(cards[0]!).text()).toBe('In library');
+    expect(badge(cards[0]!).attributes('href')).toBe('/albums/4');
+    expect(badge(cards[1]!).text()).toBe('Possibly');
+    expect(badge(cards[2]!).exists()).toBe(false);
+    cards.forEach((c) => c.unmount());
   });
 });

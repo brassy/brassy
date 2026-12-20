@@ -243,6 +243,7 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
             :album="a"
             :subtitle="albumSubtitle(a)"
             :artists="{ names: a.artists ?? [], uris: a.artistUris }"
+            :library-artist="a.artists?.[0]"
             :playable="playable"
             :uri="a.uri"
             data-testid="spotify-search-album"

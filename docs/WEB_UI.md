@@ -287,6 +287,20 @@ Soloist reports by names only gets them from `/desktop/spotify/track?id=`. Rows
 and Play are only offered where a song would play (a device to start on, not a
 restricted one).
 
+An album or artist the library holds is marked (`POST /api/v1/library/match`,
+with the matching rules in
+[ARCHITECTURE.md](ARCHITECTURE.md#library-service-internallibrary)). The header
+of an album page, whose artist comes from the card or result that opened it, or
+from the playing track, and of an artist page shows **In your library**, or
+**Possibly in your library** for another edition of the album, linking to the
+local album or artist, with **Play from library**, which plays the local copy on
+the active Brassy player; both come after Spotify's own buttons. Album cards in
+the search, saved albums and an artist's releases show an "In library" or
+"Possibly" badge at the bottom left of the cover that opens the local album. The
+lookups of one render go out together, up to 50 per request (`useLibraryMatch`),
+cached for 10 minutes under `['library-match', artist, album]` and refetched
+when the library changes.
+
 With a connected account, each track row of the context lists, of the search's
 songs and of the lone playing track has a "…" menu (`SpotifyRowMenu`, after the
 length; visible on hover and keyboard focus, always on touch widths; none for a

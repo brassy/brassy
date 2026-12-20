@@ -4,6 +4,8 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import type {
+  MatchQuery,
+  MatchResult,
   SpotifyAlbumSummary,
   SpotifyBrowseTarget,
   SpotifyContext as Context,
@@ -102,6 +104,8 @@ const albumsPage = (
 let savedAnswer = false;
 /** Whether GET /library/contains fails. */
 let containsFails = false;
+/** What POST /api/v1/library/match answers for each item. */
+let localMatch: (item: MatchQuery) => MatchResult = () => ({});
 let wrapper: VueWrapper | undefined;
 type Scroll = (o?: unknown) => void;
 let scroll: ReturnType<typeof vi.fn<Scroll>>;
@@ -112,6 +116,7 @@ beforeEach(() => {
   scroll = vi.fn<Scroll>();
   savedAnswer = false;
   containsFails = false;
+  localMatch = () => ({});
   proto.scrollIntoView = scroll;
 });
 
@@ -136,6 +141,10 @@ async function setup(
     // An edit of a playlist's items answers its new version.
     if (init?.method === 'PUT' || init?.method === 'DELETE') {
       if (url.endsWith('/items')) return respond(200, { snapshotId: 'snap-2' });
+    }
+    if (url === '/api/v1/library/match') {
+      const { items } = JSON.parse(init!.body as string) as { items: MatchQuery[] };
+      return respond(200, { results: items.map((it) => localMatch(it)) });
     }
     if (init?.method && init.method !== 'GET') return respond(204);
     if (url.startsWith('/desktop/spotify/library/contains')) {
@@ -173,9 +182,9 @@ async function setup(
   useSpotifyStore().state = current;
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['spotify', 'settings'].map((name) => ({
-      path: `/${name}`,
-      name,
+    routes: ['spotify', 'settings', 'album/:id', 'artist/:id'].map((path) => ({
+      path: `/${path}`,
+      name: path.split('/')[0],
       component: { template: '<p />' },
     })),
   });
@@ -190,7 +199,7 @@ async function setup(
   const rows = () => wrapper!.findAll('[data-testid="spotify-detail-row"]');
   const calls = (method: string) =>
     fetchMock.mock.calls
-      .filter(([, init]) => init?.method === method)
+      .filter(([url, init]) => init?.method === method && url !== '/api/v1/library/match')
       .map(([url, init]) => [url, JSON.parse(init!.body as string)]);
   const posts = () => calls('POST');
   return { wrapper, fetchMock, rows, posts, calls, queryClient };
@@ -1956,6 +1965,53 @@ describe('SpotifyDetail with a target', () => {
           { contextUri: playUri, offsetUri: track(2).uri, deviceId: 'dev-mac' },
         ],
       ]);
+    });
+  });
+
+  describe('the library copy', () => {
+    const local = (w: VueWrapper) => w.find('[data-testid="spotify-detail-local"]');
+
+    it('links an album the library holds and plays it from there', async () => {
+      localMatch = (it) =>
+        it.artist === 'Test Artist' && it.album === 'Test Album'
+          ? { artistId: 3, albumId: 5, exact: true }
+          : {};
+      const { wrapper, posts } = await setup(idle(), album(), {
+        target: target({ artists: ['Test Artist'] }),
+      });
+      expect(local(wrapper).text()).toBe('In your library');
+      expect(local(wrapper).attributes('href')).toBe('/album/5');
+      await wrapper.find('[data-testid="spotify-detail-play-local"]').trigger('click');
+      await flushPromises();
+      expect(posts().some(([, body]) => body.albumId === 5)).toBe(true);
+    });
+
+    it('says an album found only as another edition is possibly held', async () => {
+      localMatch = () => ({ artistId: 3, albumId: 5 });
+      const { wrapper } = await setup(idle(), album(), {
+        target: target({ artists: ['Test Artist'] }),
+      });
+      expect(local(wrapper).text()).toBe('Possibly in your library');
+    });
+
+    it('links an artist the library holds', async () => {
+      localMatch = (it) => (it.artist === 'Test Artist' && !it.album ? { artistId: 3 } : {});
+      const { wrapper } = await setup(idle(), artistContext(), {
+        target: target({ type: 'artist', uri: artistUri, name: 'Test Artist' }),
+      });
+      expect(local(wrapper).attributes('href')).toBe('/artist/3');
+    });
+
+    it('shows nothing for an album the library lacks, or one whose artist is unknown', async () => {
+      localMatch = () => ({ artistId: 3 });
+      const { wrapper } = await setup(idle(), album(), {
+        target: target({ artists: ['Test Artist'] }),
+      });
+      expect(local(wrapper).exists()).toBe(false);
+      expect(wrapper.find('[data-testid="spotify-detail-play-local"]').exists()).toBe(false);
+      wrapper.unmount();
+      const second = await setup(idle(), album(), { target: target() });
+      expect(local(second.wrapper).exists()).toBe(false);
     });
   });
 });

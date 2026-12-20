@@ -132,6 +132,13 @@ flowchart TB
   search (FTS5), "recently added" and "random".
 - It is shared by REST, OpenSubsonic and ContentDirectory, so each adapter only
   maps the results to its own format.
+- Matching names from another service (`Match`, for the Spotify page): an artist
+  matches on `name_key`, among visible artists only. An album must be credited
+  to that artist, so a title alone never matches ("Greatest Hits"), and a
+  compilation matches under "Various Artists". A title equal under `name_key` is
+  exact; failing that, one equal once trailing edition markers such as
+  "(Remastered 2019)" or "- Deluxe Edition" are dropped is a possible match.
+  "Live" is not a marker, as a live record is another album.
 
 ### Artwork service (`internal/artwork`)
 

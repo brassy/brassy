@@ -13,6 +13,9 @@ import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
 import SearchView from './SearchView.vue';
 
+/** The library lookup of the Spotify pages, which answers no match here. */
+const matchUrl = '/api/v1/library/match';
+
 const account = {
   configured: true,
   connected: true,
@@ -151,6 +154,7 @@ async function setup(at: string, where: 'spotify' | 'desktop' | 'browser' = 'spo
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const respond = (status: number, body?: unknown) =>
       Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status }));
+    if (url === matchUrl) return respond(200, { results: [] });
     if (init?.method === 'POST') return respond(204);
     if (url.startsWith('/api/v1/search?')) return respond(200, libraryBody);
     if (url.startsWith('/desktop/spotify/search?')) {
@@ -183,7 +187,8 @@ async function setup(at: string, where: 'spotify' | 'desktop' | 'browser' = 'spo
   return {
     spotifyRequests: () => requests('/desktop/spotify/search?'),
     libraryRequests: () => requests('/api/v1/search?'),
-    posts: () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST'),
+    posts: () =>
+      fetchMock.mock.calls.filter(([u, init]) => init?.method === 'POST' && u !== matchUrl),
   };
 }
 

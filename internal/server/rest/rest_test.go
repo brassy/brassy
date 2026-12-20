@@ -89,7 +89,7 @@ func newServer(t *testing.T, withAuth bool) *testServer {
 		}
 	}
 	exec(`INSERT INTO library_root(id, path, name) VALUES (1, ?, 'music')`, dir)
-	exec(`INSERT INTO artist(id, name, sort_name) VALUES (1, 'The Testers', 'Testers, The')`)
+	exec(`INSERT INTO artist(id, name, sort_name, name_key) VALUES (1, 'The Testers', 'Testers, The', 'the testers')`)
 	exec(`INSERT INTO genre(id, name) VALUES (1, 'Rock')`)
 	for a := 1; a <= 2; a++ {
 		exec(`INSERT INTO album(id, title, sort_title, album_artist, year, group_key, track_count, added_at, updated_at)
@@ -236,6 +236,14 @@ func testLibraryEndpoints(t *testing.T, s *testServer) {
 	if st := s.do(t, "GET", "/library/stats", nil, 200); st["tracks"].(float64) != 6 {
 		t.Errorf("stats: %v", st)
 	}
+	name := artist["name"].(string)
+	m := s.do(t, "POST", "/library/match", map[string]any{"items": []map[string]string{
+		{"artist": name, "album": "Album 2 (Remastered)"}, {"artist": "Nobody"},
+	}}, 200)
+	if got := fmt.Sprint(m["results"]); got != "[map[albumId:2 artistId:1] map[]]" {
+		t.Errorf("match: %s", got)
+	}
+	s.do(t, "POST", "/library/match", map[string]any{"items": make([]map[string]string, 51)}, 400)
 	s.do(t, "GET", "/nope", nil, 404)
 }
 

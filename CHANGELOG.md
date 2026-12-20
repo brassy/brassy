@@ -13,6 +13,11 @@ get an entry.
 
 ## [Unreleased]
 
+### Added
+
+- On the Spotify page, albums and artists already in your library are marked,
+  with a link to your own copy and a button to play it.
+
 ## [0.14.0] - 2026-12-20
 
 ### Added

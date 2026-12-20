@@ -36,6 +36,32 @@ paths:
       operationId: getStats
       responses:
         "200": { description: Library summary, content: { application/json: { schema: { $ref: "#/components/schemas/Stats" } } } }
+  /library/match:
+    post:
+      tags: [library]
+      operationId: matchLibrary
+      description: >-
+        Finds the local artist, and album, that names from another service such as Spotify refer
+        to. Only enabled music folders are searched. Results are in the order of the items.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/MatchQuery" } }
+      responses:
+        "200":
+          description: One result per item; an empty object when nothing matched
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties: { results: { type: array, items: { $ref: "#/components/schemas/MatchResult" } } }
+        "400": { $ref: "#/components/responses/Error" }
   /albums:
     get:
       tags: [library]
@@ -1153,6 +1179,20 @@ components:
         sizeBytes: { type: integer, format: int64 }
         updateId: { type: integer, format: int64 }
         lastScanAt: { type: integer, format: int64 }
+    MatchQuery:
+      type: object
+      required: [artist]
+      properties:
+        artist: { type: string }
+        album: { type: string, description: Omit to look up only the artist }
+    MatchResult:
+      type: object
+      properties:
+        artistId: { type: integer, format: int64 }
+        albumId: { type: integer, format: int64 }
+        exact:
+          type: boolean
+          description: True when the album title matched as given; absent when it matched only without edition markers such as "(Remastered 2019)"
     Capabilities:
       type: object
       required: [gapless, volume, seek]

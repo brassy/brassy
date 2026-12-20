@@ -77,6 +77,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	a.registerAuth(route)
 	// Library
 	h("GET /library/stats", a.stats)
+	h("POST /library/match", a.match)
 	h("GET /albums", a.albums)
 	h("GET /albums/{id}", a.album)
 	h("GET /artists", a.artists)

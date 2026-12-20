@@ -20,6 +20,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Finds the local artist, and album, that names from another service such as Spotify refer to. Only enabled music folders are searched. Results are in the order of the items. */
+        post: operations["matchLibrary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/albums": {
         parameters: {
             query?: never;
@@ -1270,6 +1287,19 @@ export interface components {
             /** Format: int64 */
             lastScanAt?: number;
         };
+        MatchQuery: {
+            artist: string;
+            /** @description Omit to look up only the artist */
+            album?: string;
+        };
+        MatchResult: {
+            /** Format: int64 */
+            artistId?: number;
+            /** Format: int64 */
+            albumId?: number;
+            /** @description True when the album title matched as given; absent when it matched only without edition markers such as "(Remastered 2019)" */
+            exact?: boolean;
+        };
         Capabilities: {
             formats?: string[];
             maxSampleRate?: number;
@@ -1588,6 +1618,35 @@ export interface operations {
                     "application/json": components["schemas"]["Stats"];
                 };
             };
+        };
+    };
+    matchLibrary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    items: components["schemas"]["MatchQuery"][];
+                };
+            };
+        };
+        responses: {
+            /** @description One result per item; an empty object when nothing matched */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        results: components["schemas"]["MatchResult"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
         };
     };
     listAlbums: {

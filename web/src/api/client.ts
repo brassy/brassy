@@ -9,6 +9,8 @@ import type {
   Folder,
   Genre,
   LoginSession,
+  MatchQuery,
+  MatchResult,
   Page,
   Playlist,
   Play,
@@ -135,6 +137,8 @@ const enc = encodeURIComponent;
 
 export const api = {
   stats: () => request<Stats>('GET', '/library/stats'),
+  matchLibrary: (items: MatchQuery[]) =>
+    request<{ results: MatchResult[] }>('POST', '/library/match', { items }),
   albums: (p: Params) => request<Page<AlbumSummary>>('GET', '/albums', undefined, p),
   album: (id: number) => request<Album>('GET', `/albums/${id}`),
   artists: (p: Params) => request<Page<ArtistSummary>>('GET', '/artists', undefined, p),

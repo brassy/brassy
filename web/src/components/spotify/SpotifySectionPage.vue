@@ -127,6 +127,7 @@ function playContext(uri: string) {
         :album="a"
         subtitle=""
         :artists="{ names: a.artists ?? [], uris: a.artistUris }"
+        :library-artist="a.artists?.[0]"
         :playable="playable"
         :uri="a.uri"
         data-testid="spotify-section-card"

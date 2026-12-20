@@ -111,6 +111,7 @@ async function setup(
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const respond = (status: number, body?: unknown) =>
       Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status }));
+    if (url === '/api/v1/library/match') return respond(200, { results: [] });
     if (init?.method === 'POST') return respond(204);
     if (url.startsWith('/desktop/spotify/state')) return respond(200, current);
     if (url.startsWith('/desktop/spotify/search?')) {
@@ -136,7 +137,7 @@ async function setup(
       .map((u) => Object.fromEntries(new URL(u, 'http://localhost').searchParams));
   const posts = () =>
     fetchMock.mock.calls
-      .filter(([, init]) => init?.method === 'POST')
+      .filter(([url, init]) => init?.method === 'POST' && url !== '/api/v1/library/match')
       .map(([url, init]) => [url, JSON.parse(init!.body as string)]);
   return { wrapper, searches, posts, fetchMock };
 }

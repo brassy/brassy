@@ -2,6 +2,7 @@ package rest
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -17,6 +18,23 @@ func (a *API) stats(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return ok(w, st)
+}
+
+func (a *API) match(w http.ResponseWriter, r *http.Request) error {
+	var body struct {
+		Items []library.MatchQuery `json:"items"`
+	}
+	if err := decode(r, &body); err != nil {
+		return err
+	}
+	if len(body.Items) > library.MaxMatch {
+		return errBadRequest(fmt.Sprintf("at most %d items", library.MaxMatch))
+	}
+	res, err := a.Library.Match(r.Context(), body.Items)
+	if err != nil {
+		return err
+	}
+	return ok(w, map[string]any{"results": res})
 }
 
 func (a *API) albums(w http.ResponseWriter, r *http.Request) error {
