@@ -6,6 +6,7 @@ import CoverArt from '@/components/common/CoverArt.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import MediaCard from '@/components/common/MediaCard.vue';
+import PageHeader from '@/components/common/PageHeader.vue';
 import PlaylistNameDialog from '@/components/playlists/PlaylistNameDialog.vue';
 import { usePlayback } from '@/composables/usePlayback';
 import { usePlaylists } from '@/composables/usePlaylists';
@@ -26,15 +27,11 @@ async function create(name: string) {
 
 <template>
   <div class="p-4 md:p-8">
-    <header class="mb-6 flex items-end gap-3">
-      <div class="mr-auto">
-        <h1 class="text-2xl font-semibold tracking-tight">Playlists</h1>
-        <p class="text-sm text-zinc-500">{{ items.length }} playlists</p>
-      </div>
+    <PageHeader title="Playlists" :subtitle="`${items.length} playlists`" class="mb-6">
       <button type="button" class="btn-primary" @click="creating = true">
         <Plus class="h-4 w-4" aria-hidden="true" /> New playlist
       </button>
-    </header>
+    </PageHeader>
     <LoadingSpinner v-if="playlists.list.isPending.value" />
     <EmptyState
       v-else-if="items.length === 0"

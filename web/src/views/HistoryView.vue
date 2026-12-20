@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import { api } from '@/api/client';
 import EmptyState from '@/components/common/EmptyState.vue';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
+import PageHeader from '@/components/common/PageHeader.vue';
 import PlayMenu from '@/components/common/PlayMenu.vue';
 import TrackRow from '@/components/common/TrackRow.vue';
 import TrackList from '@/components/library/TrackList.vue';
@@ -35,7 +36,7 @@ function deviceLabel(p: { deviceId?: string; device?: string }): string {
 
 <template>
   <div class="space-y-10 p-4 md:p-8">
-    <h1 class="text-2xl font-semibold tracking-tight">History</h1>
+    <PageHeader title="History" />
     <LoadingSpinner v-if="history.isPending.value" />
     <EmptyState
       v-else-if="!plays.length"

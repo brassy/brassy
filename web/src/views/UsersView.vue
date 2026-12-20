@@ -5,6 +5,7 @@ import { ref } from 'vue';
 import { api } from '@/api/client';
 import type { User } from '@/api/types';
 import ModalDialog from '@/components/common/ModalDialog.vue';
+import PageHeader from '@/components/common/PageHeader.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useToastsStore } from '@/stores/toasts';
 
@@ -71,7 +72,7 @@ async function remove(u: User) {
 
 <template>
   <div class="max-w-3xl space-y-10 p-4 md:p-8">
-    <h1 class="text-2xl font-semibold tracking-tight">Users</h1>
+    <PageHeader title="Users" />
 
     <section>
       <ul class="space-y-2">

@@ -4,6 +4,7 @@ import { computed, ref } from 'vue';
 import { api } from '@/api/client';
 import CoverArt from '@/components/common/CoverArt.vue';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
+import PageHeader from '@/components/common/PageHeader.vue';
 
 const role = ref<'albumartist' | 'artist' | 'composer'>('albumartist');
 const q = useInfiniteQuery({
@@ -35,11 +36,7 @@ function jump(letter: string) {
 
 <template>
   <div class="p-4 md:p-8">
-    <header class="mb-6 flex flex-wrap items-end gap-3">
-      <div class="mr-auto">
-        <h1 class="text-2xl font-semibold tracking-tight">Artists</h1>
-        <p class="text-sm text-zinc-500">{{ total }} artists</p>
-      </div>
+    <PageHeader title="Artists" :subtitle="`${total} artists`" class="mb-6">
       <div
         class="flex rounded-full border border-zinc-300 p-0.5 text-sm dark:border-zinc-700"
         role="tablist"
@@ -60,7 +57,7 @@ function jump(letter: string) {
           {{ r[1] }}
         </button>
       </div>
-    </header>
+    </PageHeader>
     <nav class="mb-4 flex flex-wrap gap-1 text-xs" aria-label="Jump to letter">
       <button
         v-for="[letter] in groups"

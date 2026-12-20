@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { api } from '@/api/client';
 import EmptyState from '@/components/common/EmptyState.vue';
+import PageHeader from '@/components/common/PageHeader.vue';
 import TrackRow from '@/components/common/TrackRow.vue';
 import { spotifyDeviceName, spotifyDeviceTitle } from '@/lib/deviceIcon';
 import { formatDuration } from '@/lib/format';
@@ -66,18 +67,19 @@ const failure = computed(() => {
 
 <template>
   <div v-if="np?.track" data-testid="spotify-queue">
-    <header class="mb-6">
-      <h1 class="text-2xl font-semibold tracking-tight">Queue</h1>
-      <p class="text-sm text-zinc-500">
-        Up next on Spotify<template v-if="np.deviceName">
-          ·
-          <span :title="spotifyDeviceTitle(np.deviceName)">{{
-            spotifyDeviceName(np.deviceName, np.deviceType)
-          }}</span></template
-        >
-      </p>
-      <p class="text-xs text-zinc-500">Brassy's queue shows when the bar is on Brassy.</p>
-    </header>
+    <PageHeader title="Queue" class="mb-6">
+      <template #subtitle>
+        <p>
+          Up next on Spotify<template v-if="np.deviceName">
+            ·
+            <span :title="spotifyDeviceTitle(np.deviceName)">{{
+              spotifyDeviceName(np.deviceName, np.deviceType)
+            }}</span></template
+          >
+        </p>
+        <p class="text-xs">Brassy's queue shows when the bar is on Brassy.</p>
+      </template>
+    </PageHeader>
     <ol>
       <TrackRow
         :title="np.track.name"

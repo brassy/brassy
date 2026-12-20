@@ -4,6 +4,7 @@ import { useInfiniteQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { api } from '@/api/client';
 import EmptyState from '@/components/common/EmptyState.vue';
+import PageHeader from '@/components/common/PageHeader.vue';
 import RowRemoveButton from '@/components/common/RowRemoveButton.vue';
 import TrackRow from '@/components/common/TrackRow.vue';
 import SpotifyQueue from '@/components/spotify/SpotifyQueue.vue';
@@ -82,18 +83,14 @@ watch(onSpotify, () => {
   <div class="p-4 md:p-8">
     <SpotifyQueue v-if="onSpotify" />
     <template v-else>
-      <header class="mb-6 flex items-end gap-3">
-        <div class="mr-auto">
-          <h1 class="text-2xl font-semibold tracking-tight">Queue</h1>
-          <p class="text-sm text-zinc-500">{{ total }} tracks</p>
-        </div>
+      <PageHeader title="Queue" :subtitle="`${total} tracks`" class="mb-6">
         <button v-if="total" type="button" class="btn-outline" @click="saving = true">
           <ListPlus class="h-4 w-4" aria-hidden="true" /> Save as playlist
         </button>
         <button v-if="total" type="button" class="btn-outline" @click="clearAll">
           <Trash2 class="h-4 w-4" aria-hidden="true" /> Clear
         </button>
-      </header>
+      </PageHeader>
       <EmptyState
         v-if="!q.isPending.value && total === 0"
         title="The queue is empty"

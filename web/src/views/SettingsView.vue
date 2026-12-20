@@ -12,6 +12,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useScanStore } from '@/stores/scan';
 import { useToastsStore } from '@/stores/toasts';
 import { errorMessage } from '@/lib/errors';
+import PageHeader from '@/components/common/PageHeader.vue';
 
 const qc = useQueryClient();
 const toasts = useToastsStore();
@@ -124,7 +125,7 @@ function setTheme(t: Theme) {
 
 <template>
   <div class="max-w-3xl space-y-10 p-4 md:p-8">
-    <h1 class="text-2xl font-semibold tracking-tight">Settings</h1>
+    <PageHeader title="Settings" />
     <p v-if="!auth.isAdmin" class="text-sm text-zinc-500">
       Only an admin can change the library and playback settings.
     </p>

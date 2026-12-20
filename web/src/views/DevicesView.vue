@@ -11,6 +11,7 @@ import { usePlayerStore } from '@/stores/player';
 import { useToastsStore } from '@/stores/toasts';
 import { deviceIcon } from '@/lib/deviceIcon';
 import { driverLabel } from '@/lib/format';
+import PageHeader from '@/components/common/PageHeader.vue';
 
 const devices = useDevicesStore();
 const player = usePlayerStore();
@@ -102,12 +103,11 @@ function stateLine(id: string) {
 
 <template>
   <div class="p-4 md:p-8">
-    <header class="mb-6 flex items-end gap-3">
-      <h1 class="mr-auto text-2xl font-semibold tracking-tight">Devices</h1>
+    <PageHeader title="Devices" class="mb-6">
       <button type="button" class="btn-outline" @click="discover">
         <RefreshCw class="h-4 w-4" aria-hidden="true" /> Search
       </button>
-    </header>
+    </PageHeader>
     <section aria-labelledby="players-heading" class="space-y-3">
       <h2 id="players-heading" class="text-lg font-semibold">Players</h2>
       <ul class="space-y-2">

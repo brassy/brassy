@@ -3,6 +3,7 @@ import { ArrowLeft, House, MonitorSpeaker } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
+import PageHeader from '@/components/common/PageHeader.vue';
 import SpotifyDetail from '@/components/spotify/SpotifyDetail.vue';
 import SpotifyHome from '@/components/spotify/SpotifyHome.vue';
 import SpotifyNowPlaying from '@/components/spotify/SpotifyNowPlaying.vue';
@@ -63,7 +64,7 @@ function goHome() {
 
 <template>
   <div class="space-y-8 p-4 md:p-8">
-    <h1 class="text-2xl font-semibold tracking-tight">Spotify</h1>
+    <PageHeader title="Spotify" />
     <!-- Below md the sidebar is hidden: the sections it lists are tabs here. -->
     <nav aria-label="Spotify sections" class="-mx-4 overflow-x-auto px-4 md:hidden">
       <ul class="flex w-max gap-2">

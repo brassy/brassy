@@ -14,6 +14,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/api/client';
+import PageHeader from '@/components/common/PageHeader.vue';
 import SelectMenu, { type SelectOption } from '@/components/common/SelectMenu.vue';
 import VirtualAlbumGrid from '@/components/library/VirtualAlbumGrid.vue';
 
@@ -77,11 +78,7 @@ const grid = ref<{ total: number }>();
 
 <template>
   <div class="p-4 md:p-8">
-    <header class="mb-6 flex flex-wrap items-end gap-3">
-      <div class="mr-auto">
-        <h1 class="text-2xl font-semibold tracking-tight">Albums</h1>
-        <p class="text-sm text-zinc-500">{{ grid?.total ?? 0 }} albums</p>
-      </div>
+    <PageHeader title="Albums" :subtitle="`${grid?.total ?? 0} albums`" class="mb-6">
       <div class="flex flex-wrap gap-2">
         <SelectMenu v-model="sort" label="Sort" :icon="ArrowUpDown" :options="sortOptions" />
         <SelectMenu
@@ -106,7 +103,7 @@ const grid = ref<{ total: number }>();
           clearable
         />
       </div>
-    </header>
+    </PageHeader>
     <VirtualAlbumGrid ref="grid" :params="params" />
   </div>
 </template>

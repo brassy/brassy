@@ -2,13 +2,14 @@
 import { useQuery } from '@tanstack/vue-query';
 import { api } from '@/api/client';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
+import PageHeader from '@/components/common/PageHeader.vue';
 
 const q = useQuery({ queryKey: ['genres'], queryFn: api.genres });
 </script>
 
 <template>
   <div class="p-4 md:p-8">
-    <h1 class="mb-6 text-2xl font-semibold tracking-tight">Genres</h1>
+    <PageHeader title="Genres" class="mb-6" />
     <LoadingSpinner v-if="q.isPending.value" />
     <ul class="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
       <li v-for="g in q.data.value?.items ?? []" :key="g.id">

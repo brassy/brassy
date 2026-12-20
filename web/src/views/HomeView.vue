@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { api } from '@/api/client';
 import EmptyState from '@/components/common/EmptyState.vue';
+import PageHeader from '@/components/common/PageHeader.vue';
 import AlbumShelf from '@/components/library/AlbumShelf.vue';
 import SpotifyHomeShelves from '@/components/spotify/SpotifyHomeShelves.vue';
 import { useSearchScope } from '@/composables/useSearchScope';
@@ -31,13 +32,14 @@ const empty = computed(() => stats.data.value?.tracks === 0);
 
 <template>
   <div class="space-y-10 p-4 md:p-8">
-    <header>
-      <h1 class="text-2xl font-semibold tracking-tight">Home</h1>
-      <p v-if="stats.data.value && !empty" class="mt-1 text-sm text-zinc-500" data-testid="stats">
-        {{ stats.data.value.albums }} albums · {{ stats.data.value.tracks }} tracks ·
-        {{ formatLongDuration(stats.data.value.durationMs) }}
-      </p>
-    </header>
+    <PageHeader title="Home">
+      <template v-if="stats.data.value && !empty" #subtitle>
+        <p data-testid="stats">
+          {{ stats.data.value.albums }} albums · {{ stats.data.value.tracks }} tracks ·
+          {{ formatLongDuration(stats.data.value.durationMs) }}
+        </p>
+      </template>
+    </PageHeader>
     <EmptyState
       v-if="empty"
       title="Your library is empty"

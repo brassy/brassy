@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/api/client';
 import EmptyState from '@/components/common/EmptyState.vue';
+import PageHeader from '@/components/common/PageHeader.vue';
 import AlbumGrid from '@/components/library/AlbumGrid.vue';
 import ArtistChips from '@/components/library/ArtistChips.vue';
 import TrackList from '@/components/library/TrackList.vue';
@@ -77,10 +78,7 @@ function playTrack(index: number) {
 <template>
   <div class="space-y-8 p-4 md:p-8">
     <div class="space-y-3">
-      <h1 class="text-2xl font-semibold tracking-tight">
-        <template v-if="term">Results for “{{ term }}”</template>
-        <template v-else>Search</template>
-      </h1>
+      <PageHeader :title="term ? `Results for “${term}”` : 'Search'" />
       <div
         v-if="spotifyOn"
         role="group"
