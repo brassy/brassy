@@ -322,35 +322,12 @@ func (s *Session) ourURL(uri string) bool {
 // before the persisted one is trusted instead (see handleStatus).
 const resumeSlack = 5 * time.Second
 
-//nolint:gocognit,funlen // to split, see BACKLOG.md
 func (s *Session) handleStatus(st PlayerStatus) {
 	s.log.Trace().Str("state", string(st.State)).Str("uri", st.URI).Dur("pos", st.Position).
 		Dur("dur", st.Duration).Int("vol", st.Volume).Bool("muted", st.Muted).Str("ours", string(s.state)).
 		Int("index", s.cur).Msg("player status")
-	changed := false
 	now := time.Now()
-	if st.Volume >= 0 {
-		switch {
-		case now.Before(s.expVolUntil) && st.Volume != s.expVol:
-			// Stale report from before our SetVolume.
-		case st.Volume != s.volume:
-			s.volume, changed = st.Volume, true
-			fallthrough
-		default:
-			s.expVolUntil = time.Time{}
-		}
-	}
-	switch {
-	case s.startMuted:
-		// We muted the player to hide the start of a track; that is not the
-		// user's setting, so mute reports are ignored until we unmute.
-	case now.Before(s.expMuteUntil) && st.Muted != s.expMute:
-	case st.Muted != s.muted:
-		s.muted, changed = st.Muted, true
-		fallthrough
-	default:
-		s.expMuteUntil = time.Time{}
-	}
+	changed := s.followVolume(st, now)
 	if s.detached {
 		if s.updateExternal(st) || changed {
 			s.publish()
@@ -361,102 +338,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 		s.lastErr = st.Err.Error()
 	}
 	loading := s.state == StateLoading && time.Since(s.loadStarted) < loadGrace
-
-	// Another controller or input took over the player. That includes an idle
-	// session: an app playing on the player (for example the WiiM Home app playing
-	// from Brassy's own MediaServer, whose URLs carry no session token) must not
-	// show up as this session playing its current entry.
-	// Only real URIs count: renderers report placeholders like "THIRD-DLNA" too.
-	foreign := hasScheme(st.URI) && !s.ourURL(st.URI) && (st.State == StatePlaying || st.State == StatePaused)
-	// A driver's input-mode flag (LinkPlay) is read less often than the transport
-	// state and lags behind: after we take the player back, it can still say
-	// Spotify while our stream plays. Our own URI, or a load in progress, wins.
-	otherInput := st.Detached && !loading && !s.ourURL(st.URI)
-	if otherInput || (foreign && !loading) {
-		s.log.Info().Str("uri", st.URI).Msg("player taken over by another source; detaching")
-		s.detached = true
-		s.updateExternal(st)
-		if s.state == StatePlaying {
-			s.pos = s.position()
-		}
-		s.state = StateStopped
-		s.curURL, s.nextURL, s.nextPos = "", "", -1
-		s.publish()
-		return
-	}
-
-	// A player still playing from before Brassy restarted, which reports no URI (a
-	// Slimproto player plays on from its buffer, but the stream it was fetching was
-	// cut): continue the current entry there, so the rest streams from this server.
-	// The persisted position is used when the player's elapsed time is far behind it,
-	// as the old stream may have started part-way into the track.
-	if st.URI == "" && s.curURL == "" && !loading && st.State == StatePlaying && s.cur >= 0 &&
-		s.cur < len(s.queue) && s.player.Capabilities().StartAt {
-		// An elapsed time past the end of the entry is not playback of it: a WiiM
-		// left idle at the end of the queue can report one. The report is ignored,
-		// so the session does not show it as playing either.
-		if d := s.entryDuration(s.cur); d > 0 && st.Position >= d {
-			if !s.staleOrphan {
-				s.log.Debug().Dur("position", st.Position).Dur("duration", d).
-					Msg("player reports playing past the end of the current entry; not continuing it")
-				s.staleOrphan = true
-			}
-			return
-		}
-		// A session that was not playing when its player went away (offline, or
-		// Brassy stopped) is not started again: a player that went silent when its
-		// stream was cut (a WiiM) still reports playing, with its elapsed time running
-		// on, and so does a WiiM whose Squeezelite client reconnects while Spotify
-		// plays on it, which a start of ours would take back. Play starts it from the
-		// saved position.
-		if !s.resumeOnReturn {
-			if !s.staleOrphan {
-				s.log.Debug().
-					Msg("player reports playing, but the session was not playing when it went away; not continuing it")
-				s.staleOrphan = true
-			}
-			return
-		}
-		s.resumeOnReturn = false
-		pos := st.Position
-		if s.pos > pos+resumeSlack {
-			pos = s.pos
-		}
-		s.log.Info().Int("index", s.cur).Dur("position", pos).
-			Msg("player still plays from before the restart; continuing the current entry")
-		if err := s.loadAt(s.cur, true, pos); err != nil {
-			s.log.Warn().Err(err).Msg("continue playback after restart")
-		}
-		s.publish()
-		return
-	}
-
-	// Gapless handoff: the renderer moved on to the URI we preloaded.
-	if st.URI != "" && s.nextURL != "" && SameStream(st.URI, s.nextURL) {
-		s.log.Debug().Int("from", s.cur).Int("to", s.nextPos).Msg("gapless advance")
-		s.cur = s.nextPos
-		s.curURL = s.nextURL
-		s.nextURL, s.nextPos, s.nextTrack = "", -1, 0
-		s.scrobbled = false
-		s.dur = s.nextDur
-		s.state = st.State
-		if s.state == "" || s.state == StateStopped {
-			s.state = StatePlaying
-		}
-		// The new track has only just started; a larger reported position is
-		// left over from the previous track and would show the bar at 100 %.
-		pos := st.Position
-		if pos > endSlack {
-			pos = 0
-		}
-		s.setPos(pos)
-		s.expPosUntil = time.Now().Add(loadGrace)
-		if s.dur == 0 {
-			s.dur = st.Duration
-		}
-		s.dirtyState = true
-		s.preloadNext()
-		s.publish()
+	if s.takenOver(st, loading) || s.continueOrphan(st, loading) || s.gaplessAdvance(st) {
 		return
 	}
 	// While loading, reports about any other URI are stale: the renderer has
@@ -500,78 +382,169 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	if !now.Before(s.expPosUntil) || absDur(st.Position-s.position()) <= seekTolerance {
 		settle(&s.expStateUntil)
 	}
-	prev := s.state
+	stateChanged, done := s.followState(st, now, loading)
+	if done {
+		return
+	}
+	if changed || stateChanged {
+		s.dirtyState = true
+	}
+	if adopted {
+		s.preloadNext() // the renderer's own next URI, if any, is from before
+	}
+	s.publish()
+}
+
+// followVolume takes the volume and mute from st, except reports from before
+// the last change of either, and reports whether one changed.
+func (s *Session) followVolume(st PlayerStatus, now time.Time) bool {
+	changed := false
+	if st.Volume >= 0 {
+		switch {
+		case now.Before(s.expVolUntil) && st.Volume != s.expVol:
+			// Stale report from before our SetVolume.
+		case st.Volume != s.volume:
+			s.volume, changed = st.Volume, true
+			fallthrough
+		default:
+			s.expVolUntil = time.Time{}
+		}
+	}
+	switch {
+	case s.startMuted:
+		// We muted the player to hide the start of a track; that is not the
+		// user's setting, so mute reports are ignored until we unmute.
+	case now.Before(s.expMuteUntil) && st.Muted != s.expMute:
+	case st.Muted != s.muted:
+		s.muted, changed = st.Muted, true
+		fallthrough
+	default:
+		s.expMuteUntil = time.Time{}
+	}
+	return changed
+}
+
+// takenOver detaches the session when another controller or input has taken the
+// player over, and reports whether it did.
+func (s *Session) takenOver(st PlayerStatus, loading bool) bool {
+	// That includes an idle session: an app playing on the player (for example the WiiM Home app playing
+	// from Brassy's own MediaServer, whose URLs carry no session token) must not
+	// show up as this session playing its current entry.
+	// Only real URIs count: renderers report placeholders like "THIRD-DLNA" too.
+	foreign := hasScheme(st.URI) && !s.ourURL(st.URI) && (st.State == StatePlaying || st.State == StatePaused)
+	// A driver's input-mode flag (LinkPlay) is read less often than the transport
+	// state and lags behind: after we take the player back, it can still say
+	// Spotify while our stream plays. Our own URI, or a load in progress, wins.
+	otherInput := st.Detached && !loading && !s.ourURL(st.URI)
+	if otherInput || (foreign && !loading) {
+		s.log.Info().Str("uri", st.URI).Msg("player taken over by another source; detaching")
+		s.detached = true
+		s.updateExternal(st)
+		if s.state == StatePlaying {
+			s.pos = s.position()
+		}
+		s.state = StateStopped
+		s.curURL, s.nextURL, s.nextPos = "", "", -1
+		s.publish()
+		return true
+	}
+	return false
+}
+
+// continueOrphan handles a player that plays on from before a restart, and
+// reports whether st was such a report.
+func (s *Session) continueOrphan(st PlayerStatus, loading bool) bool {
+	// A player still playing from before Brassy restarted, which reports no URI (a
+	// Slimproto player plays on from its buffer, but the stream it was fetching was
+	// cut): continue the current entry there, so the rest streams from this server.
+	// The persisted position is used when the player's elapsed time is far behind it,
+	// as the old stream may have started part-way into the track.
+	if st.URI == "" && s.curURL == "" && !loading && st.State == StatePlaying && s.cur >= 0 &&
+		s.cur < len(s.queue) && s.player.Capabilities().StartAt {
+		// An elapsed time past the end of the entry is not playback of it: a WiiM
+		// left idle at the end of the queue can report one. The report is ignored,
+		// so the session does not show it as playing either.
+		if d := s.entryDuration(s.cur); d > 0 && st.Position >= d {
+			if !s.staleOrphan {
+				s.log.Debug().Dur("position", st.Position).Dur("duration", d).
+					Msg("player reports playing past the end of the current entry; not continuing it")
+				s.staleOrphan = true
+			}
+			return true
+		}
+		// A session that was not playing when its player went away (offline, or
+		// Brassy stopped) is not started again: a player that went silent when its
+		// stream was cut (a WiiM) still reports playing, with its elapsed time running
+		// on, and so does a WiiM whose Squeezelite client reconnects while Spotify
+		// plays on it, which a start of ours would take back. Play starts it from the
+		// saved position.
+		if !s.resumeOnReturn {
+			if !s.staleOrphan {
+				s.log.Debug().
+					Msg("player reports playing, but the session was not playing when it went away; not continuing it")
+				s.staleOrphan = true
+			}
+			return true
+		}
+		s.resumeOnReturn = false
+		pos := st.Position
+		if s.pos > pos+resumeSlack {
+			pos = s.pos
+		}
+		s.log.Info().Int("index", s.cur).Dur("position", pos).
+			Msg("player still plays from before the restart; continuing the current entry")
+		if err := s.loadAt(s.cur, true, pos); err != nil {
+			s.log.Warn().Err(err).Msg("continue playback after restart")
+		}
+		s.publish()
+		return true
+	}
+	return false
+}
+
+// gaplessAdvance follows the renderer when it has moved on to the URI we
+// preloaded, and reports whether it did.
+func (s *Session) gaplessAdvance(st PlayerStatus) bool {
+	if st.URI != "" && s.nextURL != "" && SameStream(st.URI, s.nextURL) {
+		s.log.Debug().Int("from", s.cur).Int("to", s.nextPos).Msg("gapless advance")
+		s.cur = s.nextPos
+		s.curURL = s.nextURL
+		s.nextURL, s.nextPos, s.nextTrack = "", -1, 0
+		s.scrobbled = false
+		s.dur = s.nextDur
+		s.state = st.State
+		if s.state == "" || s.state == StateStopped {
+			s.state = StatePlaying
+		}
+		// The new track has only just started; a larger reported position is
+		// left over from the previous track and would show the bar at 100 %.
+		pos := st.Position
+		if pos > endSlack {
+			pos = 0
+		}
+		s.setPos(pos)
+		s.expPosUntil = time.Now().Add(loadGrace)
+		if s.dur == 0 {
+			s.dur = st.Duration
+		}
+		s.dirtyState = true
+		s.preloadNext()
+		s.publish()
+		return true
+	}
+	return false
+}
+
+// followState follows the transport state in st. It reports whether the state
+// changed, and done when the report needs nothing more, not even publishing.
+func (s *Session) followState(st PlayerStatus, now time.Time, loading bool) (changed, done bool) {
 	switch st.State {
 	case StatePlaying:
-		if s.state != StatePlaying {
-			changed = true
-		}
-		wasLoading := s.state == StateLoading
-		s.state = StatePlaying
-		s.expectStop = false
-		s.pendingSeek = false // resumed elsewhere (the device's own app): follow it
-		// A player we did not start cannot be playing at the very end of the
-		// track: a WiiM Pro Plus reports the duration as its position for a
-		// moment while another app takes over.
-		bogusEnd := prev == StateStopped || prev == StatePaused
-		bogusEnd = bogusEnd && s.dur > 0 && st.Position >= s.dur-endSlack
-		if wasLoading {
-			s.holdUntil = now.Add(holdGrace)
-			// Playback has started; far-off reports are only distrusted for a
-			// little longer. Our estimate runs once a report confirms the start
-			// position (until then the UI shows the player as loading).
-			if limit := now.Add(commandGrace); s.expPosUntil.After(limit) {
-				s.expPosUntil = limit
-			}
-		}
-		if bogusEnd {
-			s.holdPos(s.pos)
-		} else {
-			s.syncPos(st.Position, prev == StatePlaying)
-		}
-		if wasLoading {
-			if s.startAt > 0 {
-				s.seekToStart(st.Position)
-			} else if s.startMuted {
-				s.scheduleUnmute()
-			}
-			s.preloadNext()
-		}
+		return s.followPlaying(st, now), false
 	case StatePaused:
-		if s.state != StatePaused {
-			changed = true
-		}
-		if s.state == StatePlaying {
-			s.pos = s.position() // freeze our estimate where the player paused
-		}
-		s.state = StatePaused
-		// After a pause the renderer reports the whole second it stopped in;
-		// keep our finer estimate rather than jumping back to it.
-		s.syncPos(st.Position, prev == StatePlaying || prev == StatePaused)
+		return s.followPaused(st), false
 	case StateStopped:
-		if loading {
-			return
-		}
-		if s.expectStop {
-			s.expectStop = false
-			if s.state != StateStopped {
-				s.state = StateStopped
-				changed = true
-			}
-			break
-		}
-		ended := st.Ended || (s.state == StatePlaying && s.dur > 0 && s.stopPos(st) >= s.dur-endSlack)
-		if ended && s.cur >= 0 {
-			s.onTrackEnd()
-			return
-		}
-		if s.state != StateStopped {
-			// Stopped by another app or the device: keep where it stopped, so
-			// the bar shows it and play resumes there.
-			s.pos = s.position()
-			s.state = StateStopped
-			changed = true
-		}
+		return s.followStopped(st, loading)
 	case StateLoading:
 		// Transitioning; keep our own state.
 	default:
@@ -579,13 +552,88 @@ func (s *Session) handleStatus(st PlayerStatus) {
 			s.setPos(st.Position)
 		}
 	}
-	if changed {
-		s.dirtyState = true
+	return false, false
+}
+
+// followPlaying follows a playing report, and reports whether the state changed.
+func (s *Session) followPlaying(st PlayerStatus, now time.Time) bool {
+	prev := s.state
+	changed := s.state != StatePlaying
+	wasLoading := s.state == StateLoading
+	s.state = StatePlaying
+	s.expectStop = false
+	s.pendingSeek = false // resumed elsewhere (the device's own app): follow it
+	// A player we did not start cannot be playing at the very end of the
+	// track: a WiiM Pro Plus reports the duration as its position for a
+	// moment while another app takes over.
+	bogusEnd := prev == StateStopped || prev == StatePaused
+	bogusEnd = bogusEnd && s.dur > 0 && st.Position >= s.dur-endSlack
+	if wasLoading {
+		s.holdUntil = now.Add(holdGrace)
+		// Playback has started; far-off reports are only distrusted for a
+		// little longer. Our estimate runs once a report confirms the start
+		// position (until then the UI shows the player as loading).
+		if limit := now.Add(commandGrace); s.expPosUntil.After(limit) {
+			s.expPosUntil = limit
+		}
 	}
-	if adopted {
-		s.preloadNext() // the renderer's own next URI, if any, is from before
+	if bogusEnd {
+		s.holdPos(s.pos)
+	} else {
+		s.syncPos(st.Position, prev == StatePlaying)
 	}
-	s.publish()
+	if wasLoading {
+		if s.startAt > 0 {
+			s.seekToStart(st.Position)
+		} else if s.startMuted {
+			s.scheduleUnmute()
+		}
+		s.preloadNext()
+	}
+	return changed
+}
+
+// followPaused follows a paused report, and reports whether the state changed.
+func (s *Session) followPaused(st PlayerStatus) bool {
+	prev := s.state
+	changed := s.state != StatePaused
+	if s.state == StatePlaying {
+		s.pos = s.position() // freeze our estimate where the player paused
+	}
+	s.state = StatePaused
+	// After a pause the renderer reports the whole second it stopped in;
+	// keep our finer estimate rather than jumping back to it.
+	s.syncPos(st.Position, prev == StatePlaying || prev == StatePaused)
+	return changed
+}
+
+// followStopped follows a stopped report. It reports whether the state
+// changed, and done when the report needs nothing more, not even publishing.
+func (s *Session) followStopped(st PlayerStatus, loading bool) (changed, done bool) {
+	if loading {
+		return false, true
+	}
+	if s.expectStop {
+		s.expectStop = false
+		if s.state != StateStopped {
+			s.state = StateStopped
+			return true, false
+		}
+		return false, false
+	}
+	ended := st.Ended || (s.state == StatePlaying && s.dur > 0 && s.stopPos(st) >= s.dur-endSlack)
+	if ended && s.cur >= 0 {
+		s.onTrackEnd()
+		return false, true
+	}
+	if s.state != StateStopped {
+		// Stopped by another app or the device: keep where it stopped, so
+		// the bar shows it and play resumes there.
+		s.pos = s.position()
+		s.state = StateStopped
+		return true, false
+	}
+	return false, false
 }
 
 // stopPos is where playback stopped, for telling the end of a track from a stop.
@@ -1442,8 +1490,6 @@ func (s *Session) queueChanged() {
 
 // Enqueue adds tracks. With play set, playback starts at startIndex (replace) or
 // at the first added track (append, next).
-//
-//nolint:gocognit // to split, see BACKLOG.md
 func (s *Session) Enqueue(ctx context.Context, ids []int64, mode string, play bool, startIndex int) error {
 	return s.do(ctx, func() error {
 		if len(ids) == 0 {
@@ -1452,57 +1498,11 @@ func (s *Session) Enqueue(ctx context.Context, ids []int64, mode string, play bo
 		var playAt int
 		switch mode {
 		case ModeReplace, "":
-			if startIndex < 0 || startIndex >= len(ids) {
-				startIndex = 0
-			}
-			if s.player != nil && (s.state == StatePlaying || s.state == StatePaused || s.state == StateLoading) &&
-				!play {
-				s.expectStop = true
-				c, cancel := s.playerCtx()
-				_ = s.player.Stop(c)
-				cancel()
-				s.state = StateStopped
-			}
-			s.queue = make([]QueueItem, len(ids))
-			for i, id := range ids {
-				s.queue[i] = QueueItem{TrackID: id, Orig: i}
-			}
-			if s.shuffle {
-				s.queue[0], s.queue[startIndex] = s.queue[startIndex], s.queue[0]
-				s.shuffleUpcoming(1)
-				startIndex = 0
-			}
-			s.cur = startIndex
-			s.pos = 0
-			s.curURL, s.nextURL, s.nextPos = "", "", -1
-			playAt = startIndex
+			playAt = s.replaceQueue(ids, play, startIndex)
 		case ModeAppend:
-			base := s.maxOrig() + 1
-			playAt = len(s.queue)
-			for i, id := range ids {
-				s.queue = append(s.queue, QueueItem{TrackID: id, Orig: base + i})
-			}
-			if s.cur < 0 {
-				s.cur = playAt
-			}
+			playAt = s.appendQueue(ids)
 		case ModeNext:
-			at := s.cur + 1
-			if s.cur < 0 {
-				at = 0
-			}
-			items := make([]QueueItem, len(ids))
-			base := s.maxOrig() + 1
-			for i, id := range ids {
-				items[i] = QueueItem{TrackID: id, Orig: base + i}
-			}
-			s.queue = slices.Insert(s.queue, at, items...)
-			if !s.shuffle {
-				s.renumber()
-			}
-			if s.cur < 0 {
-				s.cur = 0
-			}
-			playAt = at
+			playAt = s.insertNext(ids)
 		default:
 			return fmt.Errorf("%w: mode must be replace, append or next", ErrBadIndex)
 		}
@@ -1518,6 +1518,69 @@ func (s *Session) Enqueue(ctx context.Context, ids []int64, mode string, play bo
 		s.publish()
 		return nil
 	})
+}
+
+// replaceQueue makes ids the queue, stopping the player unless play is set, and
+// returns the index to play from.
+func (s *Session) replaceQueue(ids []int64, play bool, startIndex int) int {
+	if startIndex < 0 || startIndex >= len(ids) {
+		startIndex = 0
+	}
+	if s.player != nil && (s.state == StatePlaying || s.state == StatePaused || s.state == StateLoading) &&
+		!play {
+		s.expectStop = true
+		c, cancel := s.playerCtx()
+		_ = s.player.Stop(c)
+		cancel()
+		s.state = StateStopped
+	}
+	s.queue = make([]QueueItem, len(ids))
+	for i, id := range ids {
+		s.queue[i] = QueueItem{TrackID: id, Orig: i}
+	}
+	if s.shuffle {
+		s.queue[0], s.queue[startIndex] = s.queue[startIndex], s.queue[0]
+		s.shuffleUpcoming(1)
+		startIndex = 0
+	}
+	s.cur = startIndex
+	s.pos = 0
+	s.curURL, s.nextURL, s.nextPos = "", "", -1
+	return startIndex
+}
+
+// appendQueue adds ids at the end of the queue and returns the index of the first.
+func (s *Session) appendQueue(ids []int64) int {
+	base := s.maxOrig() + 1
+	at := len(s.queue)
+	for i, id := range ids {
+		s.queue = append(s.queue, QueueItem{TrackID: id, Orig: base + i})
+	}
+	if s.cur < 0 {
+		s.cur = at
+	}
+	return at
+}
+
+// insertNext adds ids after the current entry and returns the index of the first.
+func (s *Session) insertNext(ids []int64) int {
+	at := s.cur + 1
+	if s.cur < 0 {
+		at = 0
+	}
+	items := make([]QueueItem, len(ids))
+	base := s.maxOrig() + 1
+	for i, id := range ids {
+		items[i] = QueueItem{TrackID: id, Orig: base + i}
+	}
+	s.queue = slices.Insert(s.queue, at, items...)
+	if !s.shuffle {
+		s.renumber()
+	}
+	if s.cur < 0 {
+		s.cur = 0
+	}
+	return at
 }
 
 // Move moves the item at from to to.
@@ -1549,8 +1612,6 @@ func (s *Session) Move(ctx context.Context, from, to int) error {
 }
 
 // Remove deletes the items at the given positions.
-//
-//nolint:gocognit // to split, see BACKLOG.md
 func (s *Session) Remove(ctx context.Context, positions []int) error {
 	return s.do(ctx, func() error {
 		drop := map[int]bool{}
@@ -1561,58 +1622,72 @@ func (s *Session) Remove(ctx context.Context, positions []int) error {
 			drop[p] = true
 		}
 		removedCurrent := drop[s.cur]
-		kept := make([]QueueItem, 0, len(s.queue))
-		newCur := -1
-		for i, it := range s.queue {
-			if drop[i] {
-				continue
-			}
-			if i == s.cur {
-				newCur = len(kept)
-			}
-			kept = append(kept, it)
-		}
-		if removedCurrent {
-			// The track that followed the removed one becomes current.
-			newCur = 0
-			for i := range s.cur {
-				if !drop[i] {
-					newCur++
-				}
-			}
-			if newCur >= len(kept) {
-				newCur = len(kept) - 1
-			}
-		}
-		s.queue = kept
-		s.cur = newCur
+		s.queue, s.cur = keepItems(s.queue, s.cur, drop)
 		if !s.shuffle {
 			s.renumber()
 		}
 		s.queueChanged()
 		if removedCurrent {
-			active := s.player != nil && (s.state == StatePlaying || s.state == StateLoading)
-			if active && s.cur >= 0 {
-				// The removal stands even when nothing left can be played;
-				// playFrom has then stopped playback.
-				if err := s.playFrom(s.cur); !errors.Is(err, errNothingPlayable) {
-					return err
-				}
-				return nil
+			if played, err := s.currentRemoved(); played {
+				return err
 			}
-			if s.player != nil && s.curURL != "" {
-				s.expectStop = true
-				c, cancel := s.playerCtx()
-				_ = s.player.Stop(c)
-				cancel()
-			}
-			s.state = StateStopped
-			s.curURL, s.nextURL, s.nextPos = "", "", -1
 		}
 		s.preloadNext()
 		s.publish()
 		return nil
 	})
+}
+
+// keepItems returns the items not in drop, and the new index of cur. When cur
+// is dropped, the item that followed it becomes current.
+func keepItems(queue []QueueItem, cur int, drop map[int]bool) ([]QueueItem, int) {
+	kept := make([]QueueItem, 0, len(queue))
+	newCur := -1
+	for i, it := range queue {
+		if drop[i] {
+			continue
+		}
+		if i == cur {
+			newCur = len(kept)
+		}
+		kept = append(kept, it)
+	}
+	if drop[cur] {
+		newCur = 0
+		for i := range cur {
+			if !drop[i] {
+				newCur++
+			}
+		}
+		if newCur >= len(kept) {
+			newCur = len(kept) - 1
+		}
+	}
+	return kept, newCur
+}
+
+// currentRemoved moves playback on after the current entry was removed: it
+// plays the new current entry if the player was playing, and stops otherwise.
+// played reports that playback started, or was attempted with err.
+func (s *Session) currentRemoved() (played bool, err error) {
+	active := s.player != nil && (s.state == StatePlaying || s.state == StateLoading)
+	if active && s.cur >= 0 {
+		// The removal stands even when nothing left can be played;
+		// playFrom has then stopped playback.
+		if err := s.playFrom(s.cur); !errors.Is(err, errNothingPlayable) {
+			return true, err
+		}
+		return true, nil
+	}
+	if s.player != nil && s.curURL != "" {
+		s.expectStop = true
+		c, cancel := s.playerCtx()
+		_ = s.player.Stop(c)
+		cancel()
+	}
+	s.state = StateStopped
+	s.curURL, s.nextURL, s.nextPos = "", "", -1
+	return false, nil
 }
 
 // Clear empties the queue and stops playback.
