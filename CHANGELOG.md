@@ -24,6 +24,8 @@ get an entry.
 
 ### Fixed
 
+- Spotify controls respond at once, and quick repeated presses reach Spotify in
+  order, the last one winning, rather than flipping back or pausing twice.
 - Spotify play, pause, seek, volume, shuffle and repeat are sent once more when
   Spotify fails them for a moment, instead of showing an error.
 

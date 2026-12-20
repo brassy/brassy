@@ -1204,6 +1204,141 @@ describe('spotify store sources', () => {
   });
 });
 
+describe('spotify store controls', () => {
+  /** Holds each POST until release is called, so a command can be caught on its way. */
+  function holdPosts() {
+    const waiting: (() => void)[] = [];
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? new Promise<Response>((r) => waiting.push(() => r(new Response(null, { status: 204 }))))
+        : Promise.resolve(new Response(JSON.stringify(current), { status: 200 })),
+    );
+    return async () => {
+      waiting.shift()?.();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+  }
+  const playing = (on: boolean) => {
+    current = state({ player: { ...state().player!, playing: on } });
+  };
+
+  it('shows a pause at once and keeps it over readings from before it', async () => {
+    inApp();
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const release = holdPosts();
+    const done = s.pause();
+    expect(s.nowPlaying?.playing).toBe(false);
+    const at = s.positionMs;
+    // The reading still says playing while the command is on its way, and just after.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(s.nowPlaying?.playing).toBe(false);
+    expect(s.positionMs).toBe(at);
+    await release();
+    await done;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(s.nowPlaying?.playing).toBe(false);
+    playing(false);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(s.nowPlaying?.playing).toBe(false);
+    // Confirmed: a later change elsewhere shows at once.
+    playing(true);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(s.nowPlaying?.playing).toBe(true);
+  });
+
+  it('shows the reading again when a command is never confirmed, or fails', async () => {
+    inApp();
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    await s.setShuffle(true);
+    expect(s.nowPlaying?.shuffle).toBe(true);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(s.nowPlaying?.shuffle).toBe(true);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(s.nowPlaying?.shuffle).toBe(false);
+
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) =>
+      Promise.resolve(
+        init?.method === 'POST'
+          ? new Response("Spotify didn't take the command", { status: 502 })
+          : new Response(JSON.stringify(current), { status: 200 }),
+      ),
+    );
+    await expect(s.setRepeat('track')).rejects.toThrow();
+    expect(s.nowPlaying?.repeat).toBe('off');
+    await expect(s.pause()).rejects.toThrow();
+    expect(s.nowPlaying?.playing).toBe(true);
+  });
+
+  it('sends commands one at a time, the last of a kind replacing one that waits', async () => {
+    inApp();
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    const release = holdPosts();
+    const sent = [s.setVolume(10), s.setVolume(20), s.setVolume(30), s.next()];
+    expect(s.nowPlaying?.volume).toBe(30);
+    for (let i = 0; i < 3; i++) await release();
+    await Promise.all(sent);
+    expect(posts()).toEqual([
+      ['/desktop/spotify/player/volume', { volume: 10 }],
+      ['/desktop/spotify/player/volume', { volume: 30 }],
+      ['/desktop/spotify/player/next', {}],
+    ]);
+  });
+
+  it('pauses once when pause is pressed again before a reading shows it', async () => {
+    inApp();
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    const release = holdPosts();
+    // Pause, play and pause again while the first is on its way: the play gives way.
+    const sent = [s.pause(), s.play(), s.pause()];
+    expect(s.nowPlaying?.playing).toBe(false);
+    await release();
+    await release();
+    await Promise.all(sent);
+    expect(posts()).toEqual([['/desktop/spotify/player/pause', {}]]);
+  });
+
+  it('moves on from a command that never answers', async () => {
+    inApp();
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    const release = holdPosts();
+    const stuck = s.pause().catch((e: Error) => e.message);
+    const after = s.setShuffle(true);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await stuck).toBe("Spotify didn't answer");
+    expect(s.nowPlaying?.playing).toBe(true);
+    await release();
+    await release();
+    await after;
+    expect(posts().map(([url]) => url)).toEqual([
+      '/desktop/spotify/player/pause',
+      '/desktop/spotify/player/shuffle',
+    ]);
+  });
+
+  it('holds a seek against readings from before it', async () => {
+    inApp();
+    const s = useSpotifyStore();
+    watch(s);
+    await vi.advanceTimersByTimeAsync(0);
+    await s.seek(100_000);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(s.positionMs).toBe(100_500);
+    current = state({ player: { ...state().player!, positionMs: 100_700 } });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(s.positionMs).toBe(100_700);
+  });
+});
+
 describe('mergeTracks', () => {
   const t = (n: number) => ({ uri: `t${n}` });
   const uris = (l: { uri: string }[]) => l.map((x) => x.uri).join(',');

@@ -490,8 +490,11 @@ rescan and about
   section and the open output picker add a `page` watch. The mode is sent as
   `?mode=`: the app's service polls Spotify fully while a `page` watch exists
   and slowly (the player's state only) otherwise. Outside the app it never
-  polls. Its plays go through the account: `playInContext` (a track of an album
-  or playlist), `playTrack` (a track alone) and `playContext` (an album,
+  polls. Its commands go one at a time, in order; a later play, pause, seek,
+  volume, shuffle or repeat replaces one of its kind still waiting. Those show
+  at once, until a reading taken after the command agrees, the command fails, or
+  5 s pass. Its plays go through the account: `playInContext` (a track of an
+  album or playlist), `playTrack` (a track alone) and `playContext` (an album,
   playlist or artist from its start). Each names the device it is given, else,
   with no account playback, the start device, and otherwise none, so Spotify
   plays where the account plays. `addToQueue` follows the same device rule for
