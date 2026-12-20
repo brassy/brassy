@@ -91,7 +91,6 @@ function playTrack(index: number) {
           :key="c.scope"
           type="button"
           class="chip"
-          :class="{ 'chip-on': c.scope === scope }"
           :aria-pressed="c.scope === scope"
           @click="pick(c.scope)"
         >
@@ -157,13 +156,3 @@ function playTrack(index: number) {
     </template>
   </div>
 </template>
-
-<style scoped>
-@reference '../styles/main.css';
-.chip {
-  @apply rounded-full border border-zinc-300 px-4 py-1.5 text-sm whitespace-nowrap text-zinc-600 hover:bg-zinc-500/10 dark:border-zinc-700 dark:text-zinc-300;
-}
-.chip-on {
-  @apply border-transparent bg-zinc-500/15 text-zinc-900 dark:text-zinc-50;
-}
-</style>

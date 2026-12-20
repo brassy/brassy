@@ -71,8 +71,7 @@ function goHome() {
         <li v-for="s in spotifySections" :key="s.section">
           <RouterLink
             :to="spotifySectionRoute(s.section)"
-            class="tab"
-            :class="{ 'tab-current': s.section === section }"
+            class="chip block"
             :aria-current="s.section === section ? 'page' : undefined"
           >
             {{ s.label }}
@@ -145,13 +144,3 @@ function goHome() {
     </template>
   </div>
 </template>
-
-<style scoped>
-@reference '../styles/main.css';
-.tab {
-  @apply block rounded-full border border-zinc-300 px-4 py-1.5 text-sm whitespace-nowrap text-zinc-600 hover:bg-zinc-500/10 dark:border-zinc-700 dark:text-zinc-300;
-}
-.tab-current {
-  @apply border-transparent bg-zinc-500/15 text-zinc-900 dark:text-zinc-50;
-}
-</style>
