@@ -27,7 +27,7 @@ the first build). In development, Vite proxies `/api`, `/art`, `/stream` and
 
 ```
 ┌───────────────────────────────────────────────────────────────────────┐
-│ ☰  Search…                                   [🔊 WiiM Pro ▾]  ⚙       │  top bar + device picker
+│ ☰ ‹ › Search…                                [🔊 WiiM Pro ▾]  ⚙       │  top bar + device picker
 ├──────────┬────────────────────────────────────────────────────────────┤
 │ Home     │                                                            │
 │ Albums   │                 main view (router-view)                    │
@@ -41,6 +41,12 @@ the first build). In development, Vite proxies `/api`, `/art`, `/stream` and
 │ ▣ Title — Artist · FLAC 24/96     ⏮ ⏯ ⏭   ━━━━●──── 2:13/4:12   🔈━━ ☰ │  now-playing bar
 └───────────────────────────────────────────────────────────────────────┘
 ```
+
+The top bar's ‹ and › (`HistoryButtons`) step back and forward through the pages
+visited, as the desktop app has no browser toolbar; each is disabled with
+nowhere to go (the router's history state has no `back` or `forward`). On
+`/spotify` with an album or artist opened there, which changes no URL, ‹ closes
+it first, as the page's own Back does.
 
 The top bar's search box (`#global-search`, focused by `/`) goes to `/search` as
 it is typed. In the desktop app with a connected Spotify account it searches the
@@ -565,7 +571,8 @@ rescan and about
   so it stays readable, and a colourless cover (grey, white or black) keeps the
   default accent.
 - Keyboard shortcuts: `space` play/pause, `←`/`→` seek 10 s, `shift+←`/`shift+→`
-  previous and next track, `/` focus search, `q` open the queue. The playback
+  previous and next track, `/` focus search, `q` open the queue, `⌘[`/`⌘]` (Ctrl
+  on other systems) back and forward, as the top bar's ‹ and ›. The playback
   keys act on what the now-playing bar shows, and so do the media keys and the
   macOS Now Playing widget in the desktop app.
 - Accessibility: every control has a label, focus rings are visible, and

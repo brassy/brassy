@@ -17,6 +17,8 @@ get an entry.
 
 - On the Spotify page, albums and artists already in your library are marked,
   with a link to your own copy and a button to play it.
+- Back and forward arrows in the top bar, and ⌘[ and ⌘], step through the pages
+  you visited, which the desktop app had no way to do.
 
 ## [0.14.0] - 2026-12-20
 
