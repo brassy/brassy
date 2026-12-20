@@ -13,12 +13,12 @@ get an entry.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-20
+
 ### Added
 
-- On the Spotify page, an artist lists its singles and EPs apart from its
-  albums, so they no longer hide behind every album.
-- On the Spotify page, an artist also lists its compilations and the releases it
-  appears on.
+- On the Spotify page, an artist lists its singles and EPs, compilations and the
+  releases it appears on apart from its albums.
 - Spotify album cards in search, saved albums and recently played name their
   artists, and a click on a name opens that artist.
 
@@ -642,7 +642,8 @@ get an entry.
 - `log.level` accepts `trace`, which logs every status report from the players.
 - `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.
 
-[Unreleased]: https://github.com/brassy/brassy/compare/v0.13.0...master
+[Unreleased]: https://github.com/brassy/brassy/compare/v0.14.0...master
+[0.14.0]: https://github.com/brassy/brassy/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/brassy/brassy/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/brassy/brassy/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/brassy/brassy/compare/v0.10.0...v0.11.0
