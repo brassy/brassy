@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
+import { errorMessage } from '@/lib/errors';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -23,7 +24,7 @@ async function submit() {
     await auth.setup(code.value, username.value, password.value);
     await router.replace({ name: 'account' });
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e);
+    error.value = errorMessage(e);
   } finally {
     busy.value = false;
   }

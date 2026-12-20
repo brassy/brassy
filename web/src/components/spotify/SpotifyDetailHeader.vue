@@ -45,7 +45,6 @@ const np = computed(() => spotify.nowPlaying);
 const connected = computed(() => !!spotify.account?.connected);
 const isShow = computed(() => props.type === 'show');
 const isArtist = computed(() => props.type === 'artist');
-const fail = (e: unknown) => toasts.push(e instanceof Error ? e.message : String(e), 'error');
 
 /** The header's icon when the item has no cover. */
 const coverIcon = computed(
@@ -69,7 +68,7 @@ const canResume = computed(
     (!spotify.held || spotify.canResume),
 );
 function resume() {
-  spotify.play().catch(fail);
+  spotify.play().catch(toasts.error);
 }
 
 /**
@@ -94,7 +93,7 @@ const saveLabel = computed(() => {
 // state leaves the button working and says nothing.
 watch(
   () => kept.error.value,
-  (e) => e && kept.data.value === undefined && fail(e),
+  (e) => e && kept.data.value === undefined && toasts.error(e),
 );
 const toggling = ref(false);
 async function toggleKept() {

@@ -146,7 +146,7 @@ export function useNowPlayingSource() {
     try {
       await f();
     } catch (e) {
-      toasts.push(e instanceof Error ? e.message : String(e), 'error');
+      toasts.error(e);
     }
   }
 

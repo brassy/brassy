@@ -4,6 +4,7 @@ import { api } from '@/api/client';
 import type { SpotifyContext, SpotifyPlaylistRef } from '@/api/types';
 import { contextType, contextUri, useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
+import { errorMessage } from '@/lib/errors';
 
 /**
  * The URI the library calls take for an opened item: a Soloist artist list stands for the artist,
@@ -51,7 +52,7 @@ export function useSpotifyLibrary() {
     try {
       await fn();
     } catch (e) {
-      toasts.push(e instanceof Error ? e.message : String(e), 'error');
+      toasts.error(e);
       return false;
     }
     toasts.push(done);
@@ -86,8 +87,6 @@ export function useSpotifyLibrary() {
     );
   };
 
-  const fail = (e: unknown) => toasts.push(e instanceof Error ? e.message : String(e), 'error');
-
   /**
    * Edits the items of the owned playlist opened as contextKey (the URI its context query is keyed
    * by) at the version that query holds, keeping the version Spotify answers for the next edit.
@@ -112,7 +111,7 @@ export function useSpotifyLibrary() {
       }
     } catch (e) {
       if (undo) queryClient.setQueryData(key, undo);
-      fail(e);
+      toasts.error(e);
       await refreshPlaylist(canonical);
       return false;
     }
@@ -185,7 +184,7 @@ export function useSpotifyLibrary() {
         try {
           await api.spotifyUpdatePlaylist(id, changes);
         } catch (e) {
-          toasts.push(e instanceof Error ? e.message : String(e), 'error');
+          toasts.error(e);
           return { ok: false, textSaved: false };
         }
         void refreshPlaylist(canonical);
@@ -197,7 +196,7 @@ export function useSpotifyLibrary() {
           return {
             ok: false,
             textSaved: hasText,
-            coverError: e instanceof Error ? e.message : String(e),
+            coverError: errorMessage(e),
           };
         }
         void refreshPlaylist(canonical);
@@ -242,14 +241,14 @@ export function useSpotifyLibrary() {
       try {
         made = await api.spotifyCreatePlaylist(name);
       } catch (e) {
-        toasts.push(e instanceof Error ? e.message : String(e), 'error');
+        toasts.error(e);
         return { added: false };
       }
       let added = true;
       try {
         await api.spotifyAddToPlaylist(libraryUri(made.uri).split(':')[2] ?? '', [uri]);
       } catch (e) {
-        const why = e instanceof Error ? e.message : String(e);
+        const why = errorMessage(e);
         toasts.push(`Created ${made.name}, but adding to it failed: ${why}`, 'error');
         added = false;
       }
@@ -267,7 +266,7 @@ export function useSpotifyLibrary() {
           staleTime: 0,
         })
         .catch((e: unknown) => {
-          toasts.push(e instanceof Error ? e.message : String(e), 'error');
+          toasts.error(e);
           return null;
         }),
     addToQueue: (uri: string) =>

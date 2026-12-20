@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
+import { errorMessage } from '@/lib/errors';
 
 export interface Toast {
   id: number;
@@ -17,9 +18,14 @@ export const useToastsStore = defineStore('toasts', () => {
     setTimeout(() => dismiss(id), timeout);
   }
 
+  /** Shows a caught error as an error toast. */
+  function error(e: unknown) {
+    push(errorMessage(e), 'error');
+  }
+
   function dismiss(id: number) {
     toasts.value = toasts.value.filter((t) => t.id !== id);
   }
 
-  return { toasts, push, dismiss };
+  return { toasts, push, error, dismiss };
 });

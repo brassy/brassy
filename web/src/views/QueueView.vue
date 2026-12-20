@@ -41,7 +41,7 @@ async function guard(fn: () => Promise<unknown>) {
   try {
     await fn();
   } catch (e) {
-    toasts.push(e instanceof Error ? e.message : String(e), 'error');
+    toasts.error(e);
   }
 }
 const clearAll = () => guard(() => api.clearQueue(devices.activeId));
@@ -61,7 +61,7 @@ async function saveAsPlaylist(name: string) {
       cursor = page.next ?? undefined;
     } while (cursor);
   } catch (e) {
-    toasts.push(e instanceof Error ? e.message : String(e), 'error');
+    toasts.error(e);
     return;
   }
   await playlists.create(name, { trackIds: ids });

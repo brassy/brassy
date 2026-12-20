@@ -31,7 +31,7 @@ async function add() {
     name.value = '';
     await qc.invalidateQueries({ queryKey: ['me', props.queryKey] });
   } catch (e) {
-    toasts.push(e instanceof Error ? e.message : String(e), 'error');
+    toasts.error(e);
   }
 }
 
@@ -42,7 +42,7 @@ async function revoke(c: Credential) {
     if (created.value?.id === c.id) created.value = null;
     await qc.invalidateQueries({ queryKey: ['me', props.queryKey] });
   } catch (e) {
-    toasts.push(e instanceof Error ? e.message : String(e), 'error');
+    toasts.error(e);
   }
 }
 </script>

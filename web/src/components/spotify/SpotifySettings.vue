@@ -65,10 +65,6 @@ const remote = computed(() => {
   return !(host === 'localhost' || host === '::1' || /^127(\.\d{1,3}){3}$/.test(host));
 });
 
-function fail(e: unknown) {
-  toasts.push(e instanceof Error ? e.message : String(e), 'error');
-}
-
 async function saveSoloist(key?: string) {
   saving.value = true;
   try {
@@ -82,7 +78,7 @@ async function saveSoloist(key?: string) {
     if (k !== undefined) soloist.apiKey = k;
     qc.setQueryData(['spotify-settings'], await api.saveSpotifySettings({ soloist }));
   } catch (e) {
-    fail(e);
+    toasts.error(e);
   } finally {
     saving.value = false;
   }
@@ -97,7 +93,7 @@ async function saveClientId() {
     );
     await qc.invalidateQueries({ queryKey: ['spotify-account'] });
   } catch (e) {
-    fail(e);
+    toasts.error(e);
   } finally {
     saving.value = false;
   }
@@ -107,7 +103,7 @@ async function connect() {
   try {
     desktopNavigate((await api.spotifyAuthorize()).url);
   } catch (e) {
-    fail(e);
+    toasts.error(e);
   }
 }
 
@@ -116,7 +112,7 @@ async function disconnect() {
     await api.spotifyDisconnect();
     await qc.invalidateQueries({ queryKey: ['spotify-account'] });
   } catch (e) {
-    fail(e);
+    toasts.error(e);
   }
 }
 
@@ -125,7 +121,7 @@ async function copyRedirect(uri: string) {
     await navigator.clipboard.writeText(uri);
     toasts.push('Redirect URI copied');
   } catch (e) {
-    fail(e);
+    toasts.error(e);
   }
 }
 

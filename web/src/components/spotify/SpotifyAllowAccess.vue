@@ -16,7 +16,7 @@ async function allow() {
   try {
     desktopNavigate((await api.spotifyAuthorize()).url);
   } catch (e) {
-    toasts.push(e instanceof Error ? e.message : String(e), 'error');
+    toasts.error(e);
     busy.value = false;
   }
 }

@@ -121,7 +121,7 @@ export function useSpotifyOutputs() {
       if (!playing && e instanceof ApiError && e.status === 502 && spotify.holdOn(d.id)) {
         return source.select('spotify');
       }
-      toasts.push(e instanceof Error ? e.message : String(e), 'error');
+      toasts.error(e);
       return;
     }
     if (playing && source.brassyPlaying) void pb.pause();

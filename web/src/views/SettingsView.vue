@@ -11,6 +11,7 @@ import { applyTheme, currentTheme, type Theme } from '@/lib/theme';
 import { useAuthStore } from '@/stores/auth';
 import { useScanStore } from '@/stores/scan';
 import { useToastsStore } from '@/stores/toasts';
+import { errorMessage } from '@/lib/errors';
 
 const qc = useQueryClient();
 const toasts = useToastsStore();
@@ -39,7 +40,7 @@ async function saveDirs(list: string[]) {
     await api.updateSettings(list);
     await qc.invalidateQueries({ queryKey: ['settings'] });
   } catch (e) {
-    toasts.push(e instanceof Error ? e.message : String(e), 'error');
+    toasts.error(e);
   }
 }
 async function addDir() {
@@ -64,7 +65,7 @@ async function setRootEnabled(id: number, enabled: boolean) {
   } catch (e) {
     switchErrors.value = {
       ...switchErrors.value,
-      [id]: e instanceof Error ? e.message : String(e),
+      [id]: errorMessage(e),
     };
   } finally {
     switching.value = { ...switching.value, [id]: false };
@@ -76,7 +77,7 @@ async function rescan(full: boolean) {
     scan.set({ running: true, scanned: 0, total: 0, current: '' });
     toasts.push(full ? 'Full rescan started' : 'Rescan started');
   } catch (e) {
-    toasts.push(e instanceof Error ? e.message : String(e), 'error');
+    toasts.error(e);
   }
 }
 const rgModes: { value: ReplayGain['mode']; label: string }[] = [
@@ -92,7 +93,7 @@ async function setReplayGain(change: Partial<ReplayGain>) {
     const s = await api.setReplayGain({ ...rg.value, ...change });
     qc.setQueryData(['settings'], s);
   } catch (e) {
-    toasts.push(e instanceof Error ? e.message : String(e), 'error');
+    toasts.error(e);
   }
 }
 function setPreamp(e: Event) {
@@ -109,7 +110,7 @@ async function setListenBrainzToken(token: string) {
     qc.setQueryData(['settings'], await api.setListenBrainzToken(token));
     lbToken.value = '';
   } catch (e) {
-    toasts.push(e instanceof Error ? e.message : String(e), 'error');
+    toasts.error(e);
   } finally {
     lbSaving.value = false;
   }

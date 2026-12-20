@@ -46,9 +46,7 @@ const state = computed<'idle' | 'playing' | 'paused'>(() => {
 function onPlay(e: MouseEvent) {
   e.stopPropagation(); // the card's own click opens it
   if (state.value === 'playing') {
-    spotify
-      .pause()
-      .catch((err) => toasts.push(err instanceof Error ? err.message : String(err), 'error'));
+    spotify.pause().catch((err) => toasts.error(err));
   } else if (state.value === 'paused') void resume();
   else emit('play');
 }

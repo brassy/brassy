@@ -26,7 +26,7 @@ export function usePlayback() {
   function pauseSpotify() {
     const np = spotify.nowPlaying;
     if (!np?.track || !np.playing || np.restricted) return;
-    spotify.pause().catch((e) => toasts.push(e instanceof Error ? e.message : String(e), 'error'));
+    spotify.pause().catch((e) => toasts.error(e));
   }
 
   /**

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
-import { api, ApiError } from '@/api/client';
+import { api } from '@/api/client';
 import type { Playlist, QueueSource } from '@/api/types';
 import { useToastsStore } from '@/stores/toasts';
 
@@ -21,7 +21,7 @@ export function usePlaylists() {
       if (done) toasts.push(done(v));
       return v;
     } catch (e) {
-      toasts.push(e instanceof ApiError || e instanceof Error ? e.message : String(e), 'error');
+      toasts.error(e);
       return undefined;
     }
   }

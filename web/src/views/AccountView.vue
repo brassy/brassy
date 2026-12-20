@@ -47,7 +47,7 @@ async function signOutSession(s: LoginSession) {
     await api.deleteLoginSession(s.id);
     await qc.invalidateQueries({ queryKey: ['me', 'sessions'] });
   } catch (e) {
-    toasts.push(e instanceof Error ? e.message : String(e), 'error');
+    toasts.error(e);
   }
 }
 

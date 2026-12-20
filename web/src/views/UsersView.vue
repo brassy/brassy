@@ -13,7 +13,6 @@ const qc = useQueryClient();
 const toasts = useToastsStore();
 const users = useQuery({ queryKey: ['users'], queryFn: api.users });
 
-const fail = (e: unknown) => toasts.push(e instanceof Error ? e.message : String(e), 'error');
 const refresh = () => qc.invalidateQueries({ queryKey: ['users'] });
 
 const newName = ref('');
@@ -28,7 +27,7 @@ async function add() {
     newAdmin.value = false;
     await refresh();
   } catch (e) {
-    fail(e);
+    toasts.error(e);
   }
 }
 
@@ -54,7 +53,7 @@ async function save() {
     await refresh();
     if (e.user.id === auth.user?.id) await auth.load(); // own name or role changed
   } catch (err) {
-    fail(err);
+    toasts.error(err);
   }
 }
 
@@ -65,7 +64,7 @@ async function remove(u: User) {
     await api.deleteUser(u.id);
     await refresh();
   } catch (e) {
-    fail(e);
+    toasts.error(e);
   }
 }
 </script>

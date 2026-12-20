@@ -47,7 +47,7 @@ async function skipTo(i: number) {
   try {
     for (let n = 0; n <= i; n++) await spotify.next();
   } catch (e) {
-    toasts.push(e instanceof Error ? e.message : String(e), 'error');
+    toasts.error(e);
   } finally {
     skipping.value = false;
   }

@@ -16,7 +16,6 @@ const props = defineProps<{ uri: string; name: string; canPlay: boolean }>();
 const toasts = useToastsStore();
 const playback = useSpotifyPlayback();
 const { openAlbum } = useSpotifyBrowse();
-const fail = (e: unknown) => toasts.push(e instanceof Error ? e.message : String(e), 'error');
 
 const artistId = computed(() => contextUri(props.uri).split(':').pop() ?? '');
 // Each group has its own pages: Spotify sends a group only after the whole group before it, so
@@ -37,7 +36,7 @@ function releases(group: SpotifyReleaseGroup) {
   );
   async function more() {
     const r = await query.fetchNextPage();
-    if (r.isError) fail(r.error);
+    if (r.isError) toasts.error(r.error);
   }
   return { group, query, list, more };
 }

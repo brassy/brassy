@@ -95,7 +95,7 @@ async function showMore(s: Section) {
     more.next[s] = page?.next ?? offset;
     more.hasMore[s] = !!page?.hasMore;
   } catch (e) {
-    toasts.push(e instanceof Error ? e.message : String(e), 'error');
+    toasts.error(e);
   } finally {
     loadingMore[s] = false;
   }

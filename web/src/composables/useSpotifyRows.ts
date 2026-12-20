@@ -120,7 +120,6 @@ export function useShowMore() {
   const toasts = useToastsStore();
   return async (q: { fetchNextPage: () => Promise<{ isError: boolean; error: unknown }> }) => {
     const r = await q.fetchNextPage();
-    if (r.isError)
-      toasts.push(r.error instanceof Error ? r.error.message : String(r.error), 'error');
+    if (r.isError) toasts.error(r.error);
   };
 }

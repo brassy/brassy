@@ -9,6 +9,7 @@ import type {
   SpotifyState,
 } from '@/api/types';
 import { desktopPlayerId } from '@/lib/desktop';
+import { errorMessage } from '@/lib/errors';
 import { load, save } from '@/lib/storage';
 
 /** What the page shows as playing: the account's playback, or else the Soloist's. */
@@ -589,7 +590,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
       setState(await api.spotifyState(wantsPage() ? 'page' : 'background'), started);
       error.value = '';
     } catch (e) {
-      error.value = e instanceof Error ? e.message : String(e);
+      error.value = errorMessage(e);
     } finally {
       inFlight = false;
       if (pollAgain) {

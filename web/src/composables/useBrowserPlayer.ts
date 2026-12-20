@@ -3,6 +3,8 @@
  * events from the server, reporting its state back over the WebSocket.
  */
 
+import { errorMessage } from '@/lib/errors';
+
 export interface BrowserCommand {
   cmd: 'load' | 'play' | 'pause' | 'stop' | 'seek' | 'volume';
   url?: string;
@@ -168,7 +170,7 @@ export class BrowserPlayer {
       await this.audio.play();
     } catch (e) {
       // Usually the autoplay policy: report paused so the UI shows a play button.
-      this.send({ state: 'paused', error: e instanceof Error ? e.message : String(e) });
+      this.send({ state: 'paused', error: errorMessage(e) });
     }
   }
 

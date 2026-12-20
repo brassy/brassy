@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import ModalDialog from '@/components/common/ModalDialog.vue';
 import { useSpotifyLibrary } from '@/composables/useSpotifyLibrary';
 import { shrinkToJpegBase64 } from '@/lib/playlistCover';
+import { errorMessage } from '@/lib/errors';
 
 // Edits the name, description and cover of a playlist the account owns, starting from the current
 // values and sending only what changed. A failed details call keeps the dialog open, with the error
@@ -47,7 +48,7 @@ async function pickCover(e: Event) {
     cover.value = await shrinkToJpegBase64(file);
   } catch (err) {
     cover.value = '';
-    coverError.value = err instanceof Error ? err.message : String(err);
+    coverError.value = errorMessage(err);
   } finally {
     picking.value = false;
     // So that picking the same file again fires a change.

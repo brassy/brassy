@@ -71,7 +71,7 @@ async function create() {
 }
 async function more() {
   const r = await playlists.fetchNextPage();
-  if (r.isError) toasts.push(r.error instanceof Error ? r.error.message : String(r.error), 'error');
+  if (r.isError) toasts.error(r.error);
 }
 </script>
 
