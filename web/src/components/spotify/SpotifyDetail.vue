@@ -21,6 +21,7 @@ import type {
   SpotifyReleaseGroup,
   SpotifyTrack,
 } from '@/api/types';
+import CoverArt from '@/components/common/CoverArt.vue';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import SpotifyAllowAccess from '@/components/spotify/SpotifyAllowAccess.vue';
@@ -465,25 +466,20 @@ watch(
         :target="url ? '_blank' : undefined"
         :rel="url ? 'noopener noreferrer' : undefined"
         :aria-label="url ? `Open ${name} in Spotify` : undefined"
-        class="block aspect-square w-40 shrink-0 overflow-hidden bg-zinc-200 shadow-2xl sm:w-48 dark:bg-zinc-800"
+        class="block w-40 shrink-0 shadow-2xl sm:w-48"
         :class="isArtist ? 'rounded-full' : 'rounded-lg'"
         data-testid="spotify-cover"
       >
-        <img
-          v-if="cover"
-          :src="cover"
-          alt=""
-          class="h-full w-full object-cover"
-          referrerpolicy="no-referrer"
-        />
-        <div v-else class="flex h-full w-full items-center justify-center text-zinc-400">
-          <component
-            :is="coverIcon"
-            class="h-1/3 w-1/3"
-            aria-hidden="true"
-            :data-testid="`spotify-cover-icon-${type || 'album'}`"
-          />
-        </div>
+        <CoverArt :src="cover" :rounded="isArtist ? 'rounded-full' : 'rounded-lg'">
+          <template #fallback>
+            <component
+              :is="coverIcon"
+              class="h-1/3 w-1/3"
+              aria-hidden="true"
+              :data-testid="`spotify-cover-icon-${type || 'album'}`"
+            />
+          </template>
+        </CoverArt>
       </component>
       <div class="min-w-0">
         <p class="text-xs font-semibold tracking-wider text-zinc-500 uppercase">{{ label }}</p>

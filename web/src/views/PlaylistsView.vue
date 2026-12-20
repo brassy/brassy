@@ -57,20 +57,14 @@ async function create(name: string) {
           <template #cover>
             <RouterLink :to="{ name: 'playlist', params: { id: p.id } }" class="block rounded-lg">
               <CoverArt
-                v-if="p.artwork"
-                :artwork-id="p.artwork.id"
-                :artwork-version="p.artwork.version"
-                :size="300"
+                :artwork-id="p.artwork?.id"
+                :artwork-version="p.artwork?.version"
                 :alt="`Cover of ${p.name}`"
                 rounded="rounded-lg"
                 class="shadow-sm"
-              />
-              <div
-                v-else
-                class="flex aspect-square items-center justify-center rounded-lg bg-zinc-200 text-zinc-400 shadow-sm dark:bg-zinc-800"
               >
-                <ListMusic class="h-12 w-12" aria-hidden="true" />
-              </div>
+                <template #fallback><ListMusic class="h-1/3 w-1/3" aria-hidden="true" /></template>
+              </CoverArt>
             </RouterLink>
           </template>
           <RouterLink

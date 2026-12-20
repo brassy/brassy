@@ -34,6 +34,8 @@ get an entry.
   as on Spotify's cards, instead of hanging over its lower edge.
 - Every menu, including the play menu on tracks and folders and the output
   device picker, closes on Escape and gives focus back to its button.
+- A Spotify cover that fails to load shows the placeholder disc instead of a
+  broken image.
 
 ## [0.14.0] - 2026-12-20
 

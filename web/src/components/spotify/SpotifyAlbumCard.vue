@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Disc3 } from '@lucide/vue';
 import { computed } from 'vue';
+import CoverArt from '@/components/common/CoverArt.vue';
 import MediaCard from '@/components/common/MediaCard.vue';
 import LibraryMatchBadge from '@/components/spotify/LibraryMatchBadge.vue';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
@@ -71,21 +71,11 @@ function onPlay(e: MouseEvent) {
         :disabled="!openable"
         :aria-label="openable ? `Open ${album.name}` : album.name"
       >
-        <div
-          class="aspect-square overflow-hidden bg-zinc-200 shadow-sm dark:bg-zinc-800"
-          :class="round ? 'rounded-full' : 'rounded-md'"
-        >
-          <img
-            v-if="album.coverUrl"
-            :src="album.coverUrl"
-            alt=""
-            class="h-full w-full object-cover"
-            referrerpolicy="no-referrer"
-          />
-          <div v-else class="flex h-full w-full items-center justify-center text-zinc-400">
-            <Disc3 class="h-1/3 w-1/3" aria-hidden="true" />
-          </div>
-        </div>
+        <CoverArt
+          :src="album.coverUrl"
+          :rounded="round ? 'rounded-full' : 'rounded-md'"
+          class="shadow-sm"
+        />
       </button>
     </template>
     <template #overlay>

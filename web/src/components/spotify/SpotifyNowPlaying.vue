@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { Disc3, ExternalLink } from '@lucide/vue';
+import { ExternalLink } from '@lucide/vue';
 import { computed } from 'vue';
+import CoverArt from '@/components/common/CoverArt.vue';
 import { spotifyDeviceName, spotifyDeviceTitle } from '@/lib/deviceIcon';
 import { useSpotifyStore } from '@/stores/spotify';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
@@ -20,19 +21,10 @@ const t = computed(() => np.value?.track ?? null);
       :target="t?.url ? '_blank' : undefined"
       :rel="t?.url ? 'noopener noreferrer' : undefined"
       :aria-label="t?.url ? `Open ${t.name} in Spotify` : undefined"
-      class="block aspect-square w-40 shrink-0 overflow-hidden rounded-md bg-zinc-200 sm:w-48 dark:bg-zinc-800"
+      class="block w-40 shrink-0 sm:w-48"
       data-testid="spotify-cover"
     >
-      <img
-        v-if="t?.coverUrl"
-        :src="t.coverUrl"
-        alt=""
-        class="h-full w-full object-cover"
-        referrerpolicy="no-referrer"
-      />
-      <div v-else class="flex h-full w-full items-center justify-center text-zinc-400">
-        <Disc3 class="h-1/3 w-1/3" aria-hidden="true" />
-      </div>
+      <CoverArt :src="t?.coverUrl" />
     </component>
 
     <div class="min-w-0 flex-1 space-y-3">

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {
-  Disc3,
   ListMusic,
   LoaderCircle,
   Pause,
@@ -116,27 +115,9 @@ function setVolume(v: number) {
         tabindex="-1"
         @click="openPlayer"
       >
-        <div
-          v-if="m.kind === 'spotify'"
-          class="aspect-square w-12 shrink-0 overflow-hidden rounded-md bg-zinc-200 dark:bg-zinc-800"
-        >
-          <img
-            v-if="m.coverUrl"
-            :src="m.coverUrl"
-            alt=""
-            class="h-full w-full object-cover"
-            referrerpolicy="no-referrer"
-          />
-          <div
-            v-else
-            class="flex h-full w-full items-center justify-center text-zinc-400 dark:text-zinc-600"
-          >
-            <Disc3 class="h-1/3 w-1/3" aria-hidden="true" />
-          </div>
-        </div>
         <CoverArt
-          v-else
-          :artwork-id="m.artworkId ?? undefined"
+          :src="m.kind === 'spotify' ? m.coverUrl : undefined"
+          :artwork-id="m.kind === 'spotify' ? undefined : (m.artworkId ?? undefined)"
           :artwork-version="m.artworkVersion"
           :size="64"
           class="w-12 shrink-0"

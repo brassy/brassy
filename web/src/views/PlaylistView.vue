@@ -96,20 +96,15 @@ function drop(to: number) {
   <article v-else-if="playlist" class="p-4 md:p-8">
     <header class="flex flex-col gap-6 sm:flex-row sm:items-start">
       <CoverArt
-        v-if="playlist.artwork"
-        :artwork-id="playlist.artwork.id"
-        :artwork-version="playlist.artwork.version"
+        :artwork-id="playlist.artwork?.id"
+        :artwork-version="playlist.artwork?.version"
         :size="600"
         alt=""
         class="w-48 shrink-0 shadow-2xl sm:w-56"
         rounded="rounded-lg"
-      />
-      <div
-        v-else
-        class="flex aspect-square w-48 shrink-0 items-center justify-center rounded-lg bg-zinc-200 text-zinc-400 sm:w-56 dark:bg-zinc-800"
       >
-        <ListMusic class="h-16 w-16" aria-hidden="true" />
-      </div>
+        <template #fallback><ListMusic class="h-1/3 w-1/3" aria-hidden="true" /></template>
+      </CoverArt>
       <div class="min-w-0">
         <p
           class="flex items-center gap-1 text-xs font-semibold tracking-wider text-zinc-500 uppercase"
