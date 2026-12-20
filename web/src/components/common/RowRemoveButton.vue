@@ -8,7 +8,7 @@ defineProps<{ label: string }>();
 <template>
   <button
     type="button"
-    class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-500 opacity-0 group-hover:opacity-100 hover:bg-zinc-500/15 focus-visible:opacity-100"
+    class="btn-icon text-zinc-500 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
     :aria-label="label"
   >
     <X class="h-4 w-4" aria-hidden="true" />

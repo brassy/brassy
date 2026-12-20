@@ -249,11 +249,7 @@ function setVolume(v: number) {
           @change="setVolume"
         />
       </div>
-      <RouterLink
-        :to="{ name: 'queue' }"
-        class="inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-zinc-500/15"
-        aria-label="Queue"
-      >
+      <RouterLink :to="{ name: 'queue' }" class="btn-icon" aria-label="Queue">
         <ListMusic class="h-4 w-4" aria-hidden="true" />
       </RouterLink>
     </div>

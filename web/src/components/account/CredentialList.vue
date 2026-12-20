@@ -74,11 +74,7 @@ async function revoke(c: Credential) {
         <span class="hidden text-xs text-zinc-500 sm:inline">
           {{ c.lastUsedAt ? `last used ${formatPlayedAt(c.lastUsedAt)}` : 'never used' }}
         </span>
-        <button
-          class="inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-zinc-500/15"
-          :aria-label="`Revoke ${c.name}`"
-          @click="revoke(c)"
-        >
+        <button class="btn-icon" :aria-label="`Revoke ${c.name}`" @click="revoke(c)">
           <Trash2 class="h-4 w-4" aria-hidden="true" />
         </button>
       </li>

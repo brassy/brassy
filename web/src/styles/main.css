@@ -29,6 +29,13 @@
 @utility btn-outline-lg {
   @apply inline-flex items-center gap-2 rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-500/10 disabled:opacity-50 dark:border-zinc-700;
 }
+/* A round button holding only an icon; the large one sits beside btn-primary-lg. */
+@utility btn-icon {
+  @apply inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-zinc-500/15 disabled:opacity-40;
+}
+@utility btn-icon-lg {
+  @apply inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-zinc-500/15 disabled:opacity-40;
+}
 
 /* A text input: field in forms and rows, field-lg on its own line, field-pill beside pill buttons. */
 @utility field {

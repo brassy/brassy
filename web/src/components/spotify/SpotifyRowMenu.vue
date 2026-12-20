@@ -78,7 +78,7 @@ function toggleSaved() {
     <button
       ref="button"
       type="button"
-      class="inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-500 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-zinc-500/15 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
+      class="btn-icon text-zinc-500 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
       :aria-label="`More actions for ${label}`"
       aria-haspopup="menu"
       :aria-expanded="open"

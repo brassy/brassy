@@ -168,7 +168,7 @@ function setTheme(t: Theme) {
             }}</span>
             <button
               v-if="auth.isAdmin"
-              class="inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-zinc-500/15"
+              class="btn-icon"
               :aria-label="`Remove ${d.path}`"
               @click="removeDir(d.path)"
             >

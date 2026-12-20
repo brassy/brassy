@@ -41,7 +41,7 @@ async function remove() {
     <button
       ref="button"
       type="button"
-      class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-zinc-300 text-zinc-500 hover:bg-zinc-500/10 dark:border-zinc-700"
+      class="btn-icon border border-zinc-300 text-zinc-500 dark:border-zinc-700"
       :aria-label="`More actions for ${name}`"
       aria-haspopup="menu"
       :aria-expanded="open"

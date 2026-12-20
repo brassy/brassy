@@ -135,7 +135,7 @@ const drag = useRowDrag((from, to) => void playlists.move(playlistId.value, from
         <button
           v-if="editable"
           type="button"
-          class="icon-action"
+          class="btn-icon-lg text-zinc-500"
           aria-label="Rename"
           @click="renaming = true"
         >
@@ -143,7 +143,7 @@ const drag = useRowDrag((from, to) => void playlists.move(playlistId.value, from
         </button>
         <a
           :href="api.playlistExportUrl(playlist.id)"
-          class="icon-action"
+          class="btn-icon-lg text-zinc-500"
           aria-label="Export as .m3u8"
           title="Export as .m3u8"
           @click="noteArchived"
@@ -153,7 +153,7 @@ const drag = useRowDrag((from, to) => void playlists.move(playlistId.value, from
         <button
           v-if="editable"
           type="button"
-          class="icon-action hover:text-red-500"
+          class="btn-icon-lg text-zinc-500 hover:text-red-500"
           aria-label="Delete playlist"
           @click="deleting = true"
         >
@@ -229,10 +229,3 @@ const drag = useRowDrag((from, to) => void playlists.move(playlistId.value, from
     </ModalDialog>
   </article>
 </template>
-
-<style scoped>
-@reference '../styles/main.css';
-.icon-action {
-  @apply inline-flex h-9 w-9 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-500/15;
-}
-</style>

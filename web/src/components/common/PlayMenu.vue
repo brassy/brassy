@@ -35,7 +35,7 @@ function addToPlaylist() {
     <button
       ref="button"
       type="button"
-      class="inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-500/15"
+      class="btn-icon text-zinc-500"
       :aria-label="`More actions for ${label ?? 'item'}`"
       aria-haspopup="menu"
       :aria-expanded="open"

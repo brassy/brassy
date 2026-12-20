@@ -86,10 +86,10 @@ async function remove(u: User) {
             <span v-if="u.id === auth.user?.id" class="text-xs text-zinc-500">(you)</span>
           </span>
           <span class="text-xs text-zinc-500">{{ u.admin ? 'admin' : 'user' }}</span>
-          <button class="icon" :aria-label="`Edit ${u.username}`" @click="edit(u)">
+          <button class="btn-icon" :aria-label="`Edit ${u.username}`" @click="edit(u)">
             <Pencil class="h-4 w-4" aria-hidden="true" />
           </button>
-          <button class="icon" :aria-label="`Delete ${u.username}`" @click="remove(u)">
+          <button class="btn-icon" :aria-label="`Delete ${u.username}`" @click="remove(u)">
             <Trash2 class="h-4 w-4" aria-hidden="true" />
           </button>
         </li>
@@ -156,10 +156,3 @@ async function remove(u: User) {
     </ModalDialog>
   </div>
 </template>
-
-<style scoped>
-@reference '../styles/main.css';
-.icon {
-  @apply inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-zinc-500/15;
-}
-</style>
