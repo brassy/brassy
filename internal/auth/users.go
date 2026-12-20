@@ -216,8 +216,7 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, up UserUpdate, keepS
 	return u, nil
 }
 
-// applyUserUpdate writes the fields up sets, with name and hash already checked
-// and computed from it.
+// applyUserUpdate writes the fields up sets, given the checked name and the new password hash.
 func (s *Service) applyUserUpdate(
 	ctx context.Context, tx *sql.Tx, id int64, up UserUpdate, name, hash string, keepSession int64,
 ) error {

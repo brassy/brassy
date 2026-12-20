@@ -149,8 +149,7 @@ func (s *Service) Albums(ctx context.Context, f AlbumFilter) (Page[AlbumSummary]
 	return Page[AlbumSummary]{Items: items, Total: total, Next: nextCursor(offset, len(items), total)}, nil
 }
 
-// albumWhere returns the WHERE clause, empty or with a leading space, and its
-// arguments for f.
+// albumWhere returns f's WHERE clause (empty, or with a leading space) and its arguments.
 func albumWhere(f AlbumFilter) (string, []any) {
 	var where []string
 	var args []any
@@ -822,8 +821,7 @@ func (s *Service) Folder(ctx context.Context, path string) (*Folder, error) {
 	return f, nil
 }
 
-// childFolders counts the visible tracks under each direct subfolder of rel in
-// a root; found reports whether rel holds any visible track at all.
+// childFolders counts visible tracks per subfolder of rel; found reports any track under rel.
 func (s *Service) childFolders(ctx context.Context, rootID int64, rel string) (map[string]int, bool, error) {
 	rows, err := s.query(ctx, `SELECT rel_dir, COUNT(*) FROM visible_track WHERE root_id = ?
 		AND (? = '' OR rel_dir = ? OR (rel_dir >= ? AND rel_dir < ?)) GROUP BY rel_dir`,
@@ -851,8 +849,7 @@ func (s *Service) childFolders(ctx context.Context, rootID int64, rel string) (m
 	return children, found, rows.Err()
 }
 
-// folderParent returns the path of rel's parent folder: the root's own path
-// for a root or a top-level folder.
+// folderParent returns the path of rel's parent: "" for a root, the root for a top-level folder.
 func folderParent(rootPart, rel string) *string {
 	parent := ""
 	if rel != "" {

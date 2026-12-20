@@ -87,8 +87,7 @@ func runUser(ctx context.Context, args []string, uio userIO, environ []string) e
 	}
 }
 
-// parseUserArgs parses flags placed before, between and after the positional
-// arguments, and returns a known command with the number of names it takes.
+// parseUserArgs allows flags anywhere among the arguments and checks the command and its names.
 func parseUserArgs(fs *flag.FlagSet, args []string) (cmd string, names []string, err error) {
 	var pos []string
 	for {

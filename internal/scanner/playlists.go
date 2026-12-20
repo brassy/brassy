@@ -139,9 +139,8 @@ func (s *Scanner) importPlaylists(ctx context.Context, dirs, files []string) (bo
 	return changed, err
 }
 
-// importPlaylist adds or rewrites the playlist of file f, and takes it out of
-// existing, which then holds only the playlists whose file is gone. It reports
-// whether it wrote anything.
+// importPlaylist writes f's playlist if it changed, and takes f out of existing,
+// leaving there only the playlists whose file is gone.
 func (s *Scanner) importPlaylist(
 	ctx context.Context, tx *sql.Tx, f string, existing map[string]*importedPlaylist, now int64,
 ) (bool, error) {

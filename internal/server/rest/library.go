@@ -342,8 +342,7 @@ func (a *API) putSettings(w http.ResponseWriter, r *http.Request) error {
 	return a.getSettings(w, r)
 }
 
-// checkListenBrainz checks a token with ListenBrainz; a blank token, which
-// disconnects, needs no check.
+// checkListenBrainz checks a token with ListenBrainz; a blank one, which disconnects, is not.
 func (a *API) checkListenBrainz(ctx context.Context, token string) (listenbrainz.Checked, error) {
 	if a.ListenBrainz == nil {
 		return listenbrainz.Checked{}, errBadRequest("ListenBrainz is not available")
@@ -361,8 +360,7 @@ func (a *API) checkListenBrainz(ctx context.Context, token string) (listenbrainz
 	return lb, nil
 }
 
-// setMusicDirs makes dirs the music folders: it adds the new ones, removes the
-// ones not listed, and rescans in the background when any folder is listed.
+// setMusicDirs makes dirs the music folders and rescans in the background when any is listed.
 func (a *API) setMusicDirs(ctx context.Context, dirs []string) error {
 	roots, err := a.Scanner.Roots(ctx)
 	if err != nil {

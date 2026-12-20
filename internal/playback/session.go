@@ -395,8 +395,7 @@ func (s *Session) handleStatus(st PlayerStatus) {
 	s.publish()
 }
 
-// followVolume takes the volume and mute from st, except reports from before
-// the last change of either, and reports whether one changed.
+// followVolume takes volume and mute from st, skipping stale reports, and reports a change.
 func (s *Session) followVolume(st PlayerStatus, now time.Time) bool {
 	changed := false
 	if st.Volume >= 0 {
@@ -424,8 +423,7 @@ func (s *Session) followVolume(st PlayerStatus, now time.Time) bool {
 	return changed
 }
 
-// takenOver detaches the session when another controller or input has taken the
-// player over, and reports whether it did.
+// takenOver detaches the session if another controller or input has the player, and reports it.
 func (s *Session) takenOver(st PlayerStatus, loading bool) bool {
 	// That includes an idle session: an app playing on the player (for example the WiiM Home app playing
 	// from Brassy's own MediaServer, whose URLs carry no session token) must not
@@ -451,8 +449,7 @@ func (s *Session) takenOver(st PlayerStatus, loading bool) bool {
 	return false
 }
 
-// continueOrphan handles a player that plays on from before a restart, and
-// reports whether st was such a report.
+// continueOrphan handles a player playing on from before a restart, and reports whether it did.
 func (s *Session) continueOrphan(st PlayerStatus, loading bool) bool {
 	// A player still playing from before Brassy restarted, which reports no URI (a
 	// Slimproto player plays on from its buffer, but the stream it was fetching was
@@ -502,8 +499,7 @@ func (s *Session) continueOrphan(st PlayerStatus, loading bool) bool {
 	return false
 }
 
-// gaplessAdvance follows the renderer when it has moved on to the URI we
-// preloaded, and reports whether it did.
+// gaplessAdvance follows the renderer onto the preloaded URI, and reports whether it did.
 func (s *Session) gaplessAdvance(st PlayerStatus) bool {
 	if st.URI != "" && s.nextURL != "" && SameStream(st.URI, s.nextURL) {
 		s.log.Debug().Int("from", s.cur).Int("to", s.nextPos).Msg("gapless advance")
@@ -535,8 +531,7 @@ func (s *Session) gaplessAdvance(st PlayerStatus) bool {
 	return false
 }
 
-// followState follows the transport state in st. It reports whether the state
-// changed, and done when the report needs nothing more, not even publishing.
+// followState follows st's transport state; done means skip the rest, publishing included.
 func (s *Session) followState(st PlayerStatus, now time.Time, loading bool) (changed, done bool) {
 	switch st.State {
 	case StatePlaying:
@@ -607,8 +602,7 @@ func (s *Session) followPaused(st PlayerStatus) bool {
 	return changed
 }
 
-// followStopped follows a stopped report. It reports whether the state
-// changed, and done when the report needs nothing more, not even publishing.
+// followStopped follows a stopped report; done means skip the rest, publishing included.
 func (s *Session) followStopped(st PlayerStatus, loading bool) (changed, done bool) {
 	if loading {
 		return false, true
@@ -1520,8 +1514,7 @@ func (s *Session) Enqueue(ctx context.Context, ids []int64, mode string, play bo
 	})
 }
 
-// replaceQueue makes ids the queue, stopping the player unless play is set, and
-// returns the index to play from.
+// replaceQueue makes ids the queue, stopping the player unless play, and returns the start index.
 func (s *Session) replaceQueue(ids []int64, play bool, startIndex int) int {
 	if startIndex < 0 || startIndex >= len(ids) {
 		startIndex = 0
@@ -1638,8 +1631,7 @@ func (s *Session) Remove(ctx context.Context, positions []int) error {
 	})
 }
 
-// keepItems returns the items not in drop, and the new index of cur. When cur
-// is dropped, the item that followed it becomes current.
+// keepItems drops items and returns the new cur; a dropped cur passes to the item that followed.
 func keepItems(queue []QueueItem, cur int, drop map[int]bool) ([]QueueItem, int) {
 	kept := make([]QueueItem, 0, len(queue))
 	newCur := -1
@@ -1666,9 +1658,8 @@ func keepItems(queue []QueueItem, cur int, drop map[int]bool) ([]QueueItem, int)
 	return kept, newCur
 }
 
-// currentRemoved moves playback on after the current entry was removed: it
-// plays the new current entry if the player was playing, and stops otherwise.
-// played reports that playback started, or was attempted with err.
+// currentRemoved plays the new current entry if the player was playing, or stops;
+// played means playFrom ran and its err is final.
 func (s *Session) currentRemoved() (played bool, err error) {
 	active := s.player != nil && (s.state == StatePlaying || s.state == StateLoading)
 	if active && s.cur >= 0 {

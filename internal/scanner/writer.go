@@ -294,8 +294,7 @@ func khz(rate int) string {
 	return strconv.FormatFloat(float64(rate)/1000, 'f', 1, 64)
 }
 
-// trackNames are the names a track is stored under, with the fallbacks for
-// missing tags applied.
+// trackNames are the names a track is stored under, after fallbacks for missing tags.
 type trackNames struct {
 	title, artistDisplay, albumArtistDisplay, albumTitle, groupKey string
 	artists, albumArtists                                          []string
@@ -366,8 +365,7 @@ func (w *writer) writeTrack(ctx context.Context, p parsed) error {
 	return err
 }
 
-// trackNames works out a track's title, artists and album from its tags, or
-// from its file and folder names where tags are missing.
+// trackNames takes names from the tags, or from file and folder names where tags are missing.
 func (w *writer) trackNames(p parsed) trackNames {
 	info := p.info
 	base := filepath.Base(p.path)
@@ -421,8 +419,7 @@ func (w *writer) trackNames(p parsed) trackNames {
 	return n
 }
 
-// artworkID stores the track's embedded or folder image once per scan and
-// returns its ID, or nil for a track without one.
+// artworkID stores the track's image once per scan and returns its ID, or nil without one.
 func (w *writer) artworkID(ctx context.Context, p parsed) (any, error) {
 	if p.art == nil {
 		return nil, nil

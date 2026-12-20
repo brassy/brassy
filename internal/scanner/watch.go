@@ -94,8 +94,7 @@ func (s *Scanner) Watch(ctx context.Context, interval, debounce time.Duration) e
 	}
 }
 
-// changedDirs returns the directories ev calls for a rescan of, and starts
-// watching a directory it creates.
+// changedDirs returns the directories ev needs rescanned, and watches a directory it creates.
 func (s *Scanner) changedDirs(w *fsnotify.Watcher, ev fsnotify.Event) []string {
 	if !s.relevant(ev) {
 		return nil
