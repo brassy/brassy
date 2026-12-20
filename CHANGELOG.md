@@ -22,6 +22,11 @@ get an entry.
 - Spotify album cards in search, saved albums and recently played name their
   artists, and a click on a name opens that artist.
 
+### Fixed
+
+- Spotify play, pause, seek, volume, shuffle and repeat are sent once more when
+  Spotify fails them for a moment, instead of showing an error.
+
 ## [0.13.0] - 2026-12-19
 
 ### Added

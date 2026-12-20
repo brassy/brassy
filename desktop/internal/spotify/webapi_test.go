@@ -464,6 +464,61 @@ func TestTransferSendsOneDevice(t *testing.T) {
 	}
 }
 
+// A setting command that met a server error is sent once more; a skip, a refusal or a second
+// failure is not.
+func TestSettingCommandsTryAgainOnce(t *testing.T) {
+	failing := answer(http.StatusInternalServerError, `{"error":{"status":500,"message":"Server error"}}`)
+	var fails int
+	var mu sync.Mutex
+	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		fail := fails > 0
+		if fail {
+			fails--
+		}
+		mu.Unlock()
+		if fail {
+			failing(w, r)
+			return
+		}
+		answer(http.StatusNoContent, "")(w, r)
+	})
+	s, _, _ := newConnectedService(t, validToken(), api)
+	setFails := func(n int) {
+		mu.Lock()
+		fails = n
+		mu.Unlock()
+	}
+	for _, tc := range []struct {
+		action, body string
+		fails        int
+		status, sent int
+	}{
+		{"pause", `{}`, 1, http.StatusNoContent, 2},
+		{"volume", `{"volume":30}`, 1, http.StatusNoContent, 2},
+		{"pause", `{}`, 2, http.StatusBadGateway, 2},
+		{"next", `{}`, 1, http.StatusBadGateway, 1},
+	} {
+		setFails(tc.fails)
+		before := len(api.seen())
+		r := call(t, s, http.MethodPost, "/desktop/spotify/player/"+tc.action, tc.body)
+		if n := len(api.seen()) - before; r.status != tc.status || n != tc.sent {
+			t.Errorf("%s failing %d times: status %d after %d requests, want %d after %d",
+				tc.action, tc.fails, r.status, n, tc.status, tc.sent)
+		}
+	}
+	setFails(0)
+	api.setHandle(answer(
+		http.StatusForbidden,
+		`{"error":{"status":403,"message":"Player command failed: Restriction violated","reason":"UNKNOWN"}}`,
+	))
+	before := len(api.seen())
+	if r := call(t, s, http.MethodPost, "/desktop/spotify/player/pause", "{}"); r.status != http.StatusConflict ||
+		len(api.seen())-before != 1 {
+		t.Errorf("refused pause: status %d after %d requests, want 409 after 1", r.status, len(api.seen())-before)
+	}
+}
+
 func TestPlayerActions(t *testing.T) {
 	api := newFakeSpotify(t, answer(http.StatusNoContent, ""))
 	s, _, _ := newConnectedService(t, validToken(), api)
