@@ -5,12 +5,14 @@ import { useRouter } from 'vue-router';
 import CoverArt from '@/components/common/CoverArt.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
-import PlayMenu from '@/components/common/PlayMenu.vue';
+import MediaCard from '@/components/common/MediaCard.vue';
 import PlaylistNameDialog from '@/components/playlists/PlaylistNameDialog.vue';
+import { usePlayback } from '@/composables/usePlayback';
 import { usePlaylists } from '@/composables/usePlaylists';
 import { formatLongDuration } from '@/lib/format';
 
 const router = useRouter();
+const pb = usePlayback();
 const playlists = usePlaylists();
 const items = computed(() => playlists.list.data.value?.items ?? []);
 const creating = ref(false);
@@ -46,42 +48,49 @@ async function create(name: string) {
       <template #icon><ListMusic class="h-10 w-10" aria-hidden="true" /></template>
     </EmptyState>
     <ul v-else class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
-      <li v-for="p in items" :key="p.id" class="group relative">
-        <RouterLink :to="{ name: 'playlist', params: { id: p.id } }" class="block">
-          <CoverArt
-            v-if="p.artwork"
-            :artwork-id="p.artwork.id"
-            :artwork-version="p.artwork.version"
-            :size="300"
-            alt=""
-            rounded="rounded-lg"
-          />
-          <div
-            v-else
-            class="flex aspect-square items-center justify-center rounded-lg bg-zinc-200 text-zinc-400 dark:bg-zinc-800"
+      <li v-for="p in items" :key="p.id">
+        <MediaCard
+          :name="p.name"
+          :state="p.trackCount ? 'idle' : undefined"
+          @play="pb.enqueue({ playlistId: p.id })"
+        >
+          <template #cover>
+            <RouterLink :to="{ name: 'playlist', params: { id: p.id } }" class="block rounded-lg">
+              <CoverArt
+                v-if="p.artwork"
+                :artwork-id="p.artwork.id"
+                :artwork-version="p.artwork.version"
+                :size="300"
+                :alt="`Cover of ${p.name}`"
+                rounded="rounded-lg"
+                class="shadow-sm"
+              />
+              <div
+                v-else
+                class="flex aspect-square items-center justify-center rounded-lg bg-zinc-200 text-zinc-400 shadow-sm dark:bg-zinc-800"
+              >
+                <ListMusic class="h-12 w-12" aria-hidden="true" />
+              </div>
+            </RouterLink>
+          </template>
+          <RouterLink
+            :to="{ name: 'playlist', params: { id: p.id } }"
+            class="flex items-center gap-1 truncate text-sm font-medium hover:underline"
+            :title="p.name"
           >
-            <ListMusic class="h-12 w-12" aria-hidden="true" />
-          </div>
-          <p class="mt-2 flex items-center gap-1 truncate text-sm font-medium">
             <FileMusic
               v-if="p.readOnly"
               class="h-3.5 w-3.5 shrink-0 text-zinc-500"
               aria-label="Imported playlist file"
             />
             <span class="truncate">{{ p.name }}</span>
-          </p>
+          </RouterLink>
           <p class="text-xs text-zinc-500">
             {{ p.trackCount }} tracks<template v-if="p.durationMs">
               · {{ formatLongDuration(p.durationMs) }}</template
             >
           </p>
-        </RouterLink>
-        <div
-          v-if="p.trackCount"
-          class="absolute top-1 right-1 rounded-full bg-white/80 opacity-0 group-hover:opacity-100 focus-within:opacity-100 dark:bg-zinc-900/80"
-        >
-          <PlayMenu :source="{ playlistId: p.id }" :label="p.name" />
-        </div>
+        </MediaCard>
       </li>
     </ul>
     <PlaylistNameDialog

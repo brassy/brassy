@@ -22,6 +22,12 @@ get an entry.
 - On the Spotify queue, a click on an upcoming track skips ahead to it, and each
   track has the menu to queue, save or add it to a playlist.
 
+### Changed
+
+- Playlist cards look like album cards: hovering one shows a round Play button
+  on its cover, in place of the menu in its corner. Play next, Add to queue and
+  Add to playlist are on the playlist's own page.
+
 ### Fixed
 
 - The Play button on a library album card sits on the bottom right of the cover,
