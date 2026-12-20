@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { AudioLines } from '@lucide/vue';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { api } from '@/api/client';
 import EmptyState from '@/components/common/EmptyState.vue';
+import TrackRow from '@/components/common/TrackRow.vue';
 import { spotifyDeviceName, spotifyDeviceTitle } from '@/lib/deviceIcon';
 import { formatDuration } from '@/lib/format';
 import { spotifyUrl, useSpotifyStore } from '@/stores/spotify';
@@ -79,72 +79,46 @@ const failure = computed(() => {
       <p class="text-xs text-zinc-500">Brassy's queue shows when the bar is on Brassy.</p>
     </header>
     <ol>
-      <li class="flex items-center gap-3 rounded-lg px-2 py-1.5 text-accent" aria-current="true">
-        <span class="relative h-10 w-10 shrink-0 overflow-hidden rounded bg-zinc-500/20">
-          <img
-            v-if="np.track.coverUrl"
-            :src="np.track.coverUrl"
-            alt=""
-            referrerpolicy="no-referrer"
-            class="h-full w-full object-cover"
-          />
-          <AudioLines
-            class="absolute inset-0 m-auto h-5 w-5 text-white drop-shadow"
-            aria-hidden="true"
-          />
-        </span>
-        <div class="min-w-0 flex-1">
-          <p class="truncate text-sm">{{ np.track.name }}</p>
-          <p class="truncate text-xs text-zinc-500">
-            <SpotifyArtists :names="np.track.artists" :uris="np.track.artistUris" />
-          </p>
-        </div>
-        <span class="text-sm text-zinc-500 tabular-nums">{{
-          formatDuration(np.track.durationMs)
-        }}</span>
-        <div class="w-8 shrink-0">
-          <SpotifyRowMenu :uri="np.track.uri" :label="np.track.name" />
-        </div>
-      </li>
-      <li
+      <TrackRow
+        :title="np.track.name"
+        :cover="{ src: np.track.coverUrl }"
+        current
+        :hover="false"
+        :duration-text="formatDuration(np.track.durationMs)"
+      >
+        <template #subtitle>
+          <SpotifyArtists :names="np.track.artists" :uris="np.track.artistUris" />
+        </template>
+        <template #actions>
+          <div class="w-8 shrink-0">
+            <SpotifyRowMenu :uri="np.track.uri" :label="np.track.name" />
+          </div>
+        </template>
+      </TrackRow>
+      <TrackRow
         v-for="(t, i) in tracks"
         :key="`${i}-${t.uri}`"
-        class="flex items-center gap-3 rounded-lg px-2 py-1.5"
+        :title="t.name"
+        :cover="{ src: t.coverUrl }"
+        :hover="false"
+        :duration-text="formatDuration(t.durationMs)"
+        :title-label="skippable ? `Skip to ${t.name}` : undefined"
+        title-testid="spotify-queue-skip"
+        :disabled="skipping"
         :class="{ 'cursor-pointer hover:bg-zinc-500/10': skippable && !skipping }"
         data-testid="spotify-queue-row"
+        @play="skipTo(i)"
         @click="skipRow($event, i)"
       >
-        <span class="h-10 w-10 shrink-0 overflow-hidden rounded bg-zinc-500/20">
-          <img
-            v-if="t.coverUrl"
-            :src="t.coverUrl"
-            alt=""
-            referrerpolicy="no-referrer"
-            class="h-full w-full object-cover"
-          />
-        </span>
-        <div class="min-w-0 flex-1">
-          <button
-            v-if="skippable"
-            type="button"
-            class="block w-full truncate text-left text-sm"
-            :aria-label="`Skip to ${t.name}`"
-            :disabled="skipping"
-            data-testid="spotify-queue-skip"
-            @click="skipTo(i)"
-          >
-            {{ t.name }}
-          </button>
-          <p v-else class="truncate text-sm">{{ t.name }}</p>
-          <p class="truncate text-xs text-zinc-500">
-            <SpotifyArtists :names="t.artists" :uris="t.artistUris" />
-          </p>
-        </div>
-        <span class="text-sm text-zinc-500 tabular-nums">{{ formatDuration(t.durationMs) }}</span>
-        <div class="w-8 shrink-0">
-          <SpotifyRowMenu :uri="t.uri" :label="t.name" />
-        </div>
-      </li>
+        <template #subtitle>
+          <SpotifyArtists :names="t.artists" :uris="t.artistUris" />
+        </template>
+        <template #actions>
+          <div class="w-8 shrink-0">
+            <SpotifyRowMenu :uri="t.uri" :label="t.name" />
+          </div>
+        </template>
+      </TrackRow>
     </ol>
     <p v-if="failure" class="mt-4 text-sm text-red-500" role="alert">{{ failure }}</p>
     <EmptyState v-else-if="!pending && tracks.length === 0" title="Nothing queued on Spotify." />

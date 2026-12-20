@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { AudioLines, GripVertical, ListPlus, Trash2, X } from '@lucide/vue';
+import { GripVertical, ListPlus, Trash2 } from '@lucide/vue';
 import { useInfiniteQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { api } from '@/api/client';
-import CoverArt from '@/components/common/CoverArt.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
+import RowRemoveButton from '@/components/common/RowRemoveButton.vue';
+import TrackRow from '@/components/common/TrackRow.vue';
 import SpotifyQueue from '@/components/spotify/SpotifyQueue.vue';
 import PlaylistNameDialog from '@/components/playlists/PlaylistNameDialog.vue';
 import { useNowPlayingSource } from '@/composables/useNowPlayingSource';
 import { usePlayback } from '@/composables/usePlayback';
 import { usePlaylists } from '@/composables/usePlaylists';
+import { useRowDrag } from '@/composables/useRowDrag';
 import { formatDuration } from '@/lib/format';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
@@ -34,9 +36,6 @@ const q = useInfiniteQuery({
 const items = computed(() => q.data.value?.pages.flatMap((p) => p.items) ?? []);
 const total = computed(() => q.data.value?.pages[0]?.total ?? 0);
 const current = computed(() => player.session?.index ?? -1);
-
-const dragFrom = ref<number | null>(null);
-const dragOver = ref<number | null>(null);
 
 async function guard(fn: () => Promise<unknown>) {
   try {
@@ -68,18 +67,15 @@ async function saveAsPlaylist(name: string) {
   await playlists.create(name, { trackIds: ids });
 }
 
+const drag = useRowDrag(
+  (from, to) => void guard(() => api.moveInQueue(devices.activeId, from, to)),
+);
+
 // The edit state belongs to the Brassy list: a swap to Spotify's list ends it.
 watch(onSpotify, () => {
   saving.value = false;
-  dragFrom.value = dragOver.value = null;
+  drag.reset();
 });
-
-function drop(to: number) {
-  const from = dragFrom.value;
-  dragFrom.value = dragOver.value = null;
-  if (from === null || from === to) return;
-  void guard(() => api.moveInQueue(devices.activeId, from, to));
-}
 </script>
 
 <template>
@@ -114,62 +110,34 @@ function drop(to: number) {
         message="Use Play, Play next or Add to queue on any album, artist, folder or track."
       />
       <ol>
-        <li
+        <TrackRow
           v-for="it in items"
           :key="`${it.position}-${it.track.id}`"
+          :title="it.track.title"
+          :cover="{ artworkId: it.track.artwork?.id, artworkVersion: it.track.artwork?.version }"
+          :current="it.position === current"
+          :duration-text="formatDuration(it.track.durationMs)"
+          :play-label="`Play ${it.track.title}`"
           draggable="true"
-          class="group flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-zinc-500/10"
-          :class="{
-            'text-accent': it.position === current,
-            'opacity-50': it.position < current,
-            'border-t-2 border-accent':
-              dragOver === it.position && dragFrom !== null && dragFrom > it.position,
-            'border-b-2 border-accent':
-              dragOver === it.position && dragFrom !== null && dragFrom < it.position,
-          }"
-          @dragstart="dragFrom = it.position"
-          @dragover.prevent="dragOver = it.position"
-          @drop.prevent="drop(it.position)"
-          @dragend="dragFrom = dragOver = null"
+          :class="[{ 'opacity-50': it.position < current }, drag.line(it.position)]"
+          @play="pb.playIndex(it.position)"
+          @dragstart="drag.from.value = it.position"
+          @dragover.prevent="drag.over.value = it.position"
+          @drop.prevent="drag.drop(it.position)"
+          @dragend="drag.reset()"
           @dblclick="pb.playIndex(it.position)"
         >
-          <GripVertical class="h-4 w-4 shrink-0 cursor-grab text-zinc-400" aria-hidden="true" />
-          <button
-            type="button"
-            class="relative w-10 shrink-0"
-            :aria-label="`Play ${it.track.title}`"
-            @click="pb.playIndex(it.position)"
-          >
-            <CoverArt
-              :artwork-id="it.track.artwork?.id"
-              :artwork-version="it.track.artwork?.version"
-              :size="64"
-              alt=""
+          <template #handle>
+            <GripVertical class="h-4 w-4 shrink-0 cursor-grab text-zinc-400" aria-hidden="true" />
+          </template>
+          <template #subtitle>{{ it.track.artist }} · {{ it.track.album }}</template>
+          <template #actions>
+            <RowRemoveButton
+              :label="`Remove ${it.track.title} from the queue`"
+              @click="remove(it.position)"
             />
-            <AudioLines
-              v-if="it.position === current"
-              class="absolute inset-0 m-auto h-5 w-5 text-white drop-shadow"
-              aria-hidden="true"
-            />
-          </button>
-          <div class="min-w-0 flex-1">
-            <p class="truncate text-sm">{{ it.track.title }}</p>
-            <p class="truncate text-xs text-zinc-500">
-              {{ it.track.artist }} · {{ it.track.album }}
-            </p>
-          </div>
-          <span class="text-sm text-zinc-500 tabular-nums">{{
-            formatDuration(it.track.durationMs)
-          }}</span>
-          <button
-            type="button"
-            class="inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-500 opacity-0 group-hover:opacity-100 hover:bg-zinc-500/15 focus-visible:opacity-100"
-            :aria-label="`Remove ${it.track.title} from the queue`"
-            @click="remove(it.position)"
-          >
-            <X class="h-4 w-4" aria-hidden="true" />
-          </button>
-        </li>
+          </template>
+        </TrackRow>
       </ol>
       <PlaylistNameDialog
         v-if="saving"

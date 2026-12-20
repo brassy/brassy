@@ -2,6 +2,7 @@
 import { AudioLines, Clock, GripVertical } from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import type { SpotifyTrack } from '@/api/types';
+import TrackRow from '@/components/common/TrackRow.vue';
 import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
 import SpotifyRowMenu from '@/components/spotify/SpotifyRowMenu.vue';
@@ -179,34 +180,26 @@ watch(
   </div>
   <ol ref="list" data-testid="spotify-detail-tracks">
     <template v-if="listed">
-      <li
+      <TrackRow
         v-for="(t, i) in tracks"
         :key="`${i}-${t.uri}`"
-        class="group relative flex items-center gap-3 rounded-lg px-2 py-1.5"
-        :class="[
-          {
-            'text-accent': i === marked,
-            'cursor-pointer hover:bg-zinc-500/10': rowsPlayable,
-          },
-          showAlbum && albumGrid,
-        ]"
-        :aria-current="i === marked ? 'true' : undefined"
+        :title="t.name"
+        :number="i + 1"
+        :current="i === marked"
+        :hover="rowsPlayable"
+        :duration-text="formatDuration(t.durationMs)"
+        :title-label="rowsPlayable ? `Play ${t.name}` : undefined"
+        title-testid="spotify-detail-row-play"
+        :class="[{ 'cursor-pointer': rowsPlayable }, showAlbum && albumGrid]"
         data-testid="spotify-detail-row"
+        @play="emit('play', t.linkedFrom || t.uri)"
         @click="playRow($event, t.linkedFrom || t.uri)"
         @dragover="dragOverRow($event, i)"
         @drop.prevent="drop(i)"
       >
-        <!-- The drop line sits on the gap where the row would land, over no row's edge. -->
-        <span
-          v-if="dropBefore === i || (dropBefore === tracks.length && i === tracks.length - 1)"
-          class="pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-accent"
-          :class="dropBefore === i ? '-top-px' : '-bottom-px'"
-          data-testid="spotify-detail-drop-line"
-        />
-        <span class="relative w-8 shrink-0 text-right text-sm text-zinc-500 tabular-nums">
+        <template v-if="editable" #lead>
           <!-- Keyboard users move a row from its menu instead. -->
           <span
-            v-if="editable"
             :draggable="!editing"
             class="absolute inset-0 flex items-center justify-end opacity-0 group-hover:opacity-100"
             :class="editing ? 'cursor-wait' : 'cursor-grab'"
@@ -218,7 +211,7 @@ watch(
           >
             <GripVertical class="h-4 w-4" />
           </span>
-          <span :class="{ 'group-hover:invisible': editable }">
+          <span class="group-hover:invisible">
             <AudioLines
               v-if="i === marked"
               class="ml-auto h-4 w-4 text-accent"
@@ -226,31 +219,24 @@ watch(
             />
             <template v-else>{{ i + 1 }}</template>
           </span>
-        </span>
-        <div class="min-w-0 flex-1">
-          <button
-            v-if="rowsPlayable"
-            type="button"
-            class="block w-full truncate text-left text-sm"
-            :title="t.name"
-            :aria-label="`Play ${t.name}`"
-            data-testid="spotify-detail-row-play"
-            @click="emit('play', t.linkedFrom || t.uri)"
+        </template>
+        <!-- An episode's artist is its show, which the page is: no line repeats it. -->
+        <template v-if="!isShow" #subtitle>
+          <SpotifyArtists :names="t.artists" :uris="t.artistUris" /><span
+            v-if="hasAlbum(t)"
+            class="@xl:hidden"
+            data-testid="spotify-detail-row-album-inline"
           >
-            {{ t.name }}
-          </button>
-          <p v-else class="truncate text-sm" :title="t.name">{{ t.name }}</p>
-          <!-- An episode's artist is its show, which the page is: no line repeats it. -->
-          <p v-if="!isShow" class="truncate text-xs text-zinc-500">
-            <SpotifyArtists :names="t.artists" :uris="t.artistUris" /><span
-              v-if="hasAlbum(t)"
-              class="@xl:hidden"
-              data-testid="spotify-detail-row-album-inline"
-            >
-              <template v-if="t.artists.length"> · </template><SpotifyAlbumLink :track="t"
-            /></span>
-          </p>
-        </div>
+            <template v-if="t.artists.length"> · </template><SpotifyAlbumLink :track="t"
+          /></span>
+        </template>
+        <!-- The drop line sits on the gap where the row would land, over no row's edge. -->
+        <span
+          v-if="dropBefore === i || (dropBefore === tracks.length && i === tracks.length - 1)"
+          class="pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-accent"
+          :class="dropBefore === i ? '-top-px' : '-bottom-px'"
+          data-testid="spotify-detail-drop-line"
+        />
         <div
           v-if="showAlbum"
           class="hidden min-w-0 text-sm @xl:block"
@@ -259,48 +245,42 @@ watch(
         >
           <SpotifyAlbumLink v-if="hasAlbum(t)" :track="t" />
         </div>
-        <span class="text-sm text-zinc-500 tabular-nums @xl:text-right">{{
-          formatDuration(t.durationMs)
-        }}</span>
-        <div class="w-8 shrink-0">
-          <SpotifyRowMenu
-            :uri="t.linkedFrom || t.uri"
-            :label="t.name"
-            :edit="
-              editable
-                ? { first: i === 0, last: i === tracks.length - 1, busy: editing }
-                : undefined
-            "
-            @remove="removeRow(i, t.linkedFrom || t.uri)"
-            @move-up="moveRow(i, i - 1, true)"
-            @move-down="moveRow(i, i + 1, true)"
-          />
-        </div>
-      </li>
+        <template #actions>
+          <div class="w-8 shrink-0">
+            <SpotifyRowMenu
+              :uri="t.linkedFrom || t.uri"
+              :label="t.name"
+              :edit="
+                editable
+                  ? { first: i === 0, last: i === tracks.length - 1, busy: editing }
+                  : undefined
+              "
+              @remove="removeRow(i, t.linkedFrom || t.uri)"
+              @move-up="moveRow(i, i - 1, true)"
+              @move-down="moveRow(i, i + 1, true)"
+            />
+          </div>
+        </template>
+      </TrackRow>
     </template>
-    <li
+    <TrackRow
       v-else-if="current && isPlaying"
-      class="group flex items-center gap-3 rounded-lg px-2 py-1.5 text-accent"
+      :title="current.name"
+      current
+      :hover="false"
+      :duration-text="formatDuration(current.durationMs)"
       :class="{ [albumGrid]: showAlbum }"
-      aria-current="true"
       data-testid="spotify-detail-row"
     >
-      <span class="w-8 shrink-0">
-        <AudioLines class="ml-auto h-4 w-4 text-accent" aria-hidden="true" />
-      </span>
-      <div class="min-w-0 flex-1">
-        <p class="truncate text-sm" :title="current.name">{{ current.name }}</p>
-        <p class="truncate text-xs text-zinc-500">
-          <SpotifyArtists :names="current.artists" :uris="current.artistUris" /><span
-            v-if="hasAlbum(current)"
-            class="@xl:hidden"
-            data-testid="spotify-detail-row-album-inline"
-          >
-            <template v-if="current.artists.length"> · </template
-            ><SpotifyAlbumLink :track="current"
-          /></span>
-        </p>
-      </div>
+      <template #subtitle>
+        <SpotifyArtists :names="current.artists" :uris="current.artistUris" /><span
+          v-if="hasAlbum(current)"
+          class="@xl:hidden"
+          data-testid="spotify-detail-row-album-inline"
+        >
+          <template v-if="current.artists.length"> · </template><SpotifyAlbumLink :track="current"
+        /></span>
+      </template>
       <div
         v-if="showAlbum"
         class="hidden min-w-0 text-sm @xl:block"
@@ -308,12 +288,11 @@ watch(
       >
         <SpotifyAlbumLink v-if="hasAlbum(current)" :track="current" />
       </div>
-      <span class="text-sm text-zinc-500 tabular-nums @xl:text-right">{{
-        formatDuration(current.durationMs)
-      }}</span>
-      <div class="w-8 shrink-0">
-        <SpotifyRowMenu :uri="current.uri" :label="current.name" />
-      </div>
-    </li>
+      <template #actions>
+        <div class="w-8 shrink-0">
+          <SpotifyRowMenu :uri="current.uri" :label="current.name" />
+        </div>
+      </template>
+    </TrackRow>
   </ol>
 </template>

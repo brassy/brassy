@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {
-  AudioLines,
   Download,
   FileMusic,
   GripVertical,
@@ -9,7 +8,6 @@ import {
   Play,
   Shuffle,
   Trash2,
-  X,
 } from '@lucide/vue';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
@@ -21,9 +19,12 @@ import EmptyState from '@/components/common/EmptyState.vue';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import ModalDialog from '@/components/common/ModalDialog.vue';
 import PlayMenu from '@/components/common/PlayMenu.vue';
+import RowRemoveButton from '@/components/common/RowRemoveButton.vue';
+import TrackRow from '@/components/common/TrackRow.vue';
 import PlaylistNameDialog from '@/components/playlists/PlaylistNameDialog.vue';
 import { usePlayback } from '@/composables/usePlayback';
 import { usePlaylists } from '@/composables/usePlaylists';
+import { useRowDrag } from '@/composables/useRowDrag';
 import { inArchive } from '@/lib/archive';
 import { formatDuration, formatLongDuration } from '@/lib/format';
 import { usePlayerStore } from '@/stores/player';
@@ -80,15 +81,7 @@ async function remove() {
   }
 }
 
-// Drag and drop reordering, as in the queue.
-const dragFrom = ref<number | null>(null);
-const dragOver = ref<number | null>(null);
-function drop(to: number) {
-  const from = dragFrom.value;
-  dragFrom.value = dragOver.value = null;
-  if (from === null || from === to) return;
-  void playlists.move(playlistId.value, from, to);
-}
+const drag = useRowDrag((from, to) => void playlists.move(playlistId.value, from, to));
 </script>
 
 <template>
@@ -179,71 +172,46 @@ function drop(to: number) {
       message="Use Add to playlist on any album, artist, folder or track."
     />
     <ol class="mt-8">
-      <li
+      <TrackRow
         v-for="(t, i) in playlist.tracks"
         :key="`${i}-${t.id}`"
+        :title="t.title"
+        :cover="{ artworkId: t.artwork?.id, artworkVersion: t.artwork?.version }"
+        :current="t.id === player.track?.id"
+        :duration-text="formatDuration(t.durationMs)"
+        :play-label="`Play ${t.title}`"
         :draggable="editable"
-        class="group flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-zinc-500/10"
-        :class="{
-          'text-accent': t.id === player.track?.id,
-          'border-t-2 border-accent': dragOver === i && dragFrom !== null && dragFrom > i,
-          'border-b-2 border-accent': dragOver === i && dragFrom !== null && dragFrom < i,
-        }"
-        @dragstart="dragFrom = i"
-        @dragover.prevent="dragOver = i"
-        @drop.prevent="drop(i)"
-        @dragend="dragFrom = dragOver = null"
+        :class="drag.line(i)"
+        @play="playFrom(i)"
+        @dragstart="drag.from.value = i"
+        @dragover.prevent="drag.over.value = i"
+        @drop.prevent="drag.drop(i)"
+        @dragend="drag.reset()"
         @dblclick="playFrom(i)"
       >
-        <GripVertical
-          v-if="editable"
-          class="h-4 w-4 shrink-0 cursor-grab text-zinc-400"
-          aria-hidden="true"
-        />
-        <button
-          type="button"
-          class="relative w-10 shrink-0"
-          :aria-label="`Play ${t.title}`"
-          @click="playFrom(i)"
-        >
-          <CoverArt
-            :artwork-id="t.artwork?.id"
-            :artwork-version="t.artwork?.version"
-            :size="64"
-            alt=""
+        <template v-if="editable" #handle>
+          <GripVertical class="h-4 w-4 shrink-0 cursor-grab text-zinc-400" aria-hidden="true" />
+        </template>
+        <template #subtitle>
+          {{ t.artist }}
+          <template v-if="t.albumId">
+            ·
+            <RouterLink
+              :to="{ name: 'album', params: { id: t.albumId } }"
+              class="hover:underline"
+              >{{ t.album }}</RouterLink
+            ></template
+          >
+        </template>
+        <template #actions>
+          <PlayMenu :source="{ trackIds: [t.id] }" :label="t.title" />
+          <RowRemoveButton
+            v-if="editable"
+            :label="`Remove ${t.title} from the playlist`"
+            @click="playlists.remove(playlist.id, [i])"
           />
-          <AudioLines
-            v-if="t.id === player.track?.id"
-            class="absolute inset-0 m-auto h-5 w-5 text-white drop-shadow"
-            aria-hidden="true"
-          />
-        </button>
-        <div class="min-w-0 flex-1">
-          <p class="truncate text-sm">{{ t.title }}</p>
-          <p class="truncate text-xs text-zinc-500">
-            {{ t.artist }}
-            <template v-if="t.albumId">
-              ·
-              <RouterLink
-                :to="{ name: 'album', params: { id: t.albumId } }"
-                class="hover:underline"
-                >{{ t.album }}</RouterLink
-              ></template
-            >
-          </p>
-        </div>
-        <span class="text-sm text-zinc-500 tabular-nums">{{ formatDuration(t.durationMs) }}</span>
-        <PlayMenu :source="{ trackIds: [t.id] }" :label="t.title" />
-        <button
-          v-if="editable"
-          type="button"
-          class="inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-500 opacity-0 group-hover:opacity-100 hover:bg-zinc-500/15 focus-visible:opacity-100"
-          :aria-label="`Remove ${t.title} from the playlist`"
-          @click="playlists.remove(playlist.id, [i])"
-        >
-          <X class="h-4 w-4" aria-hidden="true" />
-        </button>
-      </li>
+        </template>
+      </TrackRow>
     </ol>
 
     <PlaylistNameDialog
