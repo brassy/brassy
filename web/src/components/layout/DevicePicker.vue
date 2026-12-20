@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ArrowLeftRight, Check, Laptop, MonitorSpeaker, RefreshCw } from '@lucide/vue';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { api } from '@/api/client';
 import type { Device, SpotifyDevice } from '@/api/types';
 import {
@@ -10,6 +10,7 @@ import {
   spotifyDeviceTitle,
 } from '@/lib/deviceIcon';
 import { usePlayback } from '@/composables/usePlayback';
+import { usePopup } from '@/composables/usePopup';
 import { useSpotifyOutputs } from '@/composables/useSpotifyOutputs';
 import { driverLabel } from '@/lib/format';
 import { useDevicesStore } from '@/stores/devices';
@@ -22,8 +23,9 @@ const player = usePlayerStore();
 const spotify = useSpotifyStore();
 const source = useSourceStore();
 const pb = usePlayback();
-const open = ref(false);
 const root = ref<HTMLElement>();
+const button = ref<HTMLButtonElement>();
+const { open, close, toggle } = usePopup(root, button);
 
 // One choice for what the player bar controls: a Brassy player, or the Spotify device that
 // plays. The menu marks only that one; Brassy's selected player carries a note instead while the
@@ -55,28 +57,18 @@ function brassyNote(d: Device) {
   return d.endpoints ? `${text} · ${driverLabel(d.driver)}` : text;
 }
 
-function onDoc(e: MouseEvent) {
-  if (root.value && !root.value.contains(e.target as Node)) close();
-}
 // While the menu is open, Spotify is watched as by its page, so the devices are fetched at once
 // rather than on the player bar's slow schedule.
 let unwatch: (() => void) | undefined;
-// The outside-click listener is added after the click that opened the menu has passed.
-let listen: ReturnType<typeof setTimeout> | undefined;
-function toggle() {
-  if (open.value) return close();
-  open.value = true;
-  unwatch = spotify.watch('page');
-  listen = setTimeout(() => document.addEventListener('click', onDoc));
-}
-function close() {
-  open.value = false;
+function stopWatching() {
   unwatch?.();
   unwatch = undefined;
-  clearTimeout(listen);
-  document.removeEventListener('click', onDoc);
 }
-onBeforeUnmount(close);
+watch(open, (now) => {
+  if (now) unwatch = spotify.watch('page');
+  else stopWatching();
+});
+onBeforeUnmount(stopWatching);
 
 function pick(id: string) {
   devices.select(id);
@@ -103,6 +95,7 @@ function pickSpotify(d: SpotifyDevice) {
 <template>
   <div ref="root" class="relative">
     <button
+      ref="button"
       type="button"
       class="flex max-w-56 items-center gap-2 rounded-full border border-zinc-300 px-3 py-1.5 text-sm hover:bg-zinc-500/10 dark:border-zinc-700"
       aria-haspopup="listbox"

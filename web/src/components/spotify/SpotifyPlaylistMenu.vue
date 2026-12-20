@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { EllipsisVertical, Pencil, Trash2 } from '@lucide/vue';
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { ref } from 'vue';
 import ModalDialog from '@/components/common/ModalDialog.vue';
 import SpotifyPlaylistEditDialog from '@/components/spotify/SpotifyPlaylistEditDialog.vue';
+import { usePopup } from '@/composables/usePopup';
 import { useSpotifyLibrary } from '@/composables/useSpotifyLibrary';
 
 // The header menu of a playlist the account owns: Edit details and Delete playlist. deleted is
@@ -10,38 +11,19 @@ import { useSpotifyLibrary } from '@/composables/useSpotifyLibrary';
 const props = defineProps<{ uri: string; name: string; description: string }>();
 const emit = defineEmits<{ deleted: [] }>();
 const library = useSpotifyLibrary();
-const open = ref(false);
 const editing = ref(false);
 const confirming = ref(false);
 const busy = ref(false);
 const root = ref<HTMLElement>();
 const button = ref<HTMLButtonElement>();
-
-function outside(e: MouseEvent) {
-  if (root.value && !root.value.contains(e.target as Node)) open.value = false;
-}
-function escape(e: KeyboardEvent) {
-  if (e.key !== 'Escape') return;
-  open.value = false;
-  button.value?.focus();
-}
-function unlisten() {
-  document.removeEventListener('click', outside);
-  document.removeEventListener('keydown', escape);
-}
-watch(open, (now) => {
-  if (!now) return unlisten();
-  document.addEventListener('click', outside);
-  document.addEventListener('keydown', escape);
-});
-onBeforeUnmount(unlisten);
+const { open, close, toggle } = usePopup(root, button);
 
 function edit() {
-  open.value = false;
+  close();
   editing.value = true;
 }
 function ask() {
-  open.value = false;
+  close();
   confirming.value = true;
 }
 async function remove() {
@@ -64,15 +46,11 @@ async function remove() {
       aria-haspopup="menu"
       :aria-expanded="open"
       data-testid="spotify-playlist-menu"
-      @click="open = !open"
+      @click="toggle"
     >
       <EllipsisVertical class="h-4 w-4" aria-hidden="true" />
     </button>
-    <div
-      v-if="open"
-      role="menu"
-      class="absolute left-0 z-30 mt-1 w-48 overflow-hidden rounded-lg border border-zinc-200 bg-white py-1 text-sm shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
-    >
+    <div v-if="open" role="menu" class="menu-panel left-0 w-48">
       <button role="menuitem" class="menu-item" data-testid="spotify-playlist-edit" @click="edit">
         <Pencil class="h-4 w-4" aria-hidden="true" /> Edit details
       </button>
@@ -109,9 +87,6 @@ async function remove() {
 
 <style scoped>
 @reference '../../styles/main.css';
-.menu-item {
-  @apply flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800;
-}
 .dialog-button {
   @apply rounded-full px-4 py-1.5 text-sm hover:bg-zinc-500/10;
 }

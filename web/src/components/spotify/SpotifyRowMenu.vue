@@ -9,8 +9,9 @@ import {
   ListMinus,
   ListPlus,
 } from '@lucide/vue';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import SpotifyAddToPlaylistDialog from '@/components/spotify/SpotifyAddToPlaylistDialog.vue';
+import { usePopup } from '@/composables/usePopup';
 import { useSpotifyLibrary } from '@/composables/useSpotifyLibrary';
 import { useSpotifyStore } from '@/stores/spotify';
 
@@ -26,13 +27,13 @@ const props = defineProps<{
 const emit = defineEmits<{ remove: []; 'move-up': []; 'move-down': [] }>();
 const spotify = useSpotifyStore();
 const library = useSpotifyLibrary();
-const open = ref(false);
 const picking = ref(false);
 /** Whether the track is saved; null while Spotify is asked, and when it could not say. */
 const saved = ref<boolean | null>(null);
 const asking = ref(false);
 const root = ref<HTMLElement>();
 const button = ref<HTMLButtonElement>();
+const { open, close, toggle } = usePopup(root, button);
 
 // A local file has no Spotify id, and only a connected account can change its library.
 const shown = computed(
@@ -45,27 +46,9 @@ const canQueue = computed(
   () => !(spotify.accountIdle && !spotify.startDevice) && !spotify.nowPlaying?.restricted,
 );
 
-function outside(e: MouseEvent) {
-  if (root.value && !root.value.contains(e.target as Node)) open.value = false;
-}
-// Escape is heard anywhere, as focus may not have moved into the menu when it opened.
-function escape(e: KeyboardEvent) {
-  if (e.key === 'Escape') close(true);
-}
-function close(refocus = false) {
-  open.value = false;
-  if (refocus) button.value?.focus();
-}
-
 let asked = 0;
 watch(open, (now) => {
-  if (!now) {
-    unlisten();
-    return;
-  }
-  document.addEventListener('click', outside);
-  document.addEventListener('keydown', escape);
-  if (!isTrack.value) return;
+  if (!now || !isTrack.value) return;
   const mine = ++asked;
   saved.value = null;
   asking.value = true;
@@ -75,12 +58,6 @@ watch(open, (now) => {
     asking.value = false;
   });
 });
-function unlisten() {
-  document.removeEventListener('click', outside);
-  document.removeEventListener('keydown', escape);
-}
-onBeforeUnmount(unlisten);
-
 function queue() {
   close();
   void library.addToQueue(props.uri);
@@ -106,15 +83,11 @@ function toggleSaved() {
       aria-haspopup="menu"
       :aria-expanded="open"
       data-testid="spotify-row-menu"
-      @click="open = !open"
+      @click="toggle"
     >
       <EllipsisVertical class="h-4 w-4" aria-hidden="true" />
     </button>
-    <div
-      v-if="open"
-      role="menu"
-      class="absolute right-0 z-30 mt-1 w-56 overflow-hidden rounded-lg border border-zinc-200 bg-white py-1 text-sm shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
-    >
+    <div v-if="open" role="menu" class="menu-panel right-0 w-56">
       <button
         role="menuitem"
         class="menu-item"
@@ -185,10 +158,3 @@ function toggleSaved() {
     <SpotifyAddToPlaylistDialog v-if="picking" :uri="uri" :label="label" @close="picking = false" />
   </div>
 </template>
-
-<style scoped>
-@reference '../../styles/main.css';
-.menu-item {
-  @apply flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-zinc-100 disabled:opacity-50 disabled:hover:bg-transparent dark:hover:bg-zinc-800;
-}
-</style>

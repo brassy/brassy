@@ -32,6 +32,8 @@ get an entry.
 
 - The Play button on a library album card sits on the bottom right of the cover,
   as on Spotify's cards, instead of hanging over its lower edge.
+- Every menu, including the play menu on tracks and folders and the output
+  device picker, closes on Escape and gives focus back to its button.
 
 ## [0.14.0] - 2026-12-20
 

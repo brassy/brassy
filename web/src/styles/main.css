@@ -7,6 +7,14 @@
   --color-accent: var(--accent, #a78bfa);
 }
 
+/* A dropdown menu's panel and its items; the menu sets the panel's side and width. */
+@utility menu-panel {
+  @apply absolute z-30 mt-1 overflow-hidden rounded-lg border border-zinc-200 bg-white py-1 text-sm shadow-xl dark:border-zinc-700 dark:bg-zinc-900;
+}
+@utility menu-item {
+  @apply flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-zinc-100 disabled:opacity-50 disabled:hover:bg-transparent dark:hover:bg-zinc-800;
+}
+
 @layer base {
   html {
     @apply bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100;
