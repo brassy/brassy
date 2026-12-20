@@ -521,7 +521,7 @@ watch(
           ><template v-if="np && !np.playing"> · Paused</template>
         </p>
         <div
-          v-if="url || keep || owned || canResume || (canPlay && ctx && !isPlaying) || localLink"
+          v-if="url || keep || owned || canResume || (canPlay && ctx && !isPlaying)"
           class="mt-2 flex min-h-[34px] flex-wrap items-center gap-3"
         >
           <a
@@ -586,31 +586,30 @@ watch(
             :description="data.description ?? ''"
             @deleted="deleted"
           />
+        </div>
+        <p
+          v-if="localLink"
+          class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-500"
+          data-testid="spotify-detail-local-line"
+        >
+          <Library class="h-4 w-4 text-accent" aria-hidden="true" />
           <RouterLink
-            v-if="localLink"
             :to="localLink.to"
-            class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium"
-            :class="
-              localLink.exact
-                ? 'bg-accent text-zinc-950'
-                : 'ring-1 ring-zinc-300 hover:bg-zinc-500/10 dark:ring-zinc-600'
-            "
+            class="font-medium text-zinc-800 hover:underline dark:text-zinc-200"
             :title="localLink.exact ? undefined : 'The library has another edition'"
             data-testid="spotify-detail-local"
+            >{{ localLink.exact ? 'In your library' : 'Possibly in your library' }}</RouterLink
           >
-            <Library class="h-3 w-3" aria-hidden="true" />
-            {{ localLink.exact ? 'In your library' : 'Possibly in your library' }}
-          </RouterLink>
+          <span aria-hidden="true">·</span>
           <button
-            v-if="localLink"
             type="button"
-            class="btn"
+            class="inline-flex items-center gap-1 hover:text-zinc-800 hover:underline dark:hover:text-zinc-200"
             data-testid="spotify-detail-play-local"
             @click="localPlayback.enqueue(localLink.source)"
           >
-            <Play class="h-4 w-4" aria-hidden="true" /> Play from library
+            <Play class="h-3.5 w-3.5" aria-hidden="true" /> Play from library
           </button>
-        </div>
+        </p>
       </div>
     </header>
 
