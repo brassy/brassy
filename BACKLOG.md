@@ -40,3 +40,10 @@ not work. An idea that needs more than a paragraph gets its own file in
   [PROTOCOLS.md](docs/PROTOCOLS.md#known-limitation-spotify-connect-stays-connected-after-brassy-takes-the-wiim-back).
   Worth trying again only with new information, such as a firmware change
   (2026-12-13).
+- **Faster Slimproto seeks and skips on a WiiM** — a seek takes about 0.6 s from
+  `strm q` + `strm s` to `STMs`, of which about 0.41 s is the WiiM's own wait
+  before its `STMf`, the same on every seek; pause and unpause answer in under
+  20 ms. Tried on a WiiM Pro Plus: a 64 KB start buffer instead of 255 KB saved
+  about 70 ms, which can't be heard; sending `strm s` without the `strm q`
+  breaks seeking. Worth trying again only with new information, such as a
+  firmware change (2026-12-20).
