@@ -13,6 +13,8 @@ get an entry.
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-21
+
 ### Added
 
 - On the Spotify page, albums and artists already in your library are marked,
@@ -668,7 +670,8 @@ get an entry.
 - `log.level` accepts `trace`, which logs every status report from the players.
 - `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.
 
-[Unreleased]: https://github.com/brassy/brassy/compare/v0.14.0...master
+[Unreleased]: https://github.com/brassy/brassy/compare/v0.15.0...master
+[0.15.0]: https://github.com/brassy/brassy/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/brassy/brassy/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/brassy/brassy/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/brassy/brassy/compare/v0.11.0...v0.12.0
