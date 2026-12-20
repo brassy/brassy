@@ -104,13 +104,7 @@ const rows = computed(() => {
       </template>
     </dl>
     <div class="mt-5 flex justify-end">
-      <button
-        type="button"
-        class="rounded-full px-4 py-1.5 text-sm hover:bg-zinc-500/10"
-        @click="emit('close')"
-      >
-        Close
-      </button>
+      <button type="button" class="btn-ghost" @click="emit('close')">Close</button>
     </div>
   </ModalDialog>
 </template>

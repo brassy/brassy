@@ -98,7 +98,7 @@ function goHome() {
           </button>
           <button
             type="button"
-            class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-1.5 text-sm whitespace-nowrap hover:bg-zinc-500/10 dark:border-zinc-700"
+            class="btn-outline shrink-0 whitespace-nowrap"
             data-testid="spotify-detail-back"
             @click="browse.back()"
           >

@@ -121,7 +121,7 @@ const drag = useRowDrag((from, to) => void playlists.move(playlistId.value, from
         </button>
         <button
           type="button"
-          class="action disabled:opacity-50"
+          class="btn-outline-lg"
           :disabled="playlist.trackCount === 0"
           @click="shuffle"
         >
@@ -223,20 +223,8 @@ const drag = useRowDrag((from, to) => void playlists.move(playlistId.value, from
         “{{ playlist.name }}” will be deleted. The tracks stay in your library.
       </p>
       <div class="mt-5 flex justify-end gap-2">
-        <button
-          type="button"
-          class="rounded-full px-4 py-1.5 text-sm hover:bg-zinc-500/10"
-          @click="deleting = false"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          class="rounded-full bg-red-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-red-500"
-          @click="remove"
-        >
-          Delete
-        </button>
+        <button type="button" class="btn-ghost" @click="deleting = false">Cancel</button>
+        <button type="button" class="btn-danger" @click="remove">Delete</button>
       </div>
     </ModalDialog>
   </article>
@@ -244,9 +232,6 @@ const drag = useRowDrag((from, to) => void playlists.move(playlistId.value, from
 
 <style scoped>
 @reference '../styles/main.css';
-.action {
-  @apply inline-flex items-center gap-2 rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-500/10 dark:border-zinc-700;
-}
 .icon-action {
   @apply inline-flex h-9 w-9 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-500/15;
 }

@@ -92,7 +92,7 @@ function deviceLabel(p: { deviceId?: string; device?: string }): string {
         <div v-if="history.hasNextPage.value" class="mt-4 flex justify-center">
           <button
             type="button"
-            class="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-500/10 disabled:opacity-50 dark:border-zinc-700"
+            class="btn-outline"
             :disabled="history.isFetchingNextPage.value"
             @click="history.fetchNextPage()"
           >

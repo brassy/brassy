@@ -119,7 +119,7 @@ async function remove(u: User) {
         <label class="flex items-center gap-2 text-sm">
           <input v-model="newAdmin" type="checkbox" class="accent-accent" /> Admin
         </label>
-        <button class="btn justify-self-start">
+        <button class="btn-outline justify-self-start">
           <Plus class="h-4 w-4" aria-hidden="true" /> Add
         </button>
       </form>
@@ -148,8 +148,8 @@ async function remove(u: User) {
           <input v-model="editing.admin" type="checkbox" class="accent-accent" /> Admin
         </label>
         <div class="flex justify-end gap-2">
-          <button type="button" class="btn" @click="editing = null">Cancel</button>
-          <button class="btn">Save</button>
+          <button type="button" class="btn-outline" @click="editing = null">Cancel</button>
+          <button class="btn-outline">Save</button>
         </div>
       </form>
     </ModalDialog>
@@ -158,9 +158,6 @@ async function remove(u: User) {
 
 <style scoped>
 @reference '../styles/main.css';
-.btn {
-  @apply inline-flex items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-1.5 text-sm hover:bg-zinc-500/10 disabled:opacity-50 dark:border-zinc-700;
-}
 .icon {
   @apply inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-zinc-500/15;
 }

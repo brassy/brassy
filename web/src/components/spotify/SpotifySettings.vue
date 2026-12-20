@@ -218,7 +218,7 @@ const signInError = (() => {
             <button
               v-if="settings.data.value.soloist.hasApiKey"
               type="button"
-              class="btn"
+              class="btn-outline"
               :disabled="saving"
               @click="saveSoloist('')"
             >
@@ -247,7 +247,7 @@ const signInError = (() => {
             control it.
           </p>
         </template>
-        <button class="btn" type="submit" :disabled="saving">Save Soloist</button>
+        <button class="btn-outline" type="submit" :disabled="saving">Save Soloist</button>
       </form>
 
       <h3 class="mt-6 mb-2 text-sm font-medium">Spotify account</h3>
@@ -272,7 +272,7 @@ const signInError = (() => {
           class="field min-w-0 flex-1"
         />
         <button
-          class="btn"
+          class="btn-outline"
           type="submit"
           :disabled="saving || clientId.trim() === settings.data.value.account.clientId"
         >
@@ -286,7 +286,7 @@ const signInError = (() => {
           }}</code>
           <button
             type="button"
-            class="btn"
+            class="btn-outline"
             aria-label="Copy the redirect URI"
             @click="copyRedirect(account.data.value.redirectUri)"
           >
@@ -301,11 +301,11 @@ const signInError = (() => {
                 as <strong>{{ account.data.value.user }}</strong></template
               >
             </span>
-            <button class="btn" @click="disconnect()">Disconnect</button>
+            <button class="btn-outline" @click="disconnect()">Disconnect</button>
           </template>
           <button
             v-else
-            class="btn"
+            class="btn-outline"
             aria-label="Connect Spotify account"
             :disabled="!account.data.value.configured"
             @click="connect()"
@@ -324,9 +324,6 @@ const signInError = (() => {
 
 <style scoped>
 @reference '../../styles/main.css';
-.btn {
-  @apply inline-flex items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-1.5 text-sm hover:bg-zinc-500/10 disabled:opacity-50 dark:border-zinc-700;
-}
 .field {
   @apply block w-full rounded-full border border-zinc-300 bg-transparent px-4 py-1.5 text-sm dark:border-zinc-700;
 }

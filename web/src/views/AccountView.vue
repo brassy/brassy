@@ -66,7 +66,7 @@ async function logout() {
           >admin</span
         >
       </h1>
-      <button class="btn" @click="logout">
+      <button class="btn-outline" @click="logout">
         <LogOut class="h-4 w-4" aria-hidden="true" /> Sign out
       </button>
     </div>
@@ -105,7 +105,7 @@ async function logout() {
         <p v-if="pwError" class="text-sm text-red-600 dark:text-red-400" role="alert">
           {{ pwError }}
         </p>
-        <button class="btn justify-self-start">Change password</button>
+        <button class="btn-outline justify-self-start">Change password</button>
       </form>
     </section>
 
@@ -125,7 +125,7 @@ async function logout() {
             </p>
           </div>
           <span v-if="s.current" class="text-xs text-zinc-500">this browser</span>
-          <button v-else class="btn" @click="signOutSession(s)">Sign out</button>
+          <button v-else class="btn-outline" @click="signOutSession(s)">Sign out</button>
         </li>
       </ul>
     </section>
@@ -168,9 +168,6 @@ async function logout() {
 
 <style scoped>
 @reference '../styles/main.css';
-.btn {
-  @apply inline-flex items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-1.5 text-sm hover:bg-zinc-500/10 disabled:opacity-50 dark:border-zinc-700;
-}
 .field {
   @apply rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-sm dark:border-zinc-700;
 }

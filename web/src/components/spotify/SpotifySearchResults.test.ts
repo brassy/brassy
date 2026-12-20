@@ -177,7 +177,9 @@ describe('SpotifySearchResults', () => {
     ).toBe(true);
     expect(names(wrapper, 'spotify-search-artist')).toEqual(['Artist 1']);
     // Only the songs have more.
-    expect(wrapper.findAll('button.more').map((b) => b.text())).toEqual(['Show more songs']);
+    expect(wrapper.findAll('[data-testid="spotify-search-more"]').map((b) => b.text())).toEqual([
+      'Show more songs',
+    ]);
   });
 
   it('fetches the next page of songs only from where the last one ended, and appends it', async () => {
@@ -195,7 +197,7 @@ describe('SpotifySearchResults', () => {
     });
     await type(wrapper, 'sine');
     await settle();
-    await wrapper.get('button.more').trigger('click');
+    await wrapper.get('[data-testid="spotify-search-more"]').trigger('click');
     await settle();
     expect(searches()).toEqual([{ q: 'sine' }, { q: 'sine', type: 'track', offset: '8' }]);
     const rows = names(wrapper, 'spotify-search-track');
@@ -203,11 +205,11 @@ describe('SpotifySearchResults', () => {
     expect(rows[8]).toContain('Sine 9');
     expect(names(wrapper, 'spotify-search-album')).toHaveLength(2);
 
-    await wrapper.get('button.more').trigger('click');
+    await wrapper.get('[data-testid="spotify-search-more"]').trigger('click');
     await settle();
     expect(searches()[2]).toEqual({ q: 'sine', type: 'track', offset: '18' });
     expect(names(wrapper, 'spotify-search-track')).toHaveLength(23);
-    expect(wrapper.find('button.more').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="spotify-search-more"]').exists()).toBe(false);
   });
 
   it("drops the songs fetched for the last term, and that term's more", async () => {
@@ -222,13 +224,13 @@ describe('SpotifySearchResults', () => {
     );
     await type(wrapper, 'sine');
     await settle();
-    await wrapper.get('button.more').trigger('click');
+    await wrapper.get('[data-testid="spotify-search-more"]').trigger('click');
     await settle();
     await type(wrapper, 'square');
     await settle();
     expect(searches().at(-1)).toEqual({ q: 'square' });
     expect(names(wrapper, 'spotify-search-track')).toHaveLength(10);
-    await wrapper.get('button.more').trigger('click');
+    await wrapper.get('[data-testid="spotify-search-more"]').trigger('click');
     await settle();
     expect(searches().at(-1)).toEqual({ q: 'square', type: 'track', offset: '10' });
   });
@@ -365,12 +367,14 @@ describe('SpotifySearchResults', () => {
     );
     await type(wrapper, 'sine');
     await settle();
-    await wrapper.get('button.more').trigger('click');
+    await wrapper.get('[data-testid="spotify-search-more"]').trigger('click');
     await settle();
     expect(names(wrapper, 'spotify-search-track')).toHaveLength(10);
     expect(useToastsStore().toasts.map((t) => t.message)).toEqual([
       "Spotify didn't send the search results",
     ]);
-    expect(wrapper.get('button.more').attributes('disabled')).toBeUndefined();
+    expect(
+      wrapper.get('[data-testid="spotify-search-more"]').attributes('disabled'),
+    ).toBeUndefined();
   });
 });

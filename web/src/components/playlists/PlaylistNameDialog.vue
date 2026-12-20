@@ -29,7 +29,7 @@ function submit() {
         />
       </label>
       <div class="flex justify-end gap-2">
-        <button type="button" class="dialog-button" @click="emit('close')">Cancel</button>
+        <button type="button" class="btn-ghost" @click="emit('close')">Cancel</button>
         <button type="submit" class="btn-primary" :disabled="!name.trim()">
           {{ confirm }}
         </button>
@@ -37,10 +37,3 @@ function submit() {
     </form>
   </ModalDialog>
 </template>
-
-<style scoped>
-@reference '../../styles/main.css';
-.dialog-button {
-  @apply rounded-full px-4 py-1.5 text-sm hover:bg-zinc-500/10;
-}
-</style>

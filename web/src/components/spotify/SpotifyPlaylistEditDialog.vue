@@ -108,9 +108,7 @@ async function save() {
               class="size-16 rounded-md object-cover"
               data-testid="spotify-playlist-cover-preview"
             />
-            <label
-              class="dialog-button cursor-pointer border border-zinc-300 hover:bg-zinc-500/10 dark:border-zinc-700"
-            >
+            <label class="btn-outline cursor-pointer">
               Change cover
               <input
                 type="file"
@@ -127,9 +125,7 @@ async function save() {
              nothing), so visibility is set in the Spotify app. -->
         <p class="text-xs text-zinc-500">Set who can see this playlist in the Spotify app.</p>
         <div class="flex justify-end gap-2">
-          <button type="button" class="dialog-button hover:bg-zinc-500/10" @click="emit('close')">
-            Cancel
-          </button>
+          <button type="button" class="btn-ghost" @click="emit('close')">Cancel</button>
           <button
             type="submit"
             class="btn-primary"
@@ -143,10 +139,3 @@ async function save() {
     </ModalDialog>
   </Teleport>
 </template>
-
-<style scoped>
-@reference '../../styles/main.css';
-.dialog-button {
-  @apply rounded-full px-4 py-1.5 text-sm;
-}
-</style>

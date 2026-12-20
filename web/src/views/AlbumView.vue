@@ -92,11 +92,7 @@ async function shuffle() {
         <button type="button" class="btn-primary-lg" @click="playFrom(0)">
           <Play class="h-4 w-4 fill-current" aria-hidden="true" /> Play
         </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-2 rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-500/10 dark:border-zinc-700"
-          @click="shuffle"
-        >
+        <button type="button" class="btn-outline-lg" @click="shuffle">
           <Shuffle class="h-4 w-4" aria-hidden="true" /> Shuffle
         </button>
         <StarButton kind="album" :id="album.id" :starred="!!album.starredAt" :label="album.title" />

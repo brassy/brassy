@@ -203,10 +203,10 @@ function setTheme(t: Theme) {
         {{ formatBytes(stats.data.value.sizeBytes) }}
       </p>
       <div v-if="auth.isAdmin" class="mt-3 flex flex-wrap gap-2">
-        <button class="btn" :disabled="scan.progress.running" @click="rescan(false)">
+        <button class="btn-outline" :disabled="scan.progress.running" @click="rescan(false)">
           <RefreshCw class="h-4 w-4" aria-hidden="true" /> Rescan
         </button>
-        <button class="btn" :disabled="scan.progress.running" @click="rescan(true)">
+        <button class="btn-outline" :disabled="scan.progress.running" @click="rescan(true)">
           Full rescan
         </button>
       </div>
@@ -241,7 +241,7 @@ function setTheme(t: Theme) {
         <button
           v-for="m in rgModes"
           :key="m.value"
-          class="btn"
+          class="btn-outline"
           role="radio"
           :aria-checked="rg.mode === m.value"
           :class="{ 'ring-2 ring-accent': rg.mode === m.value }"
@@ -296,7 +296,7 @@ function setTheme(t: Theme) {
         </span>
         <button
           v-if="auth.isAdmin"
-          class="btn"
+          class="btn-outline"
           :disabled="lbSaving"
           @click="setListenBrainzToken('')"
         >
@@ -319,7 +319,9 @@ function setTheme(t: Theme) {
           aria-label="ListenBrainz user token"
           class="min-w-0 flex-1 rounded-full border border-zinc-300 bg-transparent px-4 py-1.5 text-sm dark:border-zinc-700"
         />
-        <button class="btn" type="submit" :disabled="lbSaving || !lbToken.trim()">Connect</button>
+        <button class="btn-outline" type="submit" :disabled="lbSaving || !lbToken.trim()">
+          Connect
+        </button>
       </form>
       <p v-if="auth.isAdmin && !lb.enabled" class="mt-2 text-xs text-zinc-500">
         Find your token at
@@ -340,14 +342,14 @@ function setTheme(t: Theme) {
       <h2 class="mb-3 text-lg font-semibold">Appearance</h2>
       <div class="flex gap-2">
         <button
-          class="btn"
+          class="btn-outline"
           :class="{ 'ring-2 ring-accent': theme === 'dark' }"
           @click="setTheme('dark')"
         >
           Dark
         </button>
         <button
-          class="btn"
+          class="btn-outline"
           :class="{ 'ring-2 ring-accent': theme === 'light' }"
           @click="setTheme('light')"
         >
@@ -396,10 +398,3 @@ function setTheme(t: Theme) {
     </section>
   </div>
 </template>
-
-<style scoped>
-@reference '../styles/main.css';
-.btn {
-  @apply inline-flex items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-1.5 text-sm hover:bg-zinc-500/10 disabled:opacity-50 dark:border-zinc-700;
-}
-</style>

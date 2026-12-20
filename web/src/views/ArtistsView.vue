@@ -99,12 +99,7 @@ function jump(letter: string) {
       </ul>
     </section>
     <div v-if="q.hasNextPage.value" class="flex justify-center">
-      <button
-        class="rounded-full border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
-        @click="q.fetchNextPage()"
-      >
-        Load more
-      </button>
+      <button type="button" class="btn-outline" @click="q.fetchNextPage()">Load more</button>
     </div>
   </div>
 </template>

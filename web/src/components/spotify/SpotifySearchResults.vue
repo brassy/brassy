@@ -224,7 +224,8 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
         <button
           v-if="hasMore('tracks')"
           type="button"
-          class="more"
+          class="btn-outline mt-3"
+          data-testid="spotify-search-more"
           :disabled="loadingMore.tracks"
           @click="showMore('tracks')"
         >
@@ -254,7 +255,8 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
         <button
           v-if="hasMore('albums')"
           type="button"
-          class="more"
+          class="btn-outline mt-3"
+          data-testid="spotify-search-more"
           :disabled="loadingMore.albums"
           @click="showMore('albums')"
         >
@@ -296,7 +298,8 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
         <button
           v-if="hasMore('artists')"
           type="button"
-          class="more"
+          class="btn-outline mt-3"
+          data-testid="spotify-search-more"
           :disabled="loadingMore.artists"
           @click="showMore('artists')"
         >
@@ -306,10 +309,3 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
     </template>
   </div>
 </template>
-
-<style scoped>
-@reference '../../styles/main.css';
-.more {
-  @apply mt-3 inline-flex items-center rounded-full border border-zinc-300 px-4 py-1.5 text-sm hover:bg-zinc-500/10 disabled:opacity-50 dark:border-zinc-700;
-}
-</style>

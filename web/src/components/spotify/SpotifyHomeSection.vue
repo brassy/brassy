@@ -33,7 +33,7 @@ const emit = defineEmits<{ more: [] }>();
       <button
         v-if="hasMore"
         type="button"
-        class="more"
+        class="btn-outline mt-3"
         :disabled="loadingMore"
         data-testid="spotify-home-more"
         @click="emit('more')"
@@ -43,10 +43,3 @@ const emit = defineEmits<{ more: [] }>();
     </template>
   </section>
 </template>
-
-<style scoped>
-@reference '../../styles/main.css';
-.more {
-  @apply mt-3 inline-flex items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-1.5 text-sm hover:bg-zinc-500/10 disabled:opacity-50 dark:border-zinc-700;
-}
-</style>

@@ -104,11 +104,7 @@ function stateLine(id: string) {
   <div class="p-4 md:p-8">
     <header class="mb-6 flex items-end gap-3">
       <h1 class="mr-auto text-2xl font-semibold tracking-tight">Devices</h1>
-      <button
-        type="button"
-        class="inline-flex items-center gap-2 rounded-full border border-zinc-300 px-4 py-1.5 text-sm hover:bg-zinc-500/10 dark:border-zinc-700"
-        @click="discover"
-      >
+      <button type="button" class="btn-outline" @click="discover">
         <RefreshCw class="h-4 w-4" aria-hidden="true" /> Search
       </button>
     </header>

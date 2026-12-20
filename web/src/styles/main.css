@@ -22,9 +22,19 @@
 @utility btn-primary-lg {
   @apply inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2 text-sm font-semibold text-zinc-950 hover:brightness-110 disabled:opacity-50 disabled:hover:brightness-100;
 }
-/* The outlined pill for a page's other actions. */
+/* The outlined pill for a page's other actions; the large one sits beside btn-primary-lg. */
 @utility btn-outline {
   @apply inline-flex items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-1.5 text-sm hover:bg-zinc-500/10 disabled:opacity-50 dark:border-zinc-700;
+}
+@utility btn-outline-lg {
+  @apply inline-flex items-center gap-2 rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-500/10 disabled:opacity-50 dark:border-zinc-700;
+}
+/* A dialog's Cancel, and the red pill that confirms a deletion. */
+@utility btn-ghost {
+  @apply inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm hover:bg-zinc-500/10;
+}
+@utility btn-danger {
+  @apply inline-flex items-center gap-1.5 rounded-full bg-red-600 px-4 py-1.5 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50;
 }
 
 @layer base {

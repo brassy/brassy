@@ -69,10 +69,10 @@ async function remove() {
       <ModalDialog title="Delete playlist" @close="confirming = false">
         <p class="mb-4 text-sm">Remove “{{ name }}” from your library?</p>
         <div class="flex justify-end gap-2">
-          <button type="button" class="dialog-button" @click="confirming = false">Cancel</button>
+          <button type="button" class="btn-ghost" @click="confirming = false">Cancel</button>
           <button
             type="button"
-            class="dialog-button bg-red-600 font-semibold text-white hover:brightness-110 disabled:opacity-50"
+            class="btn-danger"
             :disabled="busy"
             data-testid="spotify-playlist-delete-confirm"
             @click="remove"
@@ -84,10 +84,3 @@ async function remove() {
     </Teleport>
   </div>
 </template>
-
-<style scoped>
-@reference '../../styles/main.css';
-.dialog-button {
-  @apply rounded-full px-4 py-1.5 text-sm hover:bg-zinc-500/10;
-}
-</style>

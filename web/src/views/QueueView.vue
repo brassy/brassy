@@ -87,20 +87,10 @@ watch(onSpotify, () => {
           <h1 class="text-2xl font-semibold tracking-tight">Queue</h1>
           <p class="text-sm text-zinc-500">{{ total }} tracks</p>
         </div>
-        <button
-          v-if="total"
-          type="button"
-          class="inline-flex items-center gap-2 rounded-full border border-zinc-300 px-4 py-1.5 text-sm hover:bg-zinc-500/10 dark:border-zinc-700"
-          @click="saving = true"
-        >
+        <button v-if="total" type="button" class="btn-outline" @click="saving = true">
           <ListPlus class="h-4 w-4" aria-hidden="true" /> Save as playlist
         </button>
-        <button
-          v-if="total"
-          type="button"
-          class="inline-flex items-center gap-2 rounded-full border border-zinc-300 px-4 py-1.5 text-sm hover:bg-zinc-500/10 dark:border-zinc-700"
-          @click="clearAll"
-        >
+        <button v-if="total" type="button" class="btn-outline" @click="clearAll">
           <Trash2 class="h-4 w-4" aria-hidden="true" /> Clear
         </button>
       </header>
@@ -147,12 +137,7 @@ watch(onSpotify, () => {
         @close="saving = false"
       />
       <div v-if="q.hasNextPage.value" class="mt-4 flex justify-center">
-        <button
-          class="rounded-full border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
-          @click="q.fetchNextPage()"
-        >
-          Load more
-        </button>
+        <button type="button" class="btn-outline" @click="q.fetchNextPage()">Load more</button>
       </div>
     </template>
   </div>
