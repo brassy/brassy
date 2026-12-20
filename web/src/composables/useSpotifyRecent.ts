@@ -106,8 +106,9 @@ export function useSpotifyRecent() {
     }
     return { name: c.name || recentKindLabels[c.type], coverUrl: c.coverUrl || e.track.coverUrl };
   };
+  // An album or a bare track shows its artists in place of a subtitle.
   const subtitle = (e: SpotifyRecentEntry) =>
-    e.context ? recentKindLabels[e.context.type] : names(e);
+    artists(e)?.names.length ? '' : e.context ? recentKindLabels[e.context.type] : names(e);
   // An album or a bare track names its artists, as links, in place of its kind; an album its own,
   // or the track's when Spotify sent none.
   const artists = (e: SpotifyRecentEntry) => {

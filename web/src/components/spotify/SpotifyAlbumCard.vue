@@ -11,7 +11,7 @@ import { useToastsStore } from '@/stores/toasts';
 // cover opens it and a Play button shows on hover. Play is offered only when the account can take
 // commands. An artist's cover is round; with openable false the cover opens nothing. With uri set,
 // the card whose uri is what Spotify plays shows Pause, or Resume while paused, in place of Play.
-// With artists set, the subtitle is their names, each opening that artist.
+// With artists set, their names, each opening that artist, come before the subtitle.
 const props = withDefaults(
   defineProps<{
     album: { name: string; coverUrl: string };
@@ -102,7 +102,7 @@ function onPlay() {
           :names="artists.names"
           :uris="artists.uris"
           data-testid="spotify-card-artists"
-        /><template v-else>{{ subtitle }}</template>
+        /><template v-if="artists?.names.length && subtitle"> · </template>{{ subtitle }}
       </p>
     </div>
   </div>

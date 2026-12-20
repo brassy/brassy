@@ -38,6 +38,7 @@ function album(n: number): SpotifyAlbumSummary {
     uri: `spotify:album:${id(n)}`,
     name: `Album ${n}`,
     artists: ['Test Artist'],
+    artistUris: [`spotify:artist:${id(90)}`],
     coverUrl: '',
     year: '2020',
     type: 'album',
@@ -167,6 +168,12 @@ describe('SpotifySearchResults', () => {
       expect.stringContaining('Album 2'),
     ]);
     expect(names(wrapper, 'spotify-search-album')[0]).toContain('Test Artist · 2020');
+    expect(
+      wrapper
+        .findAll('[data-testid="spotify-search-album"]')[0]!
+        .find('[data-testid="spotify-artist-link"]')
+        .exists(),
+    ).toBe(true);
     expect(names(wrapper, 'spotify-search-artist')).toEqual(['Artist 1']);
     // Only the songs have more.
     expect(wrapper.findAll('button.more').map((b) => b.text())).toEqual(['Show more songs']);

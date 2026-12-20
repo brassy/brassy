@@ -271,19 +271,21 @@ and the releases it appears on, from `/desktop/spotify/artist-albums?id=&group=`
 `album`, `single`, `compilation` and `appears_on`: a list each, since Spotify
 sends a group only after the whole one before it, each 10 per page with its own
 "Show more" (`offset=` the last page's `next`); an appearance's card names that
-release's artists, and a card opens that album, and **Play** plays the artist
-(`contextUri` alone), as Spotify decides what it starts with. Spotify no longer
-lists an artist's tracks, so an artist shows albums. An artist opened from a
-name, or listed in recently played, has no image of its own, so its page and its
-card fetch the artist's context (`/desktop/spotify/context`, the same cache key
-as the opened page) and show its image and name. The artist and album names of a
-song, in the search, an album, the playlist, Liked Songs and popular-track
-lists, the playing context, the queue, the now-playing track and the player bar,
-are links (`SpotifyArtists`, `SpotifyAlbumLink`) that open that artist or album
-the same way, from any page (the player bar's goes to `/spotify` first); the
-tracks carry `artistUris` and `albumUri`, and a track the Soloist reports by
-names only gets them from `/desktop/spotify/track?id=`. Rows and Play are only
-offered where a song would play (a device to start on, not a restricted one).
+release's artists before its year, and a card opens that album, and **Play**
+plays the artist (`contextUri` alone), as Spotify decides what it starts with.
+Spotify no longer lists an artist's tracks, so an artist shows albums. An artist
+opened from a name, or listed in recently played, has no image of its own, so
+its page and its card fetch the artist's context (`/desktop/spotify/context`,
+the same cache key as the opened page) and show its image and name. The artist
+and album names of a song, in the search, an album, the playlist, Liked Songs
+and popular-track lists, the playing context, the queue, the now-playing track
+and the player bar, and the artists of an album card in the search, saved albums
+and recently played, are links (`SpotifyArtists`, `SpotifyAlbumLink`) that open
+that artist or album the same way, from any page (the player bar's goes to
+`/spotify` first); the tracks carry `artistUris` and `albumUri`, and a track the
+Soloist reports by names only gets them from `/desktop/spotify/track?id=`. Rows
+and Play are only offered where a song would play (a device to start on, not a
+restricted one).
 
 With a connected account, each track row of the context lists, of the search's
 songs and of the lone playing track has a "…" menu (`SpotifyRowMenu`, after the

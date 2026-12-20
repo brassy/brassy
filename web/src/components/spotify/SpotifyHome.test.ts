@@ -208,6 +208,18 @@ describe('SpotifyHome', () => {
     expect(cards(wrapper, 'artists')[0]!.text()).toContain('Artist 1');
   });
 
+  it("links a saved album's artists, each opening that artist and not the album", async () => {
+    const saved = { ...album(1), artistUris: [`spotify:artist:${id(92)}`] };
+    const { wrapper } = await setup(answers({ savedAlbums: () => page([saved]) }));
+    const browse = useSpotifyBrowse();
+    await cards(wrapper, 'albums')[0]!.get('[data-testid="spotify-artist-link"]').trigger('click');
+    expect(browse.current.value).toMatchObject({
+      type: 'artist',
+      uri: `spotify:artist:${id(92)}`,
+      name: 'Test Artist',
+    });
+  });
+
   it('shows "Made for you" only with a playlist Spotify owns, between recent and yours', async () => {
     const { wrapper } = await setup(
       answers({ playlists: () => page([playlist(1), playlist(2, true)]) }),

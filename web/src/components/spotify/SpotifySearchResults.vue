@@ -130,7 +130,7 @@ const playingIndex = computed(() => findPlaying(tracks.value, spotify.nowPlaying
 
 const albumLabels: Record<string, string> = { single: 'Single', compilation: 'Compilation' };
 const albumSubtitle = (a: SpotifyAlbumSummary) =>
-  [(a.artists ?? []).join(', '), a.year, albumLabels[a.type]].filter(Boolean).join(' · ');
+  [a.year, albumLabels[a.type]].filter(Boolean).join(' · ');
 
 /** A click on the row outside its links, buttons and menu plays it; those act for themselves. */
 function playRow(e: MouseEvent, uri: string) {
@@ -242,6 +242,7 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
             :key="`${i}-${a.uri}`"
             :album="a"
             :subtitle="albumSubtitle(a)"
+            :artists="{ names: a.artists ?? [], uris: a.artistUris }"
             :playable="playable"
             :uri="a.uri"
             data-testid="spotify-search-album"

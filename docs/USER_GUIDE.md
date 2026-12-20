@@ -232,7 +232,7 @@ When nothing plays on your account and Soloist holds no track, the page shows
 "Nothing playing" without a connected account. With one, it shows your home:
 **Recently played** (the last song, then the last song of each album, playlist,
 artist or Liked Songs before it), **Your playlists**, **Saved albums** and **Top
-artists**. A recently played album or song names its artists: click a name to
+artists**. An album or a recently played song names its artists: click a name to
 open that artist. Click a card to open it as you would a search result, or hover
 it and press **Play** to start it; **Show more** adds more playlists and albums.
 If Spotify shares any playlists it owns with apps, **Made for you** lists them;
