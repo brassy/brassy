@@ -41,14 +41,15 @@ var upstreamPrefixes = []string{"/api/", "/art/", "/stream/"}
 type Proxy struct {
 	hosts   map[string]bool
 	target  atomic.Pointer[url.URL]
+	alone   atomic.Bool // the UI is served without a target
 	setup   http.Handler
 	files   http.Handler
 	forward *httputil.ReverseProxy
 }
 
 // New returns the handler for the proxy listening on loopback port port. It serves ui, with the
-// desktop meta tags from meta in index.html, once SetTarget names Brassy, and forwards the API
-// there. Until then, setup serves every path but the API. setup always serves /desktop/.
+// desktop meta tags from meta in index.html, after SetTarget or ServeUI, and forwards the API to
+// the target. Until then, setup serves every path but the API. setup always serves /desktop/.
 func New(ui fs.FS, meta Meta, port int, setup http.Handler) *Proxy {
 	p := strconv.Itoa(port)
 	px := &Proxy{
@@ -87,6 +88,11 @@ func (px *Proxy) SetTarget(target *url.URL) {
 	px.target.Store(target)
 }
 
+// ServeUI serves the UI before SetTarget, for Spotify; the API answers 503 until then.
+func (px *Proxy) ServeUI() {
+	px.alone.Store(true)
+}
+
 func (px *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Any page could otherwise reach the proxy by a DNS name that resolves to loopback.
 	if !px.hosts[r.Host] {
@@ -108,7 +114,7 @@ func (px *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case upstream(r.URL.Path):
 		info := reqInfo{host: r.Host, target: target}
 		px.forward.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), reqKey{}, info)))
-	case target == nil:
+	case target == nil && !px.alone.Load():
 		px.setup.ServeHTTP(w, r)
 	default:
 		px.files.ServeHTTP(w, r)

@@ -4,6 +4,7 @@ import { createApp, watch } from 'vue';
 import { setUnauthorizedHandler } from './api/client';
 import App from './App.vue';
 import { startEventsSocket, stopEventsSocket } from './composables/useEventsSocket';
+import { loadSpotifyOnly, spotifyOnly } from './lib/spotifyOnly';
 import { applyTheme } from './lib/theme';
 import { router } from './router';
 import { authRedirect, useAuthStore } from './stores/auth';
@@ -39,9 +40,11 @@ watch(
     }
   },
 );
-app.mount('#app');
-// Brassy was unreachable at load, so nobody knows yet whether a login is needed: connect anyway,
-// and the socket finds out once Brassy answers.
-void router.isReady().then(() => {
-  if (!auth.status) startEventsSocket(queryClient);
+void loadSpotifyOnly().then(() => {
+  app.mount('#app');
+  // Brassy was unreachable at load, so nobody knows yet whether a login is needed: connect anyway,
+  // and the socket finds out once Brassy answers.
+  void router.isReady().then(() => {
+    if (!auth.status && !spotifyOnly.value) startEventsSocket(queryClient);
+  });
 });

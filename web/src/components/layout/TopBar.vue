@@ -7,6 +7,7 @@ import { useRecentSearches } from '@/composables/useRecentSearches';
 import { searchQuery, useSearchScope } from '@/composables/useSearchScope';
 import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { parseScope, type SearchScope, withScope } from '@/lib/searchScope';
+import { connectPage, spotifyOnly } from '@/lib/spotifyOnly';
 import { useAuthStore } from '@/stores/auth';
 import DevicePicker from './DevicePicker.vue';
 import HistoryButtons from './HistoryButtons.vue';
@@ -25,6 +26,14 @@ const scope = ref<SearchScope>(routeScope.value);
 // Off the search page the scope is All, so typing from another page starts there.
 watch(routeScope, (s) => (scope.value = s));
 const spotifySearch = useSpotifySearch();
+const boxLabel = computed(() => {
+  if (spotifyOnly.value) return 'Search Spotify';
+  return spotifyOn.value ? 'Search the library and Spotify' : 'Search the library';
+});
+const placeholder = computed(() => {
+  if (spotifyOnly.value) return 'Search Spotify…  ( / )';
+  return spotifyOn.value ? 'Search library and Spotify…  ( / )' : 'Search…  ( / )';
+});
 
 /** Goes to the search page for the box's text and the scope; a blank text keeps only the scope. */
 function go(mode: 'push' | 'replace', text: string) {
@@ -165,9 +174,7 @@ function onEscape() {
     <HistoryButtons />
     <div class="relative max-w-md flex-1">
       <label class="relative block">
-        <span class="sr-only">{{
-          spotifyOn ? 'Search the library and Spotify' : 'Search the library'
-        }}</span>
+        <span class="sr-only">{{ boxLabel }}</span>
         <Search
           class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-400"
           aria-hidden="true"
@@ -176,7 +183,7 @@ function onEscape() {
           id="global-search"
           v-model="q"
           type="search"
-          :placeholder="spotifyOn ? 'Search library and Spotify…  ( / )' : 'Search…  ( / )'"
+          :placeholder="placeholder"
           autocomplete="off"
           :maxlength="spotifyOn ? 200 : undefined"
           v-bind="combobox"
@@ -237,8 +244,15 @@ function onEscape() {
         </li>
       </ul>
     </div>
+    <a
+      v-if="spotifyOnly"
+      :href="connectPage"
+      class="hidden rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-600 hover:bg-amber-500/25 sm:inline dark:text-amber-300"
+      title="Not connected to a Brassy server: connect to one"
+      >Spotify only · Connect to Brassy</a
+    >
     <span
-      v-if="!connected"
+      v-else-if="!connected"
       class="hidden rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-600 sm:inline dark:text-amber-300"
       role="status"
       >Reconnecting…</span

@@ -104,9 +104,13 @@ On first start, the app finds Brassy on the network by itself. If it finds none,
 or the saved server doesn't answer, the window says so and tries again, after
 10, then 20, then 30 seconds (and every 30 seconds after that). You can also
 type the server's address there (`<server-ip>`, or `http://<server-ip>:8080` if
-the server doesn't answer discovery) or search the network again. The app
-remembers the server it connects to. You can also name it at start with
-`open /Applications/Brassy.app --args -server <server-ip>`, adding
+the server doesn't answer discovery) or search the network again. **Use Spotify
+only** opens the app without the server: Spotify, its queue, search and settings
+work, the library and Brassy's players don't, and the top bar links back to that
+page. The app keeps looking for the server meanwhile, every 15 seconds for five
+tries, and opens the whole UI once it answers; after that, retry from the
+connect page. The app remembers the server it connects to. You can also name it
+at start with `open /Applications/Brassy.app --args -server <server-ip>`, adding
 `-http http://<server-ip>:8080` as above. `-name` sets the player's name and
 `-debug` logs at debug level. Its player is listed as **This computer** in the
 device menu and is the one selected. Brassy sends it audio over Slimproto, so

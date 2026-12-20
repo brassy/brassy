@@ -403,3 +403,21 @@ func TestBeforeTargetIsSet(t *testing.T) {
 		t.Errorf("/desktop/status after SetTarget: %q, want the setup handler", got.body)
 	}
 }
+
+func TestServeUIWithoutTarget(t *testing.T) {
+	px := New(testUI, Meta{PlayerID: testPlayer}, testPort, setupPage)
+	px.ServeUI()
+	srv := httptest.NewServer(px)
+	t.Cleanup(srv.Close)
+	pu, _ := url.Parse(srv.URL)
+
+	if got := do(t, pu, http.MethodGet, "/spotify", nil); !strings.Contains(got.body, "<title>Brassy</title>") {
+		t.Errorf("/spotify: %q, want the UI", got.body)
+	}
+	if got := do(t, pu, http.MethodGet, "/desktop/connect", nil); got.body != "setup /desktop/connect" {
+		t.Errorf("/desktop/connect: %q, want the setup page", got.body)
+	}
+	if got := do(t, pu, http.MethodGet, "/api/v1/ping", nil); got.status != http.StatusServiceUnavailable {
+		t.Errorf("/api/v1/ping: status %d, want 503", got.status)
+	}
+}

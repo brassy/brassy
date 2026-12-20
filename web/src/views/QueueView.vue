@@ -14,6 +14,7 @@ import { usePlayback } from '@/composables/usePlayback';
 import { usePlaylists } from '@/composables/usePlaylists';
 import { useRowDrag } from '@/composables/useRowDrag';
 import { formatDuration } from '@/lib/format';
+import { spotifyOnly } from '@/lib/spotifyOnly';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 import { useToastsStore } from '@/stores/toasts';
@@ -22,9 +23,10 @@ const devices = useDevicesStore();
 const player = usePlayerStore();
 const toasts = useToastsStore();
 const pb = usePlayback();
-// While the bar shows Spotify, the page lists Spotify's queue and Brassy's isn't fetched.
+// While the bar shows Spotify, or there is no server, the page lists Spotify's queue and Brassy's
+// isn't fetched.
 const source = useNowPlayingSource();
-const onSpotify = computed(() => source.state.value.kind === 'spotify');
+const onSpotify = computed(() => spotifyOnly.value || source.state.value.kind === 'spotify');
 const q = useInfiniteQuery({
   queryKey: computed(() => ['queue', devices.activeId]),
   queryFn: ({ pageParam }) =>

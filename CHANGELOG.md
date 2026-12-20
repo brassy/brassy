@@ -21,6 +21,8 @@ get an entry.
   you visited, which the desktop app had no way to do.
 - On the Spotify queue, a click on an upcoming track skips ahead to it, and each
   track has the menu to queue, save or add it to a playlist.
+- The desktop app can play Spotify without the Brassy server: **Use Spotify
+  only** on its connect page, until the server answers.
 
 ### Changed
 

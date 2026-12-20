@@ -14,6 +14,7 @@ import { useRecentSearches } from '@/composables/useRecentSearches';
 import { searchQuery, useSearchScope } from '@/composables/useSearchScope';
 import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { cutToBytes, type SearchScope, withScope } from '@/lib/searchScope';
+import { spotifyOnly } from '@/lib/spotifyOnly';
 
 const route = useRoute();
 const router = useRouter();
@@ -80,7 +81,7 @@ function playTrack(index: number) {
     <div class="space-y-3">
       <PageHeader :title="term ? `Results for “${term}”` : 'Search'" />
       <div
-        v-if="spotifyOn"
+        v-if="spotifyOn && !spotifyOnly"
         role="group"
         aria-label="Search in"
         class="flex flex-wrap gap-2"

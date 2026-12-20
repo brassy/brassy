@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { desktopPlayerId } from '@/lib/desktop';
+import { spotifyOnly, spotifyOnlyRoutes } from '@/lib/spotifyOnly';
 import { authRedirect, useAuthStore } from '@/stores/auth';
 import HomeView from '@/views/HomeView.vue';
 
@@ -106,6 +107,9 @@ export const router = createRouter({
 });
 
 router.beforeEach(async (to) => {
+  if (spotifyOnly.value) {
+    return spotifyOnlyRoutes.includes(String(to.name)) ? true : { name: 'spotify' };
+  }
   const auth = useAuthStore();
   if (!auth.status) {
     try {

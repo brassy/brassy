@@ -13,6 +13,7 @@ import { usePlayback } from '@/composables/usePlayback';
 import { usePopup } from '@/composables/usePopup';
 import { useSpotifyOutputs } from '@/composables/useSpotifyOutputs';
 import { driverLabel } from '@/lib/format';
+import { spotifyOnly } from '@/lib/spotifyOnly';
 import { useDevicesStore } from '@/stores/devices';
 import { useSourceStore } from '@/stores/nowPlayingSource';
 import { usePlayerStore } from '@/stores/player';
@@ -120,69 +121,71 @@ function pickSpotify(d: SpotifyDevice) {
       role="listbox"
       aria-label="Output devices"
     >
-      <p v-if="showSpotify" class="section-label">Brassy</p>
-      <div class="flex">
-        <button
-          role="option"
-          :aria-selected="brassyChosen(devices.localId)"
-          class="device-row"
-          @click="pick(devices.localId)"
-        >
-          <Laptop class="h-5 w-5" aria-hidden="true" />
-          <span class="min-w-0 flex-1 text-left">
-            <span class="block truncate">{{ devices.localLabel }}</span>
-            <span
-              v-if="brassyTarget(devices.localId)"
-              class="block truncate text-xs text-zinc-500"
-              >{{ NOTE }}</span
-            >
-          </span>
-          <Check
-            v-if="brassyChosen(devices.localId)"
-            class="h-4 w-4 text-accent"
-            aria-hidden="true"
-          />
-        </button>
-        <button
-          v-if="player.transferSource(devices.localId)"
-          class="move-btn"
-          :title="`Move playback from ${devices.nameOf(player.transferSource(devices.localId))}`"
-          :aria-label="`Move playback from ${devices.nameOf(player.transferSource(devices.localId))} to ${devices.nameOf(devices.localId)}`"
-          @click="move(devices.localId)"
-        >
-          <ArrowLeftRight class="h-4 w-4" aria-hidden="true" />
-        </button>
-      </div>
-      <div v-for="d in devices.pickable" :key="d.id" class="flex">
-        <button
-          role="option"
-          :aria-selected="brassyChosen(d.id)"
-          class="device-row"
-          :class="{ 'opacity-50': !d.online }"
-          @click="pick(d.id)"
-        >
-          <component :is="deviceIcon(d)" class="h-5 w-5" aria-hidden="true" />
-          <span class="min-w-0 flex-1 text-left">
-            <span class="block truncate">{{ d.name }}</span>
-            <span class="block truncate text-xs text-zinc-500">
-              {{ brassyNote(d) }}
+      <template v-if="!spotifyOnly">
+        <p v-if="showSpotify" class="section-label">Brassy</p>
+        <div class="flex">
+          <button
+            role="option"
+            :aria-selected="brassyChosen(devices.localId)"
+            class="device-row"
+            @click="pick(devices.localId)"
+          >
+            <Laptop class="h-5 w-5" aria-hidden="true" />
+            <span class="min-w-0 flex-1 text-left">
+              <span class="block truncate">{{ devices.localLabel }}</span>
+              <span
+                v-if="brassyTarget(devices.localId)"
+                class="block truncate text-xs text-zinc-500"
+                >{{ NOTE }}</span
+              >
             </span>
-          </span>
-          <Check v-if="brassyChosen(d.id)" class="h-4 w-4 text-accent" aria-hidden="true" />
-        </button>
-        <button
-          v-if="d.online && player.transferSource(d.id)"
-          class="move-btn"
-          :title="`Move playback from ${devices.nameOf(player.transferSource(d.id))}`"
-          :aria-label="`Move playback from ${devices.nameOf(player.transferSource(d.id))} to ${d.name}`"
-          @click="move(d.id)"
-        >
-          <ArrowLeftRight class="h-4 w-4" aria-hidden="true" />
-        </button>
-      </div>
-      <p v-if="devices.pickable.length === 0" class="px-4 py-3 text-xs text-zinc-500">
-        No network players found yet.
-      </p>
+            <Check
+              v-if="brassyChosen(devices.localId)"
+              class="h-4 w-4 text-accent"
+              aria-hidden="true"
+            />
+          </button>
+          <button
+            v-if="player.transferSource(devices.localId)"
+            class="move-btn"
+            :title="`Move playback from ${devices.nameOf(player.transferSource(devices.localId))}`"
+            :aria-label="`Move playback from ${devices.nameOf(player.transferSource(devices.localId))} to ${devices.nameOf(devices.localId)}`"
+            @click="move(devices.localId)"
+          >
+            <ArrowLeftRight class="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+        <div v-for="d in devices.pickable" :key="d.id" class="flex">
+          <button
+            role="option"
+            :aria-selected="brassyChosen(d.id)"
+            class="device-row"
+            :class="{ 'opacity-50': !d.online }"
+            @click="pick(d.id)"
+          >
+            <component :is="deviceIcon(d)" class="h-5 w-5" aria-hidden="true" />
+            <span class="min-w-0 flex-1 text-left">
+              <span class="block truncate">{{ d.name }}</span>
+              <span class="block truncate text-xs text-zinc-500">
+                {{ brassyNote(d) }}
+              </span>
+            </span>
+            <Check v-if="brassyChosen(d.id)" class="h-4 w-4 text-accent" aria-hidden="true" />
+          </button>
+          <button
+            v-if="d.online && player.transferSource(d.id)"
+            class="move-btn"
+            :title="`Move playback from ${devices.nameOf(player.transferSource(d.id))}`"
+            :aria-label="`Move playback from ${devices.nameOf(player.transferSource(d.id))} to ${d.name}`"
+            @click="move(d.id)"
+          >
+            <ArrowLeftRight class="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+        <p v-if="devices.pickable.length === 0" class="px-4 py-3 text-xs text-zinc-500">
+          No network players found yet.
+        </p>
+      </template>
       <div
         v-if="showSpotify"
         role="group"
@@ -225,6 +228,7 @@ function pickSpotify(d: SpotifyDevice) {
         </p>
       </div>
       <button
+        v-if="!spotifyOnly"
         class="device-row border-t border-zinc-200 text-xs dark:border-zinc-800"
         @click="api.discover()"
       >

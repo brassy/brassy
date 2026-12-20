@@ -8,6 +8,7 @@ import { inThisApp, mobileMoreItems, mobileMoreRoutes, mobileNavItems } from './
 const route = useRoute();
 const auth = useAuthStore();
 const open = ref(false);
+const navItems = inThisApp(mobileNavItems);
 const moreItems = inThisApp(mobileMoreItems);
 const root = ref<HTMLElement>();
 const inMore = computed(() => mobileMoreRoutes.includes(String(route.name)));
@@ -58,7 +59,7 @@ onBeforeUnmount(() => (open.value = false));
       </RouterLink>
     </div>
     <RouterLink
-      v-for="item in mobileNavItems"
+      v-for="item in navItems"
       :key="item.name"
       :to="{ name: item.name }"
       class="flex flex-col items-center gap-0.5 py-2 text-[11px] text-zinc-500"

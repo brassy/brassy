@@ -143,6 +143,9 @@ func run(o config.Overrides) error {
 		client := slim.New(slim.Config{Server: c.Server, Name: name, MAC: mac})
 		players.Go(func() { client.Run(ctx) })
 		log.Info().Str("server", c.HTTP).Str("player", playerID).Int("port", c.Port).Msg("connected")
+	}, func() {
+		px.ServeUI()
+		log.Info().Msg("Spotify only, until a server is connected")
 	})
 	sp, err := newSpotify(ctx, path, cfg.Port)
 	if err != nil {

@@ -28,6 +28,7 @@ type fixture struct {
 	searches  int
 	down      map[string]bool // base URLs that don't answer the probe
 	connected []config.Config
+	alone     int // calls of the Spotify-only callback
 }
 
 func newFixture(t *testing.T, cfg config.Config, dirty bool) *fixture {
@@ -45,7 +46,7 @@ func newFixture(t *testing.T, cfg config.Config, dirty bool) *fixture {
 	}
 	f.c = New(t.Context(), f.path, cfg, dirty, discover, func(c config.Config) {
 		f.connected = append(f.connected, c)
-	})
+	}, func() { f.alone++ })
 	f.c.probe = func(_ context.Context, base string) error {
 		if f.down[base] {
 			return errors.New("the Brassy server at " + base + " isn't answering")
@@ -200,6 +201,12 @@ func TestHTTP(t *testing.T) {
 	if code, body := get("/albums/1"); code != http.StatusOK || !strings.Contains(body, "Looking for a Brassy server") {
 		t.Errorf("page: %d %q", code, body)
 	}
+	if code, body := get("/desktop/connect"); code != http.StatusOK || !strings.Contains(body, "Use Spotify only") {
+		t.Errorf("GET /desktop/connect: %d %q", code, body)
+	}
+	if code, _ := get("/desktop/spotify-only"); code != http.StatusMethodNotAllowed {
+		t.Errorf("GET /desktop/spotify-only: %d, want 405", code)
+	}
 	if code, _ := get("/desktop/nope"); code != http.StatusNotFound {
 		t.Errorf("/desktop/nope: %d, want 404", code)
 	}
@@ -227,6 +234,36 @@ func TestHTTP(t *testing.T) {
 	}
 	if code := post("application/json", `{"search":true}`); code != http.StatusConflict {
 		t.Errorf("POST once connected: %d, want 409", code)
+	}
+}
+
+func TestSpotifyOnly(t *testing.T) {
+	f := newFixture(t, config.Config{Server: "192.168.1.10", HTTP: "http://192.168.1.10:8080"}, false)
+	f.down["http://192.168.1.10:8080"] = true
+	if err := f.c.Connect(Request{}); err == nil {
+		t.Fatal("connected to a server that is down")
+	}
+	for range 2 {
+		if !f.c.SpotifyOnly() {
+			t.Fatal("SpotifyOnly refused before a server is connected")
+		}
+	}
+	if f.alone != 1 {
+		t.Errorf("callback called %d times, want once", f.alone)
+	}
+	// A failed retry keeps the mode; a server that comes back ends it.
+	if err := f.c.Connect(Request{}); err == nil || !f.c.Status().SpotifyOnly {
+		t.Errorf("after a failed retry: %v, %+v", err, f.c.Status())
+	}
+	delete(f.down, "http://192.168.1.10:8080")
+	if err := f.c.Connect(Request{}); err != nil {
+		t.Fatal(err)
+	}
+	if s := f.c.Status(); s.State != Connected || s.SpotifyOnly {
+		t.Errorf("status = %+v, want connected", s)
+	}
+	if f.c.SpotifyOnly() {
+		t.Error("SpotifyOnly accepted once connected")
 	}
 }
 

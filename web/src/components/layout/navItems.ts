@@ -16,6 +16,7 @@ import {
   Users,
 } from '@lucide/vue';
 import { desktopPlayerId } from '@/lib/desktop';
+import { spotifyOnly, spotifyOnlyRoutes } from '@/lib/spotifyOnly';
 
 /** Shown only in the desktop app (see inThisApp). */
 const spotify = { name: 'spotify', label: 'Spotify', icon: AudioLines, desktop: true } as const;
@@ -53,8 +54,12 @@ export const mobileMoreItems = [
   { name: 'settings', label: 'Settings', icon: Settings },
 ] as const;
 
-/** The entries to show: those marked desktop only inside the desktop app. */
-export function inThisApp<T extends object>(items: readonly T[]): readonly T[] {
+/**
+ * The entries to show: those marked desktop only inside the desktop app, and only those that work
+ * without a server in Spotify-only mode.
+ */
+export function inThisApp<T extends { name: string }>(items: readonly T[]): readonly T[] {
+  if (spotifyOnly.value) return items.filter((i) => spotifyOnlyRoutes.includes(i.name));
   return desktopPlayerId() ? items : items.filter((i) => !('desktop' in i && i.desktop));
 }
 

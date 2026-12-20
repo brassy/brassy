@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import AppSidebar from './AppSidebar.vue';
 import MobileNav from './MobileNav.vue';
+import { spotifyOnly } from '@/lib/spotifyOnly';
 
 const names = [
   'home',
@@ -138,5 +139,32 @@ describe('Spotify entry', () => {
     expect(app.w.get(sections).get('a[href="/spotify"]').classes()).not.toContain('nav-active');
     expect(app.w.get('nav a[href="/spotify"]').classes()).toContain('nav-active');
     app.w.unmount();
+  });
+});
+
+describe('Spotify-only mode', () => {
+  afterEach(() => {
+    spotifyOnly.value = false;
+    document.head.querySelectorAll('meta[name="brassy-desktop-player"]').forEach((m) => m.remove());
+  });
+
+  it('shows only what works without a server', async () => {
+    const meta = document.createElement('meta');
+    meta.name = 'brassy-desktop-player';
+    meta.content = 'slimproto:00:00:00:00:00:00';
+    document.head.append(meta);
+    spotifyOnly.value = true;
+    const side = (await setup('/spotify', AppSidebar)).w;
+    const links = side.findAll('a').map((a) => a.text());
+    expect(links).toContain('Spotify');
+    expect(links).toContain('Settings');
+    expect(links).toContain('Queue');
+    expect(links).not.toContain('Genres');
+    expect(links).not.toContain('Devices');
+    side.unmount();
+    const bar = (await setup('/spotify')).w;
+    expect(bar.text()).toContain('Search');
+    expect(bar.text()).not.toContain('Artists');
+    bar.unmount();
   });
 });

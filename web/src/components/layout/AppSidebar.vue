@@ -2,6 +2,7 @@
 import { MonitorSpeaker, Settings } from '@lucide/vue';
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
+import { spotifyOnly } from '@/lib/spotifyOnly';
 import { spotifySection, spotifySectionRoute, spotifySections } from '@/lib/spotifySections';
 import { useAuthStore } from '@/stores/auth';
 import { useScanStore } from '@/stores/scan';
@@ -50,7 +51,12 @@ const section = computed(() => spotifySection(route.params.section));
       <p v-if="scan.progress.running" class="px-3 py-2 text-xs text-zinc-500" role="status">
         Scanning… {{ scan.progress.scanned }} files
       </p>
-      <RouterLink :to="{ name: 'devices' }" class="nav-link" active-class="nav-active">
+      <RouterLink
+        v-if="!spotifyOnly"
+        :to="{ name: 'devices' }"
+        class="nav-link"
+        active-class="nav-active"
+      >
         <MonitorSpeaker class="h-5 w-5" aria-hidden="true" /> Devices
       </RouterLink>
       <RouterLink :to="{ name: 'settings' }" class="nav-link" active-class="nav-active">

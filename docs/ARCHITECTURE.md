@@ -305,8 +305,13 @@ type StreamItem struct {
   `GET /desktop/status` and retries through `POST /desktop/connect`, which takes
   JSON only. Once connected, the proxy forwards to that server, the Slimproto
   player starts and the page reloads into the UI; the config is saved only then.
-  Errors that stop the app from starting (it is already running, the port is
-  taken, the config is unreadable) show in a window of their own.
+  `POST /desktop/spotify-only` makes the proxy serve the UI before that, with
+  the API still at 503: the UI reads the mode from `/desktop/status` before it
+  mounts, keeps to the routes that need no server, retries the connection
+  itself, five times at most, and reloads once connected. The connect page stays
+  at `/desktop/connect`. Errors that stop the app from starting (it is already
+  running, the port is taken, the config is unreadable) show in a window of
+  their own.
 - Its settings (server, HTTP URL, player name and id, port) are JSON in the
   user's config directory, `Brassy/config.json`. An exclusive flock on
   `Brassy/lock`, taken before the config is read and held while the app runs,

@@ -40,6 +40,8 @@ type Status struct {
 	Server string `json:"server,omitempty"`
 	// Error says why the last attempt failed.
 	Error string `json:"error,omitempty"`
+	// SpotifyOnly means the UI shows without a server until one is connected.
+	SpotifyOnly bool `json:"spotifyOnly,omitempty"`
 }
 
 // Request is one attempt to connect.
@@ -57,6 +59,7 @@ type Connector struct {
 	discover  config.Discover
 	probe     func(ctx context.Context, base string) error
 	connected func(config.Config)
+	alone     func()
 
 	mu     sync.Mutex
 	cfg    config.Config
@@ -66,13 +69,13 @@ type Connector struct {
 }
 
 // New returns a connector that starts from cfg and saves to path once connected, if dirty or if
-// connecting changed cfg. connected is called once, with the config it connected with. ctx bounds
-// every attempt.
+// connecting changed cfg. connected is called once, with the config it connected with, and alone
+// once Spotify only is chosen. ctx bounds every attempt.
 func New(ctx context.Context, path string, cfg config.Config, dirty bool, discover config.Discover,
-	connected func(config.Config),
+	connected func(config.Config), alone func(),
 ) *Connector {
 	return &Connector{
-		ctx: ctx, path: path, discover: discover, probe: Probe, connected: connected,
+		ctx: ctx, path: path, discover: discover, probe: Probe, connected: connected, alone: alone,
 		cfg: cfg, dirty: dirty, status: Status{State: Searching, Server: cfg.Server},
 	}
 }
@@ -105,7 +108,7 @@ func (c *Connector) begin(r Request) (config.Config, error) {
 		return config.Config{}, ErrBusy
 	}
 	c.busy = true
-	c.status = Status{State: Searching, Server: c.cfg.Server}
+	c.status = Status{State: Searching, Server: c.cfg.Server, SpotifyOnly: c.status.SpotifyOnly}
 	if r.Search {
 		c.status.Server = ""
 	} else if a := strings.TrimSpace(r.Address); a != "" {
@@ -121,7 +124,9 @@ func (c *Connector) finish(next config.Config, r Request) error {
 	defer c.mu.Unlock()
 	c.busy = false
 	if err != nil {
-		c.status = Status{State: Failed, Server: c.status.Server, Error: err.Error()}
+		c.status = Status{
+			State: Failed, Server: c.status.Server, Error: err.Error(), SpotifyOnly: c.status.SpotifyOnly,
+		}
 		log.Warn().Err(err).Msg("server not found")
 		return err
 	}
@@ -185,8 +190,24 @@ func Probe(ctx context.Context, base string) error {
 	return nil
 }
 
-// ServeHTTP serves GET /desktop/status, POST /desktop/connect, and the page at every other path.
-// The proxy routes to it only while it is not connected, apart from /desktop/.
+// SpotifyOnly shows the UI without a server; it reports false once connected.
+func (c *Connector) SpotifyOnly() bool {
+	c.mu.Lock()
+	if c.status.State == Connected {
+		c.mu.Unlock()
+		return false
+	}
+	first := !c.status.SpotifyOnly
+	c.status.SpotifyOnly = true
+	c.mu.Unlock()
+	if first {
+		c.alone()
+	}
+	return true
+}
+
+// ServeHTTP serves the /desktop/ routes, and the page at every other path, which the proxy sends
+// here only before a connection or Spotify-only mode.
 func (c *Connector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/desktop/status":
@@ -198,7 +219,13 @@ func (c *Connector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(c.Status())
 	case "/desktop/connect":
+		if r.Method == http.MethodGet {
+			servePage(w, "")
+			return
+		}
 		c.serveConnect(w, r)
+	case "/desktop/spotify-only":
+		c.serveSpotifyOnly(w, r)
 	default:
 		if strings.HasPrefix(r.URL.Path, "/desktop/") {
 			http.NotFound(w, r)
@@ -206,6 +233,18 @@ func (c *Connector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		servePage(w, "")
 	}
+}
+
+func (c *Connector) serveSpotifyOnly(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !c.SpotifyOnly() {
+		http.Error(w, "already connected", http.StatusConflict)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (c *Connector) serveConnect(w http.ResponseWriter, r *http.Request) {

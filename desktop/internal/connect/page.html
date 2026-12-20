@@ -48,6 +48,7 @@
   button.primary { background: var(--accent); border-color: var(--accent); color: #18181b; font-weight: 600; }
   button:disabled { opacity: .5; cursor: default; }
   .hint { font-size: .8125rem; margin: .75rem 0 0; }
+  .alone { margin-top: 1.25rem; padding: 0 1.25rem; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -78,6 +79,11 @@
       <p class="hint">Make sure the Brassy server is running on a computer in this network. Its
         address is the one you open the web UI at.</p>
     </form>
+    <div class="alone">
+      <button type="button" id="alone">Use Spotify only</button>
+      <p class="hint">Play Spotify without your library. The app keeps looking for the server
+        and opens the library once it answers.</p>
+    </div>
   </section>
 <script>
 (() => {
@@ -167,7 +173,7 @@
     try {
       const r = await fetch('/desktop/status', { cache: 'no-store' });
       const s = await r.json();
-      if (s.state === 'connected') { location.reload(); return; }
+      if (s.state === 'connected') { location.replace('/'); return; }
       show(s);
     } catch {}
     setTimeout(poll, 500);
@@ -181,6 +187,11 @@
     post(address ? { address, search: false } : { address: '', search: true });
   });
   $('search').addEventListener('click', () => { edited = false; post({ address: '', search: true }); });
+  $('alone').addEventListener('click', async () => {
+    const r = await fetch('/desktop/spotify-only', { method: 'POST' }).catch(() => null);
+    // A server that answered meanwhile makes the mode moot: the poll moves on to the UI.
+    if (r && r.ok) location.replace('/spotify');
+  });
   poll();
 })();
 </script>

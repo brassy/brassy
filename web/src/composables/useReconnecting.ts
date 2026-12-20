@@ -1,5 +1,6 @@
 import { computed } from 'vue';
 import { connected, connectedAt } from '@/lib/connection';
+import { spotifyOnly } from '@/lib/spotifyOnly';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 
@@ -15,6 +16,7 @@ export function useReconnecting() {
   const player = usePlayerStore();
   const devices = useDevicesStore();
   return computed(() => {
+    if (spotifyOnly.value) return false;
     const s = player.session;
     return (
       !connected.value ||
