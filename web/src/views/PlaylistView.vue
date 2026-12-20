@@ -127,7 +127,7 @@ function drop(to: number) {
         <div class="mt-5 flex flex-wrap items-center gap-3">
           <button
             type="button"
-            class="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2 text-sm font-semibold text-zinc-950 hover:brightness-110 disabled:opacity-50"
+            class="btn-primary-lg"
             :disabled="playlist.trackCount === 0"
             @click="playFrom(0)"
           >

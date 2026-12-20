@@ -100,11 +100,7 @@ async function shuffle() {
           class="mt-3"
         />
         <div class="mt-5 flex items-center gap-3">
-          <button
-            type="button"
-            class="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2 text-sm font-semibold text-zinc-950 hover:brightness-110"
-            @click="playFrom(0)"
-          >
+          <button type="button" class="btn-primary-lg" @click="playFrom(0)">
             <Play class="h-4 w-4 fill-current" aria-hidden="true" /> Play
           </button>
           <button

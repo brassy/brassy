@@ -47,10 +47,7 @@ const empty = computed(() => stats.data.value?.tracks === 0);
           : 'Ask an admin to add a music folder.'
       "
     >
-      <RouterLink
-        v-if="auth.isAdmin"
-        :to="{ name: 'settings' }"
-        class="mt-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-zinc-950"
+      <RouterLink v-if="auth.isAdmin" :to="{ name: 'settings' }" class="btn-primary mt-2"
         >Open settings</RouterLink
       >
     </EmptyState>

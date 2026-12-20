@@ -68,11 +68,7 @@ const toFolder = (p: string) => ({ name: 'folders', params: { path: p ? p.split(
           >
         </h1>
         <template v-if="path">
-          <button
-            type="button"
-            class="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-zinc-950"
-            @click="pb.enqueue({ folder: path })"
-          >
+          <button type="button" class="btn-primary" @click="pb.enqueue({ folder: path })">
             <Play class="h-4 w-4 fill-current" aria-hidden="true" /> Play folder
           </button>
           <PlayMenu :source="{ folder: path }" :label="folderLabel(folder.name)" />

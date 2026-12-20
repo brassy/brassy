@@ -131,7 +131,7 @@ async function save() {
           </button>
           <button
             type="submit"
-            class="dialog-button bg-accent font-semibold text-zinc-950 hover:brightness-110 disabled:opacity-50"
+            class="btn-primary"
             :disabled="!canSave || busy || picking"
             data-testid="spotify-playlist-save"
           >

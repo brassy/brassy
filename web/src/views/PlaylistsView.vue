@@ -31,11 +31,7 @@ async function create(name: string) {
         <h1 class="text-2xl font-semibold tracking-tight">Playlists</h1>
         <p class="text-sm text-zinc-500">{{ items.length }} playlists</p>
       </div>
-      <button
-        type="button"
-        class="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-zinc-950 hover:brightness-110"
-        @click="creating = true"
-      >
+      <button type="button" class="btn-primary" @click="creating = true">
         <Plus class="h-4 w-4" aria-hidden="true" /> New playlist
       </button>
     </header>

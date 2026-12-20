@@ -47,11 +47,7 @@ const pb = usePlayback();
           class="mt-2"
         />
       </div>
-      <button
-        type="button"
-        class="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2 text-sm font-semibold text-zinc-950"
-        @click="pb.enqueue({ artistId: artist.id })"
-      >
+      <button type="button" class="btn-primary-lg" @click="pb.enqueue({ artistId: artist.id })">
         <Play class="h-4 w-4 fill-current" aria-hidden="true" /> Play all
       </button>
       <StarButton

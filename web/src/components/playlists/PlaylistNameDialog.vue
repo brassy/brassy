@@ -30,11 +30,7 @@ function submit() {
       </label>
       <div class="flex justify-end gap-2">
         <button type="button" class="dialog-button" @click="emit('close')">Cancel</button>
-        <button
-          type="submit"
-          class="dialog-button bg-accent font-semibold text-zinc-950 hover:brightness-110 disabled:opacity-50"
-          :disabled="!name.trim()"
-        >
+        <button type="submit" class="btn-primary" :disabled="!name.trim()">
           {{ confirm }}
         </button>
       </div>
