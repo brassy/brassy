@@ -17,7 +17,7 @@ const title = computed(() =>
   <RouterLink
     v-if="match.albumId"
     :to="{ name: 'album', params: { id: match.albumId } }"
-    class="absolute bottom-[3.25rem] left-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium shadow-sm"
+    class="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium shadow-sm"
     :class="
       match.exact
         ? 'bg-accent text-zinc-950'

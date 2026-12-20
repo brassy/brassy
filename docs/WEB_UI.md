@@ -600,7 +600,7 @@ web/
 │   │   ├── account/    # CredentialList (API tokens and app passwords)
 │   │   ├── playlists/  # AddToPlaylistDialog, PlaylistNameDialog
 │   │   ├── spotify/    # the desktop app's Spotify page, Devices section and Settings section
-│   │   └── common/     # IconButton, SelectMenu, ModalDialog, SliderBar, FormatBadge, CopyButton
+│   │   └── common/     # MediaCard, IconButton, SelectMenu, ModalDialog, SliderBar, FormatBadge, CopyButton
 │   ├── lib/            # plain helpers: formatting, colours, storage, desktop detection, …
 │   ├── views/          # one per route
 │   └── styles/main.css # @import "tailwindcss"; theme tokens
