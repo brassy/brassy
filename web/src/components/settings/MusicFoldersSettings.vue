@@ -52,7 +52,7 @@ async function setRootEnabled(id: number, enabled: boolean) {
 
 <template>
   <section>
-    <h2 class="mb-3 text-lg font-semibold">Music folders</h2>
+    <h2 class="section-title">Music folders</h2>
     <ul class="space-y-2">
       <li v-for="d in dirs" :key="d.id" class="rounded-lg bg-zinc-500/5 px-3 py-2">
         <div class="flex items-center gap-3">

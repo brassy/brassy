@@ -72,7 +72,7 @@ async function logout() {
     </div>
 
     <section>
-      <h2 class="mb-3 text-lg font-semibold">Password</h2>
+      <h2 class="section-title">Password</h2>
       <form class="grid max-w-sm gap-2" @submit.prevent="changePassword">
         <input
           v-model="current"
@@ -110,7 +110,7 @@ async function logout() {
     </section>
 
     <section>
-      <h2 class="mb-3 text-lg font-semibold">Sessions</h2>
+      <h2 class="section-title">Sessions</h2>
       <p class="mb-3 text-xs text-zinc-500">Browsers logged in to this account.</p>
       <ul class="space-y-2">
         <li

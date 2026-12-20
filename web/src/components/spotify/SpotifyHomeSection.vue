@@ -20,7 +20,7 @@ const emit = defineEmits<{ more: [] }>();
 
 <template>
   <section :aria-labelledby="`spotify-home-${id}`" :data-testid="`spotify-home-${id}`">
-    <h2 :id="`spotify-home-${id}`" class="mb-3 text-lg font-semibold">{{ title }}</h2>
+    <h2 :id="`spotify-home-${id}`" class="section-title">{{ title }}</h2>
     <p v-if="error" class="text-sm text-red-500" role="alert">{{ error }}</p>
     <SpotifyAllowAccess v-else-if="reconnect" />
     <p v-else-if="empty" class="text-sm text-zinc-500" data-testid="spotify-section-empty">

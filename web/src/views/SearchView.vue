@@ -116,15 +116,15 @@ function playTrack(index: number) {
         @click.capture="onLibraryClick"
       >
         <section v-if="r.artists.length">
-          <h2 class="mb-3 text-lg font-semibold">Artists</h2>
+          <h2 class="section-title">Artists</h2>
           <ArtistChips :artists="r.artists" />
         </section>
         <section v-if="r.albums.length">
-          <h2 class="mb-3 text-lg font-semibold">Albums</h2>
+          <h2 class="section-title">Albums</h2>
           <AlbumGrid :albums="r.albums" />
         </section>
         <section v-if="r.tracks.length">
-          <h2 class="mb-3 text-lg font-semibold">Tracks</h2>
+          <h2 class="section-title">Tracks</h2>
           <TrackList :tracks="r.tracks" show-album :show-number="false" @play="playTrack" />
         </section>
       </div>
@@ -136,7 +136,7 @@ function playTrack(index: number) {
           aria-labelledby="search-spotify"
           data-testid="search-spotify"
         >
-          <h2 id="search-spotify" class="mb-3 text-lg font-semibold">Spotify</h2>
+          <h2 id="search-spotify" class="section-title">Spotify</h2>
           <SpotifySearchResults
             :term="spotifyTerm"
             :level="3"

@@ -36,7 +36,7 @@ function setPreamp(e: Event) {
 
 <template>
   <section v-if="rg">
-    <h2 class="mb-3 text-lg font-semibold">ReplayGain</h2>
+    <h2 class="section-title">ReplayGain</h2>
     <p class="mb-3 text-xs text-zinc-500">
       Evens out loudness using the ReplayGain tags in your files. Applies to Squeezelite players and
       this browser, from the next track on; UPnP players play without it. Auto uses album gain, or

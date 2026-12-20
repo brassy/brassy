@@ -45,7 +45,7 @@ function deviceLabel(p: { deviceId?: string; device?: string }): string {
     />
     <template v-else>
       <section v-if="topTracks.length">
-        <h2 class="mb-3 text-lg font-semibold">Most played</h2>
+        <h2 class="section-title">Most played</h2>
         <TrackList
           :tracks="topTracks"
           show-album
@@ -55,7 +55,7 @@ function deviceLabel(p: { deviceId?: string; device?: string }): string {
         />
       </section>
       <section>
-        <h2 class="mb-3 text-lg font-semibold">Recently played</h2>
+        <h2 class="section-title">Recently played</h2>
         <ol class="divide-y divide-zinc-200/60 dark:divide-zinc-800/60" data-testid="plays">
           <TrackRow
             v-for="p in plays"

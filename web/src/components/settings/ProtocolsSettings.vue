@@ -8,7 +8,7 @@ const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings });
 
 <template>
   <section>
-    <h2 class="mb-3 text-lg font-semibold">Protocols</h2>
+    <h2 class="section-title">Protocols</h2>
     <p class="mb-2 text-xs text-zinc-500">
       Set in config.yaml; changes take effect after a restart.
     </p>

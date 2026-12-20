@@ -162,7 +162,7 @@ const signInError = (() => {
 
 <template>
   <section id="spotify" ref="section">
-    <h2 class="mb-3 text-lg font-semibold">Spotify (this app)</h2>
+    <h2 class="section-title">Spotify (this app)</h2>
     <p class="mb-3 text-xs text-zinc-500">
       These settings belong to this Mac's app, not to the server. Soloist is Spotify's own receiver,
       which you install yourself.

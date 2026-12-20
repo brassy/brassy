@@ -29,7 +29,7 @@ async function setListenBrainzToken(token: string) {
 
 <template>
   <section v-if="lb">
-    <h2 class="mb-3 text-lg font-semibold">ListenBrainz</h2>
+    <h2 class="section-title">ListenBrainz</h2>
     <p class="mb-3 text-xs text-zinc-500">
       Sends every play to ListenBrainz, from players, this browser and Subsonic apps. Plays made
       while it can't be reached are sent later. Turn off scrobbling in your Subsonic apps to avoid

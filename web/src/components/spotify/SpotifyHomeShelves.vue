@@ -42,7 +42,7 @@ function playPlaylist(uri: string) {
     aria-labelledby="home-spotify-recent"
     data-testid="home-spotify-recent"
   >
-    <h2 id="home-spotify-recent" class="mb-3 text-lg font-semibold">Spotify: recently played</h2>
+    <h2 id="home-spotify-recent" class="section-title">Spotify: recently played</h2>
     <p v-if="recent.error.value" class="text-sm text-red-500" role="alert">
       {{ recent.error.value }}
     </p>
@@ -74,7 +74,7 @@ function playPlaylist(uri: string) {
     aria-labelledby="home-spotify-playlists"
     data-testid="home-spotify-playlists"
   >
-    <h2 id="home-spotify-playlists" class="mb-3 text-lg font-semibold">Spotify: your playlists</h2>
+    <h2 id="home-spotify-playlists" class="section-title">Spotify: your playlists</h2>
     <p v-if="playlistsError" class="text-sm text-red-500" role="alert">{{ playlistsError }}</p>
     <div v-else class="-mx-2 -mt-2 flex snap-x gap-4 overflow-x-auto px-2 pt-2 pb-2">
       <div v-for="p in playlists" :key="p.uri" class="w-36 shrink-0 snap-start sm:w-44">

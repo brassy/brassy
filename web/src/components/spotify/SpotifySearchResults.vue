@@ -163,9 +163,7 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
     </p>
     <template v-else-if="data">
       <section v-if="tracks.length" aria-labelledby="spotify-search-songs">
-        <component :is="heading" id="spotify-search-songs" class="mb-3 text-lg font-semibold">
-          Songs
-        </component>
+        <component :is="heading" id="spotify-search-songs" class="section-title"> Songs </component>
         <ol>
           <li
             v-for="(t, i) in tracks"
@@ -234,7 +232,7 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
       </section>
 
       <section v-if="albums.length" aria-labelledby="spotify-search-albums">
-        <component :is="heading" id="spotify-search-albums" class="mb-3 text-lg font-semibold">
+        <component :is="heading" id="spotify-search-albums" class="section-title">
           Albums
         </component>
         <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4">
@@ -265,7 +263,7 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
       </section>
 
       <section v-if="artists.length" aria-labelledby="spotify-search-artists">
-        <component :is="heading" id="spotify-search-artists" class="mb-3 text-lg font-semibold">
+        <component :is="heading" id="spotify-search-artists" class="section-title">
           Artists
         </component>
         <ul>

@@ -81,7 +81,7 @@ function play(uri: string) {
         :aria-label="r.title"
         :data-testid="`spotify-detail-group-${r.group}`"
       >
-        <h3 class="mb-3 text-lg font-semibold">{{ r.title }}</h3>
+        <h3 class="section-title">{{ r.title }}</h3>
         <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4">
           <SpotifyAlbumCard
             v-for="(a, i) in r.list.value"

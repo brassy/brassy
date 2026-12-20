@@ -12,7 +12,7 @@ function setTheme(t: Theme) {
 
 <template>
   <section>
-    <h2 class="mb-3 text-lg font-semibold">Appearance</h2>
+    <h2 class="section-title">Appearance</h2>
     <div class="flex gap-2">
       <button
         class="btn-outline"

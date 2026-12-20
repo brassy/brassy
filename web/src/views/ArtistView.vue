@@ -59,15 +59,15 @@ const pb = usePlayback();
       <PlayMenu :source="{ artistId: artist.id }" :label="artist.name" />
     </header>
     <section v-if="artist.albums.length">
-      <h2 class="mb-3 text-lg font-semibold">Albums</h2>
+      <h2 class="section-title">Albums</h2>
       <AlbumGrid :albums="artist.albums" />
     </section>
     <section v-if="artist.compilations.length">
-      <h2 class="mb-3 text-lg font-semibold">Compilations</h2>
+      <h2 class="section-title">Compilations</h2>
       <AlbumGrid :albums="artist.compilations" />
     </section>
     <section v-if="artist.appearsOn.length">
-      <h2 class="mb-3 text-lg font-semibold">Appears on</h2>
+      <h2 class="section-title">Appears on</h2>
       <AlbumGrid :albums="artist.appearsOn" />
     </section>
   </div>

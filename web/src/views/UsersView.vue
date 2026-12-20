@@ -97,7 +97,7 @@ async function remove(u: User) {
     </section>
 
     <section>
-      <h2 class="mb-3 text-lg font-semibold">Add a user</h2>
+      <h2 class="section-title">Add a user</h2>
       <form class="grid max-w-sm gap-2" @submit.prevent="add">
         <input
           v-model="newName"

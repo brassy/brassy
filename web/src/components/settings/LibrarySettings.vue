@@ -31,7 +31,7 @@ async function rescan(full: boolean) {
 
 <template>
   <section>
-    <h2 class="mb-3 text-lg font-semibold">Library</h2>
+    <h2 class="section-title">Library</h2>
     <p v-if="stats.data.value" class="text-sm text-zinc-500">
       {{ stats.data.value.tracks }} tracks · {{ stats.data.value.albums }} albums ·
       {{ stats.data.value.artists }} artists ·

@@ -29,7 +29,7 @@ const pb = usePlayback();
     />
     <template v-else-if="r">
       <section v-if="r.tracks.length">
-        <h2 class="mb-3 text-lg font-semibold">Tracks</h2>
+        <h2 class="section-title">Tracks</h2>
         <TrackList
           :tracks="r.tracks"
           show-album
@@ -38,11 +38,11 @@ const pb = usePlayback();
         />
       </section>
       <section v-if="r.albums.length">
-        <h2 class="mb-3 text-lg font-semibold">Albums</h2>
+        <h2 class="section-title">Albums</h2>
         <AlbumGrid :albums="r.albums" />
       </section>
       <section v-if="r.artists.length">
-        <h2 class="mb-3 text-lg font-semibold">Artists</h2>
+        <h2 class="section-title">Artists</h2>
         <ArtistChips :artists="r.artists" />
       </section>
     </template>
