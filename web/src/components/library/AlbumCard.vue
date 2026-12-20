@@ -34,20 +34,18 @@ function onPlay() {
       class="pointer-events-none absolute -inset-2 -z-10 rounded-lg transition-colors group-hover:bg-zinc-500/10"
       aria-hidden="true"
     />
-    <RouterLink :to="{ name: 'album', params: { id: album.id } }" class="block rounded-md">
-      <CoverArt
-        :artwork-id="album.artwork?.id"
-        :artwork-version="album.artwork?.version"
-        :alt="`Cover of ${album.title}`"
-        class="shadow-sm"
-      />
-    </RouterLink>
-    <CardPlayButton
-      class="right-2 bottom-[4.25rem]"
-      :name="album.title"
-      :state="state"
-      @click="onPlay"
-    />
+    <!-- The Play button sits on the cover, whatever height the text and badges below take. -->
+    <div class="relative">
+      <RouterLink :to="{ name: 'album', params: { id: album.id } }" class="block rounded-md">
+        <CoverArt
+          :artwork-id="album.artwork?.id"
+          :artwork-version="album.artwork?.version"
+          :alt="`Cover of ${album.title}`"
+          class="shadow-sm"
+        />
+      </RouterLink>
+      <CardPlayButton class="right-2 bottom-2" :name="album.title" :state="state" @click="onPlay" />
+    </div>
     <div class="mt-2 min-w-0">
       <RouterLink
         :to="{ name: 'album', params: { id: album.id } }"
