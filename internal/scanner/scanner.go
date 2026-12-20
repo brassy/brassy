@@ -474,11 +474,10 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 	}
 
 	var walkErr error
-	var playlistFiles []string // written by the walk, read once the writer is done
-	var unreadable []string    // folders and archives the walk could not read, likewise
+	wk := &walker{s: s, root: root, known: known, full: full, jobs: jobs, folderArt: folderArt}
 	go func() {
 		defer close(jobs)
-		walkErr = s.walk(ctx, root, dirs, known, full, jobs, folderArt, &playlistFiles, &unreadable)
+		walkErr = wk.walk(ctx, dirs)
 	}()
 	go func() {
 		wg.Wait()
@@ -503,7 +502,7 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 	}
 	var missing []int64
 	for p, k := range known {
-		if !k.seen && !under(p, unreadable) {
+		if !k.seen && !under(p, wk.unreadable) {
 			missing = append(missing, k.id)
 		}
 	}
@@ -511,7 +510,7 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 		return w.changed, err
 	}
 	// Playlists last, so their entries can match the tracks just written.
-	pc, err := s.importPlaylists(ctx, dirs, playlistFiles)
+	pc, err := s.importPlaylists(ctx, dirs, wk.playlists)
 	return w.changed || pc, err
 }
 
@@ -570,26 +569,27 @@ func skipFile(name string) bool {
 	return strings.HasPrefix(name, ".") // includes AppleDouble "._*" files
 }
 
-//nolint:gocognit // to split, see BACKLOG.md
-func (s *Scanner) walk(ctx context.Context, root Root, dirs []string, known map[string]*knownFile, full bool,
-	jobs chan<- fileJob, folderArt *folderArtCache, playlists, unreadable *[]string,
-) error {
+// walker walks a root's folders and sends the files to parse to jobs.
+type walker struct {
+	s         *Scanner
+	root      Root
+	known     map[string]*knownFile
+	full      bool
+	jobs      chan<- fileJob
+	folderArt *folderArtCache
+	// Written by the walk, read once it is done.
+	playlists  []string // playlist files found
+	unreadable []string // folders and archives that could not be read
+}
+
+func (w *walker) walk(ctx context.Context, dirs []string) error {
 	for _, dir := range dirs {
 		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
 			if err != nil {
-				if errors.Is(err, fs.ErrNotExist) {
-					return nil
-				}
-				s.addError(p, err)
-				// Files below a folder that could not be read are not deleted files.
-				*unreadable = append(*unreadable, p)
-				if d != nil && d.IsDir() {
-					return fs.SkipDir
-				}
-				return nil
+				return w.walkError(p, d, err)
 			}
 			if d.IsDir() {
 				if p != dir && skipDir(d.Name()) {
@@ -597,32 +597,7 @@ func (s *Scanner) walk(ctx context.Context, root Root, dirs []string, known map[
 				}
 				return nil
 			}
-			name := d.Name()
-			if skipFile(name) {
-				return nil
-			}
-			if artwork.FindFolderArt([]string{name}) != "" {
-				folderArt.note(filepath.Dir(p), name)
-				return nil
-			}
-			if zipfs.IsZip(name) && d.Type().IsRegular() {
-				return s.walkZip(ctx, root, p, d, known, full, jobs, folderArt, unreadable)
-			}
-			if isPlaylistFile(name) {
-				if d.Type().IsRegular() {
-					*playlists = append(*playlists, p)
-				}
-				return nil
-			}
-			if !meta.Supported(name) || !d.Type().IsRegular() {
-				return nil
-			}
-			info, err := d.Info()
-			if err != nil {
-				s.addError(p, err)
-				return nil
-			}
-			return s.queue(ctx, root, p, info.Size(), info.ModTime().Unix(), known, full, jobs)
+			return w.file(ctx, p, d)
 		})
 		if err != nil {
 			return err
@@ -631,53 +606,92 @@ func (s *Scanner) walk(ctx context.Context, root Root, dirs []string, known map[
 	return nil
 }
 
+func (w *walker) walkError(p string, d fs.DirEntry, err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	w.s.addError(p, err)
+	// Files below a folder that could not be read are not deleted files.
+	w.unreadable = append(w.unreadable, p)
+	if d != nil && d.IsDir() {
+		return fs.SkipDir
+	}
+	return nil
+}
+
+// file notes a folder image or playlist, or queues an audio file or archive.
+func (w *walker) file(ctx context.Context, p string, d fs.DirEntry) error {
+	name := d.Name()
+	if skipFile(name) {
+		return nil
+	}
+	if artwork.FindFolderArt([]string{name}) != "" {
+		w.folderArt.note(filepath.Dir(p), name)
+		return nil
+	}
+	if zipfs.IsZip(name) && d.Type().IsRegular() {
+		return w.zip(ctx, p, d)
+	}
+	if isPlaylistFile(name) {
+		if d.Type().IsRegular() {
+			w.playlists = append(w.playlists, p)
+		}
+		return nil
+	}
+	if !meta.Supported(name) || !d.Type().IsRegular() {
+		return nil
+	}
+	info, err := d.Info()
+	if err != nil {
+		w.s.addError(p, err)
+		return nil
+	}
+	return w.queue(ctx, p, info.Size(), info.ModTime().Unix())
+}
+
 // queue sends a file to the parsers unless it is known and unchanged.
-func (s *Scanner) queue(ctx context.Context, root Root, p string, size, mtime int64, known map[string]*knownFile,
-	full bool, jobs chan<- fileJob,
-) error {
+func (w *walker) queue(ctx context.Context, p string, size, mtime int64) error {
 	np := normPath(p)
 	job := fileJob{path: np, osPath: p, size: size, mtime: mtime}
-	rel, _ := filepath.Rel(root.Path, filepath.Dir(np))
+	rel, _ := filepath.Rel(w.root.Path, filepath.Dir(np))
 	if rel == "." {
 		rel = ""
 	}
 	job.relDir = filepath.ToSlash(rel)
-	s.updateStatus(func(st *Status) { st.Total++; st.Scanned++; st.Current = np }, false)
-	if k, ok := known[np]; ok {
+	w.s.updateStatus(func(st *Status) { st.Total++; st.Scanned++; st.Current = np }, false)
+	if k, ok := w.known[np]; ok {
 		k.seen = true
-		if !full && k.size == job.size && k.mtime == job.mtime {
+		if !w.full && k.size == job.size && k.mtime == job.mtime {
 			return nil
 		}
 		job.update = true
 	}
 	select {
-	case jobs <- job:
+	case w.jobs <- job:
 	case <-ctx.Done():
 		return ctx.Err()
 	}
 	return nil
 }
 
-// walkZip queues the audio files stored in a zip archive as if the archive were a
+// zip queues the audio files stored in a zip archive as if the archive were a
 // folder: "Album.zip/01 Track.flac". An archive next to a folder of the same name
 // has been extracted there, so only the folder is scanned. Entries take the
 // archive's modification time, so an unchanged archive is not read again.
-func (s *Scanner) walkZip(ctx context.Context, root Root, p string, d fs.DirEntry, known map[string]*knownFile,
-	full bool, jobs chan<- fileJob, folderArt *folderArtCache, unreadable *[]string,
-) error {
+func (w *walker) zip(ctx context.Context, p string, d fs.DirEntry) error {
 	if st, err := os.Stat(strings.TrimSuffix(p, filepath.Ext(p))); err == nil && st.IsDir() {
 		return nil
 	}
 	info, err := d.Info()
 	if err != nil {
-		s.addError(p, err)
-		*unreadable = append(*unreadable, p)
+		w.s.addError(p, err)
+		w.unreadable = append(w.unreadable, p)
 		return nil
 	}
 	entries, err := zipfs.List(p)
 	if err != nil {
-		s.addError(p, err)
-		*unreadable = append(*unreadable, p)
+		w.s.addError(p, err)
+		w.unreadable = append(w.unreadable, p)
 		return nil
 	}
 	for _, e := range entries {
@@ -687,17 +701,17 @@ func (s *Scanner) walkZip(ctx context.Context, root Root, p string, d fs.DirEntr
 		name := path.Base(e.Name)
 		vp := zipfs.Join(p, e.Name)
 		if artwork.FindFolderArt([]string{name}) != "" {
-			folderArt.note(filepath.Dir(vp), name)
+			w.folderArt.note(filepath.Dir(vp), name)
 			continue
 		}
 		if !meta.Supported(name) {
 			continue
 		}
 		if e.Compressed {
-			s.addError(vp, zipfs.ErrCompressed)
+			w.s.addError(vp, zipfs.ErrCompressed)
 			continue
 		}
-		if err := s.queue(ctx, root, vp, e.Size, info.ModTime().Unix(), known, full, jobs); err != nil {
+		if err := w.queue(ctx, vp, e.Size, info.ModTime().Unix()); err != nil {
 			return err
 		}
 	}

@@ -109,8 +109,6 @@ func resolveEntry(dir, entry string) (string, bool) {
 // importPlaylists syncs the playlist files found while scanning dirs with the
 // database: new files are added, changed ones rewritten, and playlists whose file
 // is gone from those folders removed. It reports whether anything changed.
-//
-//nolint:gocognit // to split, see BACKLOG.md
 func (s *Scanner) importPlaylists(ctx context.Context, dirs, files []string) (bool, error) {
 	existing, err := s.importedPlaylists(ctx, dirs)
 	if err != nil {
@@ -120,45 +118,11 @@ func (s *Scanner) importPlaylists(ctx context.Context, dirs, files []string) (bo
 	err = s.db.InTx(ctx, func(tx *sql.Tx) error {
 		now := time.Now().Unix()
 		for _, f := range files {
-			data, err := readHead(f, maxPlaylistFileBytes)
-			if err != nil {
-				s.addError(f, err)
-				continue
-			}
-			np := normPath(f)
-			pl := parsePlaylistFile(np, data)
-			if albumPlaylist(np, pl) {
-				s.log.Debug().Str("path", np).Msg("skipping album playlist")
-				continue // an earlier import of it, if any, is removed below
-			}
-			ids, err := trackIDsByPath(ctx, tx, pl.entries)
+			wrote, err := s.importPlaylist(ctx, tx, f, existing, now)
 			if err != nil {
 				return err
 			}
-			if len(ids) < len(pl.entries) {
-				s.log.Debug().Str("path", np).Int("entries", len(pl.entries)).Int("matched", len(ids)).
-					Msg("playlist entries without a scanned track")
-			}
-			old, ok := existing[np]
-			delete(existing, np)
-			if ok && old.name == pl.name && slices.Equal(old.tracks, ids) {
-				continue
-			}
-			var id int64
-			if ok {
-				id = old.id
-				if _, err := tx.ExecContext(ctx, `UPDATE playlist SET name = ?, updated_at = ? WHERE id = ?`,
-					pl.name, now, id); err != nil {
-					return err
-				}
-			} else if err := tx.QueryRowContext(ctx, `INSERT INTO playlist(name, source_path, created_at, updated_at)
-				VALUES (?, ?, ?, ?) RETURNING id`, pl.name, np, now, now).Scan(&id); err != nil {
-				return err
-			}
-			if err := writePlaylistItems(ctx, tx, id, ids); err != nil {
-				return err
-			}
-			changed = true
+			changed = changed || wrote
 		}
 		for _, gone := range existing {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM playlist WHERE id = ?`, gone.id); err != nil {
@@ -173,6 +137,50 @@ func (s *Scanner) importPlaylists(ctx context.Context, dirs, files []string) (bo
 		return nil
 	})
 	return changed, err
+}
+
+// importPlaylist adds or rewrites the playlist of file f, and takes it out of
+// existing, which then holds only the playlists whose file is gone. It reports
+// whether it wrote anything.
+func (s *Scanner) importPlaylist(
+	ctx context.Context, tx *sql.Tx, f string, existing map[string]*importedPlaylist, now int64,
+) (bool, error) {
+	data, err := readHead(f, maxPlaylistFileBytes)
+	if err != nil {
+		s.addError(f, err)
+		return false, nil
+	}
+	np := normPath(f)
+	pl := parsePlaylistFile(np, data)
+	if albumPlaylist(np, pl) {
+		s.log.Debug().Str("path", np).Msg("skipping album playlist")
+		return false, nil // an earlier import of it, if any, is removed by the caller
+	}
+	ids, err := trackIDsByPath(ctx, tx, pl.entries)
+	if err != nil {
+		return false, err
+	}
+	if len(ids) < len(pl.entries) {
+		s.log.Debug().Str("path", np).Int("entries", len(pl.entries)).Int("matched", len(ids)).
+			Msg("playlist entries without a scanned track")
+	}
+	old, ok := existing[np]
+	delete(existing, np)
+	if ok && old.name == pl.name && slices.Equal(old.tracks, ids) {
+		return false, nil
+	}
+	var id int64
+	if ok {
+		id = old.id
+		if _, err := tx.ExecContext(ctx, `UPDATE playlist SET name = ?, updated_at = ? WHERE id = ?`,
+			pl.name, now, id); err != nil {
+			return false, err
+		}
+	} else if err := tx.QueryRowContext(ctx, `INSERT INTO playlist(name, source_path, created_at, updated_at)
+		VALUES (?, ?, ?, ?) RETURNING id`, pl.name, np, now, now).Scan(&id); err != nil {
+		return false, err
+	}
+	return true, writePlaylistItems(ctx, tx, id, ids)
 }
 
 type importedPlaylist struct {

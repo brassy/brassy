@@ -130,94 +130,98 @@ type AlbumFilter struct {
 }
 
 // Albums lists albums.
-//
-//nolint:funlen // to split, see BACKLOG.md
 func (s *Service) Albums(ctx context.Context, f AlbumFilter) (Page[AlbumSummary], error) {
 	offset, err := DecodeCursor(f.Cursor)
 	if err != nil {
 		return Page[AlbumSummary]{}, err
 	}
 	limit := clampLimit(f.Limit, 100)
-	var where []string
-	var args []any
-	if f.ArtistID > 0 {
-		where = append(where, `(a.id IN (SELECT album_id FROM album_artist WHERE artist_id = ?)
-			OR a.id IN (SELECT t.album_id FROM visible_track t JOIN track_artist ta ON ta.track_id = t.id WHERE ta.artist_id = ?))`)
-		args = append(args, f.ArtistID, f.ArtistID)
-	}
-	if f.GenreID > 0 {
-		where = append(
-			where,
-			`a.id IN (SELECT t.album_id FROM visible_track t JOIN track_genre tg ON tg.track_id = t.id WHERE tg.genre_id = ?)`,
-		)
-		args = append(args, f.GenreID)
-	}
-	if f.Year > 0 {
-		where = append(where, `a.year = ?`)
-		args = append(args, f.Year)
-	}
-	if f.YearFrom > 0 {
-		where = append(where, `a.year >= ?`)
-		args = append(args, f.YearFrom)
-	}
-	if f.YearTo > 0 {
-		where = append(where, `a.year <= ?`)
-		args = append(args, f.YearTo)
-	}
-	if f.Decade > 0 {
-		where = append(where, `a.year >= ? AND a.year < ?`)
-		args = append(args, f.Decade, f.Decade+10)
-	}
-	switch f.Format {
-	case "lossless":
-		where = append(where, `EXISTS (SELECT 1 FROM visible_track t WHERE t.album_id = a.id AND t.lossless = 1)`)
-	case "hires":
-		where = append(where, `EXISTS (SELECT 1 FROM visible_track t WHERE t.album_id = a.id AND t.lossless = 1
-			AND (t.bit_depth > 16 OR t.sample_rate > 48000))`)
-	}
-	if fq := ftsQuery(f.Query); fq != "" {
-		where = append(where, `a.id IN (SELECT rowid FROM album_fts WHERE album_fts MATCH ?)`)
-		args = append(args, fq)
-	}
-	cond := ""
-	if len(where) > 0 {
-		cond = " WHERE " + strings.Join(where, " AND ")
-	}
+	cond, args := albumWhere(f)
 	var total int
 	if err := s.queryRow(ctx, `SELECT COUNT(*) FROM visible_album a`+cond, args...).Scan(&total); err != nil {
 		return Page[AlbumSummary]{}, err
 	}
-	desc := strings.EqualFold(f.Order, "desc")
-	dir := "ASC"
-	if desc {
-		dir = "DESC"
-	}
-	var order string
-	switch f.Sort {
-	case "artist":
-		order = fmt.Sprintf("a.album_artist COLLATE NOCASE %s, a.year, a.sort_title COLLATE NOCASE", dir)
-	case "year":
-		order = fmt.Sprintf("IFNULL(a.year, 0) %s, a.album_artist COLLATE NOCASE, a.sort_title COLLATE NOCASE", dir)
-	case "added":
-		if f.Order == "" {
-			dir = "DESC"
-		}
-		order = fmt.Sprintf("a.added_at %s, a.id %s", dir, dir)
-	case "random":
-		seed := f.Seed
-		if seed == 0 {
-			seed = time.Now().UnixNano()
-		}
-		order = fmt.Sprintf("(a.id * %d + %d) %% 1000003", (seed%997)+1009, seed%1000003)
-	default:
-		order = fmt.Sprintf("a.sort_title COLLATE NOCASE %s, a.album_artist COLLATE NOCASE", dir)
-	}
-	items, err := s.queryAlbums(ctx, `SELECT `+albumCols+albumFrom+cond+` ORDER BY `+order+` LIMIT ? OFFSET ?`,
+	items, err := s.queryAlbums(ctx, `SELECT `+albumCols+albumFrom+cond+` ORDER BY `+albumOrder(f)+` LIMIT ? OFFSET ?`,
 		append(args, limit, offset)...)
 	if err != nil {
 		return Page[AlbumSummary]{}, err
 	}
 	return Page[AlbumSummary]{Items: items, Total: total, Next: nextCursor(offset, len(items), total)}, nil
+}
+
+// albumWhere returns the WHERE clause, empty or with a leading space, and its
+// arguments for f.
+func albumWhere(f AlbumFilter) (string, []any) {
+	var where []string
+	var args []any
+	add := func(cond string, a ...any) {
+		where = append(where, cond)
+		args = append(args, a...)
+	}
+	if f.ArtistID > 0 {
+		add(`(a.id IN (SELECT album_id FROM album_artist WHERE artist_id = ?)
+			OR a.id IN (SELECT t.album_id FROM visible_track t JOIN track_artist ta ON ta.track_id = t.id WHERE ta.artist_id = ?))`,
+			f.ArtistID, f.ArtistID)
+	}
+	if f.GenreID > 0 {
+		add(
+			`a.id IN (SELECT t.album_id FROM visible_track t JOIN track_genre tg ON tg.track_id = t.id WHERE tg.genre_id = ?)`,
+			f.GenreID,
+		)
+	}
+	if f.Year > 0 {
+		add(`a.year = ?`, f.Year)
+	}
+	if f.YearFrom > 0 {
+		add(`a.year >= ?`, f.YearFrom)
+	}
+	if f.YearTo > 0 {
+		add(`a.year <= ?`, f.YearTo)
+	}
+	if f.Decade > 0 {
+		add(`a.year >= ? AND a.year < ?`, f.Decade, f.Decade+10)
+	}
+	switch f.Format {
+	case "lossless":
+		add(`EXISTS (SELECT 1 FROM visible_track t WHERE t.album_id = a.id AND t.lossless = 1)`)
+	case "hires":
+		add(`EXISTS (SELECT 1 FROM visible_track t WHERE t.album_id = a.id AND t.lossless = 1
+			AND (t.bit_depth > 16 OR t.sample_rate > 48000))`)
+	}
+	if fq := ftsQuery(f.Query); fq != "" {
+		add(`a.id IN (SELECT rowid FROM album_fts WHERE album_fts MATCH ?)`, fq)
+	}
+	if len(where) == 0 {
+		return "", args
+	}
+	return " WHERE " + strings.Join(where, " AND "), args
+}
+
+// albumOrder returns the ORDER BY expression for f's sort and order.
+func albumOrder(f AlbumFilter) string {
+	dir := "ASC"
+	if strings.EqualFold(f.Order, "desc") {
+		dir = "DESC"
+	}
+	switch f.Sort {
+	case "artist":
+		return fmt.Sprintf("a.album_artist COLLATE NOCASE %s, a.year, a.sort_title COLLATE NOCASE", dir)
+	case "year":
+		return fmt.Sprintf("IFNULL(a.year, 0) %s, a.album_artist COLLATE NOCASE, a.sort_title COLLATE NOCASE", dir)
+	case "added":
+		if f.Order == "" {
+			dir = "DESC"
+		}
+		return fmt.Sprintf("a.added_at %s, a.id %s", dir, dir)
+	case "random":
+		seed := f.Seed
+		if seed == 0 {
+			seed = time.Now().UnixNano()
+		}
+		return fmt.Sprintf("(a.id * %d + %d) %% 1000003", (seed%997)+1009, seed%1000003)
+	default:
+		return fmt.Sprintf("a.sort_title COLLATE NOCASE %s, a.album_artist COLLATE NOCASE", dir)
+	}
 }
 
 // Album returns an album with its discs and tracks.
@@ -769,8 +773,6 @@ func (s *Service) Stats(ctx context.Context) (*Stats, error) {
 }
 
 // Folder lists a folder. path is "" (the roots) or "<rootId>" or "<rootId>/<relative dir>".
-//
-//nolint:funlen // to split, see BACKLOG.md
 func (s *Service) Folder(ctx context.Context, path string) (*Folder, error) {
 	path = strings.Trim(path, "/")
 	if path == "" {
@@ -786,57 +788,26 @@ func (s *Service) Folder(ctx context.Context, path string) (*Folder, error) {
 		Scan(&rootName); err != nil {
 		return nil, fmt.Errorf("folder %q: %w", path, ErrNotFound)
 	}
-	rows, err := s.query(ctx, `SELECT rel_dir, COUNT(*) FROM visible_track WHERE root_id = ?
-		AND (? = '' OR rel_dir = ? OR (rel_dir >= ? AND rel_dir < ?)) GROUP BY rel_dir`,
-		rootID, rel, rel, rel+"/", rel+"0")
+	children, found, err := s.childFolders(ctx, rootID, rel)
 	if err != nil {
 		return nil, err
 	}
-	children := map[string]int{}
-	found := false
-	for rows.Next() {
-		var dir string
-		var n int
-		if err := rows.Scan(&dir, &n); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		found = true
-		if dir == rel {
-			continue
-		}
-		rest := strings.TrimPrefix(dir, rel)
-		rest = strings.TrimPrefix(rest, "/")
-		child, _, _ := strings.Cut(rest, "/")
-		children[child] += n
-	}
-	rows.Close()
 	if !found && rel != "" {
 		return nil, fmt.Errorf("folder %q: %w", path, ErrNotFound)
 	}
 	f := &Folder{Path: path, Name: rootName, Folders: []FolderEntry{}}
+	parent := rootPart
 	if rel != "" {
 		f.Name = rel[strings.LastIndex(rel, "/")+1:]
+		parent += "/" + rel
 	}
-	parent := ""
-	if rel != "" {
-		if before, _, ok := strings.CutLast(rel, "/"); ok {
-			parent = rootPart + "/" + before
-		} else {
-			parent = rootPart
-		}
-	}
-	f.Parent = &parent
 	for name, n := range children {
-		p := rootPart + "/" + name
-		if rel != "" {
-			p = rootPart + "/" + rel + "/" + name
-		}
-		f.Folders = append(f.Folders, FolderEntry{Name: name, Path: p, TrackCount: n})
+		f.Folders = append(f.Folders, FolderEntry{Name: name, Path: parent + "/" + name, TrackCount: n})
 	}
 	sort.Slice(f.Folders, func(i, j int) bool {
 		return strings.ToLower(f.Folders[i].Name) < strings.ToLower(f.Folders[j].Name)
 	})
+	f.Parent = folderParent(rootPart, rel)
 	f.Tracks, err = s.queryTracks(ctx, `SELECT `+trackCols+trackFrom+` WHERE t.root_id = ? AND t.rel_dir = ?
 		ORDER BY IFNULL(t.disc_no, 1), IFNULL(t.track_no, 0), t.path`, rootID, rel)
 	if err != nil {
@@ -849,6 +820,48 @@ func (s *Service) Folder(ctx context.Context, path string) (*Folder, error) {
 		}
 	}
 	return f, nil
+}
+
+// childFolders counts the visible tracks under each direct subfolder of rel in
+// a root; found reports whether rel holds any visible track at all.
+func (s *Service) childFolders(ctx context.Context, rootID int64, rel string) (map[string]int, bool, error) {
+	rows, err := s.query(ctx, `SELECT rel_dir, COUNT(*) FROM visible_track WHERE root_id = ?
+		AND (? = '' OR rel_dir = ? OR (rel_dir >= ? AND rel_dir < ?)) GROUP BY rel_dir`,
+		rootID, rel, rel, rel+"/", rel+"0")
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	children := map[string]int{}
+	found := false
+	for rows.Next() {
+		var dir string
+		var n int
+		if err := rows.Scan(&dir, &n); err != nil {
+			return nil, false, err
+		}
+		found = true
+		if dir == rel {
+			continue
+		}
+		rest := strings.TrimPrefix(strings.TrimPrefix(dir, rel), "/")
+		child, _, _ := strings.Cut(rest, "/")
+		children[child] += n
+	}
+	return children, found, rows.Err()
+}
+
+// folderParent returns the path of rel's parent folder: the root's own path
+// for a root or a top-level folder.
+func folderParent(rootPart, rel string) *string {
+	parent := ""
+	if rel != "" {
+		parent = rootPart
+		if before, _, ok := strings.CutLast(rel, "/"); ok {
+			parent += "/" + before
+		}
+	}
+	return &parent
 }
 
 func (s *Service) rootFolders(ctx context.Context) (*Folder, error) {

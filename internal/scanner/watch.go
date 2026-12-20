@@ -25,8 +25,6 @@ const defaultRootCheck = 30 * time.Second
 // full incremental scan every interval (0 disables it), which covers file
 // systems where change notifications are unreliable. A music folder that is missing is
 // watched and scanned once it appears. It blocks until ctx is cancelled.
-//
-//nolint:gocognit // to split, see BACKLOG.md
 func (s *Scanner) Watch(ctx context.Context, interval, debounce time.Duration) error {
 	if debounce <= 0 {
 		debounce = DefaultDebounce
@@ -84,18 +82,7 @@ func (s *Scanner) Watch(ctx context.Context, interval, debounce time.Duration) e
 			if !ok {
 				return nil
 			}
-			if s.relevant(ev) {
-				dir := filepath.Dir(ev.Name)
-				if ev.Has(fsnotify.Create) {
-					if st, err := os.Stat(ev.Name); err == nil && st.IsDir() {
-						s.addWatches(w, ev.Name)
-						dir = ev.Name
-					}
-				}
-				if ev.Has(fsnotify.Remove) || ev.Has(fsnotify.Rename) {
-					// The name may have been a directory; rescanning it prunes its tracks.
-					pending[ev.Name] = true
-				}
+			for _, dir := range s.changedDirs(w, ev) {
 				pending[dir] = true
 				timer.Reset(debounce)
 			}
@@ -105,6 +92,26 @@ func (s *Scanner) Watch(ctx context.Context, interval, debounce time.Duration) e
 			s.rescan(ctx, dirs)
 		}
 	}
+}
+
+// changedDirs returns the directories ev calls for a rescan of, and starts
+// watching a directory it creates.
+func (s *Scanner) changedDirs(w *fsnotify.Watcher, ev fsnotify.Event) []string {
+	if !s.relevant(ev) {
+		return nil
+	}
+	dir := filepath.Dir(ev.Name)
+	if ev.Has(fsnotify.Create) {
+		if st, err := os.Stat(ev.Name); err == nil && st.IsDir() {
+			s.addWatches(w, ev.Name)
+			dir = ev.Name
+		}
+	}
+	if ev.Has(fsnotify.Remove) || ev.Has(fsnotify.Rename) {
+		// The name may have been a directory; rescanning it prunes its tracks.
+		return []string{ev.Name, dir}
+	}
+	return []string{dir}
 }
 
 func (s *Scanner) relevant(ev fsnotify.Event) bool {

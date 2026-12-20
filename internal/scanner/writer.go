@@ -294,79 +294,25 @@ func khz(rate int) string {
 	return strconv.FormatFloat(float64(rate)/1000, 'f', 1, 64)
 }
 
+// trackNames are the names a track is stored under, with the fallbacks for
+// missing tags applied.
+type trackNames struct {
+	title, artistDisplay, albumArtistDisplay, albumTitle, groupKey string
+	artists, albumArtists                                          []string
+	discNo                                                         int
+}
+
 // writeTrack upserts one track and its album, artists, genres and artwork.
-//
-//nolint:gocognit,funlen // to split, see BACKLOG.md
 func (w *writer) writeTrack(ctx context.Context, p parsed) error {
 	tx := w.tx
 	info := p.info
-	base := filepath.Base(p.path)
-	title := info.Title
-	if title == "" {
-		title = strings.TrimSuffix(base, filepath.Ext(base))
+	n := w.trackNames(p)
+	title, artistDisplay, albumTitle := n.title, n.artistDisplay, n.albumTitle
+	artworkID, err := w.artworkID(ctx, p)
+	if err != nil {
+		return err
 	}
-	artists := w.splitArtists(info.Artists)
-	artistDisplay := strings.Join(info.Artists, ", ")
-	if artistDisplay == "" {
-		artistDisplay = "Unknown Artist"
-		artists = []string{"Unknown Artist"}
-	}
-	albumArtists := w.splitArtists(info.AlbumArtists)
-	if len(albumArtists) == 0 {
-		if info.Compilation {
-			albumArtists = []string{VariousArtists}
-		} else {
-			albumArtists = artists
-		}
-	}
-	albumArtistDisplay := strings.Join(info.AlbumArtists, ", ")
-	if albumArtistDisplay == "" {
-		albumArtistDisplay = strings.Join(albumArtists, ", ")
-	}
-
-	discNo := info.DiscNo
-	if discNo == 0 {
-		if m := discDirRe.FindStringSubmatch(filepath.Base(filepath.Dir(p.path))); m != nil {
-			discNo, _ = strconv.Atoi(m[2])
-		}
-	}
-	albumTitle := info.Album
-	groupKey := GroupKey(
-		info.MBAlbumID,
-		albumArtistDisplay,
-		albumTitle,
-		info.Compilation,
-		p.relDir,
-		w.s.opts.SplitAlbumsByFolder,
-	)
-	if albumTitle == "" {
-		// Untagged files: one album per folder, named after it.
-		dir := p.relDir
-		if discDirRe.MatchString(filepath.Base(dir)) {
-			dir = filepath.Dir(dir)
-		}
-		albumTitle = filepath.Base(dir)
-		if albumTitle == "." || albumTitle == "" {
-			albumTitle = w.root.Name
-		}
-		groupKey = fmt.Sprintf("dir:%d/%s", w.root.ID, dir)
-	}
-
-	var artworkID any
-	if p.art != nil {
-		id, ok := w.artworks[p.art.Hash]
-		if !ok {
-			var err error
-			id, err = artwork.Upsert(ctx, tx, p.art, p.artSource, p.artPath)
-			if err != nil {
-				return fmt.Errorf("artwork: %w", err)
-			}
-			w.artworks[p.art.Hash] = id
-		}
-		artworkID = id
-	}
-
-	albumID, err := w.album(ctx, groupKey, albumTitle, albumArtistDisplay, albumArtists, info)
+	albumID, err := w.album(ctx, n.groupKey, albumTitle, n.albumArtistDisplay, n.albumArtists, info)
 	if err != nil {
 		return fmt.Errorf("album: %w", err)
 	}
@@ -399,7 +345,7 @@ func (w *writer) writeTrack(ctx context.Context, p parsed) error {
 		artwork_id=excluded.artwork_id, lyrics=excluded.lyrics, updated_at=excluded.updated_at
 		RETURNING id`,
 		w.root.ID, p.path, p.relDir, p.size, p.mtime, albumID, title, artistDisplay,
-		nullInt(info.TrackNo), nullInt(discNo), nullInt(info.Year), info.Duration.Milliseconds(),
+		nullInt(info.TrackNo), nullInt(n.discNo), nullInt(info.Year), info.Duration.Milliseconds(),
 		info.Codec, info.Container, info.MIME, nullInt(info.SampleRate), nullInt(info.BitDepth),
 		nullInt(info.Channels), nullInt(info.Bitrate), info.Lossless,
 		info.RGTrackGain, info.RGTrackPeak, info.RGAlbumGain, info.RGAlbumPeak, nullStr(info.MBTrackID),
@@ -409,7 +355,92 @@ func (w *writer) writeTrack(ctx context.Context, p parsed) error {
 		return err
 	}
 
-	// Artist and genre links.
+	if err := w.linkTrack(ctx, trackID, n.artists, info); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM track_fts WHERE rowid = ?`, trackID); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO track_fts(rowid, title, artist, album) VALUES (?, ?, ?, ?)`,
+		trackID, title, artistDisplay, albumTitle)
+	return err
+}
+
+// trackNames works out a track's title, artists and album from its tags, or
+// from its file and folder names where tags are missing.
+func (w *writer) trackNames(p parsed) trackNames {
+	info := p.info
+	base := filepath.Base(p.path)
+	n := trackNames{title: info.Title, discNo: info.DiscNo, albumTitle: info.Album}
+	if n.title == "" {
+		n.title = strings.TrimSuffix(base, filepath.Ext(base))
+	}
+	n.artists = w.splitArtists(info.Artists)
+	n.artistDisplay = strings.Join(info.Artists, ", ")
+	if n.artistDisplay == "" {
+		n.artistDisplay = "Unknown Artist"
+		n.artists = []string{"Unknown Artist"}
+	}
+	n.albumArtists = w.splitArtists(info.AlbumArtists)
+	if len(n.albumArtists) == 0 {
+		if info.Compilation {
+			n.albumArtists = []string{VariousArtists}
+		} else {
+			n.albumArtists = n.artists
+		}
+	}
+	n.albumArtistDisplay = strings.Join(info.AlbumArtists, ", ")
+	if n.albumArtistDisplay == "" {
+		n.albumArtistDisplay = strings.Join(n.albumArtists, ", ")
+	}
+	if n.discNo == 0 {
+		if m := discDirRe.FindStringSubmatch(filepath.Base(filepath.Dir(p.path))); m != nil {
+			n.discNo, _ = strconv.Atoi(m[2])
+		}
+	}
+	n.groupKey = GroupKey(
+		info.MBAlbumID,
+		n.albumArtistDisplay,
+		n.albumTitle,
+		info.Compilation,
+		p.relDir,
+		w.s.opts.SplitAlbumsByFolder,
+	)
+	if n.albumTitle == "" {
+		// Untagged files: one album per folder, named after it.
+		dir := p.relDir
+		if discDirRe.MatchString(filepath.Base(dir)) {
+			dir = filepath.Dir(dir)
+		}
+		n.albumTitle = filepath.Base(dir)
+		if n.albumTitle == "." || n.albumTitle == "" {
+			n.albumTitle = w.root.Name
+		}
+		n.groupKey = fmt.Sprintf("dir:%d/%s", w.root.ID, dir)
+	}
+	return n
+}
+
+// artworkID stores the track's embedded or folder image once per scan and
+// returns its ID, or nil for a track without one.
+func (w *writer) artworkID(ctx context.Context, p parsed) (any, error) {
+	if p.art == nil {
+		return nil, nil
+	}
+	if id, ok := w.artworks[p.art.Hash]; ok {
+		return id, nil
+	}
+	id, err := artwork.Upsert(ctx, w.tx, p.art, p.artSource, p.artPath)
+	if err != nil {
+		return nil, fmt.Errorf("artwork: %w", err)
+	}
+	w.artworks[p.art.Hash] = id
+	return id, nil
+}
+
+// linkTrack replaces a track's artist, composer, conductor and genre links.
+func (w *writer) linkTrack(ctx context.Context, trackID int64, artists []string, info *meta.Info) error {
+	tx := w.tx
 	if _, err := tx.ExecContext(ctx, `DELETE FROM track_artist WHERE track_id = ?`, trackID); err != nil {
 		return err
 	}
@@ -446,13 +477,7 @@ func (w *writer) writeTrack(ctx context.Context, p parsed) error {
 			return err
 		}
 	}
-
-	if _, err := tx.ExecContext(ctx, `DELETE FROM track_fts WHERE rowid = ?`, trackID); err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO track_fts(rowid, title, artist, album) VALUES (?, ?, ?, ?)`,
-		trackID, title, artistDisplay, albumTitle)
-	return err
+	return nil
 }
 
 func (w *writer) album(

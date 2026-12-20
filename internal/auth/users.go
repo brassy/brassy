@@ -181,8 +181,6 @@ type UserUpdate struct {
 // UpdateUser applies every field of up in one transaction, so it changes all of them or none.
 // A new password signs out every session of the account except keepSession (a Session ID; 0
 // keeps none). The last admin cannot lose the role (ErrLastAdmin).
-//
-//nolint:gocognit // to split, see BACKLOG.md
 func (s *Service) UpdateUser(ctx context.Context, id int64, up UserUpdate, keepSession int64) (User, error) {
 	u, err := s.User(ctx, id)
 	if err != nil {
@@ -205,33 +203,8 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, up UserUpdate, keepS
 		}
 	}
 	err = s.db.InTx(ctx, func(tx *sql.Tx) error {
-		if up.Username != nil {
-			if _, err := tx.ExecContext(ctx, `UPDATE user SET username = ?, username_key = ? WHERE id = ?`,
-				name, usernameKey(name), id); err != nil {
-				if isUniqueViolation(err) {
-					return ErrUsernameTaken
-				}
-				return err
-			}
-		}
-		if up.Password != nil {
-			if _, err := tx.ExecContext(ctx, `UPDATE user SET password_hash = ?, password_changed_at = ? WHERE id = ?`,
-				hash, s.now().Unix(), id); err != nil {
-				return err
-			}
-			if err := endSessions(ctx, tx, id, keepSession); err != nil {
-				return err
-			}
-		}
-		if up.Admin != nil {
-			if !*up.Admin {
-				if err := checkNotLastAdmin(ctx, tx, id); err != nil {
-					return err
-				}
-			}
-			if _, err := tx.ExecContext(ctx, `UPDATE user SET is_admin = ? WHERE id = ?`, *up.Admin, id); err != nil {
-				return err
-			}
+		if err := s.applyUserUpdate(ctx, tx, id, up, name, hash, keepSession); err != nil {
+			return err
 		}
 		var err error
 		u, err = scanUser(tx.QueryRowContext(ctx, `SELECT `+userCols+` FROM user WHERE id = ?`, id))
@@ -241,6 +214,41 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, up UserUpdate, keepS
 		return User{}, err
 	}
 	return u, nil
+}
+
+// applyUserUpdate writes the fields up sets, with name and hash already checked
+// and computed from it.
+func (s *Service) applyUserUpdate(
+	ctx context.Context, tx *sql.Tx, id int64, up UserUpdate, name, hash string, keepSession int64,
+) error {
+	if up.Username != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE user SET username = ?, username_key = ? WHERE id = ?`,
+			name, usernameKey(name), id); err != nil {
+			if isUniqueViolation(err) {
+				return ErrUsernameTaken
+			}
+			return err
+		}
+	}
+	if up.Password != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE user SET password_hash = ?, password_changed_at = ? WHERE id = ?`,
+			hash, s.now().Unix(), id); err != nil {
+			return err
+		}
+		if err := endSessions(ctx, tx, id, keepSession); err != nil {
+			return err
+		}
+	}
+	if up.Admin == nil {
+		return nil
+	}
+	if !*up.Admin {
+		if err := checkNotLastAdmin(ctx, tx, id); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE user SET is_admin = ? WHERE id = ?`, *up.Admin, id)
+	return err
 }
 
 // checkNotLastAdmin returns ErrLastAdmin if id is an admin and no other admin exists.

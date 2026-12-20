@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -292,8 +293,6 @@ func (a *API) getSettings(w http.ResponseWriter, r *http.Request) error {
 
 // putSettings updates the music folders, ReplayGain and the ListenBrainz token. Protocol toggles are read
 // from the config file at start-up and are reported here but not changed.
-//
-//nolint:gocognit,funlen // to split, see BACKLOG.md
 func (a *API) putSettings(w http.ResponseWriter, r *http.Request) error {
 	var body struct {
 		MusicDirs  *[]string            `json:"musicDirs"`
@@ -314,18 +313,9 @@ func (a *API) putSettings(w http.ResponseWriter, r *http.Request) error {
 	// The token is checked with ListenBrainz before anything changes, and stored last.
 	var lb listenbrainz.Checked
 	if body.ListenBrainz != nil {
-		if a.ListenBrainz == nil {
-			return errBadRequest("ListenBrainz is not available")
-		}
-		if strings.TrimSpace(body.ListenBrainz.Token) != "" {
-			var err error
-			lb, err = a.ListenBrainz.Check(r.Context(), body.ListenBrainz.Token)
-			switch {
-			case errors.Is(err, listenbrainz.ErrInvalidToken):
-				return errBadRequest(err.Error())
-			case err != nil:
-				return errBadGateway("could not check the token with ListenBrainz: " + err.Error())
-			}
+		var err error
+		if lb, err = a.checkListenBrainz(r.Context(), body.ListenBrainz.Token); err != nil {
+			return err
 		}
 	}
 	if body.ReplayGain != nil {
@@ -334,38 +324,8 @@ func (a *API) putSettings(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	if body.MusicDirs != nil {
-		ctx := r.Context()
-		roots, err := a.Scanner.Roots(ctx)
-		if err != nil {
+		if err := a.setMusicDirs(r.Context(), *body.MusicDirs); err != nil {
 			return err
-		}
-		want := map[string]bool{}
-		var added bool
-		for _, d := range *body.MusicDirs {
-			d = strings.TrimSpace(d)
-			if d == "" {
-				continue
-			}
-			root, err := a.Scanner.AddRoot(ctx, d)
-			if err != nil {
-				return errBadRequest(err.Error())
-			}
-			want[root.Path] = true
-			added = true
-		}
-		for _, root := range roots {
-			if !want[root.Path] {
-				if err := a.Scanner.RemoveRoot(ctx, root.ID); err != nil {
-					return err
-				}
-			}
-		}
-		if added {
-			go func() {
-				if err := a.Scanner.ScanAll(a.background(), false); err != nil {
-					a.Log.Warn().Err(err).Msg("scan after settings change")
-				}
-			}()
 		}
 	}
 	if body.ListenBrainz != nil {
@@ -380,6 +340,61 @@ func (a *API) putSettings(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	return a.getSettings(w, r)
+}
+
+// checkListenBrainz checks a token with ListenBrainz; a blank token, which
+// disconnects, needs no check.
+func (a *API) checkListenBrainz(ctx context.Context, token string) (listenbrainz.Checked, error) {
+	if a.ListenBrainz == nil {
+		return listenbrainz.Checked{}, errBadRequest("ListenBrainz is not available")
+	}
+	if strings.TrimSpace(token) == "" {
+		return listenbrainz.Checked{}, nil
+	}
+	lb, err := a.ListenBrainz.Check(ctx, token)
+	switch {
+	case errors.Is(err, listenbrainz.ErrInvalidToken):
+		return lb, errBadRequest(err.Error())
+	case err != nil:
+		return lb, errBadGateway("could not check the token with ListenBrainz: " + err.Error())
+	}
+	return lb, nil
+}
+
+// setMusicDirs makes dirs the music folders: it adds the new ones, removes the
+// ones not listed, and rescans in the background when any folder is listed.
+func (a *API) setMusicDirs(ctx context.Context, dirs []string) error {
+	roots, err := a.Scanner.Roots(ctx)
+	if err != nil {
+		return err
+	}
+	want := map[string]bool{}
+	for _, d := range dirs {
+		d = strings.TrimSpace(d)
+		if d == "" {
+			continue
+		}
+		root, err := a.Scanner.AddRoot(ctx, d)
+		if err != nil {
+			return errBadRequest(err.Error())
+		}
+		want[root.Path] = true
+	}
+	for _, root := range roots {
+		if !want[root.Path] {
+			if err := a.Scanner.RemoveRoot(ctx, root.ID); err != nil {
+				return err
+			}
+		}
+	}
+	if len(want) > 0 {
+		go func() {
+			if err := a.Scanner.ScanAll(a.background(), false); err != nil {
+				a.Log.Warn().Err(err).Msg("scan after settings change")
+			}
+		}()
+	}
+	return nil
 }
 
 // patchRoot switches a music folder on or off. Switching one on rescans the library, since

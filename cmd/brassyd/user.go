@@ -39,8 +39,6 @@ type userIO struct {
 }
 
 // runUser runs "brassyd user ...". It opens the database directly, so it works while the server runs.
-//
-//nolint:gocognit,funlen // to split, see BACKLOG.md
 func runUser(ctx context.Context, args []string, uio userIO, environ []string) error {
 	fs := flag.NewFlagSet("brassyd user", flag.ContinueOnError)
 	fs.SetOutput(uio.stderr)
@@ -51,33 +49,9 @@ func runUser(ctx context.Context, args []string, uio userIO, environ []string) e
 		fmt.Fprint(fs.Output(), userUsage)
 		fs.PrintDefaults()
 	}
-
-	// Allow flags before and after the positional arguments.
-	var pos []string
-	for {
-		if err := fs.Parse(args); err != nil {
-			return err
-		}
-		if fs.NArg() == 0 {
-			break
-		}
-		pos = append(pos, fs.Arg(0))
-		args = fs.Args()[1:]
-	}
-	if len(pos) == 0 {
-		fs.Usage()
-		return errors.New("user: missing command")
-	}
-	cmd, names := pos[0], pos[1:]
-	wantNames := map[string]int{"add": 1, "passwd": 1, "delete": 1, "list": 0}
-	n, ok := wantNames[cmd]
-	if !ok {
-		fs.Usage()
-		return fmt.Errorf("user: unknown command %q", cmd)
-	}
-	if len(names) != n {
-		fs.Usage()
-		return fmt.Errorf("user %s: want %d name(s), got %d", cmd, n, len(names))
+	cmd, names, err := parseUserArgs(fs, args)
+	if err != nil {
+		return err
 	}
 	if *admin && cmd != "add" {
 		return errors.New("user: --admin works only with add")
@@ -103,65 +77,114 @@ func runUser(ctx context.Context, args []string, uio userIO, environ []string) e
 
 	switch cmd {
 	case "add":
-		pw, err := newPassword(uio, names[0])
-		if err != nil {
-			return err
-		}
-		u, err := svc.CreateUser(ctx, names[0], pw, *admin)
-		if err != nil {
-			return userError(err)
-		}
-		role := "user"
-		if u.IsAdmin {
-			role = "admin"
-		}
-		fmt.Fprintf(uio.stdout, "Created %s %q.\n", role, u.Username)
-		if !cfg.Auth.Enabled {
-			fmt.Fprintln(uio.stdout, "Logins are off until auth.enabled is set to true.")
-		}
+		return userAdd(ctx, svc, uio, names[0], *admin, cfg.Auth.Enabled)
 	case "passwd":
-		u, err := svc.UserByName(ctx, names[0])
-		if err != nil {
-			return userError(err)
-		}
-		pw, err := newPassword(uio, u.Username)
-		if err != nil {
-			return err
-		}
-		if err := svc.SetPassword(ctx, u.ID, pw, 0); err != nil {
-			return userError(err)
-		}
-		fmt.Fprintf(uio.stdout, "Changed the password of %q and signed out all of its sessions.\n", u.Username)
+		return userPasswd(ctx, svc, uio, names[0])
 	case "delete":
-		u, err := svc.UserByName(ctx, names[0])
-		if err != nil {
-			return userError(err)
+		return userDelete(ctx, svc, uio, names[0])
+	default:
+		return userList(ctx, svc, uio)
+	}
+}
+
+// parseUserArgs parses flags placed before, between and after the positional
+// arguments, and returns a known command with the number of names it takes.
+func parseUserArgs(fs *flag.FlagSet, args []string) (cmd string, names []string, err error) {
+	var pos []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return "", nil, err
 		}
-		if err := svc.DeleteUser(ctx, u.ID); err != nil {
-			return userError(err)
+		if fs.NArg() == 0 {
+			break
 		}
-		fmt.Fprintf(uio.stdout, "Deleted %q.\n", u.Username)
-	case "list":
-		users, err := svc.Users(ctx)
-		if err != nil {
-			return err
-		}
-		if len(users) == 0 {
-			fmt.Fprintln(uio.stdout, "No accounts. Create one with: brassyd user add <name> --admin")
-			return nil
-		}
-		tw := tabwriter.NewWriter(uio.stdout, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(tw, "USERNAME\tROLE\tCREATED")
-		for _, u := range users {
-			role := "user"
-			if u.IsAdmin {
-				role = "admin"
-			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\n", u.Username, role, u.CreatedAt.Format("2006-01-02"))
-		}
-		return tw.Flush()
+		pos = append(pos, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
+	if len(pos) == 0 {
+		fs.Usage()
+		return "", nil, errors.New("user: missing command")
+	}
+	cmd, names = pos[0], pos[1:]
+	wantNames := map[string]int{"add": 1, "passwd": 1, "delete": 1, "list": 0}
+	n, ok := wantNames[cmd]
+	if !ok {
+		fs.Usage()
+		return "", nil, fmt.Errorf("user: unknown command %q", cmd)
+	}
+	if len(names) != n {
+		fs.Usage()
+		return "", nil, fmt.Errorf("user %s: want %d name(s), got %d", cmd, n, len(names))
+	}
+	return cmd, names, nil
+}
+
+func userAdd(ctx context.Context, svc *auth.Service, uio userIO, name string, admin, authEnabled bool) error {
+	pw, err := newPassword(uio, name)
+	if err != nil {
+		return err
+	}
+	u, err := svc.CreateUser(ctx, name, pw, admin)
+	if err != nil {
+		return userError(err)
+	}
+	fmt.Fprintf(uio.stdout, "Created %s %q.\n", userRole(u), u.Username)
+	if !authEnabled {
+		fmt.Fprintln(uio.stdout, "Logins are off until auth.enabled is set to true.")
 	}
 	return nil
+}
+
+func userPasswd(ctx context.Context, svc *auth.Service, uio userIO, name string) error {
+	u, err := svc.UserByName(ctx, name)
+	if err != nil {
+		return userError(err)
+	}
+	pw, err := newPassword(uio, u.Username)
+	if err != nil {
+		return err
+	}
+	if err := svc.SetPassword(ctx, u.ID, pw, 0); err != nil {
+		return userError(err)
+	}
+	fmt.Fprintf(uio.stdout, "Changed the password of %q and signed out all of its sessions.\n", u.Username)
+	return nil
+}
+
+func userDelete(ctx context.Context, svc *auth.Service, uio userIO, name string) error {
+	u, err := svc.UserByName(ctx, name)
+	if err != nil {
+		return userError(err)
+	}
+	if err := svc.DeleteUser(ctx, u.ID); err != nil {
+		return userError(err)
+	}
+	fmt.Fprintf(uio.stdout, "Deleted %q.\n", u.Username)
+	return nil
+}
+
+func userList(ctx context.Context, svc *auth.Service, uio userIO) error {
+	users, err := svc.Users(ctx)
+	if err != nil {
+		return err
+	}
+	if len(users) == 0 {
+		fmt.Fprintln(uio.stdout, "No accounts. Create one with: brassyd user add <name> --admin")
+		return nil
+	}
+	tw := tabwriter.NewWriter(uio.stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "USERNAME\tROLE\tCREATED")
+	for _, u := range users {
+		fmt.Fprintf(tw, "%s\t%s\t%s\n", u.Username, userRole(u), u.CreatedAt.Format("2006-01-02"))
+	}
+	return tw.Flush()
+}
+
+func userRole(u auth.User) string {
+	if u.IsAdmin {
+		return "admin"
+	}
+	return "user"
 }
 
 // newPassword asks for a password (twice on a terminal) and checks it against the policy
