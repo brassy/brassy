@@ -32,9 +32,9 @@ the one map of where each kind of fact lives; everywhere else links to the home:
 ## Status
 
 Pre-1.0; the milestones and what has been verified on hardware are in
-[docs/ROADMAP.md](docs/ROADMAP.md#status). Go as in `go.mod`; Node.js and pnpm
-as pinned in `web/package.json` for the web UI. The repository is private until
-its first public release, and will be published under MIT.
+[docs/ROADMAP.md](docs/ROADMAP.md#status). Go, Node.js and pnpm versions are in
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#prerequisites). The repository is
+private until its first public release, and will be published under MIT.
 
 ## Working on this
 
@@ -158,8 +158,8 @@ Releases follow [docs/RELEASING.md](docs/RELEASING.md).
   block.
 - `cmd/` only wires things together; logic lives in `internal/`. Protocol
   packages depend on the core, never the other way round.
-- Packages are named for what they hold (`internal/log`), with no `x` suffix; a
-  library import that clashes gets an alias where it is imported.
+- Packages are named for what they hold (`internal/logging`), with no `x`
+  suffix; a library import that clashes gets an alias where it is imported.
 - Golden files live in each package's `testdata/`; regenerate them with the
   test's `-update` flag, never by hand.
 - Tests always run with the race detector (`make test-go`, and CI).

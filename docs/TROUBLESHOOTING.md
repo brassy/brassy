@@ -40,8 +40,9 @@ work within one network segment.
   `http://<device-ip>:49152/description.xml`. A Squeezelite player can usually
   be given the server's address by hand in its own settings.
 
-A player that was found once but has gone quiet is searched for again after 10,
-30 and 60 seconds, and every 5 minutes after that (`upnp.search_interval`).
+Brassy searches for UPnP players when it starts and every 5 minutes after that
+(`upnp.search_interval`). While a player it already knows is missing, it also
+searches 10, 30 and 60 seconds after the start.
 
 To tell a network problem apart from a Brassy problem, test discovery from the
 server with another tool, such as `gssdp-discover` on Linux. If that finds

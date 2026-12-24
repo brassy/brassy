@@ -372,8 +372,8 @@ case the app holds the queue, not Brassy.
 
 ## Phone and desktop apps (OpenSubsonic)
 
-Apps such as Substreamer (tested), Symfonium and Feishin talk to Brassy's
-OpenSubsonic API, which is off by default.
+Apps such as Substreamer (tested), Symfonium and Feishin (both to verify) talk
+to Brassy's OpenSubsonic API, which is off by default.
 
 1. Set `subsonic.enabled: true` (or `BRASSY_SUBSONIC__ENABLED=true`).
 2. With logins off, also set `subsonic.username` and `subsonic.password`, which
@@ -395,7 +395,8 @@ your user token from
 every play is sent: from the WiiM, other players, the browser, and Subsonic apps
 that report plays. A play counts at half the track or 4 minutes, whichever comes
 first. Plays made before you connect are not sent, and neither are plays made
-between **Disconnect** and connecting again.
+between **Disconnect** and connecting again. Sending to a real ListenBrainz
+account is still to verify.
 
 Plays are sent within about 30 seconds. If ListenBrainz or the internet can't be
 reached, they wait and go later, in order. If ListenBrainz stops accepting the
