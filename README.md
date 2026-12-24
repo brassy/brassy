@@ -77,7 +77,7 @@
 
 ```sh
 make build
-./brassyd --music ~/Music
+./bin/brassyd --music ~/Music
 # open http://localhost:8080, pick your player (or "This browser") in the device menu, press play
 ```
 
