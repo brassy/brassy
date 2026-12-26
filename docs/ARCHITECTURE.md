@@ -337,17 +337,18 @@ type StreamItem struct {
   `GET /desktop/spotify/state` (the runner's status, whether a client ID is set
   and an account connected, and the account's playback and devices), `GET` and
   `PUT /desktop/spotify/settings` (the Soloist's mode, binary path, device name
-  and address, and the account's client ID; the key is never sent back, only
-  `hasApiKey`, a `PUT` without `apiKey` keeps it, and a section left out of a
-  `PUT` keeps its settings), and `POST /desktop/spotify/soloist` (one Soloist
-  command, from the commands in [PROTOCOLS.md](PROTOCOLS.md) §5 only). Changes
-  take JSON only. A saved change to the Soloist settings replaces the runner;
-  the new one starts once the old Soloist has exited. A launched Soloist keeps
-  its data in `Brassy/soloist/` and its cache in the user's cache directory, and
-  the device name defaults to "This computer". `spotify.json` also keeps the
-  last volume a launched Soloist reported (`soloist.volume`), which the next
-  launch starts at. An unreadable `spotify.json` stops the app from starting, as
-  an unreadable `config.json` does.
+  and address, the account's client ID, and `privateHome`, the switch for the
+  private API below; the key is never sent back, only `hasApiKey`, a `PUT`
+  without `apiKey` keeps it, and a section left out of a `PUT` keeps its
+  settings), and `POST /desktop/spotify/soloist` (one Soloist command, from the
+  commands in [PROTOCOLS.md](PROTOCOLS.md) §5 only). Changes take JSON only. A
+  saved change to the Soloist settings replaces the runner; the new one starts
+  once the old Soloist has exited. A launched Soloist keeps its data in
+  `Brassy/soloist/` and its cache in the user's cache directory, and the device
+  name defaults to "This computer". `spotify.json` also keeps the last volume a
+  launched Soloist reported (`soloist.volume`), which the next launch starts at.
+  An unreadable `spotify.json` stops the app from starting, as an unreadable
+  `config.json` does.
 - The secrets in `spotify.json`, the Soloist API key and the account's token,
   are sealed in its `sealed` field (`desktop/internal/secrets`):
   `{"v":1,"nonce":…,"data":…}`, AES-256-GCM over the JSON
@@ -563,6 +564,18 @@ type StreamItem struct {
   writes answer 429 without calling Spotify until `Retry-After` has passed. A
   device is marked as the Soloist when a connected Soloist has reported its name
   and the device has it.
+- `GET /desktop/spotify/made-for-you` (private API, experimental; `private.go`)
+  answers the playlists of the "Made for …" section on the account's Spotify
+  Home, which the Web API doesn't give developer apps. It sends the account's
+  token to Pathfinder, the undocumented API behind Spotify's own apps, only
+  while `privateHome` is true. It always answers 200 with
+  `{unavailable, items}`, the items in the shape of `/playlists`: `unavailable`
+  is empty, `off` (nothing was sent), `signin` (no usable sign-in), `refused` (a
+  401 or 403) or `failed` (anything else, with Spotify's message in the log).
+  Whatever Pathfinder answers, the account stays connected and the Web API isn't
+  held off. The query's persisted hash can be replaced with the environment
+  variable `BRASSY_SPOTIFY_HOME_HASH`. Whether Pathfinder takes a developer
+  app's token is to verify.
 - A device whose Web API name is its id gets the name its receiver gives on the
   LAN (`desktop/internal/connectname`): an mDNS browse for
   `_spotify-connect._tcp` and each receiver's ZeroConf `getInfo`, in the

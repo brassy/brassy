@@ -203,6 +203,7 @@ describe('SettingsView Spotify', () => {
       launchSupported: true,
     },
     account: { clientId: '' },
+    privateHome: false,
   };
   const account = {
     configured: true,
@@ -298,6 +299,57 @@ describe('SettingsView Spotify', () => {
     await form.trigger('submit');
     await flushPromises();
     expect(puts()[1].soloist.apiKey).toBe('<soloist-api-key>');
+  });
+
+  it("saves the switch for Spotify's own mixes alone, asks for them and says why there are none", async () => {
+    let privateHome = false;
+    let unavailable = 'refused';
+    const { wrapper, fetchMock } = desktopSetup(spotify, account, (url, init) => {
+      if (url === '/desktop/spotify/settings' && init?.method === 'PUT')
+        privateHome = JSON.parse(init.body as string).privateHome;
+      if (url === '/desktop/spotify/settings') return respond(200, { ...spotify, privateHome });
+      if (url === '/desktop/spotify/made-for-you') return respond(200, { unavailable, items: [] });
+      return undefined;
+    });
+    const asked = () =>
+      fetchMock.mock.calls.filter(([url]) => url === '/desktop/spotify/made-for-you').length;
+    await flushPromises();
+    const sw = wrapper.get('[aria-labelledby="spotify-private-home"]');
+    expect(sw.attributes('aria-checked')).toBe('false');
+    expect(asked()).toBe(0);
+    await wrapper.get('[aria-label="Spotify client ID"]').setValue('half-typed');
+
+    await sw.trigger('click');
+    await flushPromises();
+    expect(
+      fetchMock.mock.calls
+        .filter(([, init]) => init?.method === 'PUT')
+        .map(([, init]) => JSON.parse(init?.body as string)),
+    ).toEqual([{ privateHome: true }]);
+    expect(sw.attributes('aria-checked')).toBe('true');
+    expect(asked()).toBe(1);
+    expect(wrapper.text()).toContain("Spotify refused this app's sign-in for them");
+    expect(wrapper.get('[aria-label="Spotify client ID"]').element).toHaveProperty(
+      'value',
+      'half-typed',
+    );
+
+    await sw.trigger('click');
+    await flushPromises();
+    expect(sw.attributes('aria-checked')).toBe('false');
+    expect(wrapper.text()).not.toContain('Spotify refused');
+
+    for (const [reason, notice] of [
+      ['failed', "Spotify didn't send them"],
+      ['signin', 'or connect it again'],
+    ] as const) {
+      unavailable = reason;
+      await sw.trigger('click');
+      await flushPromises();
+      expect(wrapper.text()).toContain(notice);
+      await sw.trigger('click');
+      await flushPromises();
+    }
   });
 
   it('warns when the address is not on this Mac', async () => {

@@ -37,6 +37,8 @@ var errNoSecretsKey = errors.New("no key to seal the Spotify secrets with")
 type Settings struct {
 	Soloist SoloistSettings `json:"soloist"`
 	Account AccountSettings `json:"account"`
+	// PrivateHome lets the app ask Spotify's private API for "Made for you" (private.go).
+	PrivateHome bool `json:"privateHome,omitempty"`
 	// unopened is a sealed box in the file that couldn't be opened, with no key or the key of
 	// another Mac. Save keeps it, so a start that can't read the hardware UUID doesn't lose the
 	// secrets for good, until a save that changes either secret drops it (secretsChanged).

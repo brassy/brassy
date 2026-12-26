@@ -64,7 +64,9 @@ type Service struct {
 	endpoint oauth2.Endpoint
 	signIns  signIns
 	// apiBase is the Web API's address, which tests replace.
-	apiBase    string
+	apiBase string
+	// privateAPI is the private API's address, which tests replace.
+	privateAPI string
 	poll       *poller
 	pollCancel context.CancelFunc
 	pollDone   chan struct{}
@@ -102,14 +104,15 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 		}
 	}
 	s := &Service{
-		opts:     opts,
-		goarch:   runtime.GOARCH,
-		endpoint: spotifyEndpoint,
-		apiBase:  apiBase,
-		signIns:  signIns{now: time.Now, pending: map[string]signIn{}},
-		ctx:      ctx,
-		settings: settings,
-		names:    connectname.New(ctx),
+		opts:       opts,
+		goarch:     runtime.GOARCH,
+		endpoint:   spotifyEndpoint,
+		apiBase:    apiBase,
+		privateAPI: privateAPI,
+		signIns:    signIns{now: time.Now, pending: map[string]signIn{}},
+		ctx:        ctx,
+		settings:   settings,
+		names:      connectname.New(ctx),
 	}
 	s.mux = http.NewServeMux()
 	s.mux.HandleFunc("GET /desktop/spotify/state", s.serveState)
@@ -138,6 +141,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("GET /desktop/spotify/track", s.serveTrack)
 	s.mux.HandleFunc("GET /desktop/spotify/recent", s.serveRecent)
 	s.mux.HandleFunc("GET /desktop/spotify/playlists", s.servePlaylists)
+	s.mux.HandleFunc("GET /desktop/spotify/made-for-you", s.serveMadeForYou)
 	s.mux.HandleFunc("GET /desktop/spotify/saved-albums", s.serveSavedAlbums)
 	s.mux.HandleFunc("GET /desktop/spotify/saved-shows", s.serveSavedShows)
 	s.mux.HandleFunc("GET /desktop/spotify/top-artists", s.serveTopArtists)
@@ -1249,8 +1253,9 @@ func (s *Service) webAPIError(w http.ResponseWriter, r *http.Request, err error,
 
 // settingsView is GET /desktop/spotify/settings. It says whether a key is saved, never the key.
 type settingsView struct {
-	Soloist soloistView `json:"soloist"`
-	Account accountView `json:"account"`
+	Soloist     soloistView `json:"soloist"`
+	Account     accountView `json:"account"`
+	PrivateHome bool        `json:"privateHome"`
 }
 
 type accountView struct {
@@ -1276,7 +1281,7 @@ func (s *Service) viewLocked() settingsView {
 		DeviceName:      s.deviceName(),
 		Addr:            so.Addr,
 		LaunchSupported: s.goarch == "arm64",
-	}, Account: accountView{ClientID: s.settings.Account.ClientID}}
+	}, Account: accountView{ClientID: s.settings.Account.ClientID}, PrivateHome: s.settings.PrivateHome}
 }
 
 func (s *Service) serveSettings(w http.ResponseWriter, _ *http.Request) {
@@ -1287,11 +1292,12 @@ func (s *Service) serveSettings(w http.ResponseWriter, _ *http.Request) {
 }
 
 // settingsUpdate is the body of PUT /desktop/spotify/settings: the GET shape, plus apiKey when it
-// changes. An apiKey left out keeps the saved key; an empty one removes it. A section left out
-// keeps its saved settings.
+// changes. An apiKey left out keeps the saved key; an empty one removes it. A section or
+// privateHome left out keeps what is saved.
 type settingsUpdate struct {
-	Soloist *soloistUpdate `json:"soloist"`
-	Account *accountView   `json:"account"`
+	Soloist     *soloistUpdate `json:"soloist"`
+	Account     *accountView   `json:"account"`
+	PrivateHome *bool          `json:"privateHome"`
 }
 
 type soloistUpdate struct {
@@ -1307,7 +1313,7 @@ func (s *Service) saveSettings(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.Soloist == nil && req.Account == nil {
+	if req.Soloist == nil && req.Account == nil && req.PrivateHome == nil {
 		http.Error(w, "nothing to save", http.StatusBadRequest)
 		return
 	}
@@ -1332,6 +1338,9 @@ func (s *Service) saveSettings(w http.ResponseWriter, r *http.Request) {
 			next.secretsChanged()
 			accountChanged = true
 		}
+	}
+	if req.PrivateHome != nil {
+		next.PrivateHome = *req.PrivateHome
 	}
 	if err := next.Save(s.opts.SettingsPath, s.opts.SecretsKey); err != nil {
 		log.Error().Err(err).Msg("spotify: save settings")

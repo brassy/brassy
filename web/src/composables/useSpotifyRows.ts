@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
-import { computed } from 'vue';
+import { computed, type Ref } from 'vue';
 import { api } from '@/api/client';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
@@ -31,6 +31,21 @@ export function useSpotifyPlaylists() {
     items.value.length ? '' : message(query.error.value, "Spotify didn't send your playlists."),
   );
   return { query, items, error };
+}
+
+/**
+ * The mixes from Spotify's private Home. It has no error of its own: the home falls back to the
+ * account's playlists, and the settings, which pass their own enabled, say why there are none.
+ */
+export function useSpotifyMadeForYou(enabled: Ref<boolean> = useConnected()) {
+  const query = useQuery({
+    queryKey: ['spotify-made-for-you'],
+    queryFn: () => api.spotifyMadeForYou(),
+    enabled,
+    staleTime,
+  });
+  const items = computed(() => query.data.value?.items ?? []);
+  return { query, items };
 }
 
 export function useSpotifySavedAlbums() {

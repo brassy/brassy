@@ -53,6 +53,8 @@ export type SpotifySettings = {
     launchSupported: boolean;
   };
   account: { clientId: string };
+  /** "Made for you" comes from Spotify's private API (experimental). */
+  privateHome: boolean;
 };
 
 /** The body of PUT /desktop/spotify/settings. An apiKey left out keeps the saved key. */
@@ -65,6 +67,7 @@ export type SpotifySettingsUpdate = {
     addr: string;
   };
   account?: { clientId: string };
+  privateHome?: boolean;
 };
 
 /** The account part of GET /desktop/spotify/state. */
@@ -189,6 +192,15 @@ export type SpotifyPlaylistSummary = {
   writable: boolean;
   total: number;
   url: string;
+};
+
+/**
+ * GET /desktop/spotify/made-for-you: the mixes from Spotify's private Home. unavailable says why
+ * there are none, and is empty when items is what Spotify sent.
+ */
+export type SpotifyMadeForYou = {
+  unavailable: '' | 'off' | 'signin' | 'refused' | 'failed';
+  items: SpotifyPlaylistSummary[];
 };
 
 /** The playlist POST /desktop/spotify/playlists made. */

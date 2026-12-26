@@ -428,9 +428,11 @@ album's own artists and a track's card the track's, each opening that artist),
 with "Show more" while Spotify has older plays (`before=` the last answer's
 `before`; an infinite query, and an entry whose context an earlier page shows is
 dropped; whether Spotify returns plays older than the newest 50 is to verify),
-"Made for you" (the playlists with `spotifyOwned`, only when there are any, to
-verify), your playlists (`/playlists`), saved albums (`/saved-albums`) and top
-artists (`/top-artists`); each is its own query (`['spotify-recent']`,
+"Made for you" (the mixes from `/desktop/spotify/made-for-you`,
+`['spotify-made-for-you']`, which the page waits for only while the switch for
+them is on; without any, the playlists with `spotifyOwned`, only when there are
+some, to verify), your playlists (`/playlists`), saved albums (`/saved-albums`)
+and top artists (`/top-artists`); each is its own query (`['spotify-recent']`,
 `['spotify-playlists']`, `['spotify-saved-albums']`, `['spotify-top-artists']`,
 5 min), so a failure or an `unavailable: "reconnect"` (the `SpotifyAllowAccess`
 notice) affects that row only, and an empty row is left out. Playlists and saved
@@ -488,9 +490,11 @@ about (the server version, and in the desktop app its own version too). In the
 desktop app only, a "Spotify (this app)" section sets up Soloist (off, run on
 this Mac, or connect to a running one, with a warning for an address that isn't
 this Mac) and the Spotify account (client ID, the redirect URI to register,
-Connect and Disconnect); the API key is never shown, and plain users can change
-it too, since it is the Mac's own. Plain users see the rest read-only, without
-rescan and about
+Connect and Disconnect), and has the switch "Spotify's own mixes
+(experimental)", off by default and saved alone, which shows under it why the
+last request brought no mixes; the API key is never shown, and plain users can
+change it too, since it is the Mac's own. Plain users see the rest read-only,
+without rescan and about
 
 ## State (Pinia stores)
 

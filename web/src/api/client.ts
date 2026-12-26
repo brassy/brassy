@@ -30,6 +30,7 @@ import type {
   SpotifyContext,
   SoloistCommand,
   SpotifyFollowedArtists,
+  SpotifyMadeForYou,
   SpotifyPage,
   SpotifyPlaylistRef,
   SpotifyPlaylistSummary,
@@ -308,6 +309,8 @@ export const api = {
       'GET',
       '/playlists' + (offset ? `?offset=${offset}` : ''),
     ),
+  /** The mixes Spotify made for the account, from its private Home. */
+  spotifyMadeForYou: () => desktopRequest<SpotifyMadeForYou>('GET', '/made-for-you'),
   /** Makes an empty playlist of the account, private unless isPublic; name is 1 to 100 chars. */
   spotifyCreatePlaylist: (name: string, isPublic = false) =>
     desktopRequest<SpotifyPlaylistRef>('POST', '/playlists', { name, public: isPublic }),
