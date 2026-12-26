@@ -29,6 +29,7 @@ import (
 
 	"github.com/brassy/brassy/desktop/internal/config"
 	"github.com/brassy/brassy/desktop/internal/connect"
+	"github.com/brassy/brassy/desktop/internal/links"
 	"github.com/brassy/brassy/desktop/internal/nowplaying"
 	"github.com/brassy/brassy/desktop/internal/proxy"
 	"github.com/brassy/brassy/desktop/internal/secrets"
@@ -157,6 +158,9 @@ func run(o config.Overrides) error {
 	desktop.Handle("/desktop/spotify/", sp)
 	nowPlaying := nowplaying.New(nowplaying.System, "http://127.0.0.1:"+strconv.Itoa(cfg.Port))
 	desktop.Handle("/desktop/nowplaying", nowPlaying)
+	desktop.Handle("POST /desktop/open", links.Handler(func(url string) error {
+		return application.Get().Browser.OpenURL(url)
+	}))
 	desktop.Handle("/", conn)
 	px = proxy.New(
 		ui,

@@ -568,6 +568,11 @@ type StreamItem struct {
   `_spotify-connect._tcp` and each receiver's ZeroConf `getInfo`, in the
   background, at most once every two minutes, with the names kept for the app's
   lifetime (PROTOCOLS.md §5, "Device names from the LAN").
+- The app's window drops a click on a link that asks for a new window, so in
+  desktop mode the page sends such links (`openLinksInBrowser` in
+  `web/src/lib/desktop.ts`) to `POST /desktop/open` with `{url}`
+  (`desktop/internal/links`), which opens them in the default browser: https
+  URLs only, else 400.
 - The media keys, headset buttons and the macOS Now Playing widget control what
   the player bar shows (`desktop/internal/nowplaying`). The page decides: it has
   the source the bar shows, the login and the actions, while Go holds no session

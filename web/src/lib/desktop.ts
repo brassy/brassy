@@ -27,3 +27,28 @@ export function desktopVersion(): string | null {
 export function desktopNavigate(url: string) {
   window.location.assign(url);
 }
+
+/**
+ * In the desktop app, opens a clicked external link in the user's browser: the app's window ignores
+ * links that ask for a new one. onError gets a failure. Returns what removes it.
+ */
+export function openLinksInBrowser(onError: (e: unknown) => void): () => void {
+  if (!desktopPlayerId()) return () => undefined;
+  const onClick = (e: MouseEvent) => {
+    const link = (e.target as Element | null)?.closest?.<HTMLAnchorElement>('a[target="_blank"]');
+    if (!link || new URL(link.href, location.href).protocol !== 'https:') return;
+    e.preventDefault();
+    fetch('/desktop/open', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: link.href }),
+    })
+      .then(async (r) => {
+        if (!r.ok) throw new Error((await r.text()).trim());
+      })
+      .catch(onError);
+  };
+  // Captured, since a row or card may stop the click from bubbling.
+  document.addEventListener('click', onClick, true);
+  return () => document.removeEventListener('click', onClick, true);
+}

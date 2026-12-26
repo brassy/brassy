@@ -4,10 +4,12 @@ import { createApp, watch } from 'vue';
 import { setUnauthorizedHandler } from './api/client';
 import App from './App.vue';
 import { startEventsSocket, stopEventsSocket } from './composables/useEventsSocket';
+import { openLinksInBrowser } from './lib/desktop';
 import { loadSpotifyOnly, spotifyOnly } from './lib/spotifyOnly';
 import { applyTheme } from './lib/theme';
 import { router } from './router';
 import { authRedirect, useAuthStore } from './stores/auth';
+import { useToastsStore } from './stores/toasts';
 import './styles/main.css';
 
 applyTheme();
@@ -15,6 +17,8 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 60_000, refetchOnWindowFocus: false, retry: 1 } },
 });
 const app = createApp(App).use(createPinia()).use(router).use(VueQueryPlugin, { queryClient });
+
+openLinksInBrowser((e) => useToastsStore().error(e));
 
 const auth = useAuthStore();
 // A 401 means the session ended (expired, signed out elsewhere, password changed): reload the

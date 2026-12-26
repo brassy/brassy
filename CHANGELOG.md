@@ -13,6 +13,11 @@ get an entry.
 
 ## [Unreleased]
 
+### Fixed
+
+- In the desktop app, links to other sites, such as **Open in Spotify**, open in
+  your browser instead of doing nothing.
+
 ## [0.15.0] - 2026-12-21
 
 ### Added
