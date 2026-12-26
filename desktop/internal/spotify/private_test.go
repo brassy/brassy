@@ -10,20 +10,22 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/brassy/brassy/desktop/internal/soloist"
 )
 
 const madeForYouPath = "/desktop/spotify/made-for-you"
 
-// newPrivateService starts a service signed in with a valid token, its switch set to on, asking
-// for the private Home at api.
+// newPrivateService starts a service with valid tokens of both sign-ins, its switch set to on,
+// asking for the private Home at api.
 func newPrivateService(t *testing.T, on bool, api *fakeSpotify) *Service {
 	t.Helper()
 	s, _, _ := newConnectedService(t, validToken(), api)
 	s.mu.Lock()
 	s.privateAPI = api.srv.URL + "/private"
 	s.settings.PrivateHome = on
+	s.settings.PrivateToken = privateToken(time.Now().Add(time.Hour))
 	s.mu.Unlock()
 	return s
 }
@@ -83,8 +85,8 @@ func TestMadeForYouFromPrivateHome(t *testing.T) {
 	}
 
 	calls := privateCalls(api)
-	if len(calls) != 1 || calls[0].method != http.MethodPost || calls[0].auth != "Bearer access-0" {
-		t.Fatalf("private calls %+v, want one POST with the account's token", calls)
+	if len(calls) != 1 || calls[0].method != http.MethodPost || calls[0].auth != "Bearer private-access-0" {
+		t.Fatalf("private calls %+v, want one POST with the private token", calls)
 	}
 	var body, wantBody any
 	if err := json.Unmarshal([]byte(calls[0].body), &body); err != nil {
@@ -145,7 +147,7 @@ func TestPrivateHomeSections(t *testing.T) {
 	}
 }
 
-// Nothing the private API answers may sign the account out or hold the Web API off.
+// Nothing the private API answers may drop either sign-in or hold the Web API off.
 func TestPrivateHomeFailures(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -153,7 +155,7 @@ func TestPrivateHomeFailures(t *testing.T) {
 		body   string
 		want   string
 	}{
-		{"401", http.StatusUnauthorized, `{"error":{"message":"bad token access-0"}}`, privateRefused},
+		{"401", http.StatusUnauthorized, `{"error":{"message":"bad token private-access-0"}}`, privateRefused},
 		{"403", http.StatusForbidden, ``, privateRefused},
 		{"a 403 over the cap", http.StatusForbidden, strings.Repeat(" ", maxHomeAnswer+1), privateRefused},
 		{"429", http.StatusTooManyRequests, ``, privateFailed},
@@ -179,6 +181,9 @@ func TestPrivateHomeFailures(t *testing.T) {
 			defer s.mu.Unlock()
 			if tok := s.settings.Account.Token; tok == nil || tok.AccessToken != "access-0" || s.accountGen != gen {
 				t.Errorf("token %v, generation %d; want the token kept at generation %d", tok != nil, s.accountGen, gen)
+			}
+			if tok := s.settings.PrivateToken; tok == nil || tok.AccessToken != "private-access-0" {
+				t.Error("the private API's token was dropped")
 			}
 			if d := s.poll.heldFor(); d != 0 {
 				t.Errorf("the Web API is held off for %s", d)
@@ -217,27 +222,24 @@ func TestPrivateHomeOffSendsNothing(t *testing.T) {
 }
 
 func TestPrivateHomeNeedsASignIn(t *testing.T) {
-	s, _ := newService(t, Settings{Soloist: SoloistSettings{Mode: soloist.ModeOff}, PrivateHome: true})
+	api := newFakeSpotify(t, answer(http.StatusOK, `{}`))
+	s := newPrivateService(t, true, api)
+	s.mu.Lock()
+	s.settings.PrivateToken = nil
+	s.mu.Unlock()
 	if got := getMadeForYou(t, s); got.Unavailable != privateSignIn {
-		t.Errorf("no account: got %+v, want signin", got)
+		t.Errorf("only the account's sign-in: got %+v, want signin", got)
 	}
 
-	api := newFakeSpotify(t, answer(http.StatusOK, `{}`))
-	expired, _, accounts := newConnectedService(t, expiredToken(), api)
-	expired.mu.Lock()
-	expired.privateAPI = api.srv.URL + "/private"
-	expired.settings.PrivateHome = true
-	expired.mu.Unlock()
-	accounts.mu.Lock()
-	accounts.fail = true
-	accounts.mu.Unlock()
-	if got := getMadeForYou(t, expired); got.Unavailable != privateSignIn {
+	newFakeDevice(t, s, "invalid_grant")
+	s.mu.Lock()
+	s.settings.PrivateToken = privateToken(time.Now().Add(-time.Minute))
+	s.mu.Unlock()
+	if got := getMadeForYou(t, s); got.Unavailable != privateSignIn {
 		t.Errorf("a refused refresh: got %+v, want signin", got)
 	}
-	expired.mu.Lock()
-	defer expired.mu.Unlock()
-	if expired.settings.Account.Token == nil {
-		t.Error("a refused refresh for the private Home signed the account out")
+	if calls := privateCalls(api); len(calls) != 0 {
+		t.Errorf("sent %+v, want nothing without a private token", calls)
 	}
 }
 

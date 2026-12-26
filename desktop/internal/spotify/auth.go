@@ -51,9 +51,10 @@ var scopes = []string{
 // spotifyEndpoint is Spotify's accounts service. A PKCE client has no secret, so the client ID goes
 // in the request body.
 var spotifyEndpoint = oauth2.Endpoint{
-	AuthURL:   "https://accounts.spotify.com/authorize",
-	TokenURL:  "https://accounts.spotify.com/api/token",
-	AuthStyle: oauth2.AuthStyleInParams,
+	AuthURL:       "https://accounts.spotify.com/authorize",
+	DeviceAuthURL: "https://accounts.spotify.com/oauth2/device/authorize",
+	TokenURL:      "https://accounts.spotify.com/api/token",
+	AuthStyle:     oauth2.AuthStyleInParams,
 }
 
 // ErrDisconnected means no account is connected, or it was disconnected while a request was
@@ -280,24 +281,27 @@ func (s *Service) tokenSourceLocked() (*savingSource, error) {
 		return nil, ErrDisconnected
 	}
 	if s.tokens == nil || s.tokens.gen != s.accountGen {
+		gen := s.accountGen
 		s.tokens = &savingSource{
-			s:    s,
-			gen:  s.accountGen,
-			base: s.oauthConfig(a.ClientID).TokenSource(s.ctx, a.Token),
-			last: a.Token,
+			gen:     gen,
+			current: func() bool { return s.isCurrent(&s.accountGen, gen) },
+			save:    func(tok *oauth2.Token) error { return s.saveToken(gen, tok) },
+			base:    s.oauthConfig(a.ClientID).TokenSource(s.ctx, a.Token),
+			last:    a.Token,
 		}
 	}
 	return s.tokens, nil
 }
 
-// savingSource saves each new token from base, as long as the account it was made for is still
-// the connected one.
+// savingSource saves each new token from base, as long as the sign-in it was made for, numbered
+// gen, is still the current one.
 type savingSource struct {
-	s    *Service
-	gen  uint64
-	mu   sync.Mutex
-	base oauth2.TokenSource
-	last *oauth2.Token
+	gen     uint64
+	current func() bool
+	save    func(*oauth2.Token) error
+	mu      sync.Mutex
+	base    oauth2.TokenSource
+	last    *oauth2.Token
 }
 
 func (t *savingSource) Token() (*oauth2.Token, error) {
@@ -313,17 +317,18 @@ func (t *savingSource) Token() (*oauth2.Token, error) {
 	if tok.AccessToken == t.last.AccessToken && tok.RefreshToken == t.last.RefreshToken {
 		return tok, nil
 	}
-	if err := t.s.saveToken(t.gen, tok); err != nil {
+	if err := t.save(tok); err != nil {
 		return nil, err
 	}
 	t.last = tok
 	return tok, nil
 }
 
-func (t *savingSource) current() bool {
-	t.s.mu.Lock()
-	defer t.s.mu.Unlock()
-	return t.s.accountGen == t.gen
+// isCurrent reports whether counter, accountGen or privateGen, is still at gen.
+func (s *Service) isCurrent(counter *uint64, gen uint64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return *counter == gen
 }
 
 // dropToken forgets the token that Spotify no longer takes, unless the account changed since gen.

@@ -99,7 +99,7 @@ with their own dependencies:
 | `github.com/hajimehoshi/go-mp3` (through brassy/player)                                                     | MP3 decoding                                                  | Apache-2.0   |
 | `github.com/jfreymuth/oggvorbis` (through brassy/player)                                                    | Ogg Vorbis decoding                                           | MIT          |
 | `github.com/mewkiz/flac`, `github.com/mewkiz/pkg/errutil`, `github.com/mewpkg/term` (through brassy/player) | FLAC decoding                                                 | Unlicense    |
-| `golang.org/x/oauth2`                                                                                       | Spotify sign-in (PKCE) and token refresh                      | BSD-3-Clause |
+| `golang.org/x/oauth2`                                                                                       | Spotify sign-in (PKCE, device code) and token refresh         | BSD-3-Clause |
 | `github.com/hashicorp/mdns`                                                                                 | Finding Spotify Connect receivers on the LAN, for their names | MIT          |
 | `github.com/miekg/dns` (through `hashicorp/mdns`)                                                           | DNS messages for mDNS                                         | BSD-3-Clause |
 | `golang.org/x/net` (through `hashicorp/mdns`)                                                               | IPv4 and IPv6 multicast sockets for mDNS                      | BSD-3-Clause |

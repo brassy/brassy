@@ -332,8 +332,8 @@ type StreamItem struct {
   the format of the stream playing, read from Soloist's log (PROTOCOLS.md §5).
 - `desktop/internal/spotify` keeps those settings in `Brassy/spotify.json`
   beside `config.json`, written readable by the user only since it holds the
-  Soloist API key and the Spotify account's token, and serves them on the proxy
-  under `/desktop/spotify/`, whether or not Brassy is connected:
+  Soloist API key and the Spotify tokens, and serves them on the proxy under
+  `/desktop/spotify/`, whether or not Brassy is connected:
   `GET /desktop/spotify/state` (the runner's status, whether a client ID is set
   and an account connected, and the account's playback and devices), `GET` and
   `PUT /desktop/spotify/settings` (the Soloist's mode, binary path, device name
@@ -349,10 +349,10 @@ type StreamItem struct {
   launched Soloist reported (`soloist.volume`), which the next launch starts at.
   An unreadable `spotify.json` stops the app from starting, as an unreadable
   `config.json` does.
-- The secrets in `spotify.json`, the Soloist API key and the account's token,
-  are sealed in its `sealed` field (`desktop/internal/secrets`):
-  `{"v":1,"nonce":…,"data":…}`, AES-256-GCM over the JSON
-  `{"apiKey":…,"token":…}` with the additional data
+- The secrets in `spotify.json`, the Soloist API key, the account's token and
+  the private API's, are sealed in its `sealed` field
+  (`desktop/internal/secrets`): `{"v":1,"nonce":…,"data":…}`, AES-256-GCM over
+  the JSON `{"apiKey":…,"token":…,"privateToken":…}` with the additional data
   `brassy-desktop spotify.json v1`. The key is derived with HKDF-SHA256 from
   this Mac's hardware UUID, `IOPlatformUUID`, read with `/usr/sbin/ioreg` once
   at start, so a copy of the file reveals nothing and is useless on another Mac.
@@ -360,12 +360,13 @@ type StreamItem struct {
   settings stay plain JSON. A file from before sealing, with the secrets in
   plain text, is read and saved again sealed at start. When the box can't be
   opened, on another Mac or after a change to it, the app logs a warning and
-  starts with no API key and no account connected. It keeps the box in the file,
+  starts with no API key and signed in to nothing. It keeps the box in the file,
   so a start that couldn't read the hardware UUID loses nothing, until a save
-  changes the API key or the sign-in: a new or removed key, a connect, a
-  disconnect while signed in, or a new client ID. When the hardware UUID can't
-  be read, the app logs it at start, loads sealed secrets as empty and refuses
-  to save settings that hold secrets; it never writes them in plain text.
+  changes the API key or a sign-in: a new or removed key, a connect, a
+  disconnect while signed in, a new client ID, or signing in to or out of the
+  private API. When the hardware UUID can't be read, the app logs it at start,
+  loads sealed secrets as empty and refuses to save settings that hold secrets;
+  it never writes them in plain text.
 - The same package signs in to one Spotify account for the Web API, with OAuth's
   authorization code flow and PKCE (`golang.org/x/oauth2`), using the client ID
   of the user's own Spotify developer app; there is no client secret.
@@ -566,16 +567,28 @@ type StreamItem struct {
   and the device has it.
 - `GET /desktop/spotify/made-for-you` (private API, experimental; `private.go`)
   answers the playlists of the "Made for …" section on the account's Spotify
-  Home, which the Web API doesn't give developer apps. It sends the account's
-  token to Pathfinder, the undocumented API behind Spotify's own apps, only
-  while `privateHome` is true. It always answers 200 with
+  Home, which the Web API doesn't give developer apps. It sends the token of the
+  sign-in below to Pathfinder, the undocumented API behind Spotify's own apps,
+  only while `privateHome` is true. It always answers 200 with
   `{unavailable, items}`, the items in the shape of `/playlists`: `unavailable`
   is empty, `off` (nothing was sent), `signin` (no usable sign-in), `refused` (a
   401 or 403) or `failed` (anything else, with Spotify's message in the log).
-  Whatever Pathfinder answers, the account stays connected and the Web API isn't
-  held off. The query's persisted hash can be replaced with the environment
-  variable `BRASSY_SPOTIFY_HOME_HASH`. Whether Pathfinder takes a developer
-  app's token is to verify.
+  Whatever Pathfinder answers, both sign-ins stay and the Web API isn't held
+  off. The query's persisted hash can be replaced with the environment variable
+  `BRASSY_SPOTIFY_HOME_HASH`. Pathfinder refuses a developer app's token with a
+  403 (seen 2026-12-26); whether it takes the desktop client's without a
+  `client-token` header is to verify.
+- The private API has a sign-in of its own (`private_auth.go`), apart from the
+  account's: OAuth's device code flow with the client ID of Spotify's desktop
+  app. `POST /desktop/spotify/private/signin` answers `userCode`,
+  `verificationUri`, `verificationUriComplete` (may be empty) and `expiresAt`,
+  and the app then waits for the approval in the background; a new `POST`
+  replaces a sign-in still waiting. `GET` on the same path answers `{status}`:
+  `pending`, `approved` (a token is saved), `expired`, `denied`, `failed`
+  (anything else that ended it, with the reason in the log) or empty when there
+  was no sign-in. `DELETE /desktop/spotify/private/account` forgets the token
+  and stops a sign-in still waiting. The token is refreshed and saved as the
+  account's is.
 - A device whose Web API name is its id gets the name its receiver gives on the
   LAN (`desktop/internal/connectname`): an mDNS browse for
   `_spotify-connect._tcp` and each receiver's ZeroConf `getInfo`, in the

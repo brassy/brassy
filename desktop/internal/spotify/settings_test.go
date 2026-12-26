@@ -462,6 +462,7 @@ func TestNoKeyRefusesToSaveSecrets(t *testing.T) {
 	for name, s := range map[string]Settings{
 		"API key": {Soloist: SoloistSettings{Mode: soloist.ModeLaunch, APIKey: testKey}},
 		"token":   {Account: AccountSettings{ClientID: "<client-id>", Token: secretSettings().Account.Token}},
+		"private": {PrivateToken: privateToken(time.Now())},
 	} {
 		if err := s.Save(path, nil); !errors.Is(err, errNoSecretsKey) {
 			t.Errorf("%s: err = %v, want errNoSecretsKey", name, err)

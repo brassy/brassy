@@ -50,7 +50,7 @@ type Options struct {
 	DefaultDeviceName string
 	// Port is the app's proxy port, which the sign-in's redirect URI uses.
 	Port int
-	// SecretsKey seals the API key and the sign-in in spotify.json (secrets.MachineKey). Without
+	// SecretsKey seals the API key and the sign-ins in spotify.json (secrets.MachineKey). Without
 	// it, sealed secrets load as empty and settings with secrets can't be saved.
 	SecretsKey []byte
 }
@@ -83,6 +83,11 @@ type Service struct {
 	accountGen uint64
 	// tokens is the one token source for the current sign-in (TokenSource).
 	tokens *savingSource
+	// privateGen and privateTokens are the same for the sign-in to the private API, and
+	// privateSignIn is the one under way (private_auth.go).
+	privateGen    uint64
+	privateTokens *savingSource
+	privateSignIn *deviceSignIn
 	// playlists keeps the playlist headers that what played last looked up, by URI, for the
 	// sign-in playlistsGen, so a new sign-in looks them up again.
 	playlists    map[string]PlaylistHeader
@@ -141,7 +146,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("GET /desktop/spotify/track", s.serveTrack)
 	s.mux.HandleFunc("GET /desktop/spotify/recent", s.serveRecent)
 	s.mux.HandleFunc("GET /desktop/spotify/playlists", s.servePlaylists)
-	s.mux.HandleFunc("GET /desktop/spotify/made-for-you", s.serveMadeForYou)
+	s.handlePrivate()
 	s.mux.HandleFunc("GET /desktop/spotify/saved-albums", s.serveSavedAlbums)
 	s.mux.HandleFunc("GET /desktop/spotify/saved-shows", s.serveSavedShows)
 	s.mux.HandleFunc("GET /desktop/spotify/top-artists", s.serveTopArtists)
@@ -164,6 +169,7 @@ func (s *Service) Stop() {
 	s.pollCancel()
 	s.mu.Lock()
 	s.cancel()
+	s.dropPrivateSignInLocked()
 	done := s.done
 	s.mu.Unlock()
 	<-done

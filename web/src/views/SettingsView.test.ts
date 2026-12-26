@@ -228,6 +228,7 @@ describe('SettingsView Spotify', () => {
       if (r) return r;
       if (url === '/desktop/spotify/settings') return respond(200, saved);
       if (url === '/desktop/spotify/state') return respond(200, { account: acc });
+      if (url === '/desktop/spotify/private/signin') return respond(200, { status: '' });
       return respond(404, {});
     });
   }
@@ -341,7 +342,7 @@ describe('SettingsView Spotify', () => {
 
     for (const [reason, notice] of [
       ['failed', "Spotify didn't send them"],
-      ['signin', 'or connect it again'],
+      ['signin', 'or sign in again'],
     ] as const) {
       unavailable = reason;
       await sw.trigger('click');
@@ -350,6 +351,125 @@ describe('SettingsView Spotify', () => {
       await sw.trigger('click');
       await flushPromises();
     }
+  });
+
+  it("signs in for Spotify's own mixes with a code, asks for them again and signs out", async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    try {
+      let status = '';
+      const { wrapper, fetchMock } = desktopSetup(
+        { ...spotify, privateHome: true },
+        account,
+        (url, init) => {
+          if (url === '/desktop/spotify/made-for-you')
+            return respond(200, { unavailable: status === 'approved' ? '' : 'signin', items: [] });
+          if (url === '/desktop/spotify/private/account') {
+            status = '';
+            return respond(204, undefined);
+          }
+          if (url !== '/desktop/spotify/private/signin') return undefined;
+          if (init?.method !== 'POST') return respond(200, { status });
+          status = 'pending';
+          return respond(200, {
+            userCode: 'ABC123',
+            verificationUri: 'https://spotify.test/pair',
+            verificationUriComplete: 'https://spotify.test/pair?code=ABC123',
+            expiresAt: '2026-01-01T00:05:00Z',
+          });
+        },
+      );
+      const asked = () =>
+        fetchMock.mock.calls.filter(([url]) => url === '/desktop/spotify/made-for-you').length;
+      const poll = async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+        await vi.advanceTimersByTimeAsync(10);
+      };
+      await vi.advanceTimersByTimeAsync(10);
+      const group = wrapper.get('[aria-label="Sign-in for Spotify\'s own mixes"]');
+      const button = (text: string) => group.findAll('button').find((b) => b.text() === text);
+      expect(group.text()).not.toContain('Signed in');
+
+      for (const [end, error] of [
+        ['expired', 'The code expired'],
+        ['denied', 'did not get your permission'],
+        ['failed', "The sign-in didn't work"],
+      ]) {
+        await button('Sign in to Spotify')!.trigger('click');
+        await vi.advanceTimersByTimeAsync(10);
+        expect(group.text()).toContain('ABC123');
+        expect(group.get('a').attributes('href')).toBe('https://spotify.test/pair?code=ABC123');
+        status = end;
+        await poll();
+        expect(group.text()).toContain(error);
+        expect(group.text()).not.toContain('ABC123');
+      }
+
+      await button('Sign in to Spotify')!.trigger('click');
+      await vi.advanceTimersByTimeAsync(10);
+      const before = asked();
+      status = 'approved';
+      await poll();
+      expect(asked()).toBe(before + 1);
+      expect(group.text()).toContain('Signed in');
+      expect(group.text()).not.toContain('ABC123');
+      expect(button('Sign in to Spotify')).toBeUndefined();
+      expect(wrapper.text()).not.toContain('or sign in again');
+
+      await button('Sign out')!.trigger('click');
+      await vi.advanceTimersByTimeAsync(10);
+      expect(status).toBe('');
+      expect(group.text()).not.toContain('Signed in');
+      expect(button('Sign in to Spotify')).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks for the mixes again when a sign-in started before the page loaded is approved', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    try {
+      let status = 'pending';
+      const { wrapper, fetchMock } = desktopSetup(
+        { ...spotify, privateHome: true },
+        account,
+        (url) => {
+          if (url === '/desktop/spotify/made-for-you')
+            return respond(200, { unavailable: status === 'approved' ? '' : 'signin', items: [] });
+          if (url === '/desktop/spotify/private/signin') return respond(200, { status });
+          return undefined;
+        },
+      );
+      const asked = () =>
+        fetchMock.mock.calls.filter(([url]) => url === '/desktop/spotify/made-for-you').length;
+      await vi.advanceTimersByTimeAsync(10);
+      expect(wrapper.text()).toContain('Get a new code');
+      expect(asked()).toBe(1);
+      status = 'approved';
+      await vi.advanceTimersByTimeAsync(2010);
+      expect(asked()).toBe(2);
+      expect(wrapper.text()).not.toContain('or sign in again');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks for the mixes again when they were asked for just before the approval', async () => {
+    let asked = 0;
+    let answerStatus!: (r: Response) => void;
+    const status = new Promise<Response>((resolve) => (answerStatus = resolve));
+    const { wrapper } = desktopSetup({ ...spotify, privateHome: true }, account, (url) => {
+      if (url === '/desktop/spotify/made-for-you')
+        return respond(200, { unavailable: asked++ ? '' : 'signin', items: [] });
+      if (url === '/desktop/spotify/private/signin') return status;
+      return undefined;
+    });
+    await flushPromises();
+    expect(asked).toBe(1);
+    answerStatus(await respond(200, { status: 'approved' }));
+    await flushPromises();
+    expect(wrapper.text()).toContain('Signed in');
+    expect(asked).toBe(2);
+    expect(wrapper.text()).not.toContain('or sign in again');
   });
 
   it('warns when the address is not on this Mac', async () => {

@@ -83,6 +83,8 @@ func TestChangesTakeJSONOnly(t *testing.T) {
 		{http.MethodPut, "/desktop/spotify/settings"},
 		{http.MethodPost, "/desktop/spotify/soloist"},
 		{http.MethodPost, "/desktop/spotify/queue"},
+		{http.MethodPost, "/desktop/spotify/private/signin"},
+		{http.MethodDelete, "/desktop/spotify/private/account"},
 		{http.MethodPut, "/desktop/spotify/library"},
 		{http.MethodDelete, "/desktop/spotify/library"},
 		{http.MethodPost, "/desktop/spotify/playlists"},

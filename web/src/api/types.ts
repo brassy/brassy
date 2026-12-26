@@ -203,6 +203,20 @@ export type SpotifyMadeForYou = {
   items: SpotifyPlaylistSummary[];
 };
 
+/** The code to approve at Spotify for the private API (POST /desktop/spotify/private/signin). */
+export type SpotifyPrivateSignIn = {
+  userCode: string;
+  verificationUri: string;
+  /** The link with the code in it; empty when Spotify gives none. */
+  verificationUriComplete: string;
+  expiresAt: string;
+};
+
+/** GET /desktop/spotify/private/signin; empty before any sign-in, approved while one is saved. */
+export type SpotifyPrivateStatus = {
+  status: '' | 'pending' | 'approved' | 'expired' | 'denied' | 'failed';
+};
+
 /** The playlist POST /desktop/spotify/playlists made. */
 export type SpotifyPlaylistRef = { uri: string; name: string };
 

@@ -50,8 +50,16 @@ type madeForYouView struct {
 	Items       []PlaylistSummary `json:"items"`
 }
 
-// serveMadeForYou answers the mixes on the account's private Home, always with a 200. No answer of
-// the private API signs the account out or holds the Web API off.
+// handlePrivate adds the routes of the private API.
+func (s *Service) handlePrivate() {
+	s.mux.HandleFunc("GET /desktop/spotify/made-for-you", s.serveMadeForYou)
+	s.mux.HandleFunc("POST /desktop/spotify/private/signin", s.servePrivateSignIn)
+	s.mux.HandleFunc("GET /desktop/spotify/private/signin", s.servePrivateStatus)
+	s.mux.HandleFunc("DELETE /desktop/spotify/private/account", s.servePrivateSignOut)
+}
+
+// serveMadeForYou answers the mixes on the private Home, always with a 200. No answer of the
+// private API forgets a sign-in or holds the Web API off.
 func (s *Service) serveMadeForYou(w http.ResponseWriter, r *http.Request) {
 	items, unavailable := s.madeForYou(r.Context())
 	if items == nil {
@@ -63,7 +71,7 @@ func (s *Service) serveMadeForYou(w http.ResponseWriter, r *http.Request) {
 func (s *Service) madeForYou(ctx context.Context) (items []PlaylistSummary, unavailable string) {
 	s.mu.Lock()
 	on, addr := s.settings.PrivateHome, s.privateAPI
-	ts, err := s.tokenSourceLocked()
+	ts, err := s.privateTokenSourceLocked()
 	s.mu.Unlock()
 	if !on {
 		return nil, privateOff

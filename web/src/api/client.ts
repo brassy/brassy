@@ -34,6 +34,8 @@ import type {
   SpotifyPage,
   SpotifyPlaylistRef,
   SpotifyPlaylistSummary,
+  SpotifyPrivateSignIn,
+  SpotifyPrivateStatus,
   SpotifyRecent,
   SpotifyReleaseGroup,
   SpotifyTrack,
@@ -262,6 +264,9 @@ export const api = {
     desktopRequest<{ account: SpotifyAccountState }>('GET', '/state').then((s) => s.account),
   spotifyAuthorize: () => desktopRequest<{ url: string }>('POST', '/authorize', {}),
   spotifyDisconnect: () => desktopRequest<void>('DELETE', '/account', {}),
+  spotifyPrivateSignIn: () => desktopRequest<SpotifyPrivateSignIn>('POST', '/private/signin', {}),
+  spotifyPrivateStatus: () => desktopRequest<SpotifyPrivateStatus>('GET', '/private/signin'),
+  spotifyPrivateSignOut: () => desktopRequest<void>('DELETE', '/private/account', {}),
   spotifyState: (mode: 'page' | 'background' = 'page') =>
     desktopRequest<SpotifyState>(
       'GET',

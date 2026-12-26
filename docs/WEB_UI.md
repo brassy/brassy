@@ -492,9 +492,12 @@ this Mac, or connect to a running one, with a warning for an address that isn't
 this Mac) and the Spotify account (client ID, the redirect URI to register,
 Connect and Disconnect), and has the switch "Spotify's own mixes
 (experimental)", off by default and saved alone, which shows under it why the
-last request brought no mixes; the API key is never shown, and plain users can
-change it too, since it is the Mac's own. Plain users see the rest read-only,
-without rescan and about
+last request brought no mixes; while it is on, or a sign-in is saved, "Sign in
+to Spotify" shows a code and the link to approve it on, asks
+`/desktop/spotify/private/signin` (`['spotify-private-signin']`) every 2 s until
+it ends, then shows "Signed in" and "Sign out". The API key is never shown, and
+plain users can change it too, since it is the Mac's own. Plain users see the
+rest read-only, without rescan and about
 
 ## State (Pinia stores)
 
