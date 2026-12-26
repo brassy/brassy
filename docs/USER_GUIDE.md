@@ -226,13 +226,13 @@ own and collaborative playlists and of Liked Songs. For other people's playlists
 and Spotify's own (such as Discover Weekly), the page shows only the playing
 track, unless "Spotify's own mixes (experimental)" is on (see **Made for you**
 below). With it on, an artist's page also lists the artist's popular tracks,
-where a click plays that track alone, and below the albums its playlists,
-playlists featuring it and **Fans also like**. Without it, for an artist's
-popular tracks, played from the artist's page on Soloist, it lists the tracks
-Soloist has played and queued from them, in the list's order; they only show,
-since Spotify can't start an artist's list at a track (to verify), and tracks
-from before you opened the page are missing. Played from another device, an
-artist shows only the playing track. With a connected account, an artist that
+where a click plays the list from that track on, and below the albums its
+playlists, playlists featuring it and **Fans also like**. Without it, for an
+artist's popular tracks, played from the artist's page on Soloist, it lists the
+tracks Soloist has played and queued from them, in the list's order; they only
+show, since Spotify can't start an artist's list at a track (to verify), and
+tracks from before you opened the page are missing. Played from another device,
+an artist shows only the playing track. With a connected account, an artist that
 plays also lists its albums below, as when you open it. Anything else, such as a
 podcast, shows the playing track on its own.
 

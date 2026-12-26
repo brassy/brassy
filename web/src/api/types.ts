@@ -387,8 +387,10 @@ export type SpotifyPlayerAction =
       action: 'play';
       contextUri?: string;
       offsetUri?: string;
-      /** Plays this track alone; never with contextUri or offsetUri. */
+      /** Plays this track, then nextUris; never with contextUri or offsetUri. */
       trackUri?: string;
+      /** Up to 99 tracks to play after trackUri. */
+      nextUris?: string[];
       /** Starts this far into the track; needs contextUri or trackUri. */
       positionMs?: number;
       deviceId?: string;

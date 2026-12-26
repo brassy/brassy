@@ -946,7 +946,7 @@ describe('SpotifyDetail with a target', () => {
     );
   });
 
-  it("lists an artist's popular tracks above its albums, and a click plays one alone", async () => {
+  it("lists an artist's popular tracks above its albums, and a click plays on from there", async () => {
     const { wrapper, fetchMock, rows, posts } = await setup(
       idle(),
       artistContext(),
@@ -956,6 +956,7 @@ describe('SpotifyDetail with a target', () => {
         tracks: [
           { ...track(1), album: '' },
           { ...track(2), album: '' },
+          { ...track(3), album: '' },
         ],
       },
     );
@@ -965,14 +966,27 @@ describe('SpotifyDetail with a target', () => {
     expect(rows().map((r) => r.text())).toEqual([
       expect.stringContaining('Sine 1'),
       expect.stringContaining('Sine 2'),
+      expect.stringContaining('Sine 3'),
     ]);
     const html = wrapper.html();
     expect(html.indexOf('Popular')).toBeLessThan(html.indexOf('spotify-detail-albums'));
     await rows()[1]!.trigger('click');
     await flushPromises();
     expect(posts()).toEqual([
-      ['/desktop/spotify/player/play', { trackUri: track(2).uri, deviceId: 'dev-mac' }],
+      [
+        '/desktop/spotify/player/play',
+        { trackUri: track(2).uri, nextUris: [track(3).uri], deviceId: 'dev-mac' },
+      ],
     ]);
+    expect(useSpotifyBrowse().current.value).toBeUndefined();
+  });
+
+  it('opens the artist that plays when a click starts one of its popular tracks', async () => {
+    const st = state();
+    st.player!.context = { uri: artistUri, type: 'artist' };
+    const { rows } = await setup(st, artistContext(), {}, false, { tracks: [track(1), track(2)] });
+    await rows()[0]!.trigger('click');
+    expect(useSpotifyBrowse().current.value).toMatchObject({ type: 'artist', uri: artistUri });
   });
 
   it("shows an artist's playlists and related artists under its albums, and opens them", async () => {

@@ -229,19 +229,21 @@ playlist scopes for a playlist, `user-library-read` for Liked Songs, none for an
 album or an artist) or "Spotify doesn't share this list's tracks with apps" (not
 for an artist; its popular tracks come from `/desktop/spotify/artist-page`
 (`['spotify-artist-page', uri]`, asked only on the artist's page), under
-"Popular", where a click plays the track alone; without them, they are listed,
-without clicks, from the Soloist's queue as the store collects it: the tracks
-`source: context` of the Soloist's `previous`, playing and `upcoming` entries,
-kept in the list's order while the Soloist plays that artist, and dropped for
-another; a Soloist context `spotify:list:<segment>:artist_<id>` stands for
-`spotify:artist:<id>`, also when the account reports none), or a failed fetch's
-error. With a connected account, an artist that plays also lists its albums and
-singles with "Show more albums", as an opened artist does (below), under the
-Soloist's popular tracks when there are any. While the page follows the Soloist,
-the context is the Soloist's (its own name and cover, to verify; without an
-account, no list). The same answer brings "Artist playlists", "Featuring <name>"
-and "Fans also like" under the releases (`SpotifyArtistMore`), each left out
-when empty. Any other context, or none, shows the track alone.
+"Popular", where a click plays the list from that track (`trackUri` and
+`nextUris`, since Spotify starts no artist at a track); without them, they are
+listed, without clicks, from the Soloist's queue as the store collects it: the
+tracks `source: context` of the Soloist's `previous`, playing and `upcoming`
+entries, kept in the list's order while the Soloist plays that artist, and
+dropped for another; a Soloist context `spotify:list:<segment>:artist_<id>`
+stands for `spotify:artist:<id>`, also when the account reports none), or a
+failed fetch's error. With a connected account, an artist that plays also lists
+its albums and singles with "Show more albums", as an opened artist does
+(below), under the Soloist's popular tracks when there are any. While the page
+follows the Soloist, the context is the Soloist's (its own name and cover, to
+verify; without an account, no list). The same answer brings "Artist playlists",
+"Featuring <name>" and "Fans also like" under the releases
+(`SpotifyArtistMore`), each left out when empty. Any other context, or none,
+shows the track alone.
 
 The page has no search box of its own: with a connected account, the top bar's
 search covers Spotify (`/search` above), where the app's

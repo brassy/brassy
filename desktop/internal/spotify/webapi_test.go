@@ -630,6 +630,9 @@ func TestPlayInContext(t *testing.T) {
 		`{"trackUri":"` + track + `","offsetUri":"` + track + `"}`,
 		`{"trackUri":"spotify:album:0000000000000000000001"}`,
 		`{"trackUri":"spotify:track:"}`,
+		`{"nextUris":["` + track + `"]}`,
+		`{"trackUri":"` + track + `","nextUris":["spotify:album:0000000000000000000001"]}`,
+		`{"trackUri":"` + track + `","nextUris":["` + track + strings.Repeat(`","`+track, 99) + `"]}`,
 		`{"contextUri":"http://example.com","offsetUri":"` + track + `"}`,
 		`{"contextUri":"spotify:","offsetUri":"` + track + `"}`,
 		`{"contextUri":"` + album + `","offsetUri":"spotify:album:0000000000000000000001"}`,
@@ -651,6 +654,10 @@ func TestPlayTrackAndBareContext(t *testing.T) {
 	const artist = "spotify:artist:0000000000000000000003"
 	for i, tc := range []struct{ body, query, want, target string }{
 		{`{"trackUri":"` + track + `"}`, "", `{"uris":["` + track + `"]}`, ""},
+		{
+			`{"trackUri":"` + track + `","nextUris":["spotify:track:2","spotify:track:3"]}`, "",
+			`{"uris":["` + track + `","spotify:track:2","spotify:track:3"]}`, "",
+		},
 		{`{"trackUri":"` + track + `","deviceId":" dev 1 "}`, "device_id=dev+1", `{"uris":["` + track + `"]}`, "dev 1"},
 		{`{"contextUri":"` + artist + `"}`, "", `{"context_uri":"` + artist + `"}`, ""},
 		{`{"contextUri":"` + artist + `","deviceId":"dev-2"}`, "device_id=dev-2", `{"context_uri":"` + artist + `"}`, "dev-2"},

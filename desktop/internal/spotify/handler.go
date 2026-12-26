@@ -392,11 +392,20 @@ type playerRequest struct {
 	// ContextURI alone plays the context from its start.
 	ContextURI string `json:"contextUri"`
 	OffsetURI  string `json:"offsetUri"`
-	// TrackURI makes play start that track alone, with no context.
-	TrackURI string `json:"trackUri"`
+	// TrackURI makes play start that track with no context: alone, or followed by NextURIs.
+	TrackURI string   `json:"trackUri"`
+	NextURIs []string `json:"nextUris"`
 	// DeviceID makes a play of a context or a track start on that Spotify Connect device, even
 	// when the account has no playback session. A plain play can't take it.
 	DeviceID string `json:"deviceId"`
+}
+
+// maxNextURIs caps the tracks a play lists after its first.
+const maxNextURIs = 99
+
+func notTrackURI(uri string) bool {
+	id, ok := strings.CutPrefix(uri, "spotify:track:")
+	return !ok || id == ""
 }
 
 // play validates the play action's arguments and returns its Web API call.
@@ -408,15 +417,19 @@ func (req playerRequest) play() (func(context.Context, *webAPI) error, error) {
 		}
 		positionMS = *req.PositionMS
 	}
+	if len(req.NextURIs) > 0 && req.TrackURI == "" {
+		return nil, errors.New("nextUris needs trackUri")
+	}
 	if req.TrackURI != "" {
 		if req.ContextURI != "" || req.OffsetURI != "" {
 			return nil, errors.New("play of a track takes neither contextUri nor offsetUri")
 		}
-		if !strings.HasPrefix(req.TrackURI, "spotify:track:") || len(req.TrackURI) == len("spotify:track:") {
-			return nil, errors.New("play of a track needs trackUri, a spotify:track: URI")
+		uris := append([]string{req.TrackURI}, req.NextURIs...)
+		if len(req.NextURIs) > maxNextURIs || slices.ContainsFunc(uris, notTrackURI) {
+			return nil, errors.New("play of a track needs trackUri, and at most 99 nextUris, all spotify:track: URIs")
 		}
-		trackURI, deviceID := req.TrackURI, strings.TrimSpace(req.DeviceID)
-		return func(ctx context.Context, a *webAPI) error { return a.PlayTrack(ctx, trackURI, deviceID, positionMS) }, nil
+		deviceID := strings.TrimSpace(req.DeviceID)
+		return func(ctx context.Context, a *webAPI) error { return a.PlayTracks(ctx, uris, deviceID, positionMS) }, nil
 	}
 	if req.ContextURI == "" && req.OffsetURI == "" {
 		if req.PositionMS != nil {

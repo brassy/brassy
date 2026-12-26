@@ -9,6 +9,7 @@ import SpotifyArtistMore from '@/components/spotify/SpotifyArtistMore.vue';
 import SpotifyArtistReleases from '@/components/spotify/SpotifyArtistReleases.vue';
 import SpotifyDetailHeader from '@/components/spotify/SpotifyDetailHeader.vue';
 import SpotifyTrackList from '@/components/spotify/SpotifyTrackList.vue';
+import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { formatLongDuration } from '@/lib/format';
 import { findPlaying } from '@/lib/spotifyTrack';
@@ -26,6 +27,7 @@ import {
 const props = defineProps<{ target?: SpotifyBrowseTarget }>();
 const spotify = useSpotifyStore();
 const playback = useSpotifyPlayback();
+const { openArtistByUri } = useSpotifyBrowse();
 const np = computed(() => spotify.nowPlaying);
 const ctx = computed<(SpotifyPlayingContext & { url?: string }) | null>(
   () => props.target ?? np.value?.context ?? null,
@@ -158,12 +160,17 @@ const canPlay = computed(
 // A track plays inside its list when the list is listed and not the Soloist's queued artist list.
 const rowsPlayable = computed(() => canPlay.value && listed.value && queued.value.length < 2);
 
-// A show is not a context Spotify starts playback in (to verify), and an artist is not one it
-// starts at a track: their rows play alone.
+// A show is not a context Spotify starts playback in (to verify): its episodes play alone. An artist
+// is not one it starts at a track, so its rows play as a list from the clicked one. That playback has
+// no context, so a page that follows what plays opens the artist to keep its list.
 function play(trackUri: string) {
   if (!rowsPlayable.value || !ctx.value) return;
-  if (isShow.value || isArtist.value) void playback.playTrack(trackUri);
-  else void playback.playInContext(ctx.value.uri, trackUri);
+  if (isShow.value) void playback.playTrack(trackUri);
+  else if (isArtist.value) {
+    const uris = tracks.value.map((t) => t.uri);
+    if (!props.target) openArtistByUri(ctx.value.uri, name.value);
+    void playback.playTracks(uris.slice(uris.indexOf(trackUri)));
+  } else void playback.playInContext(ctx.value.uri, trackUri);
 }
 
 /** Whether the shown playlist is the account's own, so that its details can be edited. */

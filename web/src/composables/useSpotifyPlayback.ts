@@ -26,6 +26,8 @@ export function useSpotifyPlayback() {
   return {
     /** Plays a track alone. */
     playTrack: (trackUri: string) => start(() => spotify.playTrack(trackUri)),
+    /** Plays tracks in order, with no context. */
+    playTracks: (trackUris: string[]) => start(() => spotify.playTracks(trackUris)),
     /** Plays an album, playlist or artist from its start. */
     playContext: (contextUri: string) => start(() => spotify.playContext(contextUri)),
     /** Plays a track within its album or playlist. */
