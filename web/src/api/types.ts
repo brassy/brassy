@@ -212,9 +212,12 @@ export type SpotifyPrivateSignIn = {
   expiresAt: string;
 };
 
-/** GET /desktop/spotify/private/signin; empty before any sign-in, approved while one is saved. */
+/** GET /desktop/spotify/private/signin. */
 export type SpotifyPrivateStatus = {
+  /** How the last sign-in stands or ended; empty when there was none. */
   status: '' | 'pending' | 'approved' | 'expired' | 'denied' | 'failed';
+  /** A sign-in is saved, maybe an earlier one than status tells of. */
+  signedIn: boolean;
 };
 
 /** The playlist POST /desktop/spotify/playlists made. */

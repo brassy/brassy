@@ -154,23 +154,24 @@ func signInFailure(err error, expiry time.Time) string {
 	}
 }
 
-// privateStatusView is GET /desktop/spotify/private/signin.
+// privateStatusView is GET /desktop/spotify/private/signin. Status is how the last sign-in stands
+// or ended; SignedIn says whether a token is saved, which may be from an earlier one.
 type privateStatusView struct {
-	Status string `json:"status"`
+	Status   string `json:"status"`
+	SignedIn bool   `json:"signedIn"`
 }
 
 func (s *Service) servePrivateStatus(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
-	in, signedIn := s.privateSignIn, s.settings.PrivateToken != nil
-	var status string
+	v := privateStatusView{SignedIn: s.settings.PrivateToken != nil}
 	switch {
-	case in != nil && (in.status == signInPending || !signedIn):
-		status = in.status
-	case signedIn:
-		status = signInApproved
+	case s.privateSignIn != nil:
+		v.Status = s.privateSignIn.status
+	case v.SignedIn:
+		v.Status = signInApproved
 	}
 	s.mu.Unlock()
-	writeJSON(w, http.StatusOK, privateStatusView{Status: status})
+	writeJSON(w, http.StatusOK, v)
 }
 
 // servePrivateSignOut forgets the private API's token and stops a sign-in under way. The account

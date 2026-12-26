@@ -583,12 +583,13 @@ type StreamItem struct {
   app. `POST /desktop/spotify/private/signin` answers `userCode`,
   `verificationUri`, `verificationUriComplete` (may be empty) and `expiresAt`,
   and the app then waits for the approval in the background; a new `POST`
-  replaces a sign-in still waiting. `GET` on the same path answers `{status}`:
-  `pending`, `approved` (a token is saved), `expired`, `denied`, `failed`
-  (anything else that ended it, with the reason in the log) or empty when there
-  was no sign-in. `DELETE /desktop/spotify/private/account` forgets the token
-  and stops a sign-in still waiting. The token is refreshed and saved as the
-  account's is.
+  replaces a sign-in still waiting. `GET` on the same path answers
+  `{status, signedIn}`: `status` is how the last sign-in stands, `pending`,
+  `approved`, `expired`, `denied`, `failed` (anything else that ended it, with
+  the reason in the log) or empty when there was none, and `signedIn` is whether
+  a token is saved, which a new sign-in leaves in place until it is approved.
+  `DELETE /desktop/spotify/private/account` forgets the token and stops a
+  sign-in still waiting. The token is refreshed and saved as the account's is.
 - A device whose Web API name is its id gets the name its receiver gives on the
   LAN (`desktop/internal/connectname`): an mDNS browse for
   `_spotify-connect._tcp` and each receiver's ZeroConf `getInfo`, in the

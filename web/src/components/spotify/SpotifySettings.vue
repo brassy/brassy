@@ -134,14 +134,15 @@ const privateStatus = useQuery({
 });
 const code = ref<SpotifyPrivateSignIn>();
 const signIn = computed(() => privateStatus.data.value?.status ?? '');
-const signedIn = computed(() => signIn.value === 'approved');
-const signInAgain = computed(() => !signedIn.value || mixes.data.value?.unavailable === 'signin');
+const signedIn = computed(() => privateStatus.data.value?.signedIn ?? false);
+const approved = computed(() => signIn.value === 'approved');
+const signInAgain = computed(() => !approved.value || mixes.data.value?.unavailable === 'signin');
 const signInErrors: Partial<Record<typeof signIn.value, string>> = {
   expired: 'The code expired. Try again.',
   denied: 'Spotify did not get your permission.',
   failed: "The sign-in didn't work. The app's log says why.",
 };
-watch(signedIn, (now) => {
+watch(approved, (now) => {
   if (now && mixes.data.value?.unavailable === 'signin')
     void qc.invalidateQueries({ queryKey: ['spotify-made-for-you'] });
 });
@@ -150,7 +151,7 @@ async function privateSignIn() {
   saving.value = true;
   try {
     code.value = await api.spotifyPrivateSignIn();
-    qc.setQueryData(['spotify-private-signin'], { status: 'pending' });
+    qc.setQueryData(['spotify-private-signin'], { status: 'pending', signedIn: signedIn.value });
   } catch (e) {
     toasts.error(e);
   } finally {
@@ -162,7 +163,7 @@ async function privateSignOut() {
   saving.value = true;
   try {
     await api.spotifyPrivateSignOut();
-    qc.setQueryData(['spotify-private-signin'], { status: '' });
+    qc.setQueryData(['spotify-private-signin'], { status: '', signedIn: false });
     await qc.invalidateQueries({ queryKey: ['spotify-made-for-you'] });
   } catch (e) {
     toasts.error(e);

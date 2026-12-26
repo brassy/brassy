@@ -203,6 +203,32 @@ func TestPrivateSignInEndsWithoutAToken(t *testing.T) {
 	}
 }
 
+// A saved token stays while a new sign-in runs, and doesn't hide how that one ended.
+func TestPrivateSignInEndsBesideASavedToken(t *testing.T) {
+	t.Parallel()
+	saved := secretSettings()
+	saved.PrivateToken = privateToken(time.Now())
+	s, path := newService(t, saved)
+	newFakeDevice(t, s, "access_denied")
+	check := func(want string) {
+		t.Helper()
+		r := call(t, s, http.MethodGet, privateSignInPath, "")
+		if got := strings.TrimSpace(r.body); got != want {
+			t.Errorf("status answers %s, want %s", got, want)
+		}
+	}
+	check(`{"status":"approved","signedIn":true}`)
+	startPrivateSignIn(t, s)
+	check(`{"status":"pending","signedIn":true}`)
+	endedStatus(t, s)
+	check(`{"status":"denied","signedIn":true}`)
+	if tok := load(t, path).PrivateToken; tok == nil || tok.AccessToken != "private-access-0" {
+		t.Errorf("saved token %+v, want the earlier one kept", tok)
+	}
+	call(t, s, http.MethodDelete, privateAccountPath, "{}")
+	check(`{"status":"","signedIn":false}`)
+}
+
 func TestPrivateSignInThatCannotBeSavedFails(t *testing.T) {
 	t.Parallel()
 	s, _ := newService(t, Settings{})

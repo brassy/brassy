@@ -228,7 +228,8 @@ describe('SettingsView Spotify', () => {
       if (r) return r;
       if (url === '/desktop/spotify/settings') return respond(200, saved);
       if (url === '/desktop/spotify/state') return respond(200, { account: acc });
-      if (url === '/desktop/spotify/private/signin') return respond(200, { status: '' });
+      if (url === '/desktop/spotify/private/signin')
+        return respond(200, { status: '', signedIn: false });
       return respond(404, {});
     });
   }
@@ -368,7 +369,8 @@ describe('SettingsView Spotify', () => {
             return respond(204, undefined);
           }
           if (url !== '/desktop/spotify/private/signin') return undefined;
-          if (init?.method !== 'POST') return respond(200, { status });
+          if (init?.method !== 'POST')
+            return respond(200, { status, signedIn: status === 'approved' });
           status = 'pending';
           return respond(200, {
             userCode: 'ABC123',
@@ -435,7 +437,8 @@ describe('SettingsView Spotify', () => {
         (url) => {
           if (url === '/desktop/spotify/made-for-you')
             return respond(200, { unavailable: status === 'approved' ? '' : 'signin', items: [] });
-          if (url === '/desktop/spotify/private/signin') return respond(200, { status });
+          if (url === '/desktop/spotify/private/signin')
+            return respond(200, { status, signedIn: status === 'approved' });
           return undefined;
         },
       );
@@ -453,6 +456,60 @@ describe('SettingsView Spotify', () => {
     }
   });
 
+  it('says why a new sign-in ended while an earlier one is saved, and still signs out', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    try {
+      let status = 'approved';
+      let signedIn = true;
+      let unavailable = 'signin';
+      const { wrapper } = desktopSetup({ ...spotify, privateHome: true }, account, (url, init) => {
+        if (url === '/desktop/spotify/made-for-you')
+          return respond(200, { unavailable, items: [] });
+        if (url === '/desktop/spotify/private/account') {
+          status = '';
+          signedIn = false;
+          return respond(204, undefined);
+        }
+        if (url !== '/desktop/spotify/private/signin') return undefined;
+        if (init?.method !== 'POST') return respond(200, { status, signedIn });
+        status = 'pending';
+        return respond(200, {
+          userCode: 'ABC123',
+          verificationUri: 'https://spotify.test/pair',
+          verificationUriComplete: '',
+          expiresAt: '2026-01-01T00:05:00Z',
+        });
+      });
+      await vi.advanceTimersByTimeAsync(10);
+      const group = wrapper.get('[aria-label="Sign-in for Spotify\'s own mixes"]');
+      const button = (text: string) => group.findAll('button').find((b) => b.text() === text);
+      const end = async (as: string) => {
+        await button('Sign in to Spotify')!.trigger('click');
+        await vi.advanceTimersByTimeAsync(10);
+        expect(group.text()).toContain('ABC123');
+        expect(button('Sign out')).toBeDefined();
+        status = as;
+        await vi.advanceTimersByTimeAsync(2010);
+        expect(group.text()).not.toContain('ABC123');
+        expect(button('Sign out')).toBeDefined();
+      };
+
+      await end('denied');
+      expect(group.get('[role="alert"]').text()).toContain('did not get your permission');
+
+      unavailable = '';
+      await end('approved');
+      expect(group.find('[role="alert"]').exists()).toBe(false);
+      expect(wrapper.text()).not.toContain('or sign in again');
+
+      await button('Sign out')!.trigger('click');
+      await vi.advanceTimersByTimeAsync(10);
+      expect(button('Sign out')).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('asks for the mixes again when they were asked for just before the approval', async () => {
     let asked = 0;
     let answerStatus!: (r: Response) => void;
@@ -465,7 +522,7 @@ describe('SettingsView Spotify', () => {
     });
     await flushPromises();
     expect(asked).toBe(1);
-    answerStatus(await respond(200, { status: 'approved' }));
+    answerStatus(await respond(200, { status: 'approved', signedIn: true }));
     await flushPromises();
     expect(wrapper.text()).toContain('Signed in');
     expect(asked).toBe(2);
