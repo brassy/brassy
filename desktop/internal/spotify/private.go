@@ -179,8 +179,8 @@ func fetchPrivateHome(ctx context.Context, addr, token string) (*privateHome, er
 	return answer.Data.Home, nil
 }
 
-// privateHome is the part of the Home answer the app reads, in the shape Mystify's parser took on
-// 2026-12-26 (a real answer is to verify).
+// privateHome is the part of the Home answer the app reads, in the shape Mystify's parser
+// takes; a real answer matched it on 2026-12-26.
 type privateHome struct {
 	SectionContainer struct {
 		Sections struct {

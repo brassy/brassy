@@ -576,8 +576,8 @@ type StreamItem struct {
   Whatever Pathfinder answers, both sign-ins stay and the Web API isn't held
   off. The query's persisted hash can be replaced with the environment variable
   `BRASSY_SPOTIFY_HOME_HASH`. Pathfinder refuses a developer app's token with a
-  403 (seen 2026-12-26); whether it takes the desktop client's without a
-  `client-token` header is to verify.
+  403 and takes the desktop client's without a `client-token` header (both seen
+  2026-12-26).
 - The private API has a sign-in of its own (`private_auth.go`), apart from the
   account's: OAuth's device code flow with the client ID of Spotify's desktop
   app. `POST /desktop/spotify/private/signin` answers `userCode`,

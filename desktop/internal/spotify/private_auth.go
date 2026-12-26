@@ -14,8 +14,8 @@ import (
 // API refuses the tokens of a developer app.
 const desktopClientID = "65b708073fc0480ea92a077233ca87bd"
 
-// privateScopes are Mystify's, without the two for playing audio. Whether the private Home needs
-// all of them is to verify.
+// privateScopes are Mystify's, without the two for playing audio. They are enough for the
+// private Home (seen 2026-12-26); whether it needs all of them is to verify.
 var privateScopes = []string{
 	"playlist-read-private",
 	"playlist-modify-private",
