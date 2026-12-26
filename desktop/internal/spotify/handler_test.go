@@ -83,6 +83,8 @@ func TestChangesTakeJSONOnly(t *testing.T) {
 		{http.MethodPut, "/desktop/spotify/settings"},
 		{http.MethodPost, "/desktop/spotify/soloist"},
 		{http.MethodPost, "/desktop/spotify/queue"},
+		{http.MethodPost, "/desktop/spotify/private/signin"},
+		{http.MethodDelete, "/desktop/spotify/private/account"},
 		{http.MethodPut, "/desktop/spotify/library"},
 		{http.MethodDelete, "/desktop/spotify/library"},
 		{http.MethodPost, "/desktop/spotify/playlists"},
@@ -250,9 +252,11 @@ func TestStateRenewsTheLeaseOfItsMode(t *testing.T) {
 func TestSettingsShape(t *testing.T) {
 	s, _ := newService(t, Settings{})
 	r := call(t, s, http.MethodGet, "/desktop/spotify/settings", "")
-	var got map[string]map[string]any
+	var got struct {
+		Soloist map[string]any `json:"soloist"`
+	}
 	decode(t, r, &got)
-	keys := slices.Sorted(maps.Keys(got["soloist"]))
+	keys := slices.Sorted(maps.Keys(got.Soloist))
 	want := []string{"addr", "deviceName", "hasApiKey", "launchSupported", "mode", "path"}
 	if !reflect.DeepEqual(keys, want) {
 		t.Errorf("soloist keys %v, want %v", keys, want)

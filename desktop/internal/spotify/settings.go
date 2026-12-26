@@ -31,15 +31,20 @@ const sealedAD = "brassy-desktop spotify.json v1"
 // errNoSecretsKey is a save of settings with secrets when there is no key to seal them with.
 var errNoSecretsKey = errors.New("no key to seal the Spotify secrets with")
 
-// Settings is what spotify.json holds. Its secrets, the Soloist API key and the account's token,
-// are sealed in the file (fileSettings); the rest is plain JSON. It is written readable by the user
-// only and never sent to the page as it is.
+// Settings is what spotify.json holds. Its secrets, the Soloist API key and the tokens of the two
+// sign-ins, are sealed in the file (fileSettings); the rest is plain JSON. It is written readable
+// by the user only and never sent to the page as it is.
 type Settings struct {
 	Soloist SoloistSettings `json:"soloist"`
 	Account AccountSettings `json:"account"`
+	// PrivateHome lets the app ask Spotify's private API for "Made for you" (private.go).
+	PrivateHome bool `json:"privateHome,omitempty"`
+	// PrivateToken is from the sign-in to that API (private_auth.go), apart from Account. It is
+	// only ever written sealed.
+	PrivateToken *oauth2.Token `json:"-"`
 	// unopened is a sealed box in the file that couldn't be opened, with no key or the key of
 	// another Mac. Save keeps it, so a start that can't read the hardware UUID doesn't lose the
-	// secrets for good, until a save that changes either secret drops it (secretsChanged).
+	// secrets for good, until a save that changes a secret drops it (secretsChanged).
 	unopened *secrets.Box
 }
 
@@ -75,8 +80,9 @@ type fileSettings struct {
 
 // sealedSecrets is the plaintext of fileSettings.Sealed.
 type sealedSecrets struct {
-	APIKey string        `json:"apiKey,omitempty"`
-	Token  *oauth2.Token `json:"token,omitempty"`
+	APIKey       string        `json:"apiKey,omitempty"`
+	Token        *oauth2.Token `json:"token,omitempty"`
+	PrivateToken *oauth2.Token `json:"privateToken,omitempty"`
 }
 
 // SettingsPath returns where the settings are saved, beside the app's config at configPath.
@@ -86,8 +92,8 @@ func SettingsPath(configPath string) string {
 
 // LoadSettings reads the settings at path, opening their secrets with key. A missing file gives
 // the defaults, with Soloist off. Secrets that can't be opened, with no key or on another Mac,
-// load as empty: no API key and no account connected. migrate reports a file that has secrets in
-// plain text, which the caller saves again to seal them.
+// load as empty: no API key and no sign-in. migrate reports a file that has secrets in plain
+// text, which the caller saves again to seal them.
 func LoadSettings(path string, key []byte) (s Settings, migrate bool, err error) {
 	f := fileSettings{Soloist: SoloistSettings{Mode: soloist.ModeOff}}
 	b, err := os.ReadFile(path)
@@ -107,10 +113,10 @@ func LoadSettings(path string, key []byte) (s Settings, migrate bool, err error)
 		s.Soloist.APIKey, s.Account.Token = "", nil
 		sec, err := openSecrets(key, f.Sealed)
 		if err != nil {
-			log.Warn().Err(err).Msg("spotify: the saved API key and sign-in can't be read on this Mac")
+			log.Warn().Err(err).Msg("spotify: the saved API key and sign-ins can't be read on this Mac")
 			s.unopened = f.Sealed
 		} else {
-			s.Soloist.APIKey, s.Account.Token = sec.APIKey, sec.Token
+			s.Soloist.APIKey, s.Account.Token, s.PrivateToken = sec.APIKey, sec.Token, sec.PrivateToken
 		}
 	}
 	if s.Soloist.Mode == "" {
@@ -150,9 +156,9 @@ func openSecrets(key []byte, b *secrets.Box) (sealedSecrets, error) {
 // text. A box that couldn't be opened is written back as it is, unless the secrets changed.
 func (s Settings) Save(path string, key []byte) error {
 	f := fileSettings{Settings: s, Sealed: s.unopened}
-	sec := sealedSecrets{APIKey: s.Soloist.APIKey, Token: s.Account.Token}
+	sec := sealedSecrets{APIKey: s.Soloist.APIKey, Token: s.Account.Token, PrivateToken: s.PrivateToken}
 	f.Soloist.APIKey, f.Account.Token = "", nil
-	if sec.APIKey != "" || sec.Token != nil {
+	if sec != (sealedSecrets{}) {
 		if key == nil {
 			return errNoSecretsKey
 		}
@@ -173,7 +179,7 @@ func (s Settings) Save(path string, key []byte) error {
 
 // secretsChanged drops a box that couldn't be opened, for a save that changes a secret: the
 // user's change replaces the secrets in it, which would otherwise come back on the Mac that can
-// open it. A save that leaves both secrets as they are, such as clearing an empty key, keeps it.
+// open it. A save that leaves the secrets as they are, such as clearing an empty key, keeps it.
 func (s *Settings) secretsChanged() {
 	s.unopened = nil
 }

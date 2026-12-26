@@ -902,6 +902,9 @@ export const useSpotifyStore = defineStore('spotify', () => {
   /** Plays a track alone, with no context, on the device playInContext would pick. */
   const playTrack = (trackUri: string, deviceId?: string) =>
     start(() => api.spotifyPlayer({ action: 'play', trackUri, ...playOn(deviceId) }));
+  /** Plays tracks in order, with no context, on the device playInContext would pick. */
+  const playTracks = ([trackUri, ...nextUris]: string[], deviceId?: string) =>
+    start(() => api.spotifyPlayer({ action: 'play', trackUri, nextUris, ...playOn(deviceId) }));
   /** Plays an album, playlist or artist from its start, on the device playInContext would pick. */
   const playContext = (contextUri: string, deviceId?: string) =>
     start(() => api.spotifyPlayer({ action: 'play', contextUri, ...playOn(deviceId) }));
@@ -964,6 +967,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
     setRepeat,
     playInContext,
     playTrack,
+    playTracks,
     addToQueue,
     playContext,
     transfer,

@@ -53,6 +53,8 @@ export type SpotifySettings = {
     launchSupported: boolean;
   };
   account: { clientId: string };
+  /** "Made for you" comes from Spotify's private API (experimental). */
+  privateHome: boolean;
 };
 
 /** The body of PUT /desktop/spotify/settings. An apiKey left out keeps the saved key. */
@@ -65,6 +67,7 @@ export type SpotifySettingsUpdate = {
     addr: string;
   };
   account?: { clientId: string };
+  privateHome?: boolean;
 };
 
 /** The account part of GET /desktop/spotify/state. */
@@ -189,6 +192,43 @@ export type SpotifyPlaylistSummary = {
   writable: boolean;
   total: number;
   url: string;
+};
+
+/**
+ * GET /desktop/spotify/made-for-you: the mixes from Spotify's private Home. unavailable says why
+ * there are none, and is empty when items is what Spotify sent.
+ */
+export type SpotifyMadeForYou = {
+  unavailable: '' | 'off' | 'signin' | 'refused' | 'failed';
+  items: SpotifyPlaylistSummary[];
+};
+
+/** What only Spotify's private API gives of an artist; unavailable is as in SpotifyMadeForYou. */
+export type SpotifyArtistPage = {
+  unavailable: SpotifyMadeForYou['unavailable'];
+  tracks: SpotifyTrack[];
+  /** The artist's own playlists. */
+  playlists: SpotifyPlaylistSummary[];
+  /** Others' playlists with the artist's songs. */
+  featuring: SpotifyPlaylistSummary[];
+  related: SpotifyArtistSummary[];
+};
+
+/** The code to approve at Spotify for the private API (POST /desktop/spotify/private/signin). */
+export type SpotifyPrivateSignIn = {
+  userCode: string;
+  verificationUri: string;
+  /** The link with the code in it; empty when Spotify gives none. */
+  verificationUriComplete: string;
+  expiresAt: string;
+};
+
+/** GET /desktop/spotify/private/signin. */
+export type SpotifyPrivateStatus = {
+  /** How the last sign-in stands or ended; empty when there was none. */
+  status: '' | 'pending' | 'approved' | 'expired' | 'denied' | 'failed';
+  /** A sign-in is saved, maybe an earlier one than status tells of. */
+  signedIn: boolean;
 };
 
 /** The playlist POST /desktop/spotify/playlists made. */
@@ -347,8 +387,10 @@ export type SpotifyPlayerAction =
       action: 'play';
       contextUri?: string;
       offsetUri?: string;
-      /** Plays this track alone; never with contextUri or offsetUri. */
+      /** Plays this track, then nextUris; never with contextUri or offsetUri. */
       trackUri?: string;
+      /** Up to 99 tracks to play after trackUri. */
+      nextUris?: string[];
       /** Starts this far into the track; needs contextUri or trackUri. */
       positionMs?: number;
       deviceId?: string;

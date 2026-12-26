@@ -6,6 +6,7 @@ import type {
   SpotifyContext,
   SpotifyAlbumSummary,
   SpotifyArtistSummary,
+  SpotifyMadeForYou,
   SpotifyPage,
   SpotifyPlaylistSummary,
   SpotifyRecent,
@@ -14,6 +15,7 @@ import type {
   SpotifyTopArtists,
   SpotifyTrack,
 } from '@/api/types';
+import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useSpotifyStore } from '@/stores/spotify';
 import SpotifyHome from './SpotifyHome.vue';
@@ -94,6 +96,8 @@ type Answers = {
   playlists: (offset: string | null) => SpotifyPage<SpotifyPlaylistSummary> | Failure;
   savedAlbums: (offset: string | null) => SpotifyPage<SpotifyAlbumSummary> | Failure;
   topArtists: SpotifyTopArtists | Failure;
+  madeForYou: SpotifyMadeForYou | Failure | Promise<Response>;
+  privateHome: boolean;
   /** The context of an artist uri; unset answers 404. */
   contexts?: (uri: string) => SpotifyContext | Failure;
 };
@@ -103,6 +107,8 @@ const answers = (patch: Partial<Answers> = {}): Answers => ({
   playlists: () => page([playlist(1), playlist(2)]),
   savedAlbums: () => page([album(1)]),
   topArtists: { unavailable: '', page: page([artist(1)]) },
+  madeForYou: { unavailable: 'off', items: [] },
+  privateHome: false,
   ...patch,
 });
 
@@ -167,6 +173,10 @@ async function setup(a: Answers = answers()) {
         return reply(a.savedAlbums(offset));
       case '/desktop/spotify/top-artists':
         return reply(a.topArtists);
+      case '/desktop/spotify/made-for-you':
+        return a.madeForYou instanceof Promise ? a.madeForYou : reply(a.madeForYou);
+      case '/desktop/spotify/settings':
+        return respond(200, { privateHome: a.privateHome });
       case '/desktop/spotify/context':
         return reply(a.contexts?.(u.searchParams.get('uri') ?? '') ?? { status: 404, text: '' });
     }
@@ -234,6 +244,58 @@ describe('SpotifyHome', () => {
     expect(cards(wrapper, 'made')).toHaveLength(1);
     expect(cards(wrapper, 'made')[0]!.text()).toContain('Playlist 2');
     expect(cards(wrapper, 'playlists')).toHaveLength(1);
+  });
+
+  it('shows the mixes of the private Home in "Made for you", each played by its URI', async () => {
+    const { wrapper, posts } = await setup(
+      answers({
+        playlists: () => page([playlist(1), playlist(2, true)]),
+        madeForYou: { unavailable: '', items: [playlist(11, true), playlist(12, true)] },
+        privateHome: true,
+      }),
+    );
+    expect(cards(wrapper, 'made').map((c) => c.text())).toEqual([
+      expect.stringContaining('Playlist 11'),
+      expect.stringContaining('Playlist 12'),
+    ]);
+    await cards(wrapper, 'made')[0]!.get('[aria-label^="Play"]').trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([
+      [
+        '/desktop/spotify/player/play',
+        expect.objectContaining({ contextUri: `spotify:playlist:${id(11)}` }),
+      ],
+    ]);
+  });
+
+  it.each<[string, Answers['madeForYou']]>([
+    ['empty', { unavailable: '', items: [] }],
+    ['off', { unavailable: 'off', items: [] }],
+    ['without a sign-in', { unavailable: 'signin', items: [] }],
+    ['refused', { unavailable: 'refused', items: [] }],
+    ['failed', { unavailable: 'failed', items: [] }],
+    ['not answered', { status: 502, text: 'no' }],
+  ])("falls back to the account's playlists when the private Home is %s", async (_, madeForYou) => {
+    const { wrapper } = await setup(
+      answers({
+        playlists: () => page([playlist(1), playlist(2, true)]),
+        madeForYou,
+        privateHome: true,
+      }),
+    );
+    expect(cards(wrapper, 'made')).toHaveLength(1);
+    expect(cards(wrapper, 'made')[0]!.text()).toContain('Playlist 2');
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(0);
+  });
+
+  it('waits for the private Home only while its switch is on', async () => {
+    const madeForYou = new Promise<Response>(() => {});
+    const on = await setup(answers({ madeForYou, privateHome: true }));
+    expect(on.wrapper.findComponent(LoadingSpinner).exists()).toBe(true);
+    expect(cards(on.wrapper, 'recent')).toHaveLength(1);
+    on.wrapper.unmount();
+    const off = await setup(answers({ madeForYou }));
+    expect(off.wrapper.findComponent(LoadingSpinner).exists()).toBe(false);
   });
 
   it('leaves out a row with no items, and says "Nothing playing" when all are empty', async () => {

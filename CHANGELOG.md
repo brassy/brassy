@@ -13,6 +13,12 @@ get an entry.
 
 ## [Unreleased]
 
+### Added
+
+- Experimental, off by default: after a second Spotify sign-in, the desktop app
+  shows your Daily Mixes, tracks of playlists you don't own, and popular tracks,
+  playlists and similar artists on artist pages.
+
 ### Fixed
 
 - In the desktop app, links to other sites, such as **Open in Spotify**, open in

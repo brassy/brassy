@@ -50,7 +50,7 @@ type Options struct {
 	DefaultDeviceName string
 	// Port is the app's proxy port, which the sign-in's redirect URI uses.
 	Port int
-	// SecretsKey seals the API key and the sign-in in spotify.json (secrets.MachineKey). Without
+	// SecretsKey seals the API key and the sign-ins in spotify.json (secrets.MachineKey). Without
 	// it, sealed secrets load as empty and settings with secrets can't be saved.
 	SecretsKey []byte
 }
@@ -64,7 +64,9 @@ type Service struct {
 	endpoint oauth2.Endpoint
 	signIns  signIns
 	// apiBase is the Web API's address, which tests replace.
-	apiBase    string
+	apiBase string
+	// privateAPI is the private API's address, which tests replace.
+	privateAPI string
 	poll       *poller
 	pollCancel context.CancelFunc
 	pollDone   chan struct{}
@@ -81,6 +83,12 @@ type Service struct {
 	accountGen uint64
 	// tokens is the one token source for the current sign-in (TokenSource).
 	tokens *savingSource
+	// privateGen and privateTokens are the same for the sign-in to the private API, and
+	// privateSignIn is the one under way (private_auth.go).
+	privateGen    uint64
+	privateTokens *savingSource
+	privateSignIn *deviceSignIn
+	privateCache  *privateCache
 	// playlists keeps the playlist headers that what played last looked up, by URI, for the
 	// sign-in playlistsGen, so a new sign-in looks them up again.
 	playlists    map[string]PlaylistHeader
@@ -102,14 +110,16 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 		}
 	}
 	s := &Service{
-		opts:     opts,
-		goarch:   runtime.GOARCH,
-		endpoint: spotifyEndpoint,
-		apiBase:  apiBase,
-		signIns:  signIns{now: time.Now, pending: map[string]signIn{}},
-		ctx:      ctx,
-		settings: settings,
-		names:    connectname.New(ctx),
+		opts:         opts,
+		goarch:       runtime.GOARCH,
+		endpoint:     spotifyEndpoint,
+		apiBase:      apiBase,
+		privateAPI:   privateAPI,
+		privateCache: newPrivateCache(),
+		signIns:      signIns{now: time.Now, pending: map[string]signIn{}},
+		ctx:          ctx,
+		settings:     settings,
+		names:        connectname.New(ctx),
 	}
 	s.mux = http.NewServeMux()
 	s.mux.HandleFunc("GET /desktop/spotify/state", s.serveState)
@@ -138,6 +148,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	s.mux.HandleFunc("GET /desktop/spotify/track", s.serveTrack)
 	s.mux.HandleFunc("GET /desktop/spotify/recent", s.serveRecent)
 	s.mux.HandleFunc("GET /desktop/spotify/playlists", s.servePlaylists)
+	s.handlePrivate()
 	s.mux.HandleFunc("GET /desktop/spotify/saved-albums", s.serveSavedAlbums)
 	s.mux.HandleFunc("GET /desktop/spotify/saved-shows", s.serveSavedShows)
 	s.mux.HandleFunc("GET /desktop/spotify/top-artists", s.serveTopArtists)
@@ -160,6 +171,7 @@ func (s *Service) Stop() {
 	s.pollCancel()
 	s.mu.Lock()
 	s.cancel()
+	s.dropPrivateSignInLocked()
 	done := s.done
 	s.mu.Unlock()
 	<-done
@@ -380,11 +392,20 @@ type playerRequest struct {
 	// ContextURI alone plays the context from its start.
 	ContextURI string `json:"contextUri"`
 	OffsetURI  string `json:"offsetUri"`
-	// TrackURI makes play start that track alone, with no context.
-	TrackURI string `json:"trackUri"`
+	// TrackURI makes play start that track with no context: alone, or followed by NextURIs.
+	TrackURI string   `json:"trackUri"`
+	NextURIs []string `json:"nextUris"`
 	// DeviceID makes a play of a context or a track start on that Spotify Connect device, even
 	// when the account has no playback session. A plain play can't take it.
 	DeviceID string `json:"deviceId"`
+}
+
+// maxNextURIs caps the tracks a play lists after its first.
+const maxNextURIs = 99
+
+func notTrackURI(uri string) bool {
+	id, ok := strings.CutPrefix(uri, "spotify:track:")
+	return !ok || id == ""
 }
 
 // play validates the play action's arguments and returns its Web API call.
@@ -396,15 +417,19 @@ func (req playerRequest) play() (func(context.Context, *webAPI) error, error) {
 		}
 		positionMS = *req.PositionMS
 	}
+	if len(req.NextURIs) > 0 && req.TrackURI == "" {
+		return nil, errors.New("nextUris needs trackUri")
+	}
 	if req.TrackURI != "" {
 		if req.ContextURI != "" || req.OffsetURI != "" {
 			return nil, errors.New("play of a track takes neither contextUri nor offsetUri")
 		}
-		if !strings.HasPrefix(req.TrackURI, "spotify:track:") || len(req.TrackURI) == len("spotify:track:") {
-			return nil, errors.New("play of a track needs trackUri, a spotify:track: URI")
+		uris := append([]string{req.TrackURI}, req.NextURIs...)
+		if len(req.NextURIs) > maxNextURIs || slices.ContainsFunc(uris, notTrackURI) {
+			return nil, errors.New("play of a track needs trackUri, and at most 99 nextUris, all spotify:track: URIs")
 		}
-		trackURI, deviceID := req.TrackURI, strings.TrimSpace(req.DeviceID)
-		return func(ctx context.Context, a *webAPI) error { return a.PlayTrack(ctx, trackURI, deviceID, positionMS) }, nil
+		deviceID := strings.TrimSpace(req.DeviceID)
+		return func(ctx context.Context, a *webAPI) error { return a.PlayTracks(ctx, uris, deviceID, positionMS) }, nil
 	}
 	if req.ContextURI == "" && req.OffsetURI == "" {
 		if req.PositionMS != nil {
@@ -623,7 +648,8 @@ func base62(id string) bool {
 // serveContext answers the album, playlist, artist, show or Liked Songs ?uri= names, with up to
 // maxContextTracks of its tracks, fetched from the Web API on each request and never by the
 // poller, with runWebAPI's errors and 400 for a URI it can't list. Tracks Spotify refuses are
-// unavailable as "reconnect" while the sign-in lacks a scope, else as "restricted".
+// unavailable as "reconnect" while the sign-in lacks a scope, else as "restricted", unless the
+// private API lists the playlist.
 func (s *Service) serveContext(w http.ResponseWriter, r *http.Request) {
 	uri := r.URL.Query().Get("uri")
 	ref, ok := parseContextURI(uri)
@@ -669,6 +695,9 @@ func (s *Service) serveContext(w http.ResponseWriter, r *http.Request) {
 	}
 	if pc.Unavailable == UnavailableRestricted && reconnect {
 		pc.Unavailable = UnavailableReconnect
+	}
+	if ref.kind == "playlist" && pc.Unavailable == UnavailableRestricted {
+		s.fillPrivatePlaylist(ctx, pc)
 	}
 	writeJSON(w, http.StatusOK, pc)
 }
@@ -1249,8 +1278,9 @@ func (s *Service) webAPIError(w http.ResponseWriter, r *http.Request, err error,
 
 // settingsView is GET /desktop/spotify/settings. It says whether a key is saved, never the key.
 type settingsView struct {
-	Soloist soloistView `json:"soloist"`
-	Account accountView `json:"account"`
+	Soloist     soloistView `json:"soloist"`
+	Account     accountView `json:"account"`
+	PrivateHome bool        `json:"privateHome"`
 }
 
 type accountView struct {
@@ -1276,7 +1306,7 @@ func (s *Service) viewLocked() settingsView {
 		DeviceName:      s.deviceName(),
 		Addr:            so.Addr,
 		LaunchSupported: s.goarch == "arm64",
-	}, Account: accountView{ClientID: s.settings.Account.ClientID}}
+	}, Account: accountView{ClientID: s.settings.Account.ClientID}, PrivateHome: s.settings.PrivateHome}
 }
 
 func (s *Service) serveSettings(w http.ResponseWriter, _ *http.Request) {
@@ -1287,11 +1317,12 @@ func (s *Service) serveSettings(w http.ResponseWriter, _ *http.Request) {
 }
 
 // settingsUpdate is the body of PUT /desktop/spotify/settings: the GET shape, plus apiKey when it
-// changes. An apiKey left out keeps the saved key; an empty one removes it. A section left out
-// keeps its saved settings.
+// changes. An apiKey left out keeps the saved key; an empty one removes it. A section or
+// privateHome left out keeps what is saved.
 type settingsUpdate struct {
-	Soloist *soloistUpdate `json:"soloist"`
-	Account *accountView   `json:"account"`
+	Soloist     *soloistUpdate `json:"soloist"`
+	Account     *accountView   `json:"account"`
+	PrivateHome *bool          `json:"privateHome"`
 }
 
 type soloistUpdate struct {
@@ -1307,7 +1338,7 @@ func (s *Service) saveSettings(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.Soloist == nil && req.Account == nil {
+	if req.Soloist == nil && req.Account == nil && req.PrivateHome == nil {
 		http.Error(w, "nothing to save", http.StatusBadRequest)
 		return
 	}
@@ -1332,6 +1363,9 @@ func (s *Service) saveSettings(w http.ResponseWriter, r *http.Request) {
 			next.secretsChanged()
 			accountChanged = true
 		}
+	}
+	if req.PrivateHome != nil {
+		next.PrivateHome = *req.PrivateHome
 	}
 	if err := next.Save(s.opts.SettingsPath, s.opts.SecretsKey); err != nil {
 		log.Error().Err(err).Msg("spotify: save settings")

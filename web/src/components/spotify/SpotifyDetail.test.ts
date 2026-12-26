@@ -7,6 +7,7 @@ import type {
   MatchQuery,
   MatchResult,
   SpotifyAlbumSummary,
+  SpotifyArtistPage,
   SpotifyBrowseTarget,
   SpotifyContext as Context,
   SpotifyPage,
@@ -134,6 +135,8 @@ async function setup(
   props: Record<string, unknown> = {},
   // Attached to the document, for a test of where the focus goes.
   attach = false,
+  /** What GET /artist-page answers, else that the switch is off. */
+  artistPage: Partial<SpotifyArtistPage> = { unavailable: 'off' },
 ) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const respond = (status: number, body?: unknown) =>
@@ -158,6 +161,10 @@ async function setup(
         return Promise.resolve(new Response(context.text, { status: context.status }));
       }
       return respond(200, context);
+    }
+    if (url.startsWith('/desktop/spotify/artist-page?')) {
+      const none = { unavailable: '', tracks: [], playlists: [], featuring: [], related: [] };
+      return respond(200, { ...none, ...artistPage });
     }
     if (url.startsWith('/desktop/spotify/artist-albums?')) {
       const params = new URL(url, 'http://localhost').searchParams;
@@ -936,6 +943,109 @@ describe('SpotifyDetail with a target', () => {
     expect(wrapper.find('[data-testid="spotify-detail-albums"]').exists()).toBe(false);
     expect(fetchMock.mock.calls.map(([u]) => u)).not.toContainEqual(
       expect.stringContaining('artist-albums'),
+    );
+  });
+
+  it("lists an artist's popular tracks above its albums, and a click plays on from there", async () => {
+    const { wrapper, fetchMock, rows, posts } = await setup(
+      idle(),
+      artistContext(),
+      { target: target({ type: 'artist', uri: artistUri, name: 'Test Artist' }) },
+      false,
+      {
+        tracks: [
+          { ...track(1), album: '' },
+          { ...track(2), album: '' },
+          { ...track(3), album: '' },
+        ],
+      },
+    );
+    expect(fetchMock.mock.calls.map(([u]) => u)).toContain(
+      '/desktop/spotify/artist-page?id=0000000000000000000007',
+    );
+    expect(rows().map((r) => r.text())).toEqual([
+      expect.stringContaining('Sine 1'),
+      expect.stringContaining('Sine 2'),
+      expect.stringContaining('Sine 3'),
+    ]);
+    const html = wrapper.html();
+    expect(html.indexOf('Popular')).toBeLessThan(html.indexOf('spotify-detail-albums'));
+    await rows()[1]!.trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([
+      [
+        '/desktop/spotify/player/play',
+        { trackUri: track(2).uri, nextUris: [track(3).uri], deviceId: 'dev-mac' },
+      ],
+    ]);
+    expect(useSpotifyBrowse().current.value).toBeUndefined();
+  });
+
+  it('opens the artist that plays when a click starts one of its popular tracks', async () => {
+    const st = state();
+    st.player!.context = { uri: artistUri, type: 'artist' };
+    const { rows } = await setup(st, artistContext(), {}, false, { tracks: [track(1), track(2)] });
+    await rows()[0]!.trigger('click');
+    expect(useSpotifyBrowse().current.value).toMatchObject({ type: 'artist', uri: artistUri });
+  });
+
+  it("shows an artist's playlists and related artists under its albums, and opens them", async () => {
+    const list = (n: number, name: string, owner: string) => ({
+      uri: `spotify:playlist:p${n}`,
+      name,
+      coverUrl: '',
+      owner,
+      ownerId: '',
+      spotifyOwned: owner === 'Spotify',
+      collaborative: false,
+      writable: false,
+      total: 0,
+      url: '',
+    });
+    const other = { uri: 'spotify:artist:c', name: 'Other Artist', coverUrl: '', url: '' };
+    const { wrapper, posts } = await setup(
+      idle(),
+      artistContext(),
+      { target: target({ type: 'artist', uri: artistUri, name: 'Test Artist' }) },
+      false,
+      {
+        playlists: [list(1, 'Picks', 'Test Artist')],
+        featuring: [list(2, 'This Is Test Artist', 'Spotify')],
+        related: [other],
+      },
+    );
+    const group = (id: string) => wrapper.get(`[data-testid="spotify-artist-${id}"]`);
+    expect(group('playlists').text()).toContain('Picks');
+    expect(group('featuring').text()).toContain('Featuring Test Artist');
+    expect(group('related').text()).toContain('Other Artist');
+    const html = wrapper.html();
+    expect(html.indexOf('spotify-detail-albums')).toBeLessThan(html.indexOf('Fans also like'));
+
+    await group('featuring').get('[data-testid="spotify-album-play"]').trigger('click');
+    await flushPromises();
+    expect(posts()).toEqual([
+      ['/desktop/spotify/player/play', { contextUri: 'spotify:playlist:p2', deviceId: 'dev-mac' }],
+    ]);
+    const { current } = useSpotifyBrowse();
+    await group('playlists').get('[data-testid="spotify-artist-card"]').trigger('click');
+    expect(current.value).toMatchObject({ type: 'playlist', uri: 'spotify:playlist:p1' });
+    await group('related').get('[data-testid="spotify-artist-card"]').trigger('click');
+    expect(current.value).toMatchObject({ type: 'artist', uri: other.uri });
+  });
+
+  it("leaves out an artist's playlists and related artists when there are none", async () => {
+    const { wrapper } = await setup(idle(), artistContext(), {
+      target: target({ type: 'artist', uri: artistUri, name: 'Test Artist' }),
+    });
+    expect(wrapper.text()).not.toContain('Fans also like');
+    expect(wrapper.text()).not.toContain('Featuring');
+    expect(wrapper.text()).not.toContain('Artist playlists');
+  });
+
+  it("asks for no artist page on a playlist's page", async () => {
+    const { fetchMock } = await setup(state());
+    expect(fetchMock.mock.calls.map(([u]) => u)).not.toContainEqual(
+      expect.stringContaining('artist-page'),
     );
   });
 

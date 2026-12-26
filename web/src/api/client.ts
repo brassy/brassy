@@ -30,11 +30,15 @@ import type {
   SpotifyContext,
   SoloistCommand,
   SpotifyFollowedArtists,
+  SpotifyMadeForYou,
   SpotifyPage,
   SpotifyPlaylistRef,
   SpotifyPlaylistSummary,
+  SpotifyPrivateSignIn,
+  SpotifyPrivateStatus,
   SpotifyRecent,
   SpotifyReleaseGroup,
+  SpotifyArtistPage,
   SpotifyTrack,
   SpotifyPlayerAction,
   SpotifyLibraryContains,
@@ -261,6 +265,9 @@ export const api = {
     desktopRequest<{ account: SpotifyAccountState }>('GET', '/state').then((s) => s.account),
   spotifyAuthorize: () => desktopRequest<{ url: string }>('POST', '/authorize', {}),
   spotifyDisconnect: () => desktopRequest<void>('DELETE', '/account', {}),
+  spotifyPrivateSignIn: () => desktopRequest<SpotifyPrivateSignIn>('POST', '/private/signin', {}),
+  spotifyPrivateStatus: () => desktopRequest<SpotifyPrivateStatus>('GET', '/private/signin'),
+  spotifyPrivateSignOut: () => desktopRequest<void>('DELETE', '/private/account', {}),
   spotifyState: (mode: 'page' | 'background' = 'page') =>
     desktopRequest<SpotifyState>(
       'GET',
@@ -308,6 +315,11 @@ export const api = {
       'GET',
       '/playlists' + (offset ? `?offset=${offset}` : ''),
     ),
+  /** The mixes Spotify made for the account, from its private Home. */
+  spotifyMadeForYou: () => desktopRequest<SpotifyMadeForYou>('GET', '/made-for-you'),
+  /** What Spotify's private API gives of the artist id (its base62 id). */
+  spotifyArtistPage: (id: string) =>
+    desktopRequest<SpotifyArtistPage>('GET', `/artist-page?id=${enc(id)}`),
   /** Makes an empty playlist of the account, private unless isPublic; name is 1 to 100 chars. */
   spotifyCreatePlaylist: (name: string, isPublic = false) =>
     desktopRequest<SpotifyPlaylistRef>('POST', '/playlists', { name, public: isPublic }),

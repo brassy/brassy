@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
+import { api } from '@/api/client';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import SpotifyHomeSection from '@/components/spotify/SpotifyHomeSection.vue';
@@ -8,6 +10,7 @@ import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { useSpotifyRecent } from '@/composables/useSpotifyRecent';
 import {
   useShowMore,
+  useSpotifyMadeForYou,
   useSpotifyPlayable,
   useSpotifyPlaylists,
   useSpotifySavedAlbums,
@@ -18,8 +21,9 @@ import { useSpotifyStore } from '@/stores/spotify';
 // What the Spotify page offers when nothing plays: what played last, the account's playlists,
 // saved albums and top artists. Each row is its own query, so a failure or a missing scope hides
 // that row's cards and nothing else. A card opens in the page as a search result does; its Play
-// button starts it. "Made for you" lists the playlists Spotify owns, when the account's playlists
-// hold any (to verify what Spotify still shares with apps).
+// button starts it. "Made for you" lists the mixes of Spotify's private Home, when its switch in
+// the settings is on, else the playlists Spotify owns, when the account's playlists hold any (to
+// verify what Spotify still shares with apps).
 const spotify = useSpotifyStore();
 const playback = useSpotifyPlayback();
 const { openAlbum, openArtist, openContext } = useSpotifyBrowse();
@@ -37,6 +41,12 @@ const {
   play: playRecent,
 } = useSpotifyRecent();
 const { query: playlists, items: allPlaylists, error: playlistsError } = useSpotifyPlaylists();
+const { query: mixes, items: privateMixes } = useSpotifyMadeForYou();
+const settings = useQuery({
+  queryKey: ['spotify-settings'],
+  queryFn: api.spotifySettings,
+  staleTime: Infinity,
+});
 const { query: savedAlbums, items: albums, error: albumsError } = useSpotifySavedAlbums();
 const {
   query: topArtists,
@@ -47,7 +57,9 @@ const {
 
 const playable = useSpotifyPlayable();
 
-const madeForYou = computed(() => allPlaylists.value.filter((p) => p.spotifyOwned));
+const madeForYou = computed(() =>
+  privateMixes.value.length ? privateMixes.value : allPlaylists.value.filter((p) => p.spotifyOwned),
+);
 const yourPlaylists = computed(() => allPlaylists.value.filter((p) => !p.spotifyOwned));
 
 // A row shows with cards, a failure or the reconnect notice; with none of them it is left out.
@@ -69,7 +81,8 @@ const pending = computed(
     (recent.isPending.value ||
       playlists.isPending.value ||
       savedAlbums.isPending.value ||
-      topArtists.isPending.value),
+      topArtists.isPending.value ||
+      (!!settings.data.value?.privateHome && mixes.isPending.value)),
 );
 const empty = computed(
   () =>

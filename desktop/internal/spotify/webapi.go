@@ -1316,13 +1316,13 @@ func (a *webAPI) PlayContext(
 	return a.play(ctx, body, deviceID)
 }
 
-// PlayTrack plays the track trackURI alone, with no context, on deviceID or, when it is "", on
-// the active device.
-func (a *webAPI) PlayTrack(ctx context.Context, trackURI, deviceID string, positionMS int64) error {
+// PlayTracks plays the tracks uris in order, with no context, on deviceID or, when it is "", on the
+// active device.
+func (a *webAPI) PlayTracks(ctx context.Context, uris []string, deviceID string, positionMS int64) error {
 	body := struct {
 		URIs       []string `json:"uris"`
 		PositionMS int64    `json:"position_ms,omitempty"`
-	}{URIs: []string{trackURI}, PositionMS: positionMS}
+	}{URIs: uris, PositionMS: positionMS}
 	return a.play(ctx, body, deviceID)
 }
 

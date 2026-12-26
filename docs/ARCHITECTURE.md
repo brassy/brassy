@@ -332,26 +332,27 @@ type StreamItem struct {
   the format of the stream playing, read from Soloist's log (PROTOCOLS.md §5).
 - `desktop/internal/spotify` keeps those settings in `Brassy/spotify.json`
   beside `config.json`, written readable by the user only since it holds the
-  Soloist API key and the Spotify account's token, and serves them on the proxy
-  under `/desktop/spotify/`, whether or not Brassy is connected:
+  Soloist API key and the Spotify tokens, and serves them on the proxy under
+  `/desktop/spotify/`, whether or not Brassy is connected:
   `GET /desktop/spotify/state` (the runner's status, whether a client ID is set
   and an account connected, and the account's playback and devices), `GET` and
   `PUT /desktop/spotify/settings` (the Soloist's mode, binary path, device name
-  and address, and the account's client ID; the key is never sent back, only
-  `hasApiKey`, a `PUT` without `apiKey` keeps it, and a section left out of a
-  `PUT` keeps its settings), and `POST /desktop/spotify/soloist` (one Soloist
-  command, from the commands in [PROTOCOLS.md](PROTOCOLS.md) §5 only). Changes
-  take JSON only. A saved change to the Soloist settings replaces the runner;
-  the new one starts once the old Soloist has exited. A launched Soloist keeps
-  its data in `Brassy/soloist/` and its cache in the user's cache directory, and
-  the device name defaults to "This computer". `spotify.json` also keeps the
-  last volume a launched Soloist reported (`soloist.volume`), which the next
-  launch starts at. An unreadable `spotify.json` stops the app from starting, as
-  an unreadable `config.json` does.
-- The secrets in `spotify.json`, the Soloist API key and the account's token,
-  are sealed in its `sealed` field (`desktop/internal/secrets`):
-  `{"v":1,"nonce":…,"data":…}`, AES-256-GCM over the JSON
-  `{"apiKey":…,"token":…}` with the additional data
+  and address, the account's client ID, and `privateHome`, the switch for the
+  private API below; the key is never sent back, only `hasApiKey`, a `PUT`
+  without `apiKey` keeps it, and a section left out of a `PUT` keeps its
+  settings), and `POST /desktop/spotify/soloist` (one Soloist command, from the
+  commands in [PROTOCOLS.md](PROTOCOLS.md) §5 only). Changes take JSON only. A
+  saved change to the Soloist settings replaces the runner; the new one starts
+  once the old Soloist has exited. A launched Soloist keeps its data in
+  `Brassy/soloist/` and its cache in the user's cache directory, and the device
+  name defaults to "This computer". `spotify.json` also keeps the last volume a
+  launched Soloist reported (`soloist.volume`), which the next launch starts at.
+  An unreadable `spotify.json` stops the app from starting, as an unreadable
+  `config.json` does.
+- The secrets in `spotify.json`, the Soloist API key, the account's token and
+  the private API's, are sealed in its `sealed` field
+  (`desktop/internal/secrets`): `{"v":1,"nonce":…,"data":…}`, AES-256-GCM over
+  the JSON `{"apiKey":…,"token":…,"privateToken":…}` with the additional data
   `brassy-desktop spotify.json v1`. The key is derived with HKDF-SHA256 from
   this Mac's hardware UUID, `IOPlatformUUID`, read with `/usr/sbin/ioreg` once
   at start, so a copy of the file reveals nothing and is useless on another Mac.
@@ -359,12 +360,13 @@ type StreamItem struct {
   settings stay plain JSON. A file from before sealing, with the secrets in
   plain text, is read and saved again sealed at start. When the box can't be
   opened, on another Mac or after a change to it, the app logs a warning and
-  starts with no API key and no account connected. It keeps the box in the file,
+  starts with no API key and signed in to nothing. It keeps the box in the file,
   so a start that couldn't read the hardware UUID loses nothing, until a save
-  changes the API key or the sign-in: a new or removed key, a connect, a
-  disconnect while signed in, or a new client ID. When the hardware UUID can't
-  be read, the app logs it at start, loads sealed secrets as empty and refuses
-  to save settings that hold secrets; it never writes them in plain text.
+  changes the API key or a sign-in: a new or removed key, a connect, a
+  disconnect while signed in, a new client ID, or signing in to or out of the
+  private API. When the hardware UUID can't be read, the app logs it at start,
+  loads sealed secrets as empty and refuses to save settings that hold secrets;
+  it never writes them in plain text.
 - The same package signs in to one Spotify account for the Web API, with OAuth's
   authorization code flow and PKCE (`golang.org/x/oauth2`), using the client ID
   of the user's own Spotify developer app; there is no client secret.
@@ -394,22 +396,22 @@ type StreamItem struct {
   `POST /desktop/spotify/player/{action}` (play, which with `contextUri` and
   `offsetUri` starts that track inside the album, playlist or Liked Songs (the
   last to verify), with `contextUri` alone plays the album or artist from its
-  start (to verify), with `trackUri` alone plays that one track (to verify), and
-  with `deviceId` on that Spotify Connect device even when no session exists,
-  and with `positionMs` that far into the track (to verify), pause, next,
-  previous, seek, volume, shuffle, repeat; all but next and previous set a
-  state, so after a 5xx or a request that didn't get through they are sent once
-  more) and `POST /desktop/spotify/transfer` (one device id; Spotify takes
-  exactly one; Spotify answers a transfer of paused playback with a 500, so the
-  web UI holds a paused track on the picked device and starts it there with play
-  on Play), and `GET /desktop/spotify/queue` answers what is queued after the
-  playing track, fetched from Spotify on each request and never by the poller.
-  Ten routes change the library, add to the queue, edit a playlist or check the
-  library, each needing a connected account (else 409) and, but for the check, a
-  JSON body, with the errors above: `POST /desktop/spotify/queue`
-  (`{uri, deviceId?}`, a track or episode; 204), `PUT` and
-  `DELETE /desktop/spotify/library` (`{uris}`, 1 to 40 track, album, show,
-  artist or playlist URIs, which Spotify saves or follows and removes or
+  start (to verify), with `trackUri` plays that track with no context, followed
+  by up to 99 `nextUris`, and with `deviceId` on that Spotify Connect device
+  even when no session exists, and with `positionMs` that far into the track (to
+  verify), pause, next, previous, seek, volume, shuffle, repeat; all but next
+  and previous set a state, so after a 5xx or a request that didn't get through
+  they are sent once more) and `POST /desktop/spotify/transfer` (one device id;
+  Spotify takes exactly one; Spotify answers a transfer of paused playback with
+  a 500, so the web UI holds a paused track on the picked device and starts it
+  there with play on Play), and `GET /desktop/spotify/queue` answers what is
+  queued after the playing track, fetched from Spotify on each request and never
+  by the poller. Ten routes change the library, add to the queue, edit a
+  playlist or check the library, each needing a connected account (else 409)
+  and, but for the check, a JSON body, with the errors above:
+  `POST /desktop/spotify/queue` (`{uri, deviceId?}`, a track or episode; 204),
+  `PUT` and `DELETE /desktop/spotify/library` (`{uris}`, 1 to 40 track, album,
+  show, artist or playlist URIs, which Spotify saves or follows and removes or
   unfollows; 204), `GET /desktop/spotify/library/contains?uris=` (a comma list
   of the same, 1 to 40; `{saved: [bool]}` in the order asked),
   `POST /desktop/spotify/playlists` (`{name, public?}`, a name of 1 to 100
@@ -475,39 +477,41 @@ type StreamItem struct {
   `tracks: null` and `unavailable` `restricted`, or `reconnect` while the
   sign-in lacks a scope that kind of list needs (the playlist scopes for a
   playlist, `user-library-read` for Liked Songs; an album, an artist or a show
-  never). A show's `tracks` are its episodes (`/shows/{id}/episodes` for the
-  account's market, at most 500, as many pages of 50), sorted newest first by
-  release date since Spotify documents no order (believed newest first, so that
-  the cap of 500 keeps the newest; to verify), each with the show's name as
-  `album` and, when it has no artist, as its artist; `owner` is empty, since
-  Spotify no longer sends a publisher, and `total` is the episode count (to
-  verify with a real account). An artist's tracks are always `restricted`, since
-  Spotify no longer lists them for a developer app; the web page lists an
-  artist's popular tracks from the Soloist instead (its `queue_changed` frames'
-  `source: context` entries, collected as the playback advances; the list URI
-  shape `spotify:list:<segment>:artist_<id>`, mapped to the artist, was seen on
-  a real Soloist, the `previous` entries are to verify). Soloist's snapshot
-  drops its queue when the context changes. Liked Songs' owner is the account's
-  name, fetched then if the poller hasn't yet. `GET /desktop/spotify/recent`
-  answers what played last (the Spotify page's home shows it), also fetched on
-  each request and never by the poller: Spotify's last 50 played tracks
-  (`/me/player/recently-played`), kept as the newest track of each album,
-  playlist, artist or Liked Songs played, newest first, up to 9 `entries`, each
-  with its `track`, `playedAt` and `context` (`uri`, `type`, `name`, `coverUrl`,
-  `url`; a playlist played from the legacy form has the canonical
-  `spotify:playlist:<id>` as its `uri` and counts as one context with it). The
-  first entry has `context: null` when the last track came from no such context,
-  and other tracks without one are dropped. Albums and artists take their name
-  and cover from the track, so only a playlist costs a call (`/playlists/{id}`
-  with `fields`), one each, kept in memory for the sign-in, at most 64; a
-  playlist Spotify refuses stays unnamed for the sign-in, one it fails to send
-  for that request, and a 429 leaves the rest unnamed. `?before=` (a unix-ms
-  time, 400 otherwise) lists the plays before it, without a first entry for a
-  track played from no context, and the answer's `before` is the time of the
-  last play it read, to send for the next older entries; it is absent when
-  Spotify answered fewer than 50 plays and all were read (that Spotify lists
-  plays older than the latest 50 is to verify with a real account). While the
-  sign-in lacks `user-read-recently-played` it answers
+  never). A `restricted` playlist is asked of the private API below, which fills
+  `tracks`, `total` and an empty name, owner or cover; `complete` stays false. A
+  show's `tracks` are its episodes (`/shows/{id}/episodes` for the account's
+  market, at most 500, as many pages of 50), sorted newest first by release date
+  since Spotify documents no order (believed newest first, so that the cap of
+  500 keeps the newest; to verify), each with the show's name as `album` and,
+  when it has no artist, as its artist; `owner` is empty, since Spotify no
+  longer sends a publisher, and `total` is the episode count (to verify with a
+  real account). An artist's tracks are always `restricted`, since Spotify no
+  longer lists them for a developer app; the web page lists an artist's popular
+  tracks from `artist-page` below, else from the Soloist (its `queue_changed`
+  frames' `source: context` entries, collected as the playback advances; the
+  list URI shape `spotify:list:<segment>:artist_<id>`, mapped to the artist, was
+  seen on a real Soloist, the `previous` entries are to verify). Soloist's
+  snapshot drops its queue when the context changes. Liked Songs' owner is the
+  account's name, fetched then if the poller hasn't yet.
+  `GET /desktop/spotify/recent` answers what played last (the Spotify page's
+  home shows it), also fetched on each request and never by the poller:
+  Spotify's last 50 played tracks (`/me/player/recently-played`), kept as the
+  newest track of each album, playlist, artist or Liked Songs played, newest
+  first, up to 9 `entries`, each with its `track`, `playedAt` and `context`
+  (`uri`, `type`, `name`, `coverUrl`, `url`; a playlist played from the legacy
+  form has the canonical `spotify:playlist:<id>` as its `uri` and counts as one
+  context with it). The first entry has `context: null` when the last track came
+  from no such context, and other tracks without one are dropped. Albums and
+  artists take their name and cover from the track, so only a playlist costs a
+  call (`/playlists/{id}` with `fields`), one each, kept in memory for the
+  sign-in, at most 64; a playlist Spotify refuses stays unnamed for the sign-in,
+  one it fails to send for that request, and a 429 leaves the rest unnamed.
+  `?before=` (a unix-ms time, 400 otherwise) lists the plays before it, without
+  a first entry for a track played from no context, and the answer's `before` is
+  the time of the last play it read, to send for the next older entries; it is
+  absent when Spotify answered fewer than 50 plays and all were read (that
+  Spotify lists plays older than the latest 50 is to verify with a real
+  account). While the sign-in lacks `user-read-recently-played` it answers
   `unavailable: "reconnect"` and no entries without calling Spotify.
   `GET /desktop/spotify/playlists?offset=`,
   `GET /desktop/spotify/saved-albums?offset=` and
@@ -563,6 +567,49 @@ type StreamItem struct {
   writes answer 429 without calling Spotify until `Retry-After` has passed. A
   device is marked as the Soloist when a connected Soloist has reported its name
   and the device has it.
+- `GET /desktop/spotify/made-for-you` (private API, experimental; `private.go`)
+  answers the playlists of the "Made for …" section on the account's Spotify
+  Home, which the Web API doesn't give developer apps. It sends the token of the
+  sign-in below to Pathfinder, the undocumented API behind Spotify's own apps,
+  only while `privateHome` is true. It always answers 200 with
+  `{unavailable, items}`, the items in the shape of `/playlists`: `unavailable`
+  is empty, `off` (nothing was sent), `signin` (no usable sign-in), `refused` (a
+  401 or 403) or `failed` (anything else, with Spotify's message in the log).
+  Whatever Pathfinder answers, both sign-ins stay and the Web API isn't held
+  off. The query's persisted hash can be replaced with the environment variable
+  `BRASSY_SPOTIFY_HOME_HASH`. Pathfinder refuses a developer app's token with a
+  403 and takes the desktop client's without a `client-token` header (both seen
+  2026-12-26).
+- The same switch and sign-in list a playlist the Web API refuses, through the
+  persisted query `fetchPlaylist` (`private_playlist.go`; seen working
+  2026-12-26; `BRASSY_SPOTIFY_PLAYLIST_HASH` replaces its hash). Episodes are
+  skipped, at most 500 items are read in at most 5 requests, and any failure is
+  logged and leaves the playlist `restricted`.
+- `GET /desktop/spotify/artist-page?id=` (`id` base62, else 400) answers what
+  the Web API doesn't give of an artist, as
+  `{unavailable, tracks, playlists, featuring, related}`: its popular tracks,
+  its own playlists, others' playlists with its songs, and the artists its fans
+  also like. `unavailable` is as for `made-for-you`. One persisted query,
+  `queryArtistOverview`, brings all four (`private_artist.go`; seen working
+  2026-12-26; `BRASSY_SPOTIFY_ARTIST_HASH` replaces its hash); a list of another
+  shape comes empty. The route is apart from `context`, which the home asks for
+  every recently played artist.
+- Requests to the private API are kept few (`private_cache.go`), for the Home,
+  playlists and artists alike: one at a time, an answer kept for 30 minutes and
+  a failure for 5, in memory and per sign-in, and after a 429 none until
+  `Retry-After` has passed. Nothing polls it: only an opened page asks.
+- The private API has a sign-in of its own (`private_auth.go`), apart from the
+  account's: OAuth's device code flow with the client ID of Spotify's desktop
+  app. `POST /desktop/spotify/private/signin` answers `userCode`,
+  `verificationUri`, `verificationUriComplete` (may be empty) and `expiresAt`,
+  and the app then waits for the approval in the background; a new `POST`
+  replaces a sign-in still waiting. `GET` on the same path answers
+  `{status, signedIn}`: `status` is how the last sign-in stands, `pending`,
+  `approved`, `expired`, `denied`, `failed` (anything else that ended it, with
+  the reason in the log) or empty when there was none, and `signedIn` is whether
+  a token is saved, which a new sign-in leaves in place until it is approved.
+  `DELETE /desktop/spotify/private/account` forgets the token and stops a
+  sign-in still waiting. The token is refreshed and saved as the account's is.
 - A device whose Web API name is its id gets the name its receiver gives on the
   LAN (`desktop/internal/connectname`): an mDNS browse for
   `_spotify-connect._tcp` and each receiver's ZeroConf `getInfo`, in the

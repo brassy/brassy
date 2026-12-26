@@ -1,0 +1,151 @@
+{
+  "data": {
+    "home": {
+      "greeting": { "transformedLabel": "Good evening" },
+      "sectionContainer": {
+        "sections": {
+          "items": [
+            {
+              "uri": "spotify:section:test-new",
+              "data": {
+                "__typename": "HomeGenericSectionData",
+                "title": { "transformedLabel": "New releases" }
+              },
+              "sectionItems": {
+                "items": [
+                  {
+                    "content": {
+                      "__typename": "PlaylistResponseWrapper",
+                      "data": {
+                        "__typename": "Playlist",
+                        "uri": "spotify:playlist:0000000000000000000009",
+                        "name": "Another section",
+                        "images": { "items": [] },
+                        "ownerV2": {
+                          "data": { "__typename": "User", "name": "Spotify" }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "uri": "spotify:section:test-made",
+              "data": {
+                "__typename": "HomeGenericSectionData",
+                "title": { "transformedLabel": "Made For Test Listener" }
+              },
+              "sectionItems": {
+                "items": [
+                  {
+                    "content": {
+                      "__typename": "PlaylistResponseWrapper",
+                      "data": {
+                        "__typename": "Playlist",
+                        "uri": "spotify:playlist:0000000000000000000001",
+                        "name": "Test Mix 1",
+                        "description": "Test Artist and more",
+                        "images": {
+                          "items": [
+                            {
+                              "extractedColors": {
+                                "colorDark": { "hex": "#445566" }
+                              },
+                              "sources": [
+                                {
+                                  "url": "https://img.test/mix-1-small",
+                                  "width": 64,
+                                  "height": 64
+                                },
+                                {
+                                  "url": "https://img.test/mix-1",
+                                  "width": 300,
+                                  "height": 300
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "ownerV2": {
+                          "data": { "__typename": "User", "name": "Spotify" }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "content": {
+                      "__typename": "AlbumResponseWrapper",
+                      "data": {
+                        "__typename": "Album",
+                        "uri": "spotify:album:0000000000000000000002",
+                        "name": "Test Album",
+                        "coverArt": {
+                          "sources": [
+                            { "url": "https://img.test/album", "width": 300 }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "content": {
+                      "__typename": "PlaylistResponseWrapper",
+                      "data": {
+                        "__typename": "NotFound",
+                        "message": "not found"
+                      }
+                    }
+                  },
+                  {
+                    "content": {
+                      "__typename": "UnknownType",
+                      "uri": "spotify:user:@:collection",
+                      "data": null
+                    }
+                  },
+                  { "content": null },
+                  {
+                    "content": {
+                      "__typename": "PlaylistResponseWrapper",
+                      "data": {
+                        "__typename": "Playlist",
+                        "uri": "",
+                        "name": ""
+                      }
+                    }
+                  },
+                  {
+                    "content": {
+                      "__typename": "PlaylistResponseWrapper",
+                      "data": {
+                        "__typename": "Playlist",
+                        "uri": "spotify:playlist:0000000000000000000003",
+                        "name": "Test Mix 2",
+                        "images": {
+                          "items": [
+                            {
+                              "sources": [
+                                {
+                                  "url": "https://img.test/mix-2",
+                                  "width": null
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "ownerV2": {
+                          "data": { "__typename": "User", "name": "Spotify" }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
