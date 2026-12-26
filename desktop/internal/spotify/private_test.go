@@ -26,6 +26,7 @@ func newPrivateService(t *testing.T, on bool, api *fakeSpotify) *Service {
 	s.privateAPI = api.srv.URL + "/private"
 	s.settings.PrivateHome = on
 	s.settings.PrivateToken = privateToken(time.Now().Add(time.Hour))
+	s.settings.Account.Scopes = strings.Join(scopes, " ")
 	s.mu.Unlock()
 	return s
 }
@@ -157,7 +158,7 @@ func TestPrivateHomeFailures(t *testing.T) {
 	}{
 		{"401", http.StatusUnauthorized, `{"error":{"message":"bad token private-access-0"}}`, privateRefused},
 		{"403", http.StatusForbidden, ``, privateRefused},
-		{"a 403 over the cap", http.StatusForbidden, strings.Repeat(" ", maxHomeAnswer+1), privateRefused},
+		{"a 403 over the cap", http.StatusForbidden, strings.Repeat(" ", maxPrivateAnswer+1), privateRefused},
 		{"429", http.StatusTooManyRequests, ``, privateFailed},
 		{"500", http.StatusInternalServerError, `<html>`, privateFailed},
 		{"GraphQL errors", http.StatusOK, `{"errors":[{"message":"PersistedQueryNotFound"}],"data":null}`, privateFailed},
@@ -200,7 +201,7 @@ func TestPrivateHomeErrors(t *testing.T) {
 	}{
 		{http.StatusOK, `{"errors":[{"message":"PersistedQueryNotFound"},{"message":"other"}]}`, "status 200: PersistedQueryNotFound; other"},
 		{http.StatusUnauthorized, `{"error":"bad token access-0"}`, `status 401: {"error":"bad token <token>"}`},
-		{http.StatusOK, strings.Repeat(" ", maxHomeAnswer+1), "the answer is over 8388608 bytes"},
+		{http.StatusOK, strings.Repeat(" ", maxPrivateAnswer+1), "the answer is over 8388608 bytes"},
 	} {
 		api := newFakeSpotify(t, answer(tc.status, tc.body))
 		_, err := fetchPrivateHome(context.Background(), api.srv.URL, "access-0")

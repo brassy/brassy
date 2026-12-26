@@ -114,11 +114,18 @@ const mixesNotice = computed(() =>
   settings.data.value?.privateHome ? noMixes[mixes.data.value?.unavailable ?? ''] : '',
 );
 
+/** Fetches again what the private API fills in: the mixes and the playlists' tracks. */
+const askAgain = () =>
+  Promise.all([
+    qc.invalidateQueries({ queryKey: ['spotify-made-for-you'] }),
+    qc.invalidateQueries({ queryKey: ['spotify-context'] }),
+  ]);
+
 async function savePrivateHome(privateHome: boolean) {
   saving.value = true;
   try {
     qc.setQueryData(['spotify-settings'], await api.saveSpotifySettings({ privateHome }));
-    await qc.invalidateQueries({ queryKey: ['spotify-made-for-you'] });
+    await askAgain();
   } catch (e) {
     toasts.error(e);
   } finally {
@@ -143,8 +150,7 @@ const signInErrors: Partial<Record<typeof signIn.value, string>> = {
   failed: "The sign-in didn't work. The app's log says why.",
 };
 watch(approved, (now) => {
-  if (now && mixes.data.value?.unavailable === 'signin')
-    void qc.invalidateQueries({ queryKey: ['spotify-made-for-you'] });
+  if (now && mixes.data.value?.unavailable === 'signin') void askAgain();
 });
 
 async function privateSignIn() {
@@ -164,7 +170,7 @@ async function privateSignOut() {
   try {
     await api.spotifyPrivateSignOut();
     qc.setQueryData(['spotify-private-signin'], { status: '', signedIn: false });
-    await qc.invalidateQueries({ queryKey: ['spotify-made-for-you'] });
+    await askAgain();
   } catch (e) {
     toasts.error(e);
   } finally {
@@ -412,9 +418,10 @@ const signInError = (() => {
         <span id="spotify-private-home">Spotify's own mixes (experimental)</span>
       </div>
       <p class="mt-2 text-xs text-zinc-500">
-        Fills "Made for you" on the Spotify page with your Daily Mixes and the like, from an API
-        Spotify keeps for its own apps. It needs a sign-in of its own, as Spotify's desktop app. It
-        can stop working at any time, and Spotify may close an account that uses it.
+        Fills "Made for you" on the Spotify page with your Daily Mixes and the like, and lists the
+        tracks of playlists you don't own, from an API Spotify keeps for its own apps. It needs a
+        sign-in of its own, as Spotify's desktop app. It can stop working at any time, and Spotify
+        may close an account that uses it.
       </p>
       <p v-if="mixesNotice" class="mt-2 text-sm text-amber-600 dark:text-amber-400" role="status">
         {{ mixesNotice }}

@@ -477,22 +477,24 @@ type StreamItem struct {
   `tracks: null` and `unavailable` `restricted`, or `reconnect` while the
   sign-in lacks a scope that kind of list needs (the playlist scopes for a
   playlist, `user-library-read` for Liked Songs; an album, an artist or a show
-  never). A show's `tracks` are its episodes (`/shows/{id}/episodes` for the
-  account's market, at most 500, as many pages of 50), sorted newest first by
-  release date since Spotify documents no order (believed newest first, so that
-  the cap of 500 keeps the newest; to verify), each with the show's name as
-  `album` and, when it has no artist, as its artist; `owner` is empty, since
-  Spotify no longer sends a publisher, and `total` is the episode count (to
-  verify with a real account). An artist's tracks are always `restricted`, since
-  Spotify no longer lists them for a developer app; the web page lists an
-  artist's popular tracks from the Soloist instead (its `queue_changed` frames'
-  `source: context` entries, collected as the playback advances; the list URI
-  shape `spotify:list:<segment>:artist_<id>`, mapped to the artist, was seen on
-  a real Soloist, the `previous` entries are to verify). Soloist's snapshot
-  drops its queue when the context changes. Liked Songs' owner is the account's
-  name, fetched then if the poller hasn't yet. `GET /desktop/spotify/recent`
-  answers what played last (the Spotify page's home shows it), also fetched on
-  each request and never by the poller: Spotify's last 50 played tracks
+  never). A `restricted` playlist is asked of the private API below, which fills
+  `tracks`, `total` and an empty name, owner or cover; `complete` stays false. A
+  show's `tracks` are its episodes (`/shows/{id}/episodes` for the account's
+  market, at most 500, as many pages of 50), sorted newest first by release date
+  since Spotify documents no order (believed newest first, so that the cap of
+  500 keeps the newest; to verify), each with the show's name as `album` and,
+  when it has no artist, as its artist; `owner` is empty, since Spotify no
+  longer sends a publisher, and `total` is the episode count (to verify with a
+  real account). An artist's tracks are always `restricted`, since Spotify no
+  longer lists them for a developer app; the web page lists an artist's popular
+  tracks from the Soloist instead (its `queue_changed` frames' `source: context`
+  entries, collected as the playback advances; the list URI shape
+  `spotify:list:<segment>:artist_<id>`, mapped to the artist, was seen on a real
+  Soloist, the `previous` entries are to verify). Soloist's snapshot drops its
+  queue when the context changes. Liked Songs' owner is the account's name,
+  fetched then if the poller hasn't yet. `GET /desktop/spotify/recent` answers
+  what played last (the Spotify page's home shows it), also fetched on each
+  request and never by the poller: Spotify's last 50 played tracks
   (`/me/player/recently-played`), kept as the newest track of each album,
   playlist, artist or Liked Songs played, newest first, up to 9 `entries`, each
   with its `track`, `playedAt` and `context` (`uri`, `type`, `name`, `coverUrl`,
@@ -578,6 +580,15 @@ type StreamItem struct {
   `BRASSY_SPOTIFY_HOME_HASH`. Pathfinder refuses a developer app's token with a
   403 and takes the desktop client's without a `client-token` header (both seen
   2026-12-26).
+- The same switch and sign-in list a playlist the Web API refuses, through the
+  persisted query `fetchPlaylist` (`private_playlist.go`; Spotify's answer to
+  this sign-in is to verify; `BRASSY_SPOTIFY_PLAYLIST_HASH` replaces its hash).
+  Episodes are skipped, at most 500 items are read in at most 5 requests, and
+  any failure is logged and leaves the playlist `restricted`.
+- Requests to the private API are kept few (`private_cache.go`), for the Home
+  and playlists alike: one at a time, an answer kept for 30 minutes and a
+  failure for 5, in memory and per sign-in, and after a 429 none until
+  `Retry-After` has passed. Nothing polls it: only an opened page asks.
 - The private API has a sign-in of its own (`private_auth.go`), apart from the
   account's: OAuth's device code flow with the client ID of Spotify's desktop
   app. `POST /desktop/spotify/private/signin` answers `userCode`,

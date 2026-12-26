@@ -343,7 +343,9 @@ func TestPrivateTokenIsRefreshedAndSaved(t *testing.T) {
 	s.mu.Lock()
 	s.settings.PrivateToken = privateToken(time.Now().Add(-time.Minute))
 	s.mu.Unlock()
+	now := setPrivateClock(s)
 	getMadeForYou(t, s)
+	*now = now.Add(privateAnswerTTL)
 	getMadeForYou(t, s)
 	forms := f.tokenForms()
 	if len(forms) != 1 || forms[0].Get("refresh_token") != "private-refresh-0" ||

@@ -62,10 +62,11 @@ function setup(
   setActivePinia(pinia);
   const auth = useAuthStore();
   auth.status = { enabled: true, user: { id: 1, username: 'u', admin } } as typeof auth.status;
+  const queryClient = new QueryClient();
   const wrapper = mount(SettingsView, {
-    global: { plugins: [pinia, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
+    global: { plugins: [pinia, [VueQueryPlugin, { queryClient }]] },
   });
-  return { wrapper, fetchMock };
+  return { wrapper, fetchMock, queryClient };
 }
 
 describe('SettingsView music folders', () => {
@@ -306,7 +307,7 @@ describe('SettingsView Spotify', () => {
   it("saves the switch for Spotify's own mixes alone, asks for them and says why there are none", async () => {
     let privateHome = false;
     let unavailable = 'refused';
-    const { wrapper, fetchMock } = desktopSetup(spotify, account, (url, init) => {
+    const { wrapper, fetchMock, queryClient } = desktopSetup(spotify, account, (url, init) => {
       if (url === '/desktop/spotify/settings' && init?.method === 'PUT')
         privateHome = JSON.parse(init.body as string).privateHome;
       if (url === '/desktop/spotify/settings') return respond(200, { ...spotify, privateHome });
@@ -320,9 +321,12 @@ describe('SettingsView Spotify', () => {
     expect(sw.attributes('aria-checked')).toBe('false');
     expect(asked()).toBe(0);
     await wrapper.get('[aria-label="Spotify client ID"]').setValue('half-typed');
+    const opened = ['spotify-context', 'spotify:playlist:p1'];
+    queryClient.setQueryData(opened, { tracks: null });
 
     await sw.trigger('click');
     await flushPromises();
+    expect(queryClient.getQueryState(opened)?.isInvalidated).toBe(true);
     expect(
       fetchMock.mock.calls
         .filter(([, init]) => init?.method === 'PUT')

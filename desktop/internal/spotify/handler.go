@@ -88,6 +88,7 @@ type Service struct {
 	privateGen    uint64
 	privateTokens *savingSource
 	privateSignIn *deviceSignIn
+	privateCache  *privateCache
 	// playlists keeps the playlist headers that what played last looked up, by URI, for the
 	// sign-in playlistsGen, so a new sign-in looks them up again.
 	playlists    map[string]PlaylistHeader
@@ -109,15 +110,16 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 		}
 	}
 	s := &Service{
-		opts:       opts,
-		goarch:     runtime.GOARCH,
-		endpoint:   spotifyEndpoint,
-		apiBase:    apiBase,
-		privateAPI: privateAPI,
-		signIns:    signIns{now: time.Now, pending: map[string]signIn{}},
-		ctx:        ctx,
-		settings:   settings,
-		names:      connectname.New(ctx),
+		opts:         opts,
+		goarch:       runtime.GOARCH,
+		endpoint:     spotifyEndpoint,
+		apiBase:      apiBase,
+		privateAPI:   privateAPI,
+		privateCache: newPrivateCache(),
+		signIns:      signIns{now: time.Now, pending: map[string]signIn{}},
+		ctx:          ctx,
+		settings:     settings,
+		names:        connectname.New(ctx),
 	}
 	s.mux = http.NewServeMux()
 	s.mux.HandleFunc("GET /desktop/spotify/state", s.serveState)
@@ -633,7 +635,8 @@ func base62(id string) bool {
 // serveContext answers the album, playlist, artist, show or Liked Songs ?uri= names, with up to
 // maxContextTracks of its tracks, fetched from the Web API on each request and never by the
 // poller, with runWebAPI's errors and 400 for a URI it can't list. Tracks Spotify refuses are
-// unavailable as "reconnect" while the sign-in lacks a scope, else as "restricted".
+// unavailable as "reconnect" while the sign-in lacks a scope, else as "restricted", unless the
+// private API lists the playlist.
 func (s *Service) serveContext(w http.ResponseWriter, r *http.Request) {
 	uri := r.URL.Query().Get("uri")
 	ref, ok := parseContextURI(uri)
@@ -679,6 +682,9 @@ func (s *Service) serveContext(w http.ResponseWriter, r *http.Request) {
 	}
 	if pc.Unavailable == UnavailableRestricted && reconnect {
 		pc.Unavailable = UnavailableReconnect
+	}
+	if ref.kind == "playlist" && pc.Unavailable == UnavailableRestricted {
+		s.fillPrivatePlaylist(ctx, pc)
 	}
 	writeJSON(w, http.StatusOK, pc)
 }

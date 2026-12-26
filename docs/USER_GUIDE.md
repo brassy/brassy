@@ -239,11 +239,15 @@ artist or Liked Songs before it), **Your playlists**, **Saved albums** and **Top
 artists**. An album or a recently played song names its artists: click a name to
 open that artist. Click a card to open it as you would a search result, or hover
 it and press **Play** to start it; **Show more** adds more playlists and albums.
-If Spotify shares any playlists it owns with apps, **Made for you** lists them;
-Spotify gives apps no Daily Mix or Discover Weekly, so it may not show (to
-verify). A row that needs a new sign-in shows "Spotify needs your permission"
-with **Allow access**, and one that fails shows its error, while the others
-stay. A section Spotify sends nothing for is left out.
+**Made for you** lists your Daily Mixes and the like once you turn on "Spotify's
+own mixes (experimental)" in **Settings → Spotify (this app)** and sign in there
+with the code it shows. The same switch lists the tracks of playlists you don't
+own. It uses an API Spotify keeps for its own apps: it can stop working at any
+time, and Spotify may close an account that uses it. With the switch off, the
+row shows only playlists Spotify shares with apps, usually none (to verify). A
+row that needs a new sign-in shows "Spotify needs your permission" with **Allow
+access**, and one that fails shows its error, while the others stay. A section
+Spotify sends nothing for is left out.
 
 With a connected account, the web UI's own Home page also shows **Spotify:
 recently played** and **Spotify: your playlists** (not the ones Spotify owns)

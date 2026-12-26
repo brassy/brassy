@@ -491,9 +491,10 @@ desktop app only, a "Spotify (this app)" section sets up Soloist (off, run on
 this Mac, or connect to a running one, with a warning for an address that isn't
 this Mac) and the Spotify account (client ID, the redirect URI to register,
 Connect and Disconnect), and has the switch "Spotify's own mixes
-(experimental)", off by default and saved alone, which shows under it why the
-last request brought no mixes; while it is on, or a sign-in is saved, "Sign in
-to Spotify" shows a code and the link to approve it on, asks
+(experimental)", off by default and saved alone, which also lists the tracks of
+playlists the account doesn't own and shows under it why the last request
+brought no mixes; while it is on, or a sign-in is saved, "Sign in to Spotify"
+shows a code and the link to approve it on, asks
 `/desktop/spotify/private/signin` (`['spotify-private-signin']`) every 2 s until
 it ends, then shows why it failed, if it did, and "Signed in" and "Sign out"
 while a sign-in is saved, even an earlier one. The API key is never shown, and
