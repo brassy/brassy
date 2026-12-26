@@ -203,6 +203,17 @@ export type SpotifyMadeForYou = {
   items: SpotifyPlaylistSummary[];
 };
 
+/** What only Spotify's private API gives of an artist; unavailable is as in SpotifyMadeForYou. */
+export type SpotifyArtistPage = {
+  unavailable: SpotifyMadeForYou['unavailable'];
+  tracks: SpotifyTrack[];
+  /** The artist's own playlists. */
+  playlists: SpotifyPlaylistSummary[];
+  /** Others' playlists with the artist's songs. */
+  featuring: SpotifyPlaylistSummary[];
+  related: SpotifyArtistSummary[];
+};
+
 /** The code to approve at Spotify for the private API (POST /desktop/spotify/private/signin). */
 export type SpotifyPrivateSignIn = {
   userCode: string;

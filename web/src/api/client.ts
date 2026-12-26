@@ -38,6 +38,7 @@ import type {
   SpotifyPrivateStatus,
   SpotifyRecent,
   SpotifyReleaseGroup,
+  SpotifyArtistPage,
   SpotifyTrack,
   SpotifyPlayerAction,
   SpotifyLibraryContains,
@@ -316,6 +317,9 @@ export const api = {
     ),
   /** The mixes Spotify made for the account, from its private Home. */
   spotifyMadeForYou: () => desktopRequest<SpotifyMadeForYou>('GET', '/made-for-you'),
+  /** What Spotify's private API gives of the artist id (its base62 id). */
+  spotifyArtistPage: (id: string) =>
+    desktopRequest<SpotifyArtistPage>('GET', `/artist-page?id=${enc(id)}`),
   /** Makes an empty playlist of the account, private unless isPublic; name is 1 to 100 chars. */
   spotifyCreatePlaylist: (name: string, isPublic = false) =>
     desktopRequest<SpotifyPlaylistRef>('POST', '/playlists', { name, public: isPublic }),

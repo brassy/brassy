@@ -224,13 +224,17 @@ playlist's name, when Soloist sends it. The page lists up to 500 tracks and says
 how many more are in Spotify. Spotify gives apps the tracks of albums, of your
 own and collaborative playlists and of Liked Songs. For other people's playlists
 and Spotify's own (such as Discover Weekly), the page shows only the playing
-track. For an artist's popular tracks, played from the artist's page on Soloist,
-it lists the tracks Soloist has played and queued from them, in the list's
-order; they only show, since Spotify can't start an artist's list at a track (to
-verify), and tracks from before you opened the page are missing. Played from
-another device, an artist shows only the playing track. With a connected
-account, an artist that plays also lists its albums below, as when you open it.
-Anything else, such as a podcast, shows the playing track on its own.
+track, unless "Spotify's own mixes (experimental)" is on (see **Made for you**
+below). With it on, an artist's page also lists the artist's popular tracks,
+where a click plays that track alone, and below the albums its playlists,
+playlists featuring it and **Fans also like**. Without it, for an artist's
+popular tracks, played from the artist's page on Soloist, it lists the tracks
+Soloist has played and queued from them, in the list's order; they only show,
+since Spotify can't start an artist's list at a track (to verify), and tracks
+from before you opened the page are missing. Played from another device, an
+artist shows only the playing track. With a connected account, an artist that
+plays also lists its albums below, as when you open it. Anything else, such as a
+podcast, shows the playing track on its own.
 
 When nothing plays on your account and Soloist holds no track, the page shows
 "Nothing playing" without a connected account. With one, it shows your home:
@@ -242,12 +246,12 @@ it and press **Play** to start it; **Show more** adds more playlists and albums.
 **Made for you** lists your Daily Mixes and the like once you turn on "Spotify's
 own mixes (experimental)" in **Settings → Spotify (this app)** and sign in there
 with the code it shows. The same switch lists the tracks of playlists you don't
-own. It uses an API Spotify keeps for its own apps: it can stop working at any
-time, and Spotify may close an account that uses it. With the switch off, the
-row shows only playlists Spotify shares with apps, usually none (to verify). A
-row that needs a new sign-in shows "Spotify needs your permission" with **Allow
-access**, and one that fails shows its error, while the others stay. A section
-Spotify sends nothing for is left out.
+own and fills in artists' pages. It uses an API Spotify keeps for its own apps:
+it can stop working at any time, and Spotify may close an account that uses it.
+With the switch off, the row shows only playlists Spotify shares with apps,
+usually none (to verify). A row that needs a new sign-in shows "Spotify needs
+your permission" with **Allow access**, and one that fails shows its error,
+while the others stay. A section Spotify sends nothing for is left out.
 
 With a connected account, the web UI's own Home page also shows **Spotify:
 recently played** and **Spotify: your playlists** (not the ones Spotify owns)

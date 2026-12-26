@@ -53,6 +53,7 @@ type madeForYouView struct {
 // handlePrivate adds the routes of the private API.
 func (s *Service) handlePrivate() {
 	s.mux.HandleFunc("GET /desktop/spotify/made-for-you", s.serveMadeForYou)
+	s.mux.HandleFunc("GET /desktop/spotify/artist-page", s.serveArtistPage)
 	s.mux.HandleFunc("POST /desktop/spotify/private/signin", s.servePrivateSignIn)
 	s.mux.HandleFunc("GET /desktop/spotify/private/signin", s.servePrivateStatus)
 	s.mux.HandleFunc("DELETE /desktop/spotify/private/account", s.servePrivateSignOut)

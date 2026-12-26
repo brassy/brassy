@@ -114,11 +114,12 @@ const mixesNotice = computed(() =>
   settings.data.value?.privateHome ? noMixes[mixes.data.value?.unavailable ?? ''] : '',
 );
 
-/** Fetches again what the private API fills in: the mixes and the playlists' tracks. */
+/** Fetches again what the private API fills in: the mixes, playlists and artists' pages. */
 const askAgain = () =>
   Promise.all([
     qc.invalidateQueries({ queryKey: ['spotify-made-for-you'] }),
     qc.invalidateQueries({ queryKey: ['spotify-context'] }),
+    qc.invalidateQueries({ queryKey: ['spotify-artist-page'] }),
   ]);
 
 async function savePrivateHome(privateHome: boolean) {
@@ -419,9 +420,10 @@ const signInError = (() => {
       </div>
       <p class="mt-2 text-xs text-zinc-500">
         Fills "Made for you" on the Spotify page with your Daily Mixes and the like, and lists the
-        tracks of playlists you don't own, from an API Spotify keeps for its own apps. It needs a
-        sign-in of its own, as Spotify's desktop app. It can stop working at any time, and Spotify
-        may close an account that uses it.
+        tracks of playlists you don't own, and adds popular tracks, playlists and similar artists to
+        an artist's page, from an API Spotify keeps for its own apps. It needs a sign-in of its own,
+        as Spotify's desktop app. It can stop working at any time, and Spotify may close an account
+        that uses it.
       </p>
       <p v-if="mixesNotice" class="mt-2 text-sm text-amber-600 dark:text-amber-400" role="status">
         {{ mixesNotice }}

@@ -227,17 +227,21 @@ the app gives no list, or an empty one, the playing track shows alone, with a
 (`SpotifyAllowAccess`; a sign-in without the scopes that kind of list needs: the
 playlist scopes for a playlist, `user-library-read` for Liked Songs, none for an
 album or an artist) or "Spotify doesn't share this list's tracks with apps" (not
-for an artist; its popular tracks are listed, without clicks, from the Soloist's
-queue as the store collects it: the tracks `source: context` of the Soloist's
-`previous`, playing and `upcoming` entries, kept in the list's order while the
-Soloist plays that artist, and dropped for another; a Soloist context
-`spotify:list:<segment>:artist_<id>` stands for `spotify:artist:<id>`, also when
-the account reports none), or a failed fetch's error. With a connected account,
-an artist that plays also lists its albums and singles with "Show more albums",
-as an opened artist does (below), under the Soloist's popular tracks when there
-are any. While the page follows the Soloist, the context is the Soloist's (its
-own name and cover, to verify; without an account, no list). Any other context,
-or none, shows the track alone.
+for an artist; its popular tracks come from `/desktop/spotify/artist-page`
+(`['spotify-artist-page', uri]`, asked only on the artist's page), under
+"Popular", where a click plays the track alone; without them, they are listed,
+without clicks, from the Soloist's queue as the store collects it: the tracks
+`source: context` of the Soloist's `previous`, playing and `upcoming` entries,
+kept in the list's order while the Soloist plays that artist, and dropped for
+another; a Soloist context `spotify:list:<segment>:artist_<id>` stands for
+`spotify:artist:<id>`, also when the account reports none), or a failed fetch's
+error. With a connected account, an artist that plays also lists its albums and
+singles with "Show more albums", as an opened artist does (below), under the
+Soloist's popular tracks when there are any. While the page follows the Soloist,
+the context is the Soloist's (its own name and cover, to verify; without an
+account, no list). The same answer brings "Artist playlists", "Featuring <name>"
+and "Fans also like" under the releases (`SpotifyArtistMore`), each left out
+when empty. Any other context, or none, shows the track alone.
 
 The page has no search box of its own: with a connected account, the top bar's
 search covers Spotify (`/search` above), where the app's
@@ -492,14 +496,15 @@ this Mac, or connect to a running one, with a warning for an address that isn't
 this Mac) and the Spotify account (client ID, the redirect URI to register,
 Connect and Disconnect), and has the switch "Spotify's own mixes
 (experimental)", off by default and saved alone, which also lists the tracks of
-playlists the account doesn't own and shows under it why the last request
-brought no mixes; while it is on, or a sign-in is saved, "Sign in to Spotify"
-shows a code and the link to approve it on, asks
-`/desktop/spotify/private/signin` (`['spotify-private-signin']`) every 2 s until
-it ends, then shows why it failed, if it did, and "Signed in" and "Sign out"
-while a sign-in is saved, even an earlier one. The API key is never shown, and
-plain users can change it too, since it is the Mac's own. Plain users see the
-rest read-only, without rescan and about
+playlists the account doesn't own, adds popular tracks, playlists and related
+artists to an artist's page, and shows under it why the last request brought no
+mixes; while it is on, or a sign-in is saved, "Sign in to Spotify" shows a code
+and the link to approve it on, asks `/desktop/spotify/private/signin`
+(`['spotify-private-signin']`) every 2 s until it ends, then shows why it
+failed, if it did, and "Signed in" and "Sign out" while a sign-in is saved, even
+an earlier one. The API key is never shown, and plain users can change it too,
+since it is the Mac's own. Plain users see the rest read-only, without rescan
+and about
 
 ## State (Pinia stores)
 

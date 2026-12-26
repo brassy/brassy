@@ -7,8 +7,7 @@ import (
 	"strings"
 )
 
-// The persisted playlist query, from Mystify as the Home's; whether Spotify answers it for this
-// sign-in is to verify.
+// The persisted playlist query, from Mystify as the Home's; Spotify answered it on 2026-12-26.
 const (
 	playlistHash    = "9d10e82a075b6d371a5a8161fc8b1b802ca55971d52bb79d127a0251a432c57e"
 	playlistHashEnv = "BRASSY_SPOTIFY_PLAYLIST_HASH"
@@ -29,14 +28,15 @@ type privatePlaylistPage struct {
 	} `json:"content"`
 }
 
+// privateTrack is a track of a playlist, which has a TrackDuration, or of an artist, which has a
+// Duration.
 type privateTrack struct {
-	Typename      string `json:"__typename"`
-	URI           string `json:"uri"`
-	Name          string `json:"name"`
-	TrackDuration struct {
-		TotalMilliseconds int64 `json:"totalMilliseconds"`
-	} `json:"trackDuration"`
-	Artists struct {
+	Typename      string          `json:"__typename"`
+	URI           string          `json:"uri"`
+	Name          string          `json:"name"`
+	TrackDuration privateDuration `json:"trackDuration"`
+	Duration      privateDuration `json:"duration"`
+	Artists       struct {
 		Items []struct {
 			URI     string `json:"uri"`
 			Profile struct {
@@ -53,15 +53,25 @@ type privateTrack struct {
 	} `json:"albumOfTrack"`
 }
 
+type privateDuration struct {
+	TotalMilliseconds int64 `json:"totalMilliseconds"`
+}
+
 func (t *privateTrack) track() *Track {
 	id, ok := strings.CutPrefix(t.URI, "spotify:track:")
 	if t.Typename != "Track" || !ok || !base62(id) {
 		return nil
 	}
 	out := &Track{
-		URI: t.URI, Name: t.Name, Album: t.AlbumOfTrack.Name, AlbumURI: t.AlbumOfTrack.URI,
-		CoverURL: widest(t.AlbumOfTrack.CoverArt.Sources), DurationMS: t.TrackDuration.TotalMilliseconds,
-		URL: "https://open.spotify.com/track/" + id,
+		URI:      t.URI,
+		Name:     t.Name,
+		Album:    t.AlbumOfTrack.Name,
+		AlbumURI: t.AlbumOfTrack.URI,
+		CoverURL: widest(
+			t.AlbumOfTrack.CoverArt.Sources,
+		),
+		DurationMS: cmp.Or(t.TrackDuration, t.Duration).TotalMilliseconds,
+		URL:        "https://open.spotify.com/track/" + id,
 	}
 	for _, a := range t.Artists.Items {
 		out.Artists = append(out.Artists, a.Profile.Name)
