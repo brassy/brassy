@@ -1,8 +1,6 @@
 package main
 
 import (
-	"strings"
-
 	"github.com/rs/zerolog/log"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -94,7 +92,7 @@ func setMenu(app *application.App, command func(nowplaying.Command) bool) {
 func aboutInfo() about.Info {
 	return about.Info{
 		Name:      appName,
-		Version:   strings.TrimPrefix(version.Version, "v"),
+		Version:   version.Version,
 		Build:     version.ShortCommit(),
 		Summary:   "Music player for the Brassy server",
 		Link:      repoURL,

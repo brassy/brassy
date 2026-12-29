@@ -17,6 +17,11 @@ get an entry.
 
 - Releases carry a SHA-256 checksum for the Brassy.app zip.
 
+### Fixed
+
+- Settings shows the desktop app's version in the same format as the server's,
+  without a leading "v".
+
 ## [0.17.1] - 2026-12-29
 
 ### Changed

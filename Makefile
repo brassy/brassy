@@ -2,7 +2,8 @@ GO        ?= go
 PNPM      ?= pnpm
 BIN       ?= bin/brassyd
 PKG       := github.com/brassy/brassy
-VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+# Without the tag's v, as GoReleaser stamps it.
+VERSION   ?= $(patsubst v%,%,$(shell git describe --tags --always --dirty 2>/dev/null || echo dev))
 COMMIT    ?= $(shell git rev-parse --verify -q HEAD)
 DATE      ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS   := -s -w \
@@ -46,7 +47,7 @@ install: web
 # macOS names an app outside a bundle after its file, in the menu bar too.
 DESKTOP_BIN := bin/Brassy
 DESKTOP_APP := bin/Brassy.app
-DESKTOP_ZIP := bin/Brassy-$(VERSION:v%=%)-macos-arm64.zip
+DESKTOP_ZIP := bin/Brassy-$(VERSION)-macos-arm64.zip
 DESKTOP_ICON := desktop/build
 DESKTOP_ENV := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0 \
 	CGO_CFLAGS=-mmacosx-version-min=13.0 CGO_LDFLAGS=-mmacosx-version-min=13.0
