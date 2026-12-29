@@ -40,12 +40,13 @@ Pushing the tag publishes the release: CI runs the checks on the tagged commit
 and, only if they all pass, GoReleaser builds the archives and the
 `ghcr.io/brassy/brassyd` image and creates a draft GitHub release with these
 notes. A macOS job then builds Brassy.app and adds it to the draft. Review the
-draft, check that `Brassy-X.Y.Z-macos-arm64.zip` is there, then publish it.
+draft, check that `Brassy-X.Y.Z-macos-arm64.zip` and its `.sha256` file are
+there, then publish it.
 
 If the macOS job fails, for want of a runner say, re-run it alone with
 `gh run rerun <run-id> --failed`. Or, on an Apple silicon Mac, at the tagged
 commit, run `make desktop-zip` and
-`gh release upload vX.Y.Z bin/Brassy-X.Y.Z-macos-arm64.zip`.
+`gh release upload vX.Y.Z bin/Brassy-X.Y.Z-macos-arm64.zip{,.sha256}`.
 
 `make release-snapshot` runs GoReleaser locally into `dist/` without publishing;
 `make release-check` validates `.goreleaser.yaml`.

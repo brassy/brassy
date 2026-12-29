@@ -66,6 +66,6 @@ jobs:
           node-version: "26"
       - run: npm install -g "$(node -p "require('./web/package.json').packageManager")"
       - run: make desktop-zip VERSION="$GITHUB_REF_NAME"
-      - run: gh release upload "$GITHUB_REF_NAME" bin/Brassy-*-macos-arm64.zip --clobber
+      - run: gh release upload "$GITHUB_REF_NAME" bin/Brassy-*-macos-arm64.zip bin/Brassy-*-macos-arm64.zip.sha256 --clobber
         env:
           GH_TOKEN: ${{ github.token }}

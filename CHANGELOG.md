@@ -13,6 +13,10 @@ get an entry.
 
 ## [Unreleased]
 
+### Added
+
+- Releases carry a SHA-256 checksum for the Brassy.app zip.
+
 ## [0.17.1] - 2026-12-29
 
 ### Changed

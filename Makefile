@@ -75,7 +75,7 @@ desktop-app: desktop
 	  '<key>NSLocalNetworkUsageDescription</key><string>Finds and plays from music servers on your network.</string>' \
 	  '</dict></plist>' > "$(DESKTOP_APP)/Contents/Info.plist"
 
-# The zip a release carries. Signed ad hoc, in a copy without the ._ files a
+# The zip a release carries, with its checksum. Signed ad hoc, in a copy without the ._ files a
 # non-APFS volume adds, which would break the signature.
 desktop-zip: desktop-app
 	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
@@ -83,6 +83,7 @@ desktop-zip: desktop-app
 	codesign --force --deep -s - "$$tmp/Brassy.app"; \
 	codesign --verify --deep --strict "$$tmp/Brassy.app"; \
 	ditto -c -k --norsrc --noextattr --keepParent "$$tmp/Brassy.app" "$(DESKTOP_ZIP)"; \
+	(cd $(dir $(DESKTOP_ZIP)) && shasum -a 256 $(notdir $(DESKTOP_ZIP)) >$(notdir $(DESKTOP_ZIP)).sha256); \
 	echo "$(DESKTOP_ZIP)"
 
 # Redraws the app icon from its SVG source. The outputs are committed, so only this target needs
