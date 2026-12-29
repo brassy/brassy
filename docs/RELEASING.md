@@ -51,6 +51,13 @@ commit, run `make desktop-zip` and
 `make release-snapshot` runs GoReleaser locally into `dist/` without publishing;
 `make release-check` validates `.goreleaser.yaml`.
 
+## File names
+
+Files attached to a release are named `<name>_<version>_<os>_<arch>.<ext>`:
+lowercase, joined by underscores, without the tag's leading `v`. A macOS app
+uses `macos` as its OS; command-line binaries keep Go's `darwin`. Only a
+universal binary leaves out the arch.
+
 ## Downstream
 
 - There is no Homebrew formula yet; [ROADMAP.md](ROADMAP.md#status) tracks it.
