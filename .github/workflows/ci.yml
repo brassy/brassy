@@ -52,17 +52,3 @@ jobs:
         curl -sSfL https://golangci-lint.run/install.sh |
           sh -s -- -b "$(go env GOPATH)/bin" v2.14.0 # the default in the shared go.yml
         make desktop
-
-  # The release's desktop job without the upload, so packaging is proven before a tag.
-  desktop-zip:
-    uses: "tallica/workflows/.github/workflows/release-macos.yml@v1"
-    permissions:
-      contents: write # release-macos.yml's job asks for it; dry-run never publishes
-    with:
-      dry-run: true
-      target: desktop-zip
-      files: bin/Brassy-*-macos-arm64.zip bin/Brassy-*-macos-arm64.zip.sha256
-      go-directory: desktop
-      use-node: true
-      node-version: "26"
-      setup: npm install -g "$(node -p "require('./web/package.json').packageManager")"

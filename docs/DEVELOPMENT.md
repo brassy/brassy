@@ -216,11 +216,9 @@ their jobs come from the shared workflows in
 `ci.yml` runs `go.yml` (build, vet and race tests with ffmpeg installed,
 golangci-lint, `make fmt-check`, `make audit`, `make notices-check`) and
 `check.yml` with `make check-web`. Its `desktop` job is `check.yml` on macOS,
-running `make desktop` and `make desktop-check`. Its `desktop-zip` job is a dry
-run of `release-macos.yml`: it builds, signs and zips Brassy.app as a release
-does, and publishes nothing. `release.yml` runs the `go.yml` and `check.yml`
-checks on a `v*` tag, then `release-ghcr.yml`, which runs GoReleaser and pushes
-the image, and `release-macos.yml`, which adds Brassy.app to the draft release
-([RELEASING.md](RELEASING.md)). `pr.yml` runs commitlint and the CHANGELOG guard
-on pull requests, and `vuln.yml` runs govulncheck weekly. What passing means
-stays here, in the Makefile and the configs.
+running `make desktop` and `make desktop-check`. `release.yml` runs the `go.yml`
+and `check.yml` checks on a `v*` tag, then `release-ghcr.yml`, which runs
+GoReleaser and pushes the image, and `release-macos.yml`, which adds Brassy.app
+to the draft release ([RELEASING.md](RELEASING.md)). `pr.yml` runs commitlint
+and the CHANGELOG guard on pull requests, and `vuln.yml` runs govulncheck
+weekly. What passing means stays here, in the Makefile and the configs.
