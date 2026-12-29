@@ -154,8 +154,7 @@ stream and show cover art. Symfonium can cast to the WiiM.
   app passwords for Subsonic apps, off by default ([AUTH.md](AUTH.md))
 - Packaging: a container image (host network) with a health check, a Compose
   file, a launchd plist for macOS and a systemd unit for Linux (implemented); a
-  Homebrew formula in the `brassy/tap` tap (to do: the release downloads must be
-  public first)
+  Homebrew formula in the `brassy/tap` tap (to do)
 - Docs: a [user guide](USER_GUIDE.md) and [troubleshooting](TROUBLESHOOTING.md)
   (multicast, firewalls, macOS Local Network permission) (written)
 - ListenBrainz scrobbling (implemented): every play, from players and Subsonic
