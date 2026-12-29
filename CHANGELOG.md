@@ -13,6 +13,8 @@ get an entry.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-29
+
 ### Added
 
 - The Now Playing page lists the album's tracks below the cover, with the
@@ -710,7 +712,8 @@ get an entry.
 - `log.level` accepts `trace`, which logs every status report from the players.
 - `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.
 
-[Unreleased]: https://github.com/brassy/brassy/compare/v0.16.0...master
+[Unreleased]: https://github.com/brassy/brassy/compare/v0.17.0...master
+[0.17.0]: https://github.com/brassy/brassy/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/brassy/brassy/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/brassy/brassy/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/brassy/brassy/compare/v0.13.0...v0.14.0
