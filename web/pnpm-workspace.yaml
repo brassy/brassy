@@ -2,6 +2,12 @@ overrides:
   'vite@*': 'npm:@voidzero-dev/vite-plus-core@8.4.5000'
   'vitest@*': '5.1.2'
 
+# Temporary: remove once these versions are a day old (2026-12-30).
+minimumReleaseAgeExclude:
+  - '@tanstack/virtual-core@3.22.3'
+  - '@tanstack/vue-virtual@3.14.5'
+  - 'magic-string@1.5.4'
+
 allowBuilds:
   vue-demi: false
 
