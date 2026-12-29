@@ -210,16 +210,17 @@ header comment.
 
 ## CI
 
-The workflows in `.github/workflows` only hold triggers and permissions, apart
-from the `desktop` jobs in `ci.yml` and `release.yml`; the other jobs come from
-the shared workflows in
+The workflows in `.github/workflows` only hold triggers, permissions and inputs;
+their jobs come from the shared workflows in
 [tallica/workflows](https://github.com/tallica/workflows), pinned at `@v1`.
 `ci.yml` runs `go.yml` (build, vet and race tests with ffmpeg installed,
 golangci-lint, `make fmt-check`, `make audit`, `make notices-check`) and
-`check.yml` with `make check-web`. Its `desktop` job runs `make desktop` and
-`make desktop-check` on macOS. `release.yml` runs the `go.yml` and `check.yml`
+`check.yml` with `make check-web`. Its `desktop` job is `check.yml` on macOS,
+running `make desktop` and `make desktop-check`. Its `desktop-zip` job is a dry
+run of `release-macos.yml`: it builds, signs and zips Brassy.app as a release
+does, and publishes nothing. `release.yml` runs the `go.yml` and `check.yml`
 checks on a `v*` tag, then `release-ghcr.yml`, which runs GoReleaser and pushes
-the image, and its `desktop` job, which adds Brassy.app to the draft release
+the image, and `release-macos.yml`, which adds Brassy.app to the draft release
 ([RELEASING.md](RELEASING.md)). `pr.yml` runs commitlint and the CHANGELOG guard
 on pull requests, and `vuln.yml` runs govulncheck weekly. What passing means
 stays here, in the Makefile and the configs.

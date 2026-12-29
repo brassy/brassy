@@ -52,20 +52,13 @@ jobs:
   # only lacks the app, and this job can be re-run alone.
   desktop:
     needs: release
-    runs-on: macos-latest
+    uses: "tallica/workflows/.github/workflows/release-macos.yml@v1"
     permissions:
       contents: write # to upload to the draft release
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: desktop/go.mod
-          cache-dependency-path: desktop/go.sum
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "26"
-      - run: npm install -g "$(node -p "require('./web/package.json').packageManager")"
-      - run: make desktop-zip VERSION="$GITHUB_REF_NAME"
-      - run: gh release upload "$GITHUB_REF_NAME" bin/Brassy-*-macos-arm64.zip bin/Brassy-*-macos-arm64.zip.sha256 --clobber
-        env:
-          GH_TOKEN: ${{ github.token }}
+    with:
+      target: desktop-zip
+      files: bin/Brassy-*-macos-arm64.zip bin/Brassy-*-macos-arm64.zip.sha256
+      go-directory: desktop
+      use-node: true
+      node-version: "26"
+      setup: npm install -g "$(node -p "require('./web/package.json').packageManager")"
