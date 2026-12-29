@@ -53,7 +53,8 @@ Pre-1.0; the milestones and what has been verified on hardware are in
   `node_modules`, the SQLite DB, the artwork cache). Use placeholders:
   `192.168.1.10`, `<wiim-ip>`, `/path/to/music`, `uuid:00000000-…`,
   `example.com`. Test media comes from `make fixtures`, never from a real
-  library. When in doubt, leave it out and ask.
+  library. The one exception is the album cover in
+  `docs/images/desktop-spotify.webp`. When in doubt, leave it out and ask.
 - **Clean-room only.** No code copied, ported or paraphrased from GPL or AGPL
   projects, which includes many music servers and players; follow
   [docs/LICENSING.md](docs/LICENSING.md).

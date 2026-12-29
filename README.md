@@ -11,7 +11,12 @@
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
 | ![An album page with its track list](docs/images/album.webp) | ![The player page with the format of the playing track](docs/images/now-playing.webp) |
 
-The artists, albums and covers in the screenshots are made up.
+The artists, albums and covers in these three screenshots are made up.
+
+![The macOS desktop app showing an album that plays on Spotify](docs/images/desktop-spotify.webp)
+
+The macOS desktop app controlling Spotify. The album is "Alone Together" by
+Quidam; its cover belongs to its owners and is not covered by Brassy's licence.
 
 ## What it is
 
@@ -26,6 +31,12 @@ The artists, albums and covers in the screenshots are made up.
   plays through a built-in player, gapless, with FLAC and MP3 heard on a Mac.
   The [user guide](docs/USER_GUIDE.md#desktop-app-macos) says where to get it
   and how to build it.
+- The desktop app can also **control Spotify**: browse and search it next to
+  your own library, and choose which device it plays on. This needs Spotify
+  Premium and a Spotify developer app of your own. It can also run Soloist,
+  Spotify's own receiver, to play on the Mac. Spotify plays the audio itself;
+  Brassy never streams it. The [user guide](docs/USER_GUIDE.md#spotify) has the
+  setup.
 - It **drives WiiM streamers**. The queue lives on the server, playback is
   gapless, the original file bytes are streamed (bit-perfect output is to
   verify), and volume and transport control work from the web UI.
@@ -53,8 +64,7 @@ The artists, albums and covers in the screenshots are made up.
 ## Non-goals (for now)
 
 - Streaming Spotify, TIDAL or Qobuz audio to Brassy's players. The WiiM plays
-  them natively; the desktop app controls Spotify and can run Spotify's own
-  Soloist receiver.
+  them natively.
 - Internet radio, podcast feeds in the library, and a plugin ecosystem.
 - DSP and room correction. Leave that to the device.
 - Windows support. It will probably work, but it isn't tested.
