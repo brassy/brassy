@@ -245,11 +245,12 @@ it and press **Play** to start it; **Show more** adds more playlists and albums.
 own mixes (experimental)" in **Settings → Spotify (this app)** and sign in there
 with the code it shows. The same switch lists the tracks of playlists you don't
 own and fills in artists' pages. It uses an API Spotify keeps for its own apps:
-it can stop working at any time, and Spotify may close an account that uses it.
-With the switch off, the row shows only playlists Spotify shares with apps,
-usually none (to verify). A row that needs a new sign-in shows "Spotify needs
-your permission" with **Allow access**, and one that fails shows its error,
-while the others stay. A section Spotify sends nothing for is left out.
+it can stop working at any time, and Spotify may restrict an account that uses
+it (see [LICENSING.md](LICENSING.md#8-spotifys-private-api)). With the switch
+off, the row shows only playlists Spotify shares with apps, usually none (to
+verify). A row that needs a new sign-in shows "Spotify needs your permission"
+with **Allow access**, and one that fails shows its error, while the others
+stay. A section Spotify sends nothing for is left out.
 
 With a connected account, the web UI's own Home page also shows **Recently
 played** and **Your playlists** under the Spotify logo (not the ones Spotify

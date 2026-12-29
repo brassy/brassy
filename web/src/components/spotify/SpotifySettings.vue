@@ -422,8 +422,8 @@ const signInError = (() => {
         Fills "Made for you" on the Spotify page with your Daily Mixes and the like, and lists the
         tracks of playlists you don't own, and adds popular tracks, playlists and similar artists to
         an artist's page, from an API Spotify keeps for its own apps. It needs a sign-in of its own,
-        as Spotify's desktop app. It can stop working at any time, and Spotify may close an account
-        that uses it.
+        as Spotify's desktop app. It can stop working at any time, and Spotify may restrict an
+        account that uses it.
       </p>
       <p v-if="mixesNotice" class="mt-2 text-sm text-amber-600 dark:text-amber-400" role="status">
         {{ mixesNotice }}

@@ -96,3 +96,9 @@ show up.
 ## License
 
 [MIT](LICENSE)
+
+Brassy is an independent, unofficial project, with no affiliation to Spotify,
+WiiM or the other companies whose products it works with, and no endorsement
+from them. Their names and logos belong to their owners, and their terms apply
+when you use their services. Notes on the experimental Spotify feature are in
+[docs/LICENSING.md](docs/LICENSING.md#8-spotifys-private-api).

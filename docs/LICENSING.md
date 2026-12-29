@@ -140,3 +140,17 @@ Spotify's own files, unaltered in shape, from its
 [design guidelines](https://developer.spotify.com/documentation/design), which
 ask for them beside Spotify content. They are not covered by this project's MIT
 license, and appear only with that content.
+
+## 8. Spotify's private API
+
+Brassy is an independent, unofficial project, with no affiliation to Spotify AB
+and no endorsement or sponsorship from it. Using Spotify through Brassy remains
+subject to Spotify's own terms. Trademarks are covered in
+[section 7](#7-trademarks).
+
+The desktop app's "Spotify's own mixes (experimental)" switch uses an
+undocumented API that Spotify keeps for its own apps, and signs in with the
+client ID of Spotify's desktop app. It is off by default, needs a separate
+sign-in, and reads only what pages show (mixes, playlist tracks, artist pages),
+never audio. It can stop working at any time, and Spotify may restrict an
+account that uses it. The rest of the Spotify integration works without it.

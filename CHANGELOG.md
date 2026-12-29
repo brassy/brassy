@@ -32,7 +32,7 @@ get an entry.
 ### Added
 
 - Experimental, off by default: Daily Mixes, other people's playlists and fuller
-  artist pages in the desktop app. Spotify may close accounts that use it.
+  artist pages in the desktop app. Spotify may restrict accounts that use it.
 
 ### Fixed
 
