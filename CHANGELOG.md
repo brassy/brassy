@@ -32,6 +32,7 @@ get an entry.
 - An album stored in several formats lists each track once, in the best format,
   instead of once per format. The other files stay in Folders.
 - Seeking in a FLAC track no longer lands in the wrong place now and then.
+- Format badges in track lists and the player bar are centred in their row.
 
 ## [0.16.0] - 2026-12-26
 

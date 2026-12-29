@@ -47,7 +47,7 @@ const currentId = computed(() => player.track?.id);
           >{{ t.album }}</RouterLink
         >
       </template>
-      <span v-if="showQuality" class="hidden shrink-0 sm:block">
+      <span v-if="showQuality" class="hidden shrink-0 sm:flex">
         <FormatBadge :label="formatQuality(t)" :hires="isHiRes(t)" />
       </span>
       <StarButton

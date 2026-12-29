@@ -158,7 +158,7 @@ function setVolume(v: number) {
       >
         <SpotifyLogo icon />
       </component>
-      <span v-if="m.badge" class="hidden shrink-0 lg:block">
+      <span v-if="m.badge" class="hidden shrink-0 lg:flex">
         <FormatBadge :label="m.badge.label" :hires="m.badge.hires" />
       </span>
     </div>
