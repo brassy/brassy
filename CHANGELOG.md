@@ -27,6 +27,11 @@ get an entry.
 - On Spotify album cards, the badge for an album in your library is below the
   text instead of on the cover.
 
+### Fixed
+
+- An album stored in several formats lists each track once, in the best format,
+  instead of once per format. The other files stay in Folders.
+
 ## [0.16.0] - 2026-12-26
 
 ### Added

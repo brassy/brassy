@@ -101,6 +101,7 @@ CREATE TABLE track (
   sample_rate   INTEGER, bit_depth INTEGER, channels INTEGER,
   bitrate       INTEGER,                 -- kbps
   lossless      INTEGER NOT NULL,
+  copy_level    INTEGER NOT NULL DEFAULT 0, -- see "Copies in other formats"
   rg_track_gain REAL, rg_track_peak REAL, rg_album_gain REAL, rg_album_peak REAL,
   mbid          TEXT,                    -- recording id
   artwork_id    INTEGER REFERENCES artwork(id) ON DELETE SET NULL,
@@ -252,9 +253,10 @@ CREATE VIEW visible_artist AS  -- artists of a visible track or a visible album
   track is not recorded. A playlist's tracks, count and duration include only
   its visible entries.
 - Album aggregates (`track_count`, `duration_ms`, `year`, `artwork_id`,
-  `best_format`, …) count only visible tracks, so an album split between an
-  enabled and a switched-off folder shows what can be played. They are
-  recomputed when the scanner finalizes.
+  `best_format`, …) count only visible tracks that are not
+  [copies](#copies-in-other-formats), so an album split between an enabled and a
+  switched-off folder shows what can be played. They are recomputed when the
+  scanner finalizes.
 - The scanner writes, deletes and collects garbage on the base tables, so the
   rows of a switched-off folder are never removed for being hidden.
 - A queue keeps the entries of a switched-off folder, shown as "(missing
@@ -317,6 +319,37 @@ internal whitespace.
 Multi-disc albums are one album whether they sit in one folder or in `CD1/`,
 `CD2/` subfolders. Disc numbers come from tags. If tags don't provide them, the
 folder name pattern `(?i)^(cd|disc|disk)\s*\d+` is used.
+
+## Copies in other formats
+
+An album bought in several formats, such as FLAC, AAC and Vorbis zips, is one
+album, listed once in its best format. A **set** is one codec in one folder or
+archive of the album. Sets are ranked as a whole, so a listing doesn't mix two
+lossy formats: lossless first, then the highest bit depth × sample rate or, for
+lossy sets, the highest average bitrate, then FLAC, then the path.
+
+A track is a copy when a better set has the same disc and track number, the same
+`norm(title)` and a length within 3 s. A track only a worse set has is listed,
+and tracks without a number never count as copies. `track.copy_level` holds the
+result:
+
+| Value | Meaning                                     |
+| ----- | ------------------------------------------- |
+| 0     | Not a copy                                  |
+| 1     | The better track is in another music folder |
+| 2     | The better track is in the same one         |
+
+- The view `listed_track` (migration 00011) is `visible_track` without copies.
+  Album and artist track lists, search, genre and random lists, the track counts
+  and durations, and the album aggregates read it.
+- Copies stay visible elsewhere: in the folder browser, playlists, favourites,
+  history and queues, by ID, and in an album's folders, file count and size.
+- Only visible tracks are compared, so switching off the folder with the better
+  format lists the copy. A client that browses one music folder sees level 1
+  tracks there too.
+- The scanner recomputes the levels with an album's aggregates. A migration that
+  needs this for every album sets `kv.library_refresh`, and the next scan of the
+  whole library does it and removes the key.
 
 ## Scan algorithm
 

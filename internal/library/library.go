@@ -352,7 +352,13 @@ const trackCols = `t.id, t.title, t.artist, IFNULL(t.album_id, 0), IFNULL(a.titl
 	t.rg_track_peak, t.rg_album_peak, IFNULL(t.mbid, ''), t.rel_dir, t.path, IFNULL(tst.starred_at, 0),
 	IFNULL(tst.rating, 0), IFNULL(tst.play_count, 0)`
 
-const trackFrom = ` FROM visible_track t LEFT JOIN album a ON a.id = t.album_id
+// trackFrom reads every visible track; listedFrom leaves out copies in other formats.
+const (
+	trackFrom  = ` FROM visible_track t` + trackJoins
+	listedFrom = ` FROM listed_track t` + trackJoins
+)
+
+const trackJoins = ` LEFT JOIN album a ON a.id = t.album_id
 	LEFT JOIN artwork w ON w.id = IFNULL(t.artwork_id, a.artwork_id)
 	LEFT JOIN track_stats tst ON tst.track_id = t.id`
 
@@ -425,13 +431,13 @@ func (s *Service) queryTracks(ctx context.Context, q string, args ...any) ([]Tra
 
 // AlbumTracks returns an album's tracks in disc and track order.
 func (s *Service) AlbumTracks(ctx context.Context, albumID int64) ([]Track, error) {
-	return s.queryTracks(ctx, `SELECT `+trackCols+trackFrom+` WHERE t.album_id = ?
+	return s.queryTracks(ctx, `SELECT `+trackCols+listedFrom+` WHERE t.album_id = ?
 		ORDER BY IFNULL(t.disc_no, 1), IFNULL(t.track_no, 0), t.path`, albumID)
 }
 
 // ArtistTracks returns every track by an artist (as track or album artist), album by album.
 func (s *Service) ArtistTracks(ctx context.Context, artistID int64) ([]Track, error) {
-	return s.queryTracks(ctx, `SELECT `+trackCols+trackFrom+`
+	return s.queryTracks(ctx, `SELECT `+trackCols+listedFrom+`
 		WHERE t.id IN (SELECT track_id FROM track_artist WHERE artist_id = ?)
 		   OR t.album_id IN (SELECT album_id FROM album_artist WHERE artist_id = ?)
 		ORDER BY IFNULL(a.year, 0), a.sort_title, IFNULL(t.disc_no, 1), IFNULL(t.track_no, 0)`, artistID, artistID)
@@ -557,7 +563,7 @@ const artistArt = `(SELECT a.artwork_id FROM album_artist aa JOIN visible_album 
 func (s *Service) queryArtists(ctx context.Context, tail string, args ...any) ([]ArtistSummary, error) {
 	rows, err := s.query(ctx, `SELECT ar.id, ar.name, ar.sort_name,
 		(SELECT COUNT(*) FROM album_artist aa JOIN visible_album a ON a.id = aa.album_id WHERE aa.artist_id = ar.id),
-		(SELECT COUNT(*) FROM track_artist ta JOIN visible_track t ON t.id = ta.track_id
+		(SELECT COUNT(*) FROM track_artist ta JOIN listed_track t ON t.id = ta.track_id
 		  WHERE ta.artist_id = ar.id AND ta.role = 'artist'),
 		`+artistArt+`,
 		IFNULL((SELECT substr(hash, 1, 12) FROM artwork WHERE id = `+artistArt+`), ''),
@@ -651,14 +657,14 @@ func (s *Service) genres(ctx context.Context, q string, args ...any) ([]Genre, e
 // Genres lists genres with album and track counts.
 func (s *Service) Genres(ctx context.Context) ([]Genre, error) {
 	return s.genres(ctx, `SELECT g.id, g.name, COUNT(DISTINCT t.album_id), COUNT(*)
-		FROM genre g JOIN track_genre tg ON tg.genre_id = g.id JOIN visible_track t ON t.id = tg.track_id
+		FROM genre g JOIN track_genre tg ON tg.genre_id = g.id JOIN listed_track t ON t.id = tg.track_id
 		GROUP BY g.id ORDER BY g.name COLLATE NOCASE`)
 }
 
 // Genre returns one genre with counts.
 func (s *Service) Genre(ctx context.Context, id int64) (*Genre, error) {
 	gs, err := s.genres(ctx, `SELECT g.id, g.name, COUNT(DISTINCT t.album_id), COUNT(t.id)
-		FROM genre g JOIN track_genre tg ON tg.genre_id = g.id JOIN visible_track t ON t.id = tg.track_id
+		FROM genre g JOIN track_genre tg ON tg.genre_id = g.id JOIN listed_track t ON t.id = tg.track_id
 		WHERE g.id = ? GROUP BY g.id`, id)
 	if err != nil {
 		return nil, err
@@ -719,7 +725,7 @@ func (s *Service) Search(ctx context.Context, q string, types []string, limit in
 		}
 	}
 	if want("track") {
-		res.Tracks, err = s.queryTracks(ctx, `SELECT `+trackCols+trackFrom+`
+		res.Tracks, err = s.queryTracks(ctx, `SELECT `+trackCols+listedFrom+`
 			JOIN (SELECT rowid, rank FROM track_fts WHERE track_fts MATCH ?) f ON f.rowid = t.id
 			ORDER BY f.rank LIMIT ?`, fq, limit)
 		if err != nil {
@@ -757,10 +763,10 @@ func (s *Service) RandomAlbums(ctx context.Context, limit int) ([]AlbumSummary, 
 func (s *Service) Stats(ctx context.Context) (*Stats, error) {
 	var st Stats
 	err := s.queryRow(ctx, `SELECT
-		(SELECT COUNT(*) FROM visible_track), (SELECT COUNT(*) FROM visible_album),
+		(SELECT COUNT(*) FROM listed_track), (SELECT COUNT(*) FROM visible_album),
 		(SELECT COUNT(DISTINCT aa.artist_id) FROM album_artist aa JOIN visible_album a ON a.id = aa.album_id),
 		(SELECT COUNT(DISTINCT tg.genre_id) FROM track_genre tg JOIN visible_track t ON t.id = tg.track_id),
-		(SELECT IFNULL(SUM(duration_ms), 0) FROM visible_track), (SELECT IFNULL(SUM(size), 0) FROM visible_track),
+		(SELECT IFNULL(SUM(duration_ms), 0) FROM listed_track), (SELECT IFNULL(SUM(size), 0) FROM visible_track),
 		MAX((SELECT IFNULL(MAX(updated_at), 0) FROM track),
 			IFNULL((SELECT CAST(value AS INTEGER) FROM kv WHERE key = ?), 0))`, store.KeyLibraryChangedAt).
 		Scan(&st.Tracks, &st.Albums, &st.Artists, &st.Genres, &st.DurationMS, &st.SizeBytes, &st.LastScanAt)

@@ -352,7 +352,10 @@ func (s *Scanner) scanAllLocked(ctx context.Context, full bool) error {
 		*st = Status{Running: true, Full: full, StartedAt: &now}
 	}, true)
 	var errs []error
-	changed := false
+	changed, err := s.refreshLibrary(ctx)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("refresh the library: %w", err))
+	}
 	for _, r := range roots {
 		if !r.Enabled {
 			continue

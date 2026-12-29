@@ -17,6 +17,9 @@ not work. An idea that needs more than a paragraph gets its own file in
       uploaded by hand, ad-hoc signed and arm64 only. It needs a macOS job, and
       a Developer ID certificate and notarization so macOS opens it without a
       warning.
+- [ ] **Choose an album's format** — an album stored in several formats plays in
+      the best one; a picker on its page would play another without going
+      through Folders.
 - [ ] **Multi-room sync over Slimproto** — several players in step, as LMS does.
 - [ ] **OpenHome** (Playlist, Info and Time services) — for renderers that
       support it.

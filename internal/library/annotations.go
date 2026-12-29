@@ -429,7 +429,7 @@ func (s *Service) ListTracks(ctx context.Context, f TrackFilter) ([]Track, error
 	if f.Random {
 		order = ` ORDER BY random()`
 	}
-	return s.queryTracks(ctx, `SELECT `+trackCols+trackFrom+cond+order+` LIMIT ? OFFSET ?`,
+	return s.queryTracks(ctx, `SELECT `+trackCols+listedFrom+cond+order+` LIMIT ? OFFSET ?`,
 		append(args, clampLimit(f.Limit, 10), max(f.Offset, 0))...)
 }
 
@@ -485,7 +485,7 @@ func (s *Service) SearchWindows(ctx context.Context, q string, artists, albums, 
 		if fq == "" {
 			res.Tracks, err = s.ListTracks(ctx, TrackFilter{Limit: lim, Offset: off})
 		} else {
-			res.Tracks, err = s.queryTracks(ctx, `SELECT `+trackCols+trackFrom+`
+			res.Tracks, err = s.queryTracks(ctx, `SELECT `+trackCols+listedFrom+`
 				JOIN (SELECT rowid, rank FROM track_fts WHERE track_fts MATCH ?) f ON f.rowid = t.id
 				ORDER BY f.rank LIMIT ? OFFSET ?`, fq, lim, off)
 		}

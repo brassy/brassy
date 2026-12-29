@@ -56,6 +56,9 @@ folders are only ever read: tags, artwork and playlists are never written back.
   Zip archives, such as Bandcamp downloads, are scanned like folders and played
   straight from the archive. `.m3u` and `.m3u8` files become read-only
   playlists.
+- **The same album in several formats** shows once, in the best one: lossless
+  before lossy, then the highest quality. The other files stay in **Folders**,
+  where you can play them.
 - **Keeping up to date:** Brassy watches the folders and picks up changes within
   seconds. Network shares often don't report changes, so there is also a full
   rescan every 6 hours (`scan.interval`), and **Rescan** in Settings starts one

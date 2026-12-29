@@ -215,11 +215,15 @@ func touchLibraryChanged(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-// updateAlbumAggregates counts only visible tracks, so an album that spans an enabled and a
-// switched-off music folder shows the count, length and artwork of the tracks clients can see.
+// updateAlbumAggregates counts only listed tracks, so an album that spans an enabled and a
+// switched-off music folder, or that is stored in several formats, shows the count, length and
+// artwork of the tracks clients can see. It marks the copies first.
 func updateAlbumAggregates(ctx context.Context, tx *sql.Tx, id int64) error {
+	if err := markCopies(ctx, tx, id); err != nil {
+		return err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT codec, IFNULL(bit_depth, 0), IFNULL(sample_rate, 0),
-		IFNULL(bitrate, 0), lossless FROM visible_track WHERE album_id = ?`, id)
+		IFNULL(bitrate, 0), lossless FROM listed_track WHERE album_id = ?`, id)
 	if err != nil {
 		return err
 	}
@@ -239,12 +243,12 @@ func updateAlbumAggregates(ctx context.Context, tx *sql.Tx, id int64) error {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE album SET
-		track_count = (SELECT COUNT(*) FROM visible_track WHERE album_id = album.id),
-		disc_count  = (SELECT MAX(1, IFNULL(MAX(disc_no), 1)) FROM visible_track WHERE album_id = album.id),
-		duration_ms = (SELECT IFNULL(SUM(duration_ms), 0) FROM visible_track WHERE album_id = album.id),
-		added_at    = IFNULL((SELECT MIN(added_at) FROM visible_track WHERE album_id = album.id), added_at),
-		year        = (SELECT MIN(year) FROM visible_track WHERE album_id = album.id AND year > 0),
-		artwork_id  = (SELECT artwork_id FROM visible_track WHERE album_id = album.id AND artwork_id IS NOT NULL
+		track_count = (SELECT COUNT(*) FROM listed_track WHERE album_id = album.id),
+		disc_count  = (SELECT MAX(1, IFNULL(MAX(disc_no), 1)) FROM listed_track WHERE album_id = album.id),
+		duration_ms = (SELECT IFNULL(SUM(duration_ms), 0) FROM listed_track WHERE album_id = album.id),
+		added_at    = IFNULL((SELECT MIN(added_at) FROM listed_track WHERE album_id = album.id), added_at),
+		year        = (SELECT MIN(year) FROM listed_track WHERE album_id = album.id AND year > 0),
+		artwork_id  = (SELECT artwork_id FROM listed_track WHERE album_id = album.id AND artwork_id IS NOT NULL
 		               ORDER BY IFNULL(disc_no, 1), IFNULL(track_no, 0) LIMIT 1),
 		best_format = ?
 		WHERE id = ?`, best.String(), id)

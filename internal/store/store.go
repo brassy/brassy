@@ -169,6 +169,9 @@ type Querier interface {
 // that wrote or deleted tracks, or a music folder removed or switched on or off.
 const KeyLibraryChangedAt = "library_changed_at"
 
+// KeyLibraryRefresh is the kv key a migration sets to have the next scan recompute every album.
+const KeyLibraryRefresh = "library_refresh"
+
 // GetKV reads a key from the kv table. A missing key returns "" and no error.
 func GetKV(ctx context.Context, q Querier, key string) (string, error) {
 	var v string
