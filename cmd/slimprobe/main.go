@@ -41,7 +41,11 @@ func main() {
 		"",
 		"comma-separated http:// URLs of FLAC files to play gaplessly on the first player that connects",
 	)
-	httpLog := flag.Bool("http-log", false, "also listen on the HTTP port and log every request (answered with 404)")
+	httpLog := flag.Bool(
+		"http-log",
+		false,
+		"also listen on the HTTP port and log every request (/jsonrpc.js is answered, the rest get 404)",
+	)
 	tcpLog := flag.String("tcp-log", "", "comma-separated TCP ports to listen on and log raw data from, such as 9000")
 	cli := flag.Int(
 		"cli",
