@@ -106,6 +106,7 @@ implement `playback.Player`. Nothing in `internal/library` or
 | `make notices-check`            | Fails on a licence off the allowlist, or when THIRD_PARTY_NOTICES.md is stale                                                                                                                         |
 | `make desktop`                  | `make web`, then builds the desktop app with cgo into `bin/Brassy`                                                                                                                                    |
 | `make desktop-app`              | `make desktop`, then wraps it as `bin/Brassy.app` with its icon, `LICENSE` and `desktop/THIRD_PARTY_NOTICES.md`                                                                                       |
+| `make desktop-zip`              | `make desktop-app`, then signs a copy ad hoc and zips it as `bin/Brassy-<version>-macos-arm64.zip`, as releases carry it                                                                              |
 | `make desktop-icon`             | Redraws the app icon (`desktop/build/AppIcon.icns` and `appicon.png`) from `desktop/build/icon.svg`. Needs `rsvg-convert` (`brew install librsvg`); the outputs are committed, so other targets don't |
 | `make desktop-check`            | `desktop-notices-check`, then `go vet`, `golangci-lint run` and `go test -race` inside `desktop/`. Needs macOS                                                                                        |
 | `make desktop-notices`          | Writes `desktop/THIRD_PARTY_NOTICES.md` from the Go modules Brassy.app links and the npm packages in its web UI, after checking their licences. Needs what `make desktop` does                        |
@@ -210,13 +211,15 @@ header comment.
 ## CI
 
 The workflows in `.github/workflows` only hold triggers and permissions, apart
-from `ci.yml`'s `desktop` job; the other jobs come from the shared workflows in
+from the `desktop` jobs in `ci.yml` and `release.yml`; the other jobs come from
+the shared workflows in
 [tallica/workflows](https://github.com/tallica/workflows), pinned at `@v1`.
 `ci.yml` runs `go.yml` (build, vet and race tests with ffmpeg installed,
 golangci-lint, `make fmt-check`, `make audit`, `make notices-check`) and
 `check.yml` with `make check-web`. Its `desktop` job runs `make desktop` and
 `make desktop-check` on macOS. `release.yml` runs the `go.yml` and `check.yml`
 checks on a `v*` tag, then `release-ghcr.yml`, which runs GoReleaser and pushes
-the image ([RELEASING.md](RELEASING.md)). `pr.yml` runs commitlint and the
-CHANGELOG guard on pull requests, and `vuln.yml` runs govulncheck weekly. What
-passing means stays here, in the Makefile and the configs.
+the image, and its `desktop` job, which adds Brassy.app to the draft release
+([RELEASING.md](RELEASING.md)). `pr.yml` runs commitlint and the CHANGELOG guard
+on pull requests, and `vuln.yml` runs govulncheck weekly. What passing means
+stays here, in the Makefile and the configs.

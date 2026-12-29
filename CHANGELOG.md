@@ -13,6 +13,11 @@ get an entry.
 
 ## [Unreleased]
 
+### Changed
+
+- GitHub Actions builds the Brassy.app that releases carry, from the tagged
+  source, instead of it being built and uploaded by hand.
+
 ## [0.17.0] - 2026-12-29
 
 ### Added

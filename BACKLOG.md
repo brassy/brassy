@@ -13,10 +13,9 @@ not work. An idea that needs more than a paragraph gets its own file in
 
 ## Later
 
-- [ ] **Build Brassy.app in the release workflow** — the app is built and
-      uploaded by hand, ad-hoc signed and arm64 only. It needs a macOS job, and
-      a Developer ID certificate and notarization so macOS opens it without a
-      warning.
+- [ ] **Notarize Brassy.app** — releases carry it ad-hoc signed and arm64 only.
+      It needs a Developer ID certificate and notarization so macOS opens it
+      without a warning.
 - [ ] **Choose an album's format** — an album stored in several formats plays in
       the best one; a picker on its page would play another without going
       through Folders.

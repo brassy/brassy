@@ -19,7 +19,7 @@ WEB_NOTICES = set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 	$(PNPM) -C web --silent build --outDir "$$tmp/web" --emptyOutDir --sourcemap --logLevel silent >/dev/null; \
 	node scripts/notices-web.mjs "$$tmp/web" >"$$tmp/web.md"
 
-.PHONY: all dev run web web-deps build install desktop desktop-app desktop-icon desktop-check \
+.PHONY: all dev run web web-deps build install desktop desktop-app desktop-zip desktop-icon desktop-check \
 	desktop-notices desktop-notices-check \
 	check check-go check-web test test-go test-web race vet lint lint-go lint-web fmt fmt-check \
 	api-check audit notices notices-check fixtures changelog-draft release-notes \
@@ -46,6 +46,7 @@ install: web
 # macOS names an app outside a bundle after its file, in the menu bar too.
 DESKTOP_BIN := bin/Brassy
 DESKTOP_APP := bin/Brassy.app
+DESKTOP_ZIP := bin/Brassy-$(VERSION:v%=%)-macos-arm64.zip
 DESKTOP_ICON := desktop/build
 DESKTOP_ENV := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0 \
 	CGO_CFLAGS=-mmacosx-version-min=13.0 CGO_LDFLAGS=-mmacosx-version-min=13.0
@@ -73,6 +74,16 @@ desktop-app: desktop
 	  '<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>' \
 	  '<key>NSLocalNetworkUsageDescription</key><string>Finds and plays from music servers on your network.</string>' \
 	  '</dict></plist>' > "$(DESKTOP_APP)/Contents/Info.plist"
+
+# The zip a release carries. Signed ad hoc, in a copy without the ._ files a
+# non-APFS volume adds, which would break the signature.
+desktop-zip: desktop-app
+	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	ditto --norsrc --noextattr "$(DESKTOP_APP)" "$$tmp/Brassy.app"; \
+	codesign --force --deep -s - "$$tmp/Brassy.app"; \
+	codesign --verify --deep --strict "$$tmp/Brassy.app"; \
+	ditto -c -k --norsrc --noextattr --keepParent "$$tmp/Brassy.app" "$(DESKTOP_ZIP)"; \
+	echo "$(DESKTOP_ZIP)"
 
 # Redraws the app icon from its SVG source. The outputs are committed, so only this target needs
 # rsvg-convert (brew install librsvg); iconutil ships with macOS.
