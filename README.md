@@ -5,6 +5,14 @@
 > first target is **WiiM** streamers; it is developed and tested on a **WiiM Pro
 > Plus**.
 
+![The album grid in the web UI](docs/images/albums.webp)
+
+| An album                                                     | The player page                                                                       |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| ![An album page with its track list](docs/images/album.webp) | ![The player page with the format of the playing track](docs/images/now-playing.webp) |
+
+The artists, albums and covers in the screenshots are made up.
+
 ## What it is
 
 - **One binary** (`brassyd`) for macOS and Linux, amd64 and arm64. That includes
