@@ -7,7 +7,7 @@ Setting up, building and testing Brassy. Design is in
 ## Prerequisites
 
 - Go 1.27.5 or later, as in `go.mod`
-- Node.js 22 LTS with pnpm (the version pinned in `web/package.json`)
+- Node.js 26 LTS with pnpm (the version pinned in `web/package.json`)
 - `golangci-lint` v2, for `make lint`, `make fmt` and `make check`
 - `npx` (with Node.js), which runs Prettier for `make fmt` and `make fmt-check`
 - Optional: `ffmpeg` (for `make fixtures`, and for the tests that skip without

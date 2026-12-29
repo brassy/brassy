@@ -19,7 +19,7 @@ jobs:
       notices: true
       release: false
       use-node: true
-      node-version: "22"
+      node-version: "26"
       # ffmpeg makes the test fixtures (tests skip without it); pnpm builds
       # the web UI whose npm licences make notices-check lists.
       setup: |
@@ -32,7 +32,7 @@ jobs:
       target: check-web
       format: false
       use-node: true
-      node-version: "22"
+      node-version: "26"
       setup: npm install -g "$(node -p "require('./web/package.json').packageManager")"
 
   release:
@@ -43,6 +43,6 @@ jobs:
       packages: write # to push the image
     with:
       use-node: true
-      node-version: "22"
+      node-version: "26"
       # GoReleaser's hooks build the web UI with pnpm.
       setup: npm install -g "$(node -p "require('./web/package.json').packageManager")"
