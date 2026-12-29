@@ -1,7 +1,7 @@
 name: CI
 
-# The jobs come from the shared workflows; what passing means stays in the
-# Makefile. Releases run from release.yml, on `v*` tags.
+# The go and web jobs come from the shared workflows; what passing means stays
+# in the Makefile. Releases run from release.yml, on `v*` tags.
 on:
   push:
     branches: ["master"]
@@ -35,3 +35,24 @@ jobs:
       use-node: true
       node-version: "26"
       setup: npm install -g "$(node -p "require('./web/package.json').packageManager")"
+
+  # Its own job: the app needs cgo and macOS, and check.yml runs on Linux only.
+  desktop:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - run: npm install -g "$(node -p "require('./web/package.json').packageManager")"
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.14.0 # the default in the shared go.yml
+          install-only: true
+      # First, as it builds the web UI that the checks embed.
+      - run: make desktop
+      - run: make desktop-check

@@ -1,6 +1,7 @@
 name: Release
 
-# A `v*` tag runs the same checks as CI and releases only if they pass:
+# A `v*` tag runs CI's go and web checks and releases only if they pass; the
+# desktop app isn't released from here.
 # GoReleaser builds the archives and the ghcr.io image, and creates a draft
 # release with the tag's CHANGELOG.md section as its notes.
 on:
