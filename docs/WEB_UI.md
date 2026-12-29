@@ -322,10 +322,10 @@ from the playing track, and of an artist page shows **In your library**, or
 local album or artist, with **Play from library**, which plays the local copy on
 the active Brassy player, on a line of their own below Spotify's buttons. Album
 cards in the search, saved albums and an artist's releases show an "In library"
-or "Possibly" badge at the bottom left of the cover that opens the local album.
-The lookups of one render go out together, up to 50 per request
-(`useLibraryMatch`), cached for 10 minutes under
-`['library-match', artist, album]` and refetched when the library changes.
+or "Possibly" badge below the card's text that opens the local album. The
+lookups of one render go out together, up to 50 per request (`useLibraryMatch`),
+cached for 10 minutes under `['library-match', artist, album]` and refetched
+when the library changes.
 
 With a connected account, each track row of the context lists, of the search's
 songs and of the lone playing track has a "…" menu (`SpotifyRowMenu`, after the

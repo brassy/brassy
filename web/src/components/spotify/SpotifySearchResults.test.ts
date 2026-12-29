@@ -289,6 +289,8 @@ describe('SpotifySearchResults', () => {
     await type(wrapper, 'sine');
     await settle();
     const rows = wrapper.findAll('[data-testid="spotify-search-track"]');
+    const marked = rows.map((r) => r.find('[data-testid="spotify-search-playing"]').exists());
+    expect(marked).toEqual(rows.map((r) => r.attributes('aria-current') === 'true'));
     expect(rows.map((r) => r.attributes('aria-current'))).toEqual([
       undefined,
       'true',

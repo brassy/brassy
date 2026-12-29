@@ -181,9 +181,7 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
             data-testid="spotify-search-track"
             @click="playRow($event, t.linkedFrom || t.uri)"
           >
-            <div
-              class="relative h-10 w-10 shrink-0 overflow-hidden rounded bg-zinc-200 dark:bg-zinc-800"
-            >
+            <div class="h-10 w-10 shrink-0 overflow-hidden rounded bg-zinc-200 dark:bg-zinc-800">
               <img
                 v-if="t.coverUrl"
                 :src="t.coverUrl"
@@ -191,15 +189,15 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
                 class="h-full w-full object-cover"
                 referrerpolicy="no-referrer"
               />
-              <div
-                v-if="i === playingIndex"
-                class="absolute inset-0 flex items-center justify-center bg-black/50"
-              >
-                <AudioLines class="h-4 w-4 text-white" aria-hidden="true" />
-              </div>
             </div>
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5">
+                <AudioLines
+                  v-if="i === playingIndex"
+                  class="h-4 w-4 shrink-0 text-accent"
+                  aria-hidden="true"
+                  data-testid="spotify-search-playing"
+                />
                 <button
                   v-if="playable"
                   type="button"

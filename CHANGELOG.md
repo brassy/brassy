@@ -20,6 +20,13 @@ get an entry.
 - Spotify's logo shows with its content, and in the player bar opens the playing
   track in Spotify.
 
+### Changed
+
+- In lists with covers, the playing track's marker is beside its title instead
+  of over the cover.
+- On Spotify album cards, the badge for an album in your library is below the
+  text instead of on the cover.
+
 ## [0.16.0] - 2026-12-26
 
 ### Added

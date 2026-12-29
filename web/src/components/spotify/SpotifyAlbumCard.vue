@@ -14,7 +14,7 @@ import { useToastsStore } from '@/stores/toasts';
 // nothing. With uri set, the card whose uri is what Spotify plays shows Pause, or Resume while
 // paused, in place of Play. With artists set, their names, each opening that artist, come before
 // the subtitle. With libraryArtist set, an album the library holds under that artist has a badge
-// on its cover.
+// below its text.
 const props = withDefaults(
   defineProps<{
     album: { name: string; coverUrl: string };
@@ -76,9 +76,6 @@ function onPlay(e: MouseEvent) {
         />
       </button>
     </template>
-    <template #overlay>
-      <LibraryMatchBadge v-if="libraryArtist" :artist="libraryArtist" :album="album.name" />
-    </template>
     <p
       class="truncate text-sm font-medium"
       :class="{ 'hover:underline': openable }"
@@ -94,5 +91,6 @@ function onPlay(e: MouseEvent) {
         data-testid="spotify-card-artists"
       /><template v-if="artists?.names.length && subtitle"> · </template>{{ subtitle }}
     </p>
+    <LibraryMatchBadge v-if="libraryArtist" :artist="libraryArtist" :album="album.name" />
   </MediaCard>
 </template>

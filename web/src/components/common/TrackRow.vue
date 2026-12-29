@@ -6,9 +6,9 @@ import ExplicitBadge from '@/components/common/ExplicitBadge.vue';
 // One row of a track list, in the library and on Spotify: a lead (the track's number, or with
 // cover set its thumbnail), the title with an optional subtitle, extras from the default slot,
 // the duration and the actions slot. The current track is in the accent colour with a playing
-// marker in its lead. play is emitted by the lead when playLabel is set, or by the title when
-// titleLabel is; the lead slot replaces the number column's content, and the handle slot comes
-// before the lead.
+// marker in its lead, or before the title when the lead is a cover, which nothing is drawn over.
+// play is emitted by the lead when playLabel is set, or by the title when titleLabel is; the lead
+// slot replaces the number column's content, and the handle slot comes before the lead.
 const props = withDefaults(
   defineProps<{
     title: string;
@@ -55,11 +55,6 @@ const emit = defineEmits<{ play: [] }>();
         :size="64"
         alt=""
       />
-      <AudioLines
-        v-if="current"
-        class="absolute inset-0 m-auto h-5 w-5 text-white drop-shadow"
-        aria-hidden="true"
-      />
     </component>
     <component
       :is="playLabel ? 'button' : 'span'"
@@ -84,6 +79,12 @@ const emit = defineEmits<{ play: [] }>();
     </component>
     <div class="min-w-0 flex-1">
       <div class="flex items-center gap-1.5">
+        <AudioLines
+          v-if="cover && current"
+          class="h-4 w-4 shrink-0 text-accent"
+          aria-hidden="true"
+          data-testid="track-row-playing"
+        />
         <button
           v-if="titleLabel"
           type="button"

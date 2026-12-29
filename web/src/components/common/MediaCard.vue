@@ -2,9 +2,9 @@
 import CardPlayButton from '@/components/common/CardPlayButton.vue';
 
 // The frame every album, playlist and artist card shares, in the library and on Spotify: a hover
-// background, the cover with anything laid over it and the round Play button on its bottom right,
-// then the text below. Without state the card has no Play button. The wrapping card decides what
-// the cover opens and what Play does.
+// background, the cover with the round Play button on its bottom right, then the text below.
+// Without state the card has no Play button. The wrapping card decides what the cover opens and
+// what Play does.
 defineProps<{ name: string; state?: 'idle' | 'playing' | 'paused'; playTestid?: string }>();
 const emit = defineEmits<{ play: [event: MouseEvent] }>();
 </script>
@@ -18,7 +18,6 @@ const emit = defineEmits<{ play: [event: MouseEvent] }>();
     />
     <div class="relative">
       <slot name="cover" />
-      <slot name="overlay" />
       <CardPlayButton
         v-if="state"
         class="right-2 bottom-2"

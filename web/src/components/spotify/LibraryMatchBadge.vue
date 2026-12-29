@@ -3,9 +3,8 @@ import { Library } from '@lucide/vue';
 import { computed } from 'vue';
 import { useLibraryMatch } from '@/composables/useLibraryMatch';
 
-// A badge at the bottom left of a Spotify album's cover, across from Play, when the library holds
-// the album; it opens the local copy. An album found only without its edition marker
-// ("Remastered") is "possibly" the same.
+// A badge under a Spotify album card's text when the library holds the album; it opens the local
+// copy. An album found only without its edition marker ("Remastered") is "possibly" the same.
 const props = defineProps<{ artist: string; album: string }>();
 const match = useLibraryMatch(() => ({ artist: props.artist, album: props.album }));
 const title = computed(() =>
@@ -17,7 +16,7 @@ const title = computed(() =>
   <RouterLink
     v-if="match.albumId"
     :to="{ name: 'album', params: { id: match.albumId } }"
-    class="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium shadow-sm"
+    class="mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
     :class="
       match.exact
         ? 'bg-accent text-zinc-950'
