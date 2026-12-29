@@ -14,12 +14,7 @@ Setting up, building and testing Brassy. Design is in
   it)
 - Optional: `goreleaser`, `git-cliff`
 - For the desktop app (`desktop/`, macOS 13 or later): the Xcode Command Line
-  Tools, for cgo, and read access to `github.com/brassy/player`, which is
-  private for now. Set `GOPRIVATE=github.com/brassy/*` so Go fetches it from
-  GitHub rather than the module proxy, and give git credentials for it, for
-  example `gh auth setup-git`, or
-  `git config --global url.git@github.com:.insteadOf https://github.com/` to
-  fetch over SSH
+  Tools, for cgo
 
 ## Repository layout
 
@@ -109,7 +104,7 @@ implement `playback.Player`. Nothing in `internal/library` or
 | `make desktop`                  | `make web`, then builds the desktop app with cgo into `bin/brassy-desktop`                                                                                                                            |
 | `make desktop-app`              | `make desktop`, then wraps it as `bin/Brassy.app` with its icon and `desktop/THIRD_PARTY_NOTICES.md`                                                                                                  |
 | `make desktop-icon`             | Redraws the app icon (`desktop/build/AppIcon.icns` and `appicon.png`) from `desktop/build/icon.svg`. Needs `rsvg-convert` (`brew install librsvg`); the outputs are committed, so other targets don't |
-| `make desktop-check`            | `desktop-notices-check`, then `go vet`, `golangci-lint run` and `go test -race` inside `desktop/`. CI doesn't run it, since it needs macOS and brassy/player                                          |
+| `make desktop-check`            | `desktop-notices-check`, then `go vet`, `golangci-lint run` and `go test -race` inside `desktop/`. CI doesn't run it, since it needs macOS                                                            |
 | `make desktop-notices`          | Writes `desktop/THIRD_PARTY_NOTICES.md` from the Go modules Brassy.app links, after checking their licences. Needs what `make desktop` does                                                           |
 | `make desktop-notices-check`    | Fails on a licence off the allowlist, or when `desktop/THIRD_PARTY_NOTICES.md` is stale                                                                                                               |
 | `make web-deps`                 | Installs the web dependencies                                                                                                                                                                         |

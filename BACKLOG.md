@@ -14,9 +14,9 @@ not work. An idea that needs more than a paragraph gets its own file in
 ## Later
 
 - [ ] **Build Brassy.app in the release workflow** — the app is built and
-      uploaded by hand, ad-hoc signed and arm64 only. A macOS job needs a token
-      that reads brassy/player, and a Developer ID certificate and notarization
-      so macOS opens it without a warning.
+      uploaded by hand, ad-hoc signed and arm64 only. It needs a macOS job, and
+      a Developer ID certificate and notarization so macOS opens it without a
+      warning.
 - [ ] **Multi-room sync over Slimproto** — several players in step, as LMS does.
 - [ ] **OpenHome** (Playlist, Info and Time services) — for renderers that
       support it.

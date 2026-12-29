@@ -75,6 +75,10 @@
 
 ## Quick start
 
+Release downloads, the container image and the desktop app are covered in the
+[user guide](docs/USER_GUIDE.md#install). To build from source
+([prerequisites](docs/DEVELOPMENT.md#prerequisites)):
+
 ```sh
 make build
 ./bin/brassyd --music ~/Music

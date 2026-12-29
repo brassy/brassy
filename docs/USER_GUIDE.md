@@ -95,10 +95,8 @@ plays through a player built into the app. Releases from 0.13.0 on carry it as
 start; right-click it and choose **Open**, or run
 `xattr -d com.apple.quarantine /Applications/Brassy.app`.
 
-To build it yourself, run `make desktop-app` (see
-[DEVELOPMENT.md](DEVELOPMENT.md#make-targets)) and open `bin/Brassy.app`. Its
-player library, brassy/player, is private for now, so building the app needs
-access to that repository (see [DEVELOPMENT.md](DEVELOPMENT.md#prerequisites)).
+To build it yourself, run `make desktop-app` and open `bin/Brassy.app`. What it
+needs is in [DEVELOPMENT.md](DEVELOPMENT.md#prerequisites).
 
 On first start, the app finds Brassy on the network by itself. If it finds none,
 or the saved server doesn't answer, the window says so and tries again, after

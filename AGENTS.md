@@ -33,8 +33,8 @@ the one map of where each kind of fact lives; everywhere else links to the home:
 
 Pre-1.0; the milestones and what has been verified on hardware are in
 [docs/ROADMAP.md](docs/ROADMAP.md#status). Go, Node.js and pnpm versions are in
-[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#prerequisites). The repository is
-private until its first public release, and will be published under MIT.
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#prerequisites). The licence is
+[MIT](LICENSE).
 
 ## Working on this
 

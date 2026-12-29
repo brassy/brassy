@@ -41,8 +41,8 @@ and, only if they all pass, GoReleaser builds the archives and the
 `ghcr.io/brassy/brassyd` image and creates a draft GitHub release with these
 notes. Review the draft, then publish it.
 
-Brassy.app is not built by CI. Before publishing, on an Apple silicon Mac with
-access to brassy/player, at the tagged commit:
+Brassy.app is not built by CI. Before publishing, on an Apple silicon Mac, at
+the tagged commit:
 
 1. `make desktop-app`.
 2. Copy the bundle without the `._` files a non-APFS volume adds, sign it ad hoc
@@ -61,4 +61,4 @@ access to brassy/player, at the tagged commit:
 
 ## Downstream
 
-- The Homebrew formula waits for the repository to be public.
+- There is no Homebrew formula yet; [ROADMAP.md](ROADMAP.md#status) tracks it.

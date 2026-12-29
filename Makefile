@@ -86,10 +86,10 @@ desktop-check: desktop-notices-check
 
 # desktop/THIRD_PARTY_NOTICES.md from the Go modules Brassy.app links, after a
 # licence check; desktop-notices-check fails when the file is stale. Like the
-# app, it needs macOS and read access to brassy/player. go-licenses runs with
-# the go binary of the toolchain go.mod selects: when the go command switches
-# toolchains itself, go-licenses fails to recognise standard library packages.
-# Unlicense is allowed here only; docs/LICENSING.md says why.
+# app, it needs macOS. go-licenses runs with the go binary of the toolchain
+# go.mod selects: when the go command switches toolchains itself, go-licenses
+# fails to recognise standard library packages. Unlicense is allowed here only;
+# docs/LICENSING.md says why.
 desktop-notices desktop-notices-check:
 	PATH="$$($(GO) env GOROOT)/bin:$$PATH" GOTOOLCHAIN=local $(DESKTOP_ENV) \
 		scripts/notices.sh $(if $(filter desktop-notices-check,$@),--check) \
