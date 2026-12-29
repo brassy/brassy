@@ -32,6 +32,7 @@ func TestArtistPage(t *testing.T) {
 			"images":{"items":[{"sources":[{"url":"https://img.test/p1"}]}]}}}]}},
 		"discography":{"topTracks":{"items":[
 			{"track":{"uri":"spotify:track:1","name":"One","duration":{"totalMilliseconds":1000},
+				"contentRating":{"label":"EXPLICIT"},
 				"artists":{"items":[{"uri":"spotify:artist:a","profile":{"name":"Guest"}}]},
 				"albumOfTrack":{"uri":"spotify:album:b","coverArt":{"sources":[{"url":"https://img.test/s"}]}}}},
 			{"track":{"uri":"spotify:track:2","name":"Two","duration":{"totalMilliseconds":2000}}},
@@ -49,7 +50,8 @@ func TestArtistPage(t *testing.T) {
 		{
 			URI: "spotify:track:1", Name: "One", Artists: []string{"Guest"},
 			ArtistURIs: []string{"spotify:artist:a"}, AlbumURI: "spotify:album:b",
-			CoverURL: "https://img.test/s", DurationMS: 1000, URL: "https://open.spotify.com/track/1",
+			CoverURL: "https://img.test/s", DurationMS: 1000, Explicit: true,
+			URL: "https://open.spotify.com/track/1",
 		},
 		{
 			URI: "spotify:track:2", Name: "Two", Artists: []string{"Band"},

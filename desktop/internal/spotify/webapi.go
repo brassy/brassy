@@ -110,6 +110,8 @@ type Track struct {
 	AlbumURI   string `json:"albumUri"`
 	CoverURL   string `json:"coverUrl"`
 	DurationMS int64  `json:"durationMs"`
+	// Explicit is whether Spotify marks the item as having explicit content.
+	Explicit bool `json:"explicit"`
 	// URL opens the item on open.spotify.com.
 	URL string `json:"url"`
 	// LinkedFrom is the URI an album or playlist lists when Spotify plays another copy of the
@@ -247,6 +249,7 @@ type apiItem struct {
 	URI          string            `json:"uri"`
 	Name         string            `json:"name"`
 	DurationMS   int64             `json:"duration_ms"`
+	Explicit     bool              `json:"explicit"`
 	ExternalURLs map[string]string `json:"external_urls"`
 	Artists      []struct {
 		URI  string `json:"uri"`
@@ -792,7 +795,10 @@ func widest(images []apiImage) string {
 }
 
 func (it *apiItem) track() *Track {
-	t := &Track{URI: it.URI, Name: it.Name, DurationMS: it.DurationMS, URL: openURL(it.ExternalURLs["spotify"])}
+	t := &Track{
+		URI: it.URI, Name: it.Name, DurationMS: it.DurationMS, Explicit: it.Explicit,
+		URL: openURL(it.ExternalURLs["spotify"]),
+	}
 	if l := it.LinkedFrom; l != nil && l.URI != it.URI {
 		t.LinkedFrom = l.URI
 	}

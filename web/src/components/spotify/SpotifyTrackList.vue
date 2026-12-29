@@ -188,6 +188,7 @@ watch(
         :current="i === marked"
         :hover="rowsPlayable"
         :duration-text="formatDuration(t.durationMs)"
+        :explicit="t.explicit"
         :title-label="rowsPlayable ? `Play ${t.name}` : undefined"
         title-testid="spotify-detail-row-play"
         :class="[{ 'cursor-pointer': rowsPlayable }, showAlbum && albumGrid]"
@@ -269,6 +270,7 @@ watch(
       current
       :hover="false"
       :duration-text="formatDuration(current.durationMs)"
+      :explicit="current.explicit"
       :class="{ [albumGrid]: showAlbum }"
       data-testid="spotify-detail-row"
     >

@@ -15,6 +15,7 @@ get an entry.
 
 ### Added
 
+- Explicit songs and episodes from Spotify have an "E" badge beside their title.
 - Spotify's logo shows with its content, and in the player bar opens the playing
   track in Spotify.
 

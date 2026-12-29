@@ -9,6 +9,7 @@ import type {
   SpotifySearchType,
   SpotifyTrack,
 } from '@/api/types';
+import ExplicitBadge from '@/components/common/ExplicitBadge.vue';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
@@ -198,16 +199,19 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
               </div>
             </div>
             <div class="min-w-0 flex-1">
-              <button
-                v-if="playable"
-                type="button"
-                class="block w-full truncate text-left text-sm"
-                :aria-label="`Play ${t.name}`"
-                @click="play(t.linkedFrom || t.uri)"
-              >
-                {{ t.name }}
-              </button>
-              <p v-else class="truncate text-sm">{{ t.name }}</p>
+              <div class="flex items-center gap-1.5">
+                <button
+                  v-if="playable"
+                  type="button"
+                  class="block min-w-0 truncate text-left text-sm"
+                  :aria-label="`Play ${t.name}`"
+                  @click="play(t.linkedFrom || t.uri)"
+                >
+                  {{ t.name }}
+                </button>
+                <p v-else class="min-w-0 truncate text-sm">{{ t.name }}</p>
+                <ExplicitBadge v-if="t.explicit" />
+              </div>
               <p class="truncate text-xs text-zinc-500" @click.capture="emit('used')">
                 <SpotifyArtists :names="t.artists" :uris="t.artistUris" /><template v-if="t.album">
                   · <SpotifyAlbumLink :track="t"

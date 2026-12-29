@@ -28,6 +28,7 @@ export type SpotifyNowPlaying = {
     albumUri?: string;
     coverUrl: string;
     durationMs: number;
+    explicit?: boolean;
     /** The item on open.spotify.com, or '' when the URI names none. */
     url: string;
   } | null;
@@ -426,8 +427,10 @@ export const useSpotifyStore = defineStore('spotify', () => {
   }
 
   // The Soloist reports a track by names only, so the URIs of its artists and album, which make
-  // the names links, are asked of Spotify once per track.
-  const trackLinks = shallowRef<Record<string, { artistUris: string[]; albumUri: string }>>({});
+  // the names links, and its explicit mark are asked of Spotify once per track.
+  const trackLinks = shallowRef<
+    Record<string, { artistUris: string[]; albumUri: string; explicit: boolean }>
+  >({});
   const linksAsked = new Set<string>();
   watchRef(
     // The account connecting while the track plays asks again.
@@ -444,7 +447,11 @@ export const useSpotifyStore = defineStore('spotify', () => {
         .then((r) => {
           trackLinks.value = {
             ...trackLinks.value,
-            [uri]: { artistUris: r.artistUris ?? [], albumUri: r.albumUri ?? '' },
+            [uri]: {
+              artistUris: r.artistUris ?? [],
+              albumUri: r.albumUri ?? '',
+              explicit: !!r.explicit,
+            },
           };
         })
         .catch(() => linksAsked.delete(uri));

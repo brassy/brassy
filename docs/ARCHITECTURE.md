@@ -583,8 +583,9 @@ type StreamItem struct {
 - The same switch and sign-in list a playlist the Web API refuses, through the
   persisted query `fetchPlaylist` (`private_playlist.go`; seen working
   2026-12-26; `BRASSY_SPOTIFY_PLAYLIST_HASH` replaces its hash). Episodes are
-  skipped, at most 500 items are read in at most 5 requests, and any failure is
-  logged and leaves the playlist `restricted`.
+  skipped, a track is `explicit` when its `contentRating` label is `EXPLICIT`
+  (to verify), at most 500 items are read in at most 5 requests, and any failure
+  is logged and leaves the playlist `restricted`.
 - `GET /desktop/spotify/artist-page?id=` (`id` base62, else 400) answers what
   the Web API doesn't give of an artist, as
   `{unavailable, tracks, playlists, featuring, related}`: its popular tracks,

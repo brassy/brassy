@@ -2,6 +2,7 @@
 import { ExternalLink } from '@lucide/vue';
 import { computed } from 'vue';
 import CoverArt from '@/components/common/CoverArt.vue';
+import ExplicitBadge from '@/components/common/ExplicitBadge.vue';
 import { spotifyDeviceName, spotifyDeviceTitle } from '@/lib/deviceIcon';
 import { useSpotifyStore } from '@/stores/spotify';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
@@ -39,15 +40,18 @@ const t = computed(() => np.value?.track ?? null);
         ><template v-if="np && !np.playing"> · Paused</template>
       </p>
       <div v-if="t" class="min-w-0">
-        <a
-          v-if="t.url"
-          :href="t.url"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="block truncate text-xl font-semibold hover:underline"
-          >{{ t.name }}</a
-        >
-        <p v-else class="truncate text-xl font-semibold">{{ t.name }}</p>
+        <div class="flex items-center gap-2">
+          <a
+            v-if="t.url"
+            :href="t.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="block min-w-0 truncate text-xl font-semibold hover:underline"
+            >{{ t.name }}</a
+          >
+          <p v-else class="min-w-0 truncate text-xl font-semibold">{{ t.name }}</p>
+          <ExplicitBadge v-if="t.explicit" />
+        </div>
         <p class="truncate text-sm text-zinc-500">
           <SpotifyArtists :names="t.artists" :uris="t.artistUris" /><template v-if="t.album">
             · <SpotifyAlbumLink :track="t"

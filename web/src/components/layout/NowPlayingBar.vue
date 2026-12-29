@@ -14,6 +14,7 @@ import {
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import CoverArt from '@/components/common/CoverArt.vue';
+import ExplicitBadge from '@/components/common/ExplicitBadge.vue';
 import FormatBadge from '@/components/common/FormatBadge.vue';
 import IconButton from '@/components/common/IconButton.vue';
 import SliderBar from '@/components/common/SliderBar.vue';
@@ -126,9 +127,15 @@ function setVolume(v: number) {
         />
       </RouterLink>
       <div class="min-w-0">
-        <RouterLink :to="m.to" class="block truncate text-sm font-medium" @click="openPlayer">{{
-          m.title ?? 'Nothing playing'
-        }}</RouterLink>
+        <div class="flex items-center gap-1.5">
+          <RouterLink
+            :to="m.to"
+            class="block min-w-0 truncate text-sm font-medium"
+            @click="openPlayer"
+            >{{ m.title ?? 'Nothing playing' }}</RouterLink
+          >
+          <ExplicitBadge v-if="m.linked?.track.explicit" />
+        </div>
         <p v-if="m.linked" class="truncate text-xs text-zinc-500" data-testid="np-subtitle">
           <SpotifyArtists :names="m.linked.track.artists ?? []" :uris="m.linked.track.artistUris" />
           <template v-if="m.linked.track.album">

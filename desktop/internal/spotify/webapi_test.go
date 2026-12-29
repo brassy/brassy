@@ -869,7 +869,7 @@ func TestPlaylistReadsItems(t *testing.T) {
 				"images": [{"url": "https://i.scdn.co/image/mosaic"}], "items": {"total": 3}}`)(w, r)
 		case "/v1/playlists/0000000000000000000002/items":
 			answer(http.StatusOK, `{"items": [
-				{"item": {"uri": "spotify:track:0000000000000000000003", "name": "Song", "duration_ms": 200000,
+				{"item": {"uri": "spotify:track:0000000000000000000003", "name": "Song", "duration_ms": 200000, "explicit": true,
 					"linked_from": {"uri": "spotify:track:0000000000000000000005"},
 					"artists": [{"uri": "spotify:artist:0000000000000000000006", "name": "A"}],
 					"album": {"uri": "spotify:album:0000000000000000000007", "name": "Album", "images": [{"url": "https://i.scdn.co/image/big"}]}}},
@@ -907,6 +907,7 @@ func TestPlaylistReadsItems(t *testing.T) {
 				AlbumURI:   "spotify:album:0000000000000000000007",
 				CoverURL:   "https://i.scdn.co/image/big",
 				DurationMS: 200000,
+				Explicit:   true,
 				LinkedFrom: "spotify:track:0000000000000000000005",
 			},
 			{

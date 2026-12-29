@@ -36,7 +36,10 @@ type privateTrack struct {
 	Name          string          `json:"name"`
 	TrackDuration privateDuration `json:"trackDuration"`
 	Duration      privateDuration `json:"duration"`
-	Artists       struct {
+	ContentRating struct {
+		Label string `json:"label"`
+	} `json:"contentRating"`
+	Artists struct {
 		Items []struct {
 			URI     string `json:"uri"`
 			Profile struct {
@@ -71,6 +74,7 @@ func (t *privateTrack) track() *Track {
 			t.AlbumOfTrack.CoverArt.Sources,
 		),
 		DurationMS: cmp.Or(t.TrackDuration, t.Duration).TotalMilliseconds,
+		Explicit:   t.ContentRating.Label == "EXPLICIT",
 		URL:        "https://open.spotify.com/track/" + id,
 	}
 	for _, a := range t.Artists.Items {

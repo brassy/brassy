@@ -89,6 +89,7 @@ const failure = computed(() => {
         current
         :hover="false"
         :duration-text="formatDuration(np.track.durationMs)"
+        :explicit="np.track.explicit"
       >
         <template #subtitle>
           <SpotifyArtists :names="np.track.artists" :uris="np.track.artistUris" />
@@ -106,6 +107,7 @@ const failure = computed(() => {
         :cover="{ src: t.coverUrl }"
         :hover="false"
         :duration-text="formatDuration(t.durationMs)"
+        :explicit="t.explicit"
         :title-label="skippable ? `Skip to ${t.name}` : undefined"
         title-testid="spotify-queue-skip"
         :disabled="skipping"

@@ -213,6 +213,15 @@ async function setup(
 }
 
 describe('SpotifyDetail', () => {
+  it('marks only explicit tracks', async () => {
+    const { rows } = await setup(
+      state(),
+      album({ tracks: [{ ...track(1), explicit: true }, track(2)] }),
+    );
+    const marks = rows().map((r) => r.find('[data-testid="explicit-badge"]').exists());
+    expect(marks).toEqual([true, false]);
+  });
+
   it('shows the album with its tracks, the playing one marked and scrolled to', async () => {
     const { wrapper, fetchMock, rows } = await setup(state());
     expect(fetchMock.mock.calls.map(([url]) => url)).toContain(

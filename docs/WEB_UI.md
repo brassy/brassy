@@ -250,6 +250,11 @@ of the Spotify search results, and tops the Spotify queue and the Home's Spotify
 shelves; the player bar shows its icon, which links to the playing track on
 open.spotify.com.
 
+An explicit track or episode has an "E" badge after its title (`ExplicitBadge`)
+in every list, the now-playing track and the player bar; the Soloist doesn't
+report it, so its playing track gets it from `/desktop/spotify/track` and its
+queue shows none.
+
 The page has no search box of its own: with a connected account, the top bar's
 search covers Spotify (`/search` above), where the app's
 `/desktop/spotify/search?q=` answers songs, albums and artists, 10 of each,

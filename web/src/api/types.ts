@@ -152,6 +152,8 @@ export type SpotifyTrack = {
   albumUri?: string;
   coverUrl: string;
   durationMs: number;
+  /** Whether Spotify marks it explicit; absent when unknown, as for the Soloist's queue. */
+  explicit?: boolean;
   url: string;
   /** In an album or playlist, the URI it lists when Spotify plays another copy, under uri. */
   linkedFrom?: string;

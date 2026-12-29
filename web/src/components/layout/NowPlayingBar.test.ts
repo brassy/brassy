@@ -192,6 +192,12 @@ describe('NowPlayingBar', () => {
     wrapper.unmount();
   });
 
+  it('marks an explicit Spotify track', () => {
+    const wrapper = mountSpotify({ explicit: true });
+    expect(wrapper.find('[data-testid="explicit-badge"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
   it('shows and controls Spotify while it plays', async () => {
     connected.value = true;
     const pinia = createPinia();
