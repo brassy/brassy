@@ -1,6 +1,9 @@
 overrides:
   'vite@*': 'npm:@voidzero-dev/vite-plus-core@8.4.5000'
   'vitest@*': '5.1.2'
+  # Patched versions; @vue/test-utils brings in vulnerable ones through js-beautify.
+  'glob@13': '^14.0.6'
+  'minimatch@10': '^11.0.8'
 
 # Temporary: remove once these versions are a day old (2026-12-30).
 minimumReleaseAgeExclude:
