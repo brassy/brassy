@@ -1,12 +1,30 @@
 version: 2
 updates:
+  # One group: desktop/ builds against the root module, so shared versions match.
   - package-ecosystem: gomod
-    directory: /
+    directories: ["/", "/desktop"]
     schedule:
       interval: weekly
     groups:
       go-modules:
         patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    # pnpm refuses packages less than a day old.
+    cooldown:
+      default-days: 3
+    groups:
+      web:
+        patterns: ["*"]
+    ignore:
+      # openapi-typescript does not support newer majors.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # Follows the Node.js version CI uses.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
