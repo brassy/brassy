@@ -1,4 +1,5 @@
 import { onScopeDispose, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import { desktopPlayerId } from '@/lib/desktop';
 import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
@@ -58,7 +59,8 @@ function key(m: StateMessage): string {
 
 /**
  * Tells the desktop app what the player bar shows, for macOS Now Playing and the media keys, and
- * runs the commands they send back as the bar's own buttons would. Does nothing outside the app.
+ * runs the commands they and the app's menu send back: playback as the bar's own buttons would, and
+ * opening a page. Does nothing outside the app.
  */
 export function useDesktopNowPlaying() {
   if (!desktopPlayerId()) return;
@@ -67,6 +69,7 @@ export function useDesktopNowPlaying() {
   const spotify = useSpotifyStore();
   const src = useNowPlayingSource();
   const pb = usePlayback();
+  const router = useRouter();
 
   let ws: WebSocket | undefined;
   let stopped = false;
@@ -112,10 +115,14 @@ export function useDesktopNowPlaying() {
   }
 
   function onCommand(data: unknown) {
-    let c: { cmd?: unknown; positionMs?: unknown };
+    let c: { cmd?: unknown; positionMs?: unknown; page?: unknown };
     try {
       c = JSON.parse(String(data));
     } catch {
+      return;
+    }
+    if (c.cmd === 'open') {
+      if (typeof c.page === 'string' && router.hasRoute(c.page)) void router.push({ name: c.page });
       return;
     }
     const s = src.state.value;

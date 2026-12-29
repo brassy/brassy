@@ -604,7 +604,7 @@ and about
   previous and next track, `/` focus search, `q` open the queue, `⌘[`/`⌘]` (Ctrl
   on other systems) back and forward, as the top bar's ‹ and ›. The playback
   keys act on what the now-playing bar shows, and so do the media keys and the
-  macOS Now Playing widget in the desktop app.
+  macOS Now Playing widget and the **Playback** menu in the desktop app.
 - Accessibility: every control has a label, focus rings are visible, and
   `prefers-reduced-motion` is respected.
 - Performance budget: under 200 KB JS gzipped for the initial load, and smooth

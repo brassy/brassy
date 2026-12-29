@@ -121,6 +121,10 @@ one copy of the app runs at a time: a second one says in its window that the app
 is already running. The window's page is served on port 47800; if another
 program uses it, the app says so, and `-port` picks another.
 
+The menu bar has **Settings…** (`⌘,`), the main pages under **Go** (`⌘1` to
+`⌘8`), play, pause and skip under **Playback**, and links to these docs under
+**Help**. **About Brassy** shows the app's version.
+
 Heard on a Mac, through the built-in player:
 
 - Gapless: the next track follows with no gap.

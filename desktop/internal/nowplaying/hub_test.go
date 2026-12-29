@@ -283,6 +283,7 @@ func TestCommand(t *testing.T) {
 		{Command{Cmd: CmdToggle}, `{"cmd":"toggle"}`},
 		{Command{Cmd: CmdSeek, Position: 1500 * time.Millisecond}, `{"cmd":"seek","positionMs":1500}`},
 		{Command{Cmd: CmdSeek}, `{"cmd":"seek","positionMs":0}`},
+		{Command{Cmd: CmdOpen, Page: "settings"}, `{"cmd":"open","page":"settings"}`},
 	} {
 		if !h.Command(tc.cmd) {
 			t.Fatalf("Command(%+v) = false", tc.cmd)

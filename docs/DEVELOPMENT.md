@@ -57,7 +57,8 @@ brassy/
 │   └── netutil/             # advertise address detection, LAN guard
 ├── web/                     # Vue 3 + Vite + Tailwind app (see WEB_UI.md), embed.go
 ├── desktop/                 # macOS desktop app, its own Go module with cgo (see ARCHITECTURE.md)
-│   └── internal/            # config: saved settings, server discovery; connect: the window's page;
+│   └── internal/            # about: the About panel; config: saved settings, server
+│                            # discovery; connect: the window's page;
 │                            # connectname: names of Spotify Connect devices; links: opens links in
 │                            # the browser; nowplaying: media keys and macOS Now Playing;
 │                            # proxy: loopback UI proxy; secrets: the keychain; soloist: the Soloist
@@ -103,7 +104,7 @@ implement `playback.Player`. Nothing in `internal/library` or
 | `make audit`                    | govulncheck: known vulnerabilities the code can reach                                                                                                                                                 |
 | `make notices`                  | Writes THIRD_PARTY_NOTICES.md from the Go modules the release binaries link and the npm packages in the web UI they embed, after checking their licences                                              |
 | `make notices-check`            | Fails on a licence off the allowlist, or when THIRD_PARTY_NOTICES.md is stale                                                                                                                         |
-| `make desktop`                  | `make web`, then builds the desktop app with cgo into `bin/brassy-desktop`                                                                                                                            |
+| `make desktop`                  | `make web`, then builds the desktop app with cgo into `bin/Brassy`                                                                                                                                    |
 | `make desktop-app`              | `make desktop`, then wraps it as `bin/Brassy.app` with its icon and `desktop/THIRD_PARTY_NOTICES.md`                                                                                                  |
 | `make desktop-icon`             | Redraws the app icon (`desktop/build/AppIcon.icns` and `appicon.png`) from `desktop/build/icon.svg`. Needs `rsvg-convert` (`brew install librsvg`); the outputs are committed, so other targets don't |
 | `make desktop-check`            | `desktop-notices-check`, then `go vet`, `golangci-lint run` and `go test -race` inside `desktop/`. CI doesn't run it, since it needs macOS                                                            |

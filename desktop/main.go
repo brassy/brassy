@@ -210,7 +210,7 @@ func run(o config.Overrides) error {
 			}
 		},
 	})
-	setMenu(app)
+	setMenu(app, nowPlaying.Command)
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  appName,
 		Width:  1280,
@@ -221,14 +221,6 @@ func run(o config.Overrides) error {
 		return appError{err}
 	}
 	return nil
-}
-
-func setMenu(app *application.App) {
-	menu := app.NewMenu()
-	menu.AddRole(application.AppMenu)  // includes Quit
-	menu.AddRole(application.EditMenu) // copy and paste in the WebView need it
-	menu.AddRole(application.WindowMenu)
-	app.Menu.Set(menu)
 }
 
 // appError is an error of the running app, rather than one that stopped it from starting.
@@ -290,7 +282,7 @@ func showError(msg string) {
 		Mac:          application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		PostShutdown: func() { os.Exit(1) },
 	})
-	setMenu(app)
+	setMenu(app, nil)
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  appName,
 		Width:  560,

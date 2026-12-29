@@ -53,10 +53,15 @@ const (
 	CmdSeek     = "seek"
 )
 
-// Command is a remote command for the page. Position is set for CmdSeek only.
+// CmdOpen opens a page of the UI, for the app's menu.
+const CmdOpen = "open"
+
+// Command is a command for the page. Position is set for CmdSeek only and Page, a route name of
+// the UI, for CmdOpen only.
 type Command struct {
 	Cmd      string
 	Position time.Duration
+	Page     string
 }
 
 func (c Command) MarshalJSON() ([]byte, error) {
@@ -67,8 +72,9 @@ func (c Command) MarshalJSON() ([]byte, error) {
 		}{c.Cmd, c.Position.Milliseconds()})
 	}
 	return json.Marshal(struct {
-		Cmd string `json:"cmd"`
-	}{c.Cmd})
+		Cmd  string `json:"cmd"`
+		Page string `json:"page,omitempty"`
+	}{c.Cmd, c.Page})
 }
 
 // Info is what Now Playing shows. Elapsed is the position when it was set.

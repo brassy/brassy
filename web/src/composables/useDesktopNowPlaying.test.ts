@@ -9,6 +9,15 @@ import { useSpotifyStore } from '@/stores/spotify';
 import { useDesktopNowPlaying } from './useDesktopNowPlaying';
 import { useNowPlayingSource } from './useNowPlayingSource';
 
+const router = vi.hoisted(() => ({
+  hasRoute: (name: string) => name === 'settings',
+  push: vi.fn(() => Promise.resolve()),
+}));
+vi.mock('vue-router', async (original) => ({
+  ...(await original<typeof import('vue-router')>()),
+  useRouter: () => router,
+}));
+
 class FakeSocket {
   static OPEN = 1;
   static all: FakeSocket[] = [];
@@ -126,6 +135,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   connected.value = true;
   FakeSocket.all = [];
+  router.push.mockClear();
   fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
   vi.stubGlobal('fetch', fetchMock);
   vi.stubGlobal('WebSocket', FakeSocket);
@@ -260,6 +270,17 @@ describe('useDesktopNowPlaying', () => {
     s.command({ cmd: 'toggle' });
     await settle();
     expect(calls().filter((u) => /\/(next|pause)/.test(u))).toEqual([]);
+  });
+
+  it('opens a known page for the menu, also while the controls wait', async () => {
+    inApp();
+    const s = start();
+    connected.value = false;
+    await nextTick();
+    s.command({ cmd: 'open', page: 'settings' });
+    s.command({ cmd: 'open', page: 'nowhere' });
+    s.command({ cmd: 'open' });
+    expect(router.push.mock.calls).toEqual([[{ name: 'settings' }]]);
   });
 
   it('reconnects with a growing wait, and not after being replaced', async () => {

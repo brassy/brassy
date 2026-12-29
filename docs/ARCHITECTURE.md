@@ -653,16 +653,19 @@ type StreamItem struct {
 
   Go refuses a message of any other shape, and sends back `{"cmd": …}`:
   `toggle`, `play`, `pause`, `next`, `previous`, or `seek` with `positionMs`.
-  Skip, seek forward and back, rating, like, dislike and bookmark are disabled,
-  so the widget shows no dead buttons. Go fetches the artwork itself, never a
-  URL as the page gives it: Brassy art from the proxy's own `/art/{id}?size=600`
-  on loopback, Spotify art only over https from Spotify's image hosts
-  (`i.scdn.co`, `mosaic.scdn.co` and three on `spotifycdn.com`; which of them
-  serve covers is to verify). Another host's art is dropped and the text kept,
-  and a redirect is followed only to those hosts. A fetch has 5 s and 4 MiB, the
-  last image is kept for reuse, and a change of art cancels the fetch under way.
-  Which keys reach the app while its window is hidden or minimised, and AirPods'
-  and wired headsets' events, are to verify.
+  The app's menu bar (`desktop/menu.go`) uses the same socket, and adds `open`
+  with `page`, one of the UI's route names; the page runs it even while the
+  playback commands are disabled, and ignores a name it doesn't know. Skip, seek
+  forward and back, rating, like, dislike and bookmark are disabled, so the
+  widget shows no dead buttons. Go fetches the artwork itself, never a URL as
+  the page gives it: Brassy art from the proxy's own `/art/{id}?size=600` on
+  loopback, Spotify art only over https from Spotify's image hosts (`i.scdn.co`,
+  `mosaic.scdn.co` and three on `spotifycdn.com`; which of them serve covers is
+  to verify). Another host's art is dropped and the text kept, and a redirect is
+  followed only to those hosts. A fetch has 5 s and 4 MiB, the last image is
+  kept for reuse, and a change of art cancels the fetch under way. Which keys
+  reach the app while its window is hidden or minimised, and AirPods' and wired
+  headsets' events, are to verify.
 
 ## Key flows
 

@@ -38,7 +38,8 @@ install: web
 
 # The desktop app (desktop/, macOS only) is its own module with cgo; see docs/DEVELOPMENT.md.
 # macOS 13 is the floor because Go 1.27 needs it.
-DESKTOP_BIN := bin/brassy-desktop
+# macOS names an app outside a bundle after its file, in the menu bar too.
+DESKTOP_BIN := bin/Brassy
 DESKTOP_APP := bin/Brassy.app
 DESKTOP_ICON := desktop/build
 DESKTOP_ENV := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0 \

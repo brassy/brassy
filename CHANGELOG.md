@@ -19,6 +19,9 @@ get an entry.
 - Spotify album pages end with the release date and copyright notices.
 - Spotify's logo shows with its content, and in the player bar opens the playing
   track in Spotify.
+- The desktop app's menu bar opens Settings and the main pages, controls
+  playback and links to the docs, and **About Brassy** shows the icon, version
+  and links.
 
 ### Changed
 
@@ -26,6 +29,8 @@ get an entry.
   of over the cover.
 - On Spotify album cards, the badge for an album in your library is below the
   text instead of on the cover.
+- `make desktop` builds `bin/Brassy` instead of `bin/brassy-desktop`, so the
+  menu bar says Brassy.
 
 ### Fixed
 
