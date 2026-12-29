@@ -8,6 +8,7 @@ import PageHeader from '@/components/common/PageHeader.vue';
 import AlbumGrid from '@/components/library/AlbumGrid.vue';
 import ArtistChips from '@/components/library/ArtistChips.vue';
 import TrackList from '@/components/library/TrackList.vue';
+import SpotifyLogo from '@/components/spotify/SpotifyLogo.vue';
 import SpotifySearchResults from '@/components/spotify/SpotifySearchResults.vue';
 import { usePlayback } from '@/composables/usePlayback';
 import { useRecentSearches } from '@/composables/useRecentSearches';
@@ -137,7 +138,7 @@ function playTrack(index: number) {
           aria-labelledby="search-spotify"
           data-testid="search-spotify"
         >
-          <h2 id="search-spotify" class="section-title">Spotify</h2>
+          <h2 id="search-spotify" class="mb-4"><SpotifyLogo /></h2>
           <SpotifySearchResults
             :term="spotifyTerm"
             :level="3"

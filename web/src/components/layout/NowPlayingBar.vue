@@ -19,6 +19,7 @@ import IconButton from '@/components/common/IconButton.vue';
 import SliderBar from '@/components/common/SliderBar.vue';
 import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
+import SpotifyLogo from '@/components/spotify/SpotifyLogo.vue';
 import { useHeld } from '@/composables/useHeld';
 import { useNowPlayingSource } from '@/composables/useNowPlayingSource';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
@@ -138,6 +139,18 @@ function setVolume(v: number) {
           m.subtitle
         }}</RouterLink>
       </div>
+      <component
+        :is="m.linked.track.url ? 'a' : 'span'"
+        v-if="m.linked"
+        :href="m.linked.track.url || undefined"
+        :target="m.linked.track.url ? '_blank' : undefined"
+        :rel="m.linked.track.url ? 'noopener noreferrer' : undefined"
+        :title="m.linked.track.url ? 'Open in Spotify' : undefined"
+        class="shrink-0"
+        data-testid="np-spotify"
+      >
+        <SpotifyLogo icon />
+      </component>
       <span v-if="m.badge" class="hidden shrink-0 lg:block">
         <FormatBadge :label="m.badge.label" :hires="m.badge.hires" />
       </span>

@@ -9,6 +9,7 @@ import { spotifyDeviceName, spotifyDeviceTitle } from '@/lib/deviceIcon';
 import { formatDuration } from '@/lib/format';
 import { spotifyUrl, useSpotifyStore } from '@/stores/spotify';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
+import SpotifyLogo from '@/components/spotify/SpotifyLogo.vue';
 import SpotifyRowMenu from '@/components/spotify/SpotifyRowMenu.vue';
 import { useToastsStore } from '@/stores/toasts';
 
@@ -79,6 +80,7 @@ const failure = computed(() => {
         </p>
         <p class="text-xs">Brassy's queue shows when the bar is on Brassy.</p>
       </template>
+      <SpotifyLogo />
     </PageHeader>
     <ol>
       <TrackRow

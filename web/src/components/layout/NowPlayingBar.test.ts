@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import type { SpotifyState } from '@/api/types';
+import type { SpotifyState, SpotifyTrack } from '@/api/types';
 import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { connected } from '@/lib/connection';
 import { useDevicesStore } from '@/stores/devices';
@@ -168,6 +168,28 @@ describe('NowPlayingBar', () => {
     expect(w.text()).toContain("can't be resumed there");
     expect(off('Play')).toBeDefined();
     w.unmount();
+  });
+
+  /** The bar while the account plays spotifyPlaying's track with patch over it. */
+  function mountSpotify(patch: Partial<SpotifyTrack>) {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const state = spotifyPlaying();
+    Object.assign(state.player!.track!, patch);
+    useSpotifyStore().state = state;
+    useSourceStore().select('spotify');
+    return mount(NowPlayingBar, {
+      global: { plugins: [pinia], stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+    });
+  }
+
+  it("links Spotify's icon to the playing track", () => {
+    const url = 'https://open.spotify.com/track/0000000000000000000001';
+    const wrapper = mountSpotify({ url });
+    const link = wrapper.get('[data-testid="np-spotify"]');
+    expect(link.attributes('href')).toBe(url);
+    expect(link.find('[data-testid="spotify-logo"]').exists()).toBe(true);
+    wrapper.unmount();
   });
 
   it('shows and controls Spotify while it plays', async () => {

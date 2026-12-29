@@ -6,6 +6,7 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SpotifyDetail from '@/components/spotify/SpotifyDetail.vue';
 import SpotifyHome from '@/components/spotify/SpotifyHome.vue';
+import SpotifyLogo from '@/components/spotify/SpotifyLogo.vue';
 import SpotifyNowPlaying from '@/components/spotify/SpotifyNowPlaying.vue';
 import SpotifySectionPage from '@/components/spotify/SpotifySectionPage.vue';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
@@ -64,7 +65,9 @@ function goHome() {
 
 <template>
   <div class="space-y-8 p-4 md:p-8">
-    <PageHeader title="Spotify" />
+    <PageHeader title="Spotify">
+      <template #title><SpotifyLogo large /></template>
+    </PageHeader>
     <!-- Below md the sidebar is hidden: the sections it lists are tabs here. -->
     <nav aria-label="Spotify sections" class="-mx-4 overflow-x-auto px-4 md:hidden">
       <ul class="flex w-max gap-2">

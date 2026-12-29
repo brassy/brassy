@@ -143,8 +143,8 @@ and Settings), and the now-playing bar expands into a full-screen player.
 
 Shelves: recently added, recently played, most played, favourite albums, random
 albums. In the desktop app with a connected Spotify account, two more follow
-(`SpotifyHomeShelves`, also when the library is empty): "Spotify: recently
-played" and "Spotify: your playlists" (not the ones Spotify owns), each a
+(`SpotifyHomeShelves`, also when the library is empty): "Recently played" and
+"Your playlists" under the Spotify logo (not the ones Spotify owns), each a
 snap-scroll row of the first 20 cards, from the Spotify home's own queries
 (`['spotify-recent']`, `['spotify-playlists']`; the recent entries and their
 opening and playing are `useSpotifyRecent`). A card opens on `/spotify` through
@@ -244,6 +244,11 @@ verify; without an account, no list). The same answer brings "Artist playlists",
 "Featuring <name>" and "Fans also like" under the releases
 (`SpotifyArtistMore`), each left out when empty. Any other context, or none,
 shows the track alone.
+
+Spotify's logo (`SpotifyLogo`) is the title of the Spotify page and the heading
+of the Spotify search results, and tops the Spotify queue and the Home's Spotify
+shelves; the player bar shows its icon, which links to the playing track on
+open.spotify.com.
 
 The page has no search box of its own: with a connected account, the top bar's
 search covers Spotify (`/search` above), where the app's

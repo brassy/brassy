@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import SpotifyAllowAccess from '@/components/spotify/SpotifyAllowAccess.vue';
+import SpotifyLogo from '@/components/spotify/SpotifyLogo.vue';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
 import { useSpotifyRecent } from '@/composables/useSpotifyRecent';
@@ -42,7 +43,10 @@ function playPlaylist(uri: string) {
     aria-labelledby="home-spotify-recent"
     data-testid="home-spotify-recent"
   >
-    <h2 id="home-spotify-recent" class="section-title">Spotify: recently played</h2>
+    <SpotifyLogo class="mb-4" />
+    <h2 id="home-spotify-recent" class="section-title">
+      <span class="sr-only">Spotify: </span>Recently played
+    </h2>
     <p v-if="recent.error.value" class="text-sm text-red-500" role="alert">
       {{ recent.error.value }}
     </p>
@@ -74,7 +78,10 @@ function playPlaylist(uri: string) {
     aria-labelledby="home-spotify-playlists"
     data-testid="home-spotify-playlists"
   >
-    <h2 id="home-spotify-playlists" class="section-title">Spotify: your playlists</h2>
+    <SpotifyLogo v-if="!showRecent" class="mb-4" />
+    <h2 id="home-spotify-playlists" class="section-title">
+      <span class="sr-only">Spotify: </span>Your playlists
+    </h2>
     <p v-if="playlistsError" class="text-sm text-red-500" role="alert">{{ playlistsError }}</p>
     <div v-else class="-mx-2 -mt-2 flex snap-x gap-4 overflow-x-auto px-2 pt-2 pb-2">
       <div v-for="p in playlists" :key="p.uri" class="w-36 shrink-0 snap-start sm:w-44">

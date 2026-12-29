@@ -13,6 +13,11 @@ get an entry.
 
 ## [Unreleased]
 
+### Added
+
+- Spotify's logo shows with its content, and in the player bar opens the playing
+  track in Spotify.
+
 ## [0.16.0] - 2026-12-26
 
 ### Added

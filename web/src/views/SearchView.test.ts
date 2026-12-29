@@ -206,7 +206,7 @@ describe('SearchView', () => {
     expect(pressed()).toEqual(['All']);
     expect(wrapper!.get('[data-testid="search-library"]').text()).toContain('Test Artist');
     const group = wrapper!.get('section[data-testid="search-spotify"]');
-    expect(group.get('h2').text()).toBe('Spotify');
+    expect(group.get('h2').get('[role="img"]').attributes('aria-label')).toBe('Spotify');
     expect(group.get('h3').text()).toBe('Albums');
     expect(group.text()).toContain('Spotify Album');
     expect(spotifyRequests()).toHaveLength(1);

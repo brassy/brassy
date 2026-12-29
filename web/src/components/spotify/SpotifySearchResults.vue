@@ -13,6 +13,7 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAlbumCard from '@/components/spotify/SpotifyAlbumCard.vue';
 import SpotifyAlbumLink from '@/components/spotify/SpotifyAlbumLink.vue';
 import SpotifyArtists from '@/components/spotify/SpotifyArtists.vue';
+import SpotifyLogo from '@/components/spotify/SpotifyLogo.vue';
 import SpotifyRowMenu from '@/components/spotify/SpotifyRowMenu.vue';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
@@ -162,6 +163,8 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
       Nothing on Spotify matches “{{ term }}”.
     </p>
     <template v-else-if="data">
+      <!-- At level 3 the results are under a heading that shows the logo. -->
+      <SpotifyLogo v-if="level === 2" />
       <section v-if="tracks.length" aria-labelledby="spotify-search-songs">
         <component :is="heading" id="spotify-search-songs" class="section-title"> Songs </component>
         <ol>

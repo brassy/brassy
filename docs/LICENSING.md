@@ -134,3 +134,9 @@ to one the user runs, and talks to it over its WebSocket API.
 "WiiM", "LinkPlay", "Squeezebox", "Subsonic", "Spotify", "DLNA" and "UPnP" are
 trademarks of their respective owners. We use them only descriptively, to say
 what we are compatible with. We don't use them in the project name or logo.
+
+The Spotify logo and icon (`web/src/components/spotify/SpotifyLogo.vue`) are
+Spotify's own files, unaltered in shape, from its
+[design guidelines](https://developer.spotify.com/documentation/design), which
+ask for them beside Spotify content. They are not covered by this project's MIT
+license, and appear only with that content.

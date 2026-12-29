@@ -232,7 +232,7 @@ describe('HomeView', () => {
     it('shows recently played and your playlists after the library shelves', async () => {
       const { wrapper } = await setup();
       const h = headings(wrapper);
-      expect(h.slice(-2)).toEqual(['Spotify: recently played', 'Spotify: your playlists']);
+      expect(h.slice(-2)).toEqual(['Spotify: Recently played', 'Spotify: Your playlists']);
       expect(wrapper.get('[data-testid="home-spotify-recent"]').text()).toContain('Recent 1');
       expect(wrapper.get('[data-testid="home-spotify-playlists"]').text()).toContain('Playlist 7');
     });
@@ -240,7 +240,7 @@ describe('HomeView', () => {
     it('shows them when the library is empty', async () => {
       const { wrapper } = await setup({ tracks: 0 });
       expect(wrapper.text()).toContain('Your library is empty');
-      expect(headings(wrapper)).toContain('Spotify: your playlists');
+      expect(headings(wrapper)).toContain('Spotify: Your playlists');
     });
 
     it('has no Spotify shelves outside the desktop app', async () => {
