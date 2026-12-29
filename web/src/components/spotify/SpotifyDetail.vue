@@ -7,6 +7,7 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
 import SpotifyAllowAccess from '@/components/spotify/SpotifyAllowAccess.vue';
 import SpotifyArtistMore from '@/components/spotify/SpotifyArtistMore.vue';
 import SpotifyArtistReleases from '@/components/spotify/SpotifyArtistReleases.vue';
+import SpotifyCopyrights from '@/components/spotify/SpotifyCopyrights.vue';
 import SpotifyDetailHeader from '@/components/spotify/SpotifyDetailHeader.vue';
 import SpotifyTrackList from '@/components/spotify/SpotifyTrackList.vue';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
@@ -246,6 +247,12 @@ const editable = computed(() => owned.value && !!data.value?.complete && listed.
           and {{ more }} more in
           <a :href="url" target="_blank" rel="noopener noreferrer" class="underline">Spotify</a>
         </p>
+        <SpotifyCopyrights
+          v-if="data"
+          class="mt-6"
+          :release-date="data.releaseDate"
+          :copyrights="data.copyrights"
+        />
       </template>
     </div>
 

@@ -255,6 +255,10 @@ in every list, the now-playing track and the player bar; the Soloist doesn't
 report it, so its playing track gets it from `/desktop/spotify/track` and its
 queue shows none.
 
+An album's page ends with its release date and copyright statements
+(`SpotifyCopyrights`; © or ℗ is added to a statement that comes without its
+symbol).
+
 The page has no search box of its own: with a connected account, the top bar's
 search covers Spotify (`/search` above), where the app's
 `/desktop/spotify/search?q=` answers songs, albums and artists, 10 of each,

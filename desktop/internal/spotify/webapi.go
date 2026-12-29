@@ -374,6 +374,9 @@ type PlayingContext struct {
 	Total       int     `json:"total"`
 	Tracks      []Track `json:"tracks"`
 	Unavailable string  `json:"unavailable"`
+	// ReleaseDate (YYYY, YYYY-MM or YYYY-MM-DD) and Copyrights are set for an album only.
+	ReleaseDate string      `json:"releaseDate,omitempty"`
+	Copyrights  []Copyright `json:"copyrights,omitempty"`
 	// The rest is set for a playlist only. SnapshotID is the version of its items, which an edit
 	// sends back; Description, Public and Collaborative are its settings. Complete says that
 	// Tracks holds every item, none cut off at maxContextTracks or skipped, so that a track's
@@ -383,6 +386,13 @@ type PlayingContext struct {
 	Public        bool   `json:"public"`
 	Collaborative bool   `json:"collaborative"`
 	Complete      bool   `json:"complete"`
+}
+
+// Copyright is one of an album's copyright statements; Type is C for the copyright, P for the
+// sound recording's.
+type Copyright struct {
+	Text string `json:"text"`
+	Type string `json:"type"`
 }
 
 // fromToken asks Spotify to relink a list's tracks for the account's market, as playback does,
@@ -405,6 +415,8 @@ func (a *webAPI) Album(ctx context.Context, id string) (*PlayingContext, error) 
 	var al struct {
 		Name         string            `json:"name"`
 		TotalTracks  int               `json:"total_tracks"`
+		ReleaseDate  string            `json:"release_date"`
+		Copyrights   []Copyright       `json:"copyrights"`
 		ExternalURLs map[string]string `json:"external_urls"`
 		Images       []apiImage        `json:"images"`
 		Artists      []struct {
@@ -419,6 +431,7 @@ func (a *webAPI) Album(ctx context.Context, id string) (*PlayingContext, error) 
 	out := &PlayingContext{
 		URI: "spotify:album:" + id, Type: "album", Name: al.Name, CoverURL: widest(al.Images),
 		URL: openURL(al.ExternalURLs["spotify"]), Total: al.TotalTracks,
+		ReleaseDate: al.ReleaseDate, Copyrights: al.Copyrights,
 	}
 	var artists []string
 	for _, ar := range al.Artists {

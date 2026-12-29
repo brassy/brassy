@@ -213,6 +213,26 @@ async function setup(
 }
 
 describe('SpotifyDetail', () => {
+  it('ends an album with its release date and copyrights, a missing symbol added', async () => {
+    const { wrapper } = await setup(
+      state(),
+      album({
+        releaseDate: '2001',
+        copyrights: [
+          { text: '2001 Example Records', type: 'C' },
+          { text: '(P) 2001 Example', type: 'P' },
+        ],
+      }),
+    );
+    const lines = wrapper.findAll('[data-testid="spotify-copyrights"] p').map((p) => p.text());
+    expect(lines).toEqual(['Released 2001', '© 2001 Example Records', '(P) 2001 Example']);
+  });
+
+  it('shows no copyrights for an album without any', async () => {
+    const { wrapper } = await setup(state());
+    expect(wrapper.find('[data-testid="spotify-copyrights"]').exists()).toBe(false);
+  });
+
   it('marks only explicit tracks', async () => {
     const { rows } = await setup(
       state(),

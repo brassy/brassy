@@ -335,6 +335,10 @@ export type SpotifyContext = {
   total: number;
   tracks: SpotifyTrack[] | null;
   unavailable: '' | 'reconnect' | 'restricted';
+  /** An album's release date: YYYY, YYYY-MM or YYYY-MM-DD. */
+  releaseDate?: string;
+  /** An album's copyright statements: type C is the copyright, P the sound recording's. */
+  copyrights?: { text: string; type: string }[];
   /** A playlist's version of its items, which an edit sends back. */
   snapshotId?: string;
   /** A playlist's description and visibility, which the edit form starts from. */

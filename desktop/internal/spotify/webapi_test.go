@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -823,7 +824,8 @@ func TestAlbumTakesTwoPagesWithItsCover(t *testing.T) {
 	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/albums/0000000000000000000001":
-			answer(http.StatusOK, `{"name": "Album", "total_tracks": 60,
+			answer(http.StatusOK, `{"name": "Album", "total_tracks": 60, "release_date": "2001-02-03",
+				"copyrights": [{"text": "2001 Example Records", "type": "C"}, {"text": "(P) 2001 Example", "type": "P"}],
 				"external_urls": {"spotify": "https://open.spotify.com/album/0000000000000000000001"},
 				"images": [{"url": "https://i.scdn.co/image/big"}, {"url": "https://i.scdn.co/image/small"}],
 				"artists": [{"name": "A"}, {"name": "B"}],
@@ -843,6 +845,11 @@ func TestAlbumTakesTwoPagesWithItsCover(t *testing.T) {
 		got.Owner != "A, B" || got.CoverURL != "https://i.scdn.co/image/big" ||
 		got.URL != "https://open.spotify.com/album/0000000000000000000001" || got.Total != 60 || got.Unavailable != "" {
 		t.Errorf("header %+v", got)
+	}
+	if want := []Copyright{
+		{Text: "2001 Example Records", Type: "C"}, {Text: "(P) 2001 Example", Type: "P"},
+	}; got.ReleaseDate != "2001-02-03" || !slices.Equal(got.Copyrights, want) {
+		t.Errorf("released %q, copyrights %+v", got.ReleaseDate, got.Copyrights)
 	}
 	if len(got.Tracks) != 60 {
 		t.Fatalf("%d tracks, want 60", len(got.Tracks))

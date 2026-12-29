@@ -16,6 +16,7 @@ get an entry.
 ### Added
 
 - Explicit songs and episodes from Spotify have an "E" badge beside their title.
+- Spotify album pages end with the release date and copyright notices.
 - Spotify's logo shows with its content, and in the player bar opens the playing
   track in Spotify.
 

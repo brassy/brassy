@@ -471,11 +471,12 @@ type StreamItem struct {
   every item of the playlist, none cut off at 500 or skipped, so that a track's
   index is its position there; to verify against a playlist of unplayable
   items), cover, link, the track count Spotify reports and its first 500 tracks
-  in order, at most 10 pages of 50; other URIs answer 400. Spotify lists a
-  playlist's items only for playlists the user owns or collaborates on: when it
-  refuses a playlist, its items or Liked Songs with a 403 or 404, the answer has
-  `tracks: null` and `unavailable` `restricted`, or `reconnect` while the
-  sign-in lacks a scope that kind of list needs (the playlist scopes for a
+  in order, at most 10 pages of 50, and for an album its `releaseDate` and
+  `copyrights` (`{text, type}`, `C` or `P`); other URIs answer 400. Spotify
+  lists a playlist's items only for playlists the user owns or collaborates on:
+  when it refuses a playlist, its items or Liked Songs with a 403 or 404, the
+  answer has `tracks: null` and `unavailable` `restricted`, or `reconnect` while
+  the sign-in lacks a scope that kind of list needs (the playlist scopes for a
   playlist, `user-library-read` for Liked Songs; an album, an artist or a show
   never). A `restricted` playlist is asked of the private API below, which fills
   `tracks`, `total` and an empty name, owner or cover; `complete` stays false. A
