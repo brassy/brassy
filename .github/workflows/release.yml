@@ -57,7 +57,7 @@ jobs:
       contents: write # to upload to the draft release
     with:
       target: desktop-zip
-      files: bin/Brassy-*-macos-arm64.zip bin/Brassy-*-macos-arm64.zip.sha256
+      files: bin/brassy_*_macos_arm64.zip bin/brassy_*_macos_arm64.zip.sha256
       go-directory: desktop
       use-node: true
       node-version: "26"

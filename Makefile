@@ -47,7 +47,7 @@ install: web
 # macOS names an app outside a bundle after its file, in the menu bar too.
 DESKTOP_BIN := bin/Brassy
 DESKTOP_APP := bin/Brassy.app
-DESKTOP_ZIP := bin/Brassy-$(VERSION)-macos-arm64.zip
+DESKTOP_ZIP := bin/brassy_$(VERSION)_macos_arm64.zip
 DESKTOP_ICON := desktop/build
 DESKTOP_ENV := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0 \
 	CGO_CFLAGS=-mmacosx-version-min=13.0 CGO_LDFLAGS=-mmacosx-version-min=13.0

@@ -92,8 +92,8 @@ Safari).
 ### Desktop app (macOS)
 
 The desktop app, for macOS 13 or later, shows the web UI in its own window and
-plays through a player built into the app. Releases from 0.13.0 on carry it as
-`Brassy-<version>-macos-arm64.zip`, for Apple silicon: unzip it and move
+plays through a player built into the app. Releases carry it as
+`brassy_<version>_macos_arm64.zip`, for Apple silicon: unzip it and move
 `Brassy.app` to Applications. The app isn't notarized, so macOS blocks its first
 start; right-click it and choose **Open**, or run
 `xattr -d com.apple.quarantine /Applications/Brassy.app`.

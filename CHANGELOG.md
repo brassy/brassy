@@ -17,6 +17,11 @@ get an entry.
 
 - Releases carry a SHA-256 checksum for the Brassy.app zip.
 
+### Changed
+
+- The Brassy.app zip is named `brassy_<version>_macos_arm64.zip`, matching the
+  server archives; it was `Brassy-<version>-macos-arm64.zip`.
+
 ### Fixed
 
 - Settings shows the desktop app's version in the same format as the server's,
