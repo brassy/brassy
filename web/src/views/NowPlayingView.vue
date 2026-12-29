@@ -9,6 +9,7 @@ import CopyButton from '@/components/common/CopyButton.vue';
 import RatingStars from '@/components/common/RatingStars.vue';
 import StarButton from '@/components/common/StarButton.vue';
 import ZipBadge from '@/components/common/ZipBadge.vue';
+import AlbumTracks from '@/components/library/AlbumTracks.vue';
 import { archiveName } from '@/lib/archive';
 import { formatBytes, formatQuality, headingSize, isHiRes } from '@/lib/format';
 import { useDevicesStore } from '@/stores/devices';
@@ -23,6 +24,17 @@ const current = useQuery({
   queryKey: computed(() => ['track', trackId.value]),
   queryFn: () => api.track(trackId.value),
   enabled: computed(() => trackId.value > 0),
+});
+const albumId = computed(() => t.value?.albumId ?? 0);
+const albumQuery = useQuery({
+  queryKey: computed(() => ['album', albumId.value]),
+  queryFn: () => api.album(albumId.value),
+  enabled: computed(() => albumId.value > 0),
+});
+/** The playing track's album, when it has other tracks to list. */
+const album = computed(() => {
+  const a = albumId.value > 0 ? albumQuery.data.value : undefined;
+  return a && a.discs.reduce((n, d) => n + d.tracks.length, 0) > 1 ? a : undefined;
 });
 const starred = computed(() => !!(current.data.value ?? t.value)?.starredAt);
 const rating = computed(() => (current.data.value ?? t.value)?.rating ?? 0);
@@ -134,5 +146,9 @@ const rows = computed(() => {
         </p>
       </div>
     </div>
+    <section v-if="t && album" class="mx-auto mt-10 max-w-5xl" data-testid="now-playing-album">
+      <h2 class="mb-3 text-lg font-semibold">From this album</h2>
+      <AlbumTracks :album="album" />
+    </section>
   </div>
 </template>

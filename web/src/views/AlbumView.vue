@@ -13,7 +13,7 @@ import RatingStars from '@/components/common/RatingStars.vue';
 import StarButton from '@/components/common/StarButton.vue';
 import ZipBadge from '@/components/common/ZipBadge.vue';
 import AlbumLocation from '@/components/library/AlbumLocation.vue';
-import TrackList from '@/components/library/TrackList.vue';
+import AlbumTracks from '@/components/library/AlbumTracks.vue';
 import { usePlayback } from '@/composables/usePlayback';
 import { archiveName } from '@/lib/archive';
 import { shuffled } from '@/lib/shuffle';
@@ -27,15 +27,11 @@ const q = useQuery({
 });
 const album = computed(() => q.data.value);
 const pb = usePlayback();
-const multiDisc = computed(() => (album.value?.discs.length ?? 0) > 1);
 /** The zip archive the album is played from, if it is stored in one. */
 const archive = computed(() => archiveName(album.value?.discs[0]?.tracks[0]?.relPath));
 
-function offset(discIndex: number): number {
-  return album.value?.discs.slice(0, discIndex).reduce((n, d) => n + d.tracks.length, 0) ?? 0;
-}
-function playFrom(index: number) {
-  void pb.enqueue({ albumId: albumId.value }, 'replace', true, index);
+function play() {
+  void pb.enqueue({ albumId: albumId.value }, 'replace', true, 0);
 }
 async function shuffle() {
   const ids = album.value?.discs.flatMap((d) => d.tracks.map((t) => t.id)) ?? [];
@@ -89,7 +85,7 @@ async function shuffle() {
         class="mt-3"
       />
       <div class="mt-5 flex items-center gap-3">
-        <button type="button" class="btn-primary-lg" @click="playFrom(0)">
+        <button type="button" class="btn-primary-lg" @click="play">
           <Play class="h-4 w-4 fill-current" aria-hidden="true" /> Play
         </button>
         <button type="button" class="btn-outline-lg" @click="shuffle">
@@ -106,15 +102,6 @@ async function shuffle() {
         class="mt-3"
       />
     </DetailHeader>
-    <section v-for="(disc, di) in album.discs" :key="disc.number" class="mt-8">
-      <h2 v-if="multiDisc" class="mb-2 text-sm font-semibold text-zinc-500">
-        Disc {{ disc.number }}
-      </h2>
-      <TrackList
-        :tracks="disc.tracks"
-        :show-artist="album.compilation || disc.tracks.some((t) => t.artist !== album!.albumArtist)"
-        @play="playFrom(offset(di) + $event)"
-      />
-    </section>
+    <AlbumTracks :album="album" class="mt-8" />
   </article>
 </template>

@@ -15,6 +15,8 @@ get an entry.
 
 ### Added
 
+- The Now Playing page lists the album's tracks below the cover, with the
+  playing one marked; click one to play the album from there.
 - Explicit songs and episodes from Spotify have an "E" badge beside their title.
 - Spotify album pages end with the release date and copyright notices.
 - Spotify's logo shows with its content, and in the player bar opens the playing
