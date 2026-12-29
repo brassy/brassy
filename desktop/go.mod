@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/brassy/brassy v0.0.0
 	github.com/brassy/player v0.2.0
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/hashicorp/mdns v1.0.7
 	github.com/rs/zerolog v1.35.1
 	github.com/wailsapp/wails/v3 v3.1.0
