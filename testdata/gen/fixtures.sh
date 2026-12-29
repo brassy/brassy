@@ -43,7 +43,7 @@ for ((a = 1; a <= ALBUMS; a++)); do
   album="Synthetic Album $a"
   dir="$OUT/$artist/$album"
   mkdir -p "$dir"
-  rate=44100; [[ $ext == flac && $((a % 2)) -eq 0 ]] && rate=96000
+  rate=44100; [[ $ext == flac && $(((a - 1) / ${#FORMATS[@]} % 2)) -eq 1 ]] && rate=96000
   for t in $(seq 1 10); do
     gen_track "$dir" "$(printf '%02d' "$t") Tone $t" "$ext" "$rate" "Tone $t" "$artist" "$album" "$artist" "$t" 1 "$((2000 + a))" "Test Genre $((a % 3 + 1))"
   done
