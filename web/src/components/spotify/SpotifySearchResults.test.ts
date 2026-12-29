@@ -1,5 +1,5 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import type {
@@ -10,7 +10,7 @@ import type {
   SpotifyTrack,
 } from '@/api/types';
 import { useRecentSearches } from '@/composables/useRecentSearches';
-import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { spotifyBrowse } from '@/composables/spotifyBrowse.testutil';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
@@ -96,7 +96,7 @@ let wrapper: VueWrapper | undefined;
 afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
-  useSpotifyBrowse().reset();
+  spotifyBrowse().reset();
   useRecentSearches().clear();
   localStorage.clear();
   vi.unstubAllGlobals();
@@ -128,7 +128,10 @@ async function setup(
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   wrapper = mount(SpotifySearchResults, {
     props: { term: '' },
-    global: { plugins: [pinia, [VueQueryPlugin, { queryClient }]] },
+    global: {
+      plugins: [pinia, [VueQueryPlugin, { queryClient }]],
+      stubs: { RouterLink: RouterLinkStub },
+    },
   });
   const searches = () =>
     fetchMock.mock.calls

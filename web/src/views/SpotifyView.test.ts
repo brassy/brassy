@@ -5,6 +5,7 @@ import { type Component, defineComponent, h } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import type { SoloistStatus, SpotifyAccountState, SpotifyDevice, SpotifyState } from '@/api/types';
+import { spotifyBrowse } from '@/composables/spotifyBrowse.testutil';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useSpotifyLibrary } from '@/composables/useSpotifyLibrary';
 import { useSpotifySearch } from '@/composables/useSpotifySearch';
@@ -127,7 +128,7 @@ afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
   useSpotifySearch().reset();
-  useSpotifyBrowse().reset();
+  spotifyBrowse().reset();
   contextBody = undefined;
   searchBody = undefined;
   bodies = {};
@@ -263,7 +264,7 @@ describe('Devices page: Soloist row', () => {
 
 describe('SpotifyView playback', () => {
   // What plays shows once the player bar has opened it.
-  beforeEach(() => useSpotifyBrowse().openPlaying());
+  beforeEach(() => spotifyBrowse().openPlaying());
   it("shows the Soloist's track without an account, linked to open.spotify.com", async () => {
     const { wrapper, fetchMock } = await setup(
       state({
@@ -417,7 +418,7 @@ describe('SpotifyView playback', () => {
 
 describe('SpotifyView context', () => {
   // What plays shows once the player bar has opened it.
-  beforeEach(() => useSpotifyBrowse().openPlaying());
+  beforeEach(() => spotifyBrowse().openPlaying());
   const connected = { ...disconnected, configured: true, connected: true };
   const track = (n: number) => ({
     uri: `spotify:track:000000000000000000000${n}`,
@@ -524,7 +525,7 @@ describe('SpotifyView home', () => {
     url: '',
   };
   const home = '[data-testid="spotify-home"]';
-  beforeEach(() => useSpotifyBrowse().reset());
+  beforeEach(() => spotifyBrowse().reset());
   const playing = state({
     account: connected,
     player: {
@@ -578,7 +579,7 @@ describe('SpotifyView home', () => {
       tracks: [track],
       unavailable: '',
     };
-    useSpotifyBrowse().openPlaying();
+    spotifyBrowse().openPlaying();
     const { wrapper } = await setup(
       state({
         account: connected,
@@ -609,7 +610,7 @@ describe('SpotifyView home', () => {
     const { wrapper } = await setup(playing, {}, SpotifyView);
     expect(wrapper.find(home).exists()).toBe(true);
     expect(wrapper.find('[aria-label="Playing on Spotify"]').exists()).toBe(false);
-    useSpotifyBrowse().openPlaying();
+    spotifyBrowse().openPlaying();
     await flushPromises();
     expect(wrapper.find(home).exists()).toBe(false);
     expect(wrapper.find('[aria-label="Playing on Spotify"]').exists()).toBe(true);
@@ -621,7 +622,7 @@ describe('SpotifyView home', () => {
     await flushPromises();
     // The flag alone, with nothing opened, never blanks the page.
     expect(wrapper.find(home).exists()).toBe(true);
-    useSpotifyBrowse().openArtistByUri('spotify:artist:0000000000000000000009', 'Test Artist');
+    spotifyBrowse().openArtistByUri('spotify:artist:0000000000000000000009', 'Test Artist');
     await flushPromises();
     expect(wrapper.find(home).exists()).toBe(false);
     await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
@@ -686,7 +687,7 @@ describe('SpotifyView opened pages', () => {
     await flushPromises();
     await back(wrapper);
     expect(router.currentRoute.value.fullPath).toBe('/spotify');
-    expect(useSpotifyBrowse().current.value?.uri).toBe(album.uri);
+    expect(spotifyBrowse().current.value?.uri).toBe(album.uri);
     await back(wrapper);
     expect(router.currentRoute.value.fullPath).toBe('/search?q=sine');
   });
@@ -699,7 +700,7 @@ describe('SpotifyView opened pages', () => {
       '/search?q=sine',
     );
     browse(wrapper).openArtistByUri('spotify:artist:0000000000000000000009', 'Left Open');
-    useSpotifyBrowse().openPlaying();
+    spotifyBrowse().openPlaying();
     await flushPromises();
     await router.push('/queue');
     browse(wrapper).openAlbum(album);
@@ -707,8 +708,8 @@ describe('SpotifyView opened pages', () => {
     expect(router.currentRoute.value.fullPath).toBe('/spotify');
     await back(wrapper);
     expect(router.currentRoute.value.fullPath).toBe('/spotify');
-    expect(useSpotifyBrowse().current.value).toBeUndefined();
-    expect(useSpotifyBrowse().showPlaying.value).toBe(false);
+    expect(spotifyBrowse().current.value).toBeUndefined();
+    expect(spotifyBrowse().showPlaying.value).toBe(false);
     expect(useSpotifySearch().from.value).toBeNull();
   });
 
@@ -728,21 +729,21 @@ describe('SpotifyView opened pages', () => {
   });
 
   it('keeps showing what plays without an account when a name opens a page', async () => {
-    useSpotifyBrowse().openPlaying();
+    spotifyBrowse().openPlaying();
     const view = (await setup(state(), {}, SpotifyView)).wrapper;
-    useSpotifyBrowse().openArtistByUri('spotify:artist:0000000000000000000009', 'Test Artist');
+    spotifyBrowse().openArtistByUri('spotify:artist:0000000000000000000009', 'Test Artist');
     await flushPromises();
     expect(view.find('[aria-label="Playing on Spotify"]').exists()).toBe(true);
   });
 
   it('finds an opened album again after the page was left and returned to', async () => {
     const { wrapper: first } = await setup(state({ account: connected }), {}, SpotifyView);
-    useSpotifyBrowse().openArtistByUri('spotify:artist:0000000000000000000009', 'Test Artist');
+    spotifyBrowse().openArtistByUri('spotify:artist:0000000000000000000009', 'Test Artist');
     await flushPromises();
     first.unmount();
     wrapper = undefined;
     const { wrapper: second } = await setup(state({ account: connected }), {}, SpotifyView);
-    expect(useSpotifyBrowse().current.value?.name).toBe('Test Artist');
+    expect(spotifyBrowse().current.value?.name).toBe('Test Artist');
     expect(second.find('[data-testid="spotify-home"]').exists()).toBe(false);
   });
 });
@@ -844,7 +845,7 @@ describe('SpotifyView sections', () => {
       const { wrapper } = await routed('/spotify/podcasts');
       await wrapper.get('[data-testid="spotify-section-card"] button').trigger('click');
       await flushPromises();
-      expect(useSpotifyBrowse().current.value).toMatchObject({ type: 'show', uri: show(1).uri });
+      expect(spotifyBrowse().current.value).toMatchObject({ type: 'show', uri: show(1).uri });
       expect(wrapper.get('[data-testid="spotify-detail"] h2').text()).toBe('Show 1');
     });
 
@@ -870,7 +871,7 @@ describe('SpotifyView sections', () => {
         fetchMock.mock.calls.filter(([u]) => u === '/desktop/spotify/saved-shows').length;
       expect(asked()).toBe(1);
       // An opened show replaces the section, which unmounts its list.
-      useSpotifyBrowse().openShow(show(2));
+      spotifyBrowse().openShow(show(2));
       await flushPromises();
       expect(wrapper.find('[data-testid="spotify-section-podcasts"]').exists()).toBe(false);
       bodies['/desktop/spotify/saved-shows'] = page([show(1), show(2)]);
@@ -934,7 +935,7 @@ describe('SpotifyView sections', () => {
         fetchMock.mock.calls.filter(([u]) => u === '/desktop/spotify/followed-artists').length;
       expect(asked()).toBe(1);
       // An opened artist replaces the section, which unmounts its list.
-      useSpotifyBrowse().openArtist(artist(2));
+      spotifyBrowse().openArtist(artist(2));
       await flushPromises();
       expect(wrapper.find('[data-testid="spotify-section-artists"]').exists()).toBe(false);
       bodies['/desktop/spotify/followed-artists'] = cursorPage([artist(1)]);
@@ -992,13 +993,13 @@ describe('SpotifyView sections', () => {
 
   it('clears an opened album and the term when a section is clicked', async () => {
     const { wrapper, router } = await routed('/spotify/albums');
-    useSpotifyBrowse().openAlbum(album);
+    spotifyBrowse().openAlbum(album);
     await flushPromises();
     expect(wrapper.find('[data-testid="spotify-section-albums"]').exists()).toBe(false);
     await wrapper.get(tabs).findAll('a')[1]!.trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe('/spotify/playlists');
-    expect(useSpotifyBrowse().current.value).toBeUndefined();
+    expect(spotifyBrowse().current.value).toBeUndefined();
     expect(useSpotifySearch().open.value).toBe(false);
     expect(wrapper.find('[data-testid="spotify-section-playlists"]').exists()).toBe(true);
   });
@@ -1007,19 +1008,19 @@ describe('SpotifyView sections', () => {
     const { wrapper, router } = await routed('/spotify/playlists');
     await router.push('/spotify/albums');
     await flushPromises();
-    useSpotifyBrowse().openAlbum(album);
+    spotifyBrowse().openAlbum(album);
     await flushPromises();
     router.back();
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe('/spotify/playlists');
-    expect(useSpotifyBrowse().current.value).toBeUndefined();
+    expect(spotifyBrowse().current.value).toBeUndefined();
     expect(wrapper.find('[data-testid="spotify-section-playlists"]').exists()).toBe(true);
   });
 
   it('returns to the section on Back from an opened album', async () => {
     contextBody = { ...album, type: 'album', tracks: [], total: 0 };
     const { wrapper } = await routed('/spotify/albums');
-    useSpotifyBrowse().openAlbum(album);
+    spotifyBrowse().openAlbum(album);
     await flushPromises();
     await wrapper.get('[data-testid="spotify-detail-back"]').trigger('click');
     await flushPromises();
@@ -1091,12 +1092,12 @@ describe('SpotifyView sections', () => {
 
   it("clears an opened album on the link to the section it's over", async () => {
     const { wrapper } = await routed('/spotify/albums');
-    useSpotifyBrowse().openAlbum(album);
+    spotifyBrowse().openAlbum(album);
     await flushPromises();
     expect(wrapper.find('[data-testid="spotify-section-albums"]').exists()).toBe(false);
     await wrapper.get(tabs).findAll('a')[3]!.trigger('click');
     await flushPromises();
-    expect(useSpotifyBrowse().current.value).toBeUndefined();
+    expect(spotifyBrowse().current.value).toBeUndefined();
     expect(useSpotifySearch().open.value).toBe(false);
     expect(wrapper.find('[data-testid="spotify-section-albums"]').exists()).toBe(true);
   });
@@ -1104,7 +1105,7 @@ describe('SpotifyView sections', () => {
   it('goes to /spotify with the home button beside an opened album', async () => {
     const { wrapper, router } = await routed('/spotify/artists');
     expect(wrapper.find('[data-testid="spotify-home-button"]').exists()).toBe(false);
-    useSpotifyBrowse().openAlbum(album);
+    spotifyBrowse().openAlbum(album);
     await flushPromises();
     await wrapper.get('[data-testid="spotify-home-button"]').trigger('click');
     await flushPromises();

@@ -185,7 +185,10 @@ describe('SpotifyAlbumCard library badge', () => {
     vi.stubGlobal('fetch', fetchMock);
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: [{ path: '/albums/:id', name: 'album', component: { template: '<p />' } }],
+      routes: [
+        { path: '/', name: 'home', component: { template: '<p />' } },
+        { path: '/albums/:id', name: 'album', component: { template: '<p />' } },
+      ],
     });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const cards = ['One', 'Two', 'Three'].map((name) =>

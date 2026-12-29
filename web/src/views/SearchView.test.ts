@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createMemoryHistory, createRouter, type Router, RouterView } from 'vue-router';
 import type { SearchResult, Session, SpotifySearchResult, SpotifyState } from '@/api/types';
 import { useRecentSearches } from '@/composables/useRecentSearches';
-import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { spotifyBrowse } from '@/composables/spotifyBrowse.testutil';
 import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
@@ -133,7 +133,7 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
-  useSpotifyBrowse().reset();
+  spotifyBrowse().reset();
   useSpotifySearch().reset();
   useSpotifySearch().run('');
   useRecentSearches().clear();
@@ -280,7 +280,7 @@ describe('SearchView', () => {
     await wrapper!.get('[data-testid="spotify-search-album"] button').trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.name).toBe('spotify');
-    expect(useSpotifyBrowse().current.value?.uri).toBe(spotifyAlbum.uri);
+    expect(spotifyBrowse().current.value?.uri).toBe(spotifyAlbum.uri);
     expect(useSpotifySearch().from.value).toBe('/search?q=sine&in=spotify');
     expect(useRecentSearches().items.value).toEqual(['sp:sine']);
   });
@@ -293,7 +293,7 @@ describe('SearchView', () => {
       .trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.name).toBe('spotify');
-    expect(useSpotifyBrowse().current.value?.name).toBe('Test Artist');
+    expect(spotifyBrowse().current.value?.name).toBe('Test Artist');
     expect(posts()).toEqual([]);
     expect(useRecentSearches().items.value).toEqual(['sine']);
   });

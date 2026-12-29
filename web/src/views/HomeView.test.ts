@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { SpotifyState } from '@/api/types';
-import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { spotifyBrowse } from '@/composables/spotifyBrowse.testutil';
 import { useAuthStore } from '@/stores/auth';
 import { useSpotifyStore } from '@/stores/spotify';
 import HomeView from './HomeView.vue';
@@ -12,6 +12,12 @@ import HomeView from './HomeView.vue';
 function respond(body: unknown) {
   return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
 }
+
+const homeRouter = () =>
+  createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/', name: 'home', component: { template: '<div />' } }],
+  });
 
 describe('HomeView', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -45,7 +51,11 @@ describe('HomeView', () => {
     );
     const wrapper = mount(HomeView, {
       global: {
-        plugins: [createPinia(), [VueQueryPlugin, { queryClient: new QueryClient() }]],
+        plugins: [
+          createPinia(),
+          homeRouter(),
+          [VueQueryPlugin, { queryClient: new QueryClient() }],
+        ],
         stubs: { RouterLink: RouterLinkStub },
       },
     });
@@ -78,7 +88,7 @@ describe('HomeView', () => {
     auth.status = { enabled: true, user: { id: 1, username: 'u', admin } } as typeof auth.status;
     return mount(HomeView, {
       global: {
-        plugins: [pinia, [VueQueryPlugin, { queryClient: new QueryClient() }]],
+        plugins: [pinia, homeRouter(), [VueQueryPlugin, { queryClient: new QueryClient() }]],
         stubs: { RouterLink: RouterLinkStub },
       },
     });
@@ -173,7 +183,7 @@ describe('HomeView', () => {
     afterEach(() => {
       meta?.remove();
       meta = undefined;
-      useSpotifyBrowse().reset();
+      spotifyBrowse().reset();
     });
 
     async function setup(
@@ -265,12 +275,12 @@ describe('HomeView', () => {
         .trigger('click');
       await flushPromises();
       expect(router.currentRoute.value.name).toBe('spotify');
-      expect(useSpotifyBrowse().current.value?.uri).toBe(id(7));
+      expect(spotifyBrowse().current.value?.uri).toBe(id(7));
     });
 
     it('starts a fresh stack, so Back returns to the Spotify home', async () => {
       const { wrapper, router } = await setup();
-      const browse = useSpotifyBrowse();
+      const browse = spotifyBrowse();
       // A detail opened from a search, with the player bar's track shown, then left for the Home.
       await router.push('/search?q=rock');
       browse.openArtistByUri('spotify:artist:0000000000000000000009', 'Left Open');

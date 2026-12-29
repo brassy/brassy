@@ -14,7 +14,7 @@ import type {
   SpotifyState,
   SpotifyTrack,
 } from '@/api/types';
-import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { spotifyBrowse } from '@/composables/spotifyBrowse.testutil';
 import { useSpotifySearch } from '@/composables/useSpotifySearch';
 import { useSpotifyStore } from '@/stores/spotify';
 import { useToastsStore } from '@/stores/toasts';
@@ -725,7 +725,7 @@ describe('SpotifyDetail with a target', () => {
   const playUri = 'spotify:playlist:0000000000000000000009';
   const play = (w: VueWrapper) => w.find('[data-testid="spotify-detail-play"]');
 
-  afterEach(() => useSpotifyBrowse().clear());
+  afterEach(() => spotifyBrowse().clear());
 
   it.each([false, true])(
     'shows no Play button on an opened item that is the playing context (paused: %s)',
@@ -756,7 +756,7 @@ describe('SpotifyDetail with a target', () => {
     expect(wrapper.get('header').text()).not.toContain('Owner Name');
     expect(wrapper.get('header').text()).toContain('Header Artist · 3 tracks');
     await line.get('[data-testid="spotify-artist-link"]').trigger('click');
-    expect(useSpotifyBrowse().current.value).toEqual({
+    expect(spotifyBrowse().current.value).toEqual({
       type: 'artist',
       uri: artistUri,
       name: 'Header Artist',
@@ -1007,7 +1007,7 @@ describe('SpotifyDetail with a target', () => {
         { trackUri: track(2).uri, nextUris: [track(3).uri], deviceId: 'dev-mac' },
       ],
     ]);
-    expect(useSpotifyBrowse().current.value).toBeUndefined();
+    expect(spotifyBrowse().current.value).toBeUndefined();
   });
 
   it('opens the artist that plays when a click starts one of its popular tracks', async () => {
@@ -1015,7 +1015,7 @@ describe('SpotifyDetail with a target', () => {
     st.player!.context = { uri: artistUri, type: 'artist' };
     const { rows } = await setup(st, artistContext(), {}, false, { tracks: [track(1), track(2)] });
     await rows()[0]!.trigger('click');
-    expect(useSpotifyBrowse().current.value).toMatchObject({ type: 'artist', uri: artistUri });
+    expect(spotifyBrowse().current.value).toMatchObject({ type: 'artist', uri: artistUri });
   });
 
   it("shows an artist's playlists and related artists under its albums, and opens them", async () => {
@@ -1055,7 +1055,7 @@ describe('SpotifyDetail with a target', () => {
     expect(posts()).toEqual([
       ['/desktop/spotify/player/play', { contextUri: 'spotify:playlist:p2', deviceId: 'dev-mac' }],
     ]);
-    const { current } = useSpotifyBrowse();
+    const { current } = spotifyBrowse();
     await group('playlists').get('[data-testid="spotify-artist-card"]').trigger('click');
     expect(current.value).toMatchObject({ type: 'playlist', uri: 'spotify:playlist:p1' });
     await group('related').get('[data-testid="spotify-artist-card"]').trigger('click');
@@ -1168,7 +1168,7 @@ describe('SpotifyDetail with a target', () => {
       await link.trigger('click');
       await link.trigger('keydown.enter');
       await flushPromises();
-      expect(useSpotifyBrowse().current.value).toMatchObject({
+      expect(spotifyBrowse().current.value).toMatchObject({
         type: 'album',
         uri: albumTwo,
         name: 'Second Album',
@@ -1269,7 +1269,7 @@ describe('SpotifyDetail with a target', () => {
       expect(rows()[0]!.get('p').attributes('title')).toBe('Sine 2');
       expect(wrapper.find('[data-testid="spotify-detail-heading"]').exists()).toBe(false);
       await cell(rows()[0]!).get('[data-testid="spotify-album-link"]').trigger('click');
-      expect(useSpotifyBrowse().current.value).toMatchObject({ uri: albumUri });
+      expect(spotifyBrowse().current.value).toMatchObject({ uri: albumUri });
     });
   });
 
@@ -1738,7 +1738,7 @@ describe('SpotifyDetail with a target', () => {
     });
 
     it('asks before deleting, then removes it from the library and goes back', async () => {
-      useSpotifyBrowse().open(open()); // also shows the search's page, as opening from the home does
+      spotifyBrowse().open(open()); // also shows the search's page, as opening from the home does
       const { wrapper, calls } = await setup(idle(), own(), { target: open() });
       await menu(wrapper).trigger('click');
       await wrapper.get('[data-testid="spotify-playlist-delete"]').trigger('click');
@@ -1749,7 +1749,7 @@ describe('SpotifyDetail with a target', () => {
       await flushPromises();
       expect(calls('DELETE')).toEqual([['/desktop/spotify/library', { uris: [playUri] }]]);
       expect(useToastsStore().toasts.map((t) => t.message)).toEqual(['Playlist deleted']);
-      expect(useSpotifyBrowse().current.value).toBeUndefined();
+      expect(spotifyBrowse().current.value).toBeUndefined();
       expect(useSpotifySearch().open.value).toBe(false);
     });
 
@@ -1774,7 +1774,7 @@ describe('SpotifyDetail with a target', () => {
     });
 
     it('keeps the confirmation open, and stays on the page, when the delete fails', async () => {
-      useSpotifyBrowse().open(open());
+      spotifyBrowse().open(open());
       const { wrapper, fetchMock } = await setup(idle(), own(), { target: open() });
       const real = fetchMock.getMockImplementation()!;
       fetchMock.mockImplementation((url: string, init?: RequestInit) =>
@@ -1788,7 +1788,7 @@ describe('SpotifyDetail with a target', () => {
       inBody('spotify-playlist-delete-confirm')!.click();
       await flushPromises();
       expect(inBody('spotify-playlist-delete-confirm')).not.toBeNull();
-      expect(useSpotifyBrowse().current.value).toBeDefined();
+      expect(spotifyBrowse().current.value).toBeDefined();
       expect(useToastsStore().toasts).toMatchObject([
         { message: 'Spotify is down', kind: 'error' },
       ]);

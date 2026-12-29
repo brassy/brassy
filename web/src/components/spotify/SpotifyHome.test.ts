@@ -16,7 +16,7 @@ import type {
   SpotifyTrack,
 } from '@/api/types';
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue';
-import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { spotifyBrowse } from '@/composables/spotifyBrowse.testutil';
 import { useSpotifyStore } from '@/stores/spotify';
 import SpotifyHome from './SpotifyHome.vue';
 
@@ -143,7 +143,7 @@ let wrapper: VueWrapper | undefined;
 afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
-  useSpotifyBrowse().clear();
+  spotifyBrowse().clear();
   vi.unstubAllGlobals();
 });
 
@@ -221,7 +221,7 @@ describe('SpotifyHome', () => {
   it("links a saved album's artists, each opening that artist and not the album", async () => {
     const saved = { ...album(1), artistUris: [`spotify:artist:${id(92)}`] };
     const { wrapper } = await setup(answers({ savedAlbums: () => page([saved]) }));
-    const browse = useSpotifyBrowse();
+    const browse = spotifyBrowse();
     await cards(wrapper, 'albums')[0]!.get('[data-testid="spotify-artist-link"]').trigger('click');
     expect(browse.current.value).toMatchObject({
       type: 'artist',
@@ -381,7 +381,7 @@ describe('SpotifyHome', () => {
     const { wrapper } = await setup(
       answers({ recent: { unavailable: '', entries: [entry(7, 'playlist'), entry(8, 'album')] } }),
     );
-    const browse = useSpotifyBrowse();
+    const browse = spotifyBrowse();
     await cards(wrapper, 'recent')[0]!.trigger('click');
     expect(browse.current.value).toMatchObject({
       type: 'playlist',
@@ -402,7 +402,7 @@ describe('SpotifyHome', () => {
     const { wrapper } = await setup(
       answers({ recent: { unavailable: '', entries: [entry(8, 'album'), entry(7, 'playlist')] } }),
     );
-    const browse = useSpotifyBrowse();
+    const browse = spotifyBrowse();
     const [albumCard, playlistCard] = cards(wrapper, 'recent');
     expect(albumCard!.text()).toContain('Test Artist');
     expect(albumCard!.text()).not.toContain('Album');
@@ -423,7 +423,7 @@ describe('SpotifyHome', () => {
     const { wrapper } = await setup(
       answers({ recent: { unavailable: '', entries: [albumEntry] } }),
     );
-    const browse = useSpotifyBrowse();
+    const browse = spotifyBrowse();
     const card = cards(wrapper, 'recent')[0]!;
     expect(card.text()).toContain('Album Artist');
     expect(card.text()).not.toContain('Test Artist');
@@ -470,7 +470,7 @@ describe('SpotifyHome', () => {
     const { wrapper } = await setup(
       answers({ recent: { unavailable: '', entries: [artistEntry, likedEntry] } }),
     );
-    const browse = useSpotifyBrowse();
+    const browse = spotifyBrowse();
     const recent = cards(wrapper, 'recent');
     expect(recent[0]!.find('img').exists()).toBe(false);
     expect(recent[0]!.text()).toContain('Artist');
@@ -499,7 +499,7 @@ describe('SpotifyHome', () => {
     const card = cards(wrapper, 'recent')[0]!;
     expect(card.text()).toContain('Sine 1');
     await card.trigger('click');
-    expect(useSpotifyBrowse().current.value).toBeUndefined();
+    expect(spotifyBrowse().current.value).toBeUndefined();
     await card.get('[data-testid="spotify-album-play"]').trigger('click');
     await flushPromises();
     expect(posts()).toEqual([
@@ -519,7 +519,7 @@ describe('SpotifyHome', () => {
         { contextUri: `spotify:playlist:${id(1)}`, deviceId: 'dev-mac' },
       ],
     ]);
-    expect(useSpotifyBrowse().current.value).toBeUndefined();
+    expect(spotifyBrowse().current.value).toBeUndefined();
   });
 
   it('offers no Play when the account cannot be played on', async () => {

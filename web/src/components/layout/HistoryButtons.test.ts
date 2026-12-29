@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { createRouter, createWebHistory } from 'vue-router';
-import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
+import { spotifyBrowse } from '@/composables/spotifyBrowse.testutil';
 import HistoryButtons from './HistoryButtons.vue';
 
 const popped = () => new Promise((r) => setTimeout(r, 0));
@@ -24,7 +24,7 @@ async function setup() {
   return { router, wrapper, back, forward };
 }
 
-afterEach(() => useSpotifyBrowse().clear());
+afterEach(() => spotifyBrowse().clear());
 
 describe('HistoryButtons', () => {
   it('goes back and forward through the pages visited', async () => {
@@ -47,7 +47,7 @@ describe('HistoryButtons', () => {
   it('closes an album opened on the Spotify page before leaving it', async () => {
     const { router, wrapper, back } = await setup();
     await router.push('/spotify');
-    const browse = useSpotifyBrowse();
+    const browse = spotifyBrowse();
     browse.open({ type: 'album', uri: 'spotify:album:1', name: 'A', coverUrl: '' });
     await flushPromises();
     await back().trigger('click');
