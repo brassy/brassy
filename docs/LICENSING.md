@@ -54,10 +54,10 @@ WASM-embedded libraries, with a documented rationale.
 modules (with `go-licenses`) and of the npm packages the web UI bundle includes
 (read from its source maps), and fails when
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) is stale; `make notices`
-rewrites it. `make desktop-check` does the same for the Go modules Brassy.app
-links, with [desktop/THIRD_PARTY_NOTICES.md](../desktop/THIRD_PARTY_NOTICES.md),
-which `make desktop-app` copies into the app. Build tools that ship nothing,
-such as `lightningcss` (MPL-2.0), are not checked; they are used unmodified.
+rewrites it. `make desktop-check` does the same for Brassy.app, with
+[desktop/THIRD_PARTY_NOTICES.md](../desktop/THIRD_PARTY_NOTICES.md), which
+`make desktop-app` copies into the app. Build tools that ship nothing, such as
+`lightningcss` (MPL-2.0), are not checked; they are used unmodified.
 
 `rsvg-convert` (librsvg, LGPL) is used unmodified by `make desktop-icon` only,
 to redraw the desktop app's icon. It is a developer tool, not a dependency: only

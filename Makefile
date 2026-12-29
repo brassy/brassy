@@ -13,6 +13,11 @@ PRETTIER  := npx --yes prettier@3.10.3
 # Licences the desktop app may link beyond allowed= in scripts/notices.sh;
 # docs/LICENSING.md explains them.
 DESKTOP_EXTRA_LICENSES := Unlicense
+# Writes $tmp/web.md, the notices of the npm packages in the web UI, which
+# both the server and the desktop app embed.
+WEB_NOTICES = set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	$(PNPM) -C web --silent build --outDir "$$tmp/web" --emptyOutDir --sourcemap --logLevel silent >/dev/null; \
+	node scripts/notices-web.mjs "$$tmp/web" >"$$tmp/web.md"
 
 .PHONY: all dev run web web-deps build install desktop desktop-app desktop-icon desktop-check \
 	desktop-notices desktop-notices-check \
@@ -52,7 +57,7 @@ desktop-app: desktop
 	mkdir -p "$(DESKTOP_APP)/Contents/MacOS" "$(DESKTOP_APP)/Contents/Resources"
 	cp $(DESKTOP_BIN) "$(DESKTOP_APP)/Contents/MacOS/Brassy"
 	cp $(DESKTOP_ICON)/AppIcon.icns "$(DESKTOP_APP)/Contents/Resources/AppIcon.icns"
-	cp desktop/THIRD_PARTY_NOTICES.md "$(DESKTOP_APP)/Contents/Resources/"
+	cp LICENSE desktop/THIRD_PARTY_NOTICES.md "$(DESKTOP_APP)/Contents/Resources/"
 	printf '%s\n' \
 	  '<?xml version="1.0" encoding="UTF-8"?>' \
 	  '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
@@ -85,16 +90,17 @@ desktop-check: desktop-notices-check
 	cd desktop && $(DESKTOP_ENV) golangci-lint run
 	cd desktop && $(DESKTOP_ENV) $(GO) test -race ./...
 
-# desktop/THIRD_PARTY_NOTICES.md from the Go modules Brassy.app links, after a
-# licence check; desktop-notices-check fails when the file is stale. Like the
-# app, it needs macOS. go-licenses runs with the go binary of the toolchain
-# go.mod selects: when the go command switches toolchains itself, go-licenses
-# fails to recognise standard library packages. Unlicense is allowed here only;
-# docs/LICENSING.md says why.
-desktop-notices desktop-notices-check:
+# desktop/THIRD_PARTY_NOTICES.md from the Go modules Brassy.app links and the
+# npm packages in its web UI, after a licence check; desktop-notices-check
+# fails when the file is stale. Like the app, it needs macOS. go-licenses runs
+# with the go binary of the toolchain go.mod selects: when the go command
+# switches toolchains itself, go-licenses fails to recognise standard library
+# packages. Unlicense is allowed here only; docs/LICENSING.md says why.
+desktop-notices desktop-notices-check: web-deps
+	@$(WEB_NOTICES); \
 	PATH="$$($(GO) env GOROOT)/bin:$$PATH" GOTOOLCHAIN=local $(DESKTOP_ENV) \
 		scripts/notices.sh $(if $(filter desktop-notices-check,$@),--check) \
-		-C desktop --pkgs . --cgo --allow $(DESKTOP_EXTRA_LICENSES)
+		-C desktop --pkgs . --cgo --allow $(DESKTOP_EXTRA_LICENSES) "$$tmp/web.md"
 
 run: build
 	./$(BIN) $(ARGS)
@@ -164,9 +170,7 @@ audit:
 # fails when the file is stale. The web UI is built with source maps, which
 # name its packages.
 notices notices-check: web-deps
-	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
-	$(PNPM) -C web --silent build --outDir "$$tmp/web" --emptyOutDir --sourcemap --logLevel silent >/dev/null; \
-	node scripts/notices-web.mjs "$$tmp/web" >"$$tmp/web.md"; \
+	@$(WEB_NOTICES); \
 	scripts/notices.sh $(if $(filter notices-check,$@),--check) "$$tmp/web.md"
 
 fixtures:
