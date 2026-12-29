@@ -54,6 +54,7 @@ func Offset(r io.ReadSeeker, size int64, pos time.Duration) (int64, time.Duratio
 
 type streamInfo struct {
 	minBlock, maxBlock uint16
+	maxFrame           int64 // bytes; 0 when unknown
 	sampleRate         uint32
 	bitsPerSample      uint8
 	totalSamples       uint64
@@ -89,6 +90,7 @@ func readHeader(r io.ReadSeeker) (streamInfo, int64, error) {
 			}
 			si.minBlock = binary.BigEndian.Uint16(b[0:2])
 			si.maxBlock = binary.BigEndian.Uint16(b[2:4])
+			si.maxFrame = int64(b[7])<<16 | int64(b[8])<<8 | int64(b[9])
 			// 20 bits sample rate, 3 bits channels-1, 5 bits bits-per-sample-1, 36 bits total samples.
 			v := binary.BigEndian.Uint64(b[10:18])
 			si.sampleRate = uint32(v >> 44)
@@ -115,31 +117,83 @@ func readHeader(r io.ReadSeeker) (streamInfo, int64, error) {
 // rarely larger than a few tens of kilobytes.
 const scanWindow = 256 << 10
 
-// nextFrame finds the first valid frame header at or after from (and before limit),
-// and returns its offset and first sample.
+// minLookahead is the least read past a frame header to find the frame's end, in case
+// STREAMINFO understates the largest frame.
+const minLookahead = 64 << 10
+
+// nextFrame finds the first frame at or after from (and before limit), and returns its
+// offset and first sample.
 func nextFrame(r io.ReadSeeker, si streamInfo, from, limit int64) (int64, uint64, error) {
 	if _, err := r.Seek(from, io.SeekStart); err != nil {
 		return 0, 0, err
 	}
 	n := min(int64(scanWindow), limit-from+16)
-	buf := make([]byte, n)
+	lookahead := max(si.maxFrame, minLookahead)
+	if si.maxFrame == 0 {
+		lookahead = scanWindow
+	}
+	buf := make([]byte, n+lookahead+maxHeader)
 	got, err := io.ReadFull(r, buf)
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
 		return 0, 0, err
 	}
+	atEOF := got < len(buf)
 	buf = buf[:got]
-	for i := 0; i < len(buf); {
-		j := bytes.IndexByte(buf[i:], 0xff)
+	for i := 0; i < min(int(n), len(buf)); {
+		j := bytes.IndexByte(buf[i:min(int(n), len(buf))], 0xff)
 		if j < 0 {
 			break
 		}
 		i += j
-		if sample, ok := parseFrameHeader(buf[i:], si); ok {
+		if sample, ok := parseFrameHeader(buf[i:], si); ok && frameEnds(buf[i:], si, sample, atEOF) {
 			return from + int64(i), sample, nil
 		}
 		i++
 	}
 	return 0, 0, errors.New("flacseek: no frame found")
+}
+
+// maxHeader is the longest frame header, with its CRC.
+const maxHeader = 16
+
+// frameEnds reports whether the frame with the valid header at the start of b, whose first
+// sample is sample, ends in b: where its CRC-16 matches, and the frame with the next sample
+// or the end of the file follows. The header's CRC-8 alone lets through one in 256
+// lookalikes in the audio.
+func frameEnds(b []byte, si streamInfo, sample uint64, atEOF bool) bool {
+	var c uint16
+	for i, x := range b {
+		c = c<<8 ^ crc16Table[byte(c>>8)^x]
+		if c != 0 || i < 6 {
+			continue
+		}
+		if i+1 == len(b) {
+			return atEOF
+		}
+		if next, ok := parseFrameHeader(b[i+1:], si); ok && next == sample+blockSize(b) {
+			return true
+		}
+	}
+	return false
+}
+
+// blockSize returns the number of samples in the frame with the valid header at the start
+// of b.
+func blockSize(b []byte) uint64 {
+	code := b[2] >> 4
+	_, n, _ := decodeUTF8(b[4:])
+	switch {
+	case code == 1:
+		return 192
+	case code <= 5:
+		return 576 << (code - 2)
+	case code == 6:
+		return uint64(b[4+n]) + 1
+	case code == 7:
+		return uint64(binary.BigEndian.Uint16(b[4+n:])) + 1
+	default:
+		return 256 << (code - 8)
+	}
 }
 
 // parseFrameHeader checks a frame header (sync code, reserved bits, field codes and
@@ -236,6 +290,30 @@ func crc8(b []byte) byte {
 				c <<= 1
 			}
 		}
+	}
+	return c
+}
+
+var crc16Table = func() (t [256]uint16) {
+	for i := range t {
+		c := uint16(i) << 8
+		for range 8 {
+			if c&0x8000 != 0 {
+				c = c<<1 ^ 0x8005
+			} else {
+				c <<= 1
+			}
+		}
+		t[i] = c
+	}
+	return t
+}()
+
+// crc16 continues c, the CRC a frame ends with: polynomial x^16 + x^15 + x^2 + 1, initial
+// value 0. Over a whole frame, CRC included, it is 0.
+func crc16(c uint16, b []byte) uint16 {
+	for _, x := range b {
+		c = c<<8 ^ crc16Table[byte(c>>8)^x]
 	}
 	return c
 }
