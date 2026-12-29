@@ -9,7 +9,7 @@ LDFLAGS   := -s -w \
 	-X $(PKG)/internal/version.Version=$(VERSION) \
 	-X $(PKG)/internal/version.Commit=$(COMMIT) \
 	-X $(PKG)/internal/version.Date=$(DATE)
-PRETTIER  := npx --yes prettier@3.10.1
+PRETTIER  := npx --yes prettier@3.10.3
 # Licences the desktop app may link beyond allowed= in scripts/notices.sh;
 # docs/LICENSING.md explains them.
 DESKTOP_EXTRA_LICENSES := Unlicense
