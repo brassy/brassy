@@ -57,7 +57,9 @@ desktop-app: desktop
 	mkdir -p "$(DESKTOP_APP)/Contents/MacOS" "$(DESKTOP_APP)/Contents/Resources"
 	cp $(DESKTOP_BIN) "$(DESKTOP_APP)/Contents/MacOS/Brassy"
 	cp $(DESKTOP_ICON)/AppIcon.icns "$(DESKTOP_APP)/Contents/Resources/AppIcon.icns"
-	cp LICENSE desktop/THIRD_PARTY_NOTICES.md "$(DESKTOP_APP)/Contents/Resources/"
+	cp LICENSE "$(DESKTOP_APP)/Contents/Resources/"
+	@# In the bundle LICENSE sits beside the notices, not a directory up.
+	sed 's#](\.\./LICENSE)#](LICENSE)#' desktop/THIRD_PARTY_NOTICES.md > "$(DESKTOP_APP)/Contents/Resources/THIRD_PARTY_NOTICES.md"
 	printf '%s\n' \
 	  '<?xml version="1.0" encoding="UTF-8"?>' \
 	  '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
