@@ -156,7 +156,7 @@ fmt-check:
 
 # Vulnerabilities the code can reach, from the Go vulnerability database.
 audit:
-	$(GO) run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+	$(GO) run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
 # THIRD_PARTY_NOTICES.md from the Go modules the release binaries link and the
 # npm packages in the web UI they embed, after a licence check; notices-check
