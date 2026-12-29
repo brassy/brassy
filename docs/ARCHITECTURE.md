@@ -750,8 +750,8 @@ players, and checkpoint the WAL.
   hand to a device.
 - Discovery needs multicast and broadcast, so containers and VMs need the host's
   network ([details](TROUBLESHOOTING.md#no-players-in-the-device-menu)).
-- On macOS, the first run prompts for "Local Network" permission. The docs and
-  the launchd plist mention this.
+- On macOS, the first run prompts for "Local Network" permission
+  ([details](TROUBLESHOOTING.md#macos-local-network-permission)).
 
 ## Security
 

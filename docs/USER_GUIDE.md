@@ -408,8 +408,8 @@ account is still to verify.
 Plays are sent within about 30 seconds. If ListenBrainz or the internet can't be
 reached, they wait and go later, in order. If ListenBrainz stops accepting the
 token, Settings says so, and the plays wait until you connect again with a new
-token for the same user, and are then sent. Brassy sends one account's plays:
-plays from every account and player go to the same ListenBrainz user.
+token for the same user, and are then sent. Brassy sends to one ListenBrainz
+user: plays from every account and player go there.
 
 Subsonic apps that send plays to ListenBrainz themselves count them twice, so
 turn that off in the app. This is the only feature that makes Brassy connect to
@@ -463,9 +463,9 @@ install steps in a comment at the top, and
 
 Back up the whole data directory with Brassy stopped. It holds the database
 (`brassy.db`, with your stars, play history, playlists, queues and accounts),
-`secret.key` and the artwork cache. Keep `secret.key` with the database: without
-it, the app passwords stop working. The database also holds your ListenBrainz
-token, so keep backups private.
+`secret.key` and the artwork cache. Keep `secret.key` with the database
+([why](AUTH.md#opensubsonic)). The database also holds your ListenBrainz token,
+so keep backups private.
 
 To upgrade, replace the binary or pull the new image and restart. Brassy updates
 the database schema on start. Check [CHANGELOG.md](../CHANGELOG.md) first for

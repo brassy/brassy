@@ -58,6 +58,8 @@ brassy/
 ├── web/                     # Vue 3 + Vite + Tailwind app (see WEB_UI.md), embed.go
 ├── desktop/                 # macOS desktop app, its own Go module with cgo (see ARCHITECTURE.md)
 │   └── internal/            # config: saved settings, server discovery; connect: the window's page;
+│                            # connectname: names of Spotify Connect devices; links: opens links in
+│                            # the browser; nowplaying: media keys and macOS Now Playing;
 │                            # proxy: loopback UI proxy; secrets: the keychain; soloist: the Soloist
 │                            # client; spotify: the Spotify account and its page's endpoints
 ├── api/openapi.yaml         # source of web/src/api/schema.d.ts: after editing, run pnpm -C web gen:api (CI checks)
@@ -171,12 +173,14 @@ named, and which source wins, is in the
   don't commit them.
 - **Hardware tests (manual, checklist per release):** run against a real WiiM
   (Brassy is tested on a WiiM Pro Plus).
-  1. Discovery. 2. Play, pause, seek, next. 3. Gapless album. 4. Hi-res 24/192
-     FLAC.
-  2. Volume and mute sync both ways (change volume in the WiiM app and check
+  1. Discovery.
+  2. Play, pause, seek, next.
+  3. Gapless album.
+  4. Hi-res 24/192 FLAC.
+  5. Volume and mute sync both ways (change volume in the WiiM app and check
      that the UI updates).
-  3. Detach when switching to Spotify. 7. Browse from the WiiM Home app. 8.
-     Transcoded DSD.
+  6. Detach when switching to Spotify.
+  7. Browse from the WiiM Home app.
 - **Tools:** BubbleUPnP (Android) as a reference control point, Device Spy (UPnP
   Developer Tools) or `gupnp-universal-cp`, Wireshark (with the `ssdp` and
   `http` filters), `curl -k https://<wiim-ip>/httpapi.asp?command=getStatusEx`,

@@ -47,8 +47,8 @@ forgotten password is reset by an admin on the Users page, or with
   (BSD-3-Clause) with `github.com/hashicorp/golang-lru/v2` (MPL-2.0) for the
   login limits. Frameworks such as Authboss were considered and left out: they
   are built around email sign-up and recovery and server-rendered pages, and do
-  not cover Subsonic app passwords. Session libraries such as SCS were tried and
-  left out too (see [Web UI sessions](#web-ui-sessions)).
+  not cover Subsonic app passwords. Sessions use no library either (see
+  [Web UI sessions](#web-ui-sessions)).
 
 Not goals for now: OIDC, LDAP, logins via a reverse proxy's auth header,
 per-user libraries, and per-user stars, ratings, history and playlists (see
@@ -118,10 +118,10 @@ note next to the NAS.
 
 ## Web UI sessions
 
-Sessions are rows in the `login_session` table, built like API tokens. A session
-library (SCS) was used first and dropped: Brassy keeps three fixed values per
-session and needs them as columns, and fitting a general session store to that
-took more code than the sessions themselves.
+Sessions are rows in the `login_session` table, built like API tokens. There is
+no session library such as SCS: Brassy keeps three fixed values per session and
+needs them as columns, and fitting a general session store to that takes more
+code than the sessions themselves.
 
 - `POST /api/v1/auth/login` with `{ username, password }` creates a session and
   sets the cookie `brassy_session`: 32 random bytes, base64url-encoded, with
