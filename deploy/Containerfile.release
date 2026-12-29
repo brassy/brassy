@@ -1,5 +1,5 @@
 # Used by goreleaser: the binary is built outside the image.
-FROM alpine:3.22
+FROM alpine:3.25
 ARG TARGETPLATFORM
 # ffmpeg is a separate program with its own license (LGPL/GPL); it is never linked into brassyd.
 RUN apk add --no-cache ffmpeg ca-certificates tzdata \
