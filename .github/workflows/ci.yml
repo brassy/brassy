@@ -41,7 +41,7 @@ jobs:
     uses: "tallica/workflows/.github/workflows/check.yml@v1"
     with:
       target: desktop-check
-      runs-on: macos-latest
+      runs-on: macos-26-intel # arm64 runners often never start
       go-directory: desktop
       format: false
       use-node: true
