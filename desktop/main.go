@@ -40,8 +40,9 @@ import (
 
 const appName = "Brassy"
 
-// soloistDeviceName is the Soloist device name when none is saved.
-const soloistDeviceName = "This computer"
+// soloistDeviceName is the Soloist device name when none is saved. Every Spotify app on the account
+// lists it, so it can't be "This computer".
+const soloistDeviceName = appName
 
 // appIcon is the Dock icon when the app runs outside its bundle, which has AppIcon.icns.
 // make desktop-icon redraws it from build/icon.svg.

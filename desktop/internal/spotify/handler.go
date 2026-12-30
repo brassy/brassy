@@ -315,6 +315,7 @@ func (s *Service) serveState(w http.ResponseWriter, r *http.Request) {
 		}
 		s.nameDevices(&v)
 	}
+	nameLocal(&v, s.opts.DefaultDeviceName)
 	writeJSON(w, http.StatusOK, v)
 }
 
@@ -340,6 +341,33 @@ func (s *Service) nameDevices(v *stateView) {
 		p := *v.Player
 		dev := *p.Device
 		dev.Name = n
+		p.Device = &dev
+		v.Player = &p
+	}
+}
+
+// localName is what the page calls the Soloist this app runs, as it calls Brassy's own player.
+const localName = "This computer"
+
+// nameLocal gives a launched Soloist under its default name localName, wherever the page shows it
+// as a device; a name the user chose stays. v.Soloist.DeviceName keeps the name to pick in the
+// Spotify app. Like nameDevices, it leaves the poller's player alone.
+func nameLocal(v *stateView, defaultName string) {
+	if v.Soloist.Mode != soloist.ModeLaunch || defaultName == "" || reportedName(v.Soloist) != defaultName {
+		return
+	}
+	snap := *v.Soloist.Snapshot
+	snap.DeviceName = localName
+	v.Soloist.Snapshot = &snap
+	for i := range v.Devices {
+		if v.Devices[i].Soloist {
+			v.Devices[i].Name = localName
+		}
+	}
+	if v.Player != nil && v.Player.Device != nil && v.Player.Device.Name == defaultName {
+		p := *v.Player
+		dev := *p.Device
+		dev.Name = localName
 		p.Device = &dev
 		v.Player = &p
 	}

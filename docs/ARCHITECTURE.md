@@ -345,9 +345,10 @@ type StreamItem struct {
   saved change to the Soloist settings replaces the runner; the new one starts
   once the old Soloist has exited. A launched Soloist keeps its data in
   `Brassy/soloist/` and its cache in the user's cache directory, and the device
-  name defaults to "This computer". `spotify.json` also keeps the last volume a
-  launched Soloist reported (`soloist.volume`), which the next launch starts at.
-  An unreadable `spotify.json` stops the app from starting, as an unreadable
+  name defaults to "Brassy", which the state's devices, player and snapshot give
+  as "This computer". `spotify.json` also keeps the last volume a launched
+  Soloist reported (`soloist.volume`), which the next launch starts at. An
+  unreadable `spotify.json` stops the app from starting, as an unreadable
   `config.json` does.
 - The secrets in `spotify.json`, the Soloist API key, the account's token and
   the private API's, are sealed in its `sealed` field

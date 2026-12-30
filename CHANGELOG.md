@@ -26,6 +26,8 @@ get an entry.
 
 ### Fixed
 
+- The Spotify app lists the desktop app's Soloist as "Brassy", not "This
+  computer", which Brassy.app itself still shows unless you name it.
 - Settings shows the desktop app's version in the same format as the server's,
   without a leading "v".
 

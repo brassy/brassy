@@ -1587,3 +1587,50 @@ func TestStateNamesDevicesFromTheLAN(t *testing.T) {
 		t.Errorf("resolver asked for %v, want only the id-like names", names.asked)
 	}
 }
+
+func TestNameLocal(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		mode     soloist.Mode
+		reported string
+		want     string
+	}{
+		{"launched under the default name", soloist.ModeLaunch, "Brassy", localName},
+		{"launched under a chosen name", soloist.ModeLaunch, "Desk", "Desk"},
+		{"run elsewhere", soloist.ModeConnect, "Brassy", "Brassy"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			player := &Player{Device: &PlayerDevice{ID: "dev-1", Name: tc.reported}}
+			v := stateView{
+				Soloist: soloist.Status{
+					Mode: tc.mode, DeviceName: tc.reported,
+					Snapshot: &soloist.Snapshot{DeviceName: tc.reported},
+				},
+				Player: player,
+				Devices: []Device{
+					{ID: "dev-1", Name: tc.reported, Soloist: true},
+					{ID: "dev-2", Name: "Kitchen"},
+				},
+			}
+			nameLocal(&v, "Brassy")
+			// The page matches the player to the Soloist by these names, so they change together.
+			for _, got := range []string{v.Soloist.Snapshot.DeviceName, v.Devices[0].Name, v.Player.Device.Name} {
+				if got != tc.want {
+					t.Errorf("shown name %q, want %q", got, tc.want)
+				}
+			}
+			if v.Devices[1].Name != "Kitchen" {
+				t.Errorf("other device named %q, want Kitchen", v.Devices[1].Name)
+			}
+			if v.Soloist.DeviceName != tc.reported || player.Device.Name != tc.reported {
+				t.Errorf("Spotify's own names changed: status %q, poller %q", v.Soloist.DeviceName, player.Device.Name)
+			}
+		})
+	}
+
+	v := stateView{Soloist: soloist.Status{Mode: soloist.ModeLaunch, DeviceName: "Brassy"}}
+	nameLocal(&v, "Brassy")
+	if v.Soloist.Snapshot != nil {
+		t.Error("a Soloist not connected yet got a snapshot")
+	}
+}
