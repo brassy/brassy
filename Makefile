@@ -49,11 +49,13 @@ DESKTOP_BIN := bin/Brassy
 DESKTOP_APP := bin/Brassy.app
 DESKTOP_ZIP := bin/brassy_$(VERSION)_macos_arm64.zip
 DESKTOP_ICON := desktop/build
+# Empty means this Mac's own; desktop-zip sets it.
+DESKTOP_ARCH :=
 DESKTOP_ENV := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0 \
 	CGO_CFLAGS=-mmacosx-version-min=13.0 CGO_LDFLAGS=-mmacosx-version-min=13.0
 
 desktop: web
-	cd desktop && $(DESKTOP_ENV) $(GO) build -tags production -trimpath -ldflags "$(LDFLAGS)" -o ../$(DESKTOP_BIN) .
+	cd desktop && $(DESKTOP_ENV) GOARCH=$(DESKTOP_ARCH) $(GO) build -tags production -trimpath -ldflags "$(LDFLAGS)" -o ../$(DESKTOP_BIN) .
 
 desktop-app: desktop
 	mkdir -p "$(DESKTOP_APP)/Contents/MacOS" "$(DESKTOP_APP)/Contents/Resources"
@@ -78,7 +80,9 @@ desktop-app: desktop
 
 # The zip a release carries, with its checksum. Signed ad hoc, in a copy without the ._ files a
 # non-APFS volume adds, which would break the signature.
+desktop-zip: DESKTOP_ARCH := arm64
 desktop-zip: desktop-app
+	lipo "$(DESKTOP_APP)/Contents/MacOS/Brassy" -verify_arch $(DESKTOP_ARCH)
 	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 	ditto --norsrc --noextattr "$(DESKTOP_APP)" "$$tmp/Brassy.app"; \
 	codesign --force --deep -s - "$$tmp/Brassy.app"; \

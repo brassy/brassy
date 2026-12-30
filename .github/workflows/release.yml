@@ -57,6 +57,7 @@ jobs:
       contents: write # to upload to the draft release
     with:
       target: desktop-zip
+      runs-on: macos-26-intel # as in ci.yml; the app is still arm64
       files: bin/brassy_*_macos_arm64.zip bin/brassy_*_macos_arm64.zip.sha256
       go-directory: desktop
       use-node: true

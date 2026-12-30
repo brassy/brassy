@@ -44,8 +44,8 @@ draft, check that `brassy_X.Y.Z_macos_arm64.zip` and its `.sha256` file are
 there, then publish it.
 
 If the macOS job fails, for want of a runner say, re-run it alone with
-`gh run rerun <run-id> --failed`. Or, on an Apple silicon Mac, at the tagged
-commit, run `make desktop-zip` and
+`gh run rerun <run-id> --failed`. Or, on a Mac, at the tagged commit, run
+`make desktop-zip` and
 `gh release upload vX.Y.Z bin/brassy_X.Y.Z_macos_arm64.zip{,.sha256}`.
 
 `make release-snapshot` runs GoReleaser locally into `dist/` without publishing;
