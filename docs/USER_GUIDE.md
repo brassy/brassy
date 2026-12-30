@@ -8,6 +8,14 @@ browser or from a phone app. If something doesn't work, see
 
 Brassy is one binary for macOS and Linux (amd64 and arm64). Pick one of these:
 
+- **Homebrew:**
+
+  ```sh
+  brew tap tallica/tap
+  brew trust --tap tallica/tap
+  brew install tallica/tap/brassyd
+  ```
+
 - **Release archive:** download `brassyd_<version>_<os>_<arch>.tar.gz` from the
   GitHub releases page and put `brassyd` somewhere on your `PATH`, such as
   `/usr/local/bin`. The archive also holds a sample config and the service files
@@ -94,8 +102,9 @@ Safari).
 The desktop app, for macOS 13 or later, shows the web UI in its own window and
 plays through a player built into the app. Releases carry it as
 `brassy_<version>_macos_arm64.zip`, for Apple silicon: unzip it and move
-`Brassy.app` to Applications. The app isn't notarized, so macOS blocks its first
-start; right-click it and choose **Open**, or run
+`Brassy.app` to Applications. Or, with the tap from [Install](#install) added,
+run `brew install --cask tallica/tap/brassy`. The app isn't notarized, so macOS
+blocks its first start; right-click it and choose **Open**, or run
 `xattr -d com.apple.quarantine /Applications/Brassy.app`.
 
 To build it yourself, run `make desktop-app` and open `bin/Brassy.app`. What it
@@ -459,6 +468,9 @@ settings (`music_dirs`, `scan.artist_separators`, `upnp.renderers`,
 
 ## Run it as a service
 
+Installed with Homebrew, `brew services start brassyd` starts Brassy now and at
+login.
+
 The release archive includes a systemd unit for Linux
 (`deploy/brassyd.service`), a launchd agent for macOS
 (`deploy/io.github.brassy.brassyd.plist`) and a Compose file. Each one has its
@@ -474,6 +486,7 @@ Back up the whole data directory with Brassy stopped. It holds the database
 ([why](AUTH.md#opensubsonic)). The database also holds your ListenBrainz token,
 so keep backups private.
 
-To upgrade, replace the binary or pull the new image and restart. Brassy updates
+To upgrade, replace the binary or pull the new image and restart; with Homebrew,
+run `brew upgrade brassyd` and `brew services restart brassyd`. Brassy updates
 the database schema on start. Check [CHANGELOG.md](../CHANGELOG.md) first for
 anything that changed.

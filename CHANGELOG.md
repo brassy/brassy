@@ -15,6 +15,8 @@ get an entry.
 
 ### Added
 
+- Homebrew installs the server with `brew install tallica/tap/brassyd` and the
+  desktop app with `brew install --cask tallica/tap/brassy`.
 - Releases carry a SHA-256 checksum for the Brassy.app zip.
 
 ### Changed

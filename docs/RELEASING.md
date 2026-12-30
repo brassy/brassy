@@ -60,4 +60,10 @@ universal binary leaves out the arch.
 
 ## Downstream
 
-- There is no Homebrew formula yet; [ROADMAP.md](ROADMAP.md#status) tracks it.
+- Homebrew: once the release is out, update both files in the
+  [homebrew-tap](https://github.com/tallica/homebrew-tap) repo; until then
+  `brew upgrade` stays on the version before.
+  - `Formula/brassyd.rb`: the version in each `url`, and each `sha256` from the
+    release's `checksums.txt`.
+  - `Casks/brassy.rb`: `version`, and `sha256` from the app zip's `.sha256`
+    file. Its `url` must match the zip's name, which changes after v0.17.1.
