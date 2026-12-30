@@ -20,7 +20,7 @@ WEB_NOTICES = set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 	$(PNPM) -C web --silent build --outDir "$$tmp/web" --emptyOutDir --sourcemap --logLevel silent >/dev/null; \
 	node scripts/notices-web.mjs "$$tmp/web" >"$$tmp/web.md"
 
-.PHONY: all dev run web web-deps build install desktop desktop-app desktop-zip desktop-icon desktop-check \
+.PHONY: all dev run web web-deps build install desktop desktop-app desktop-zip desktop-icon desktop-check desktop-audit \
 	desktop-notices desktop-notices-check \
 	check check-go check-web test test-go test-web race vet lint lint-go lint-web fmt fmt-check \
 	api-check audit notices notices-check fixtures changelog-draft release-notes \
@@ -108,6 +108,10 @@ desktop-check: desktop-notices-check
 	cd desktop && $(DESKTOP_ENV) $(GO) vet ./...
 	cd desktop && $(DESKTOP_ENV) golangci-lint run
 	cd desktop && $(DESKTOP_ENV) $(GO) test -race ./...
+	$(MAKE) desktop-audit
+
+desktop-audit:
+	cd desktop && $(DESKTOP_ENV) $(GO) run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
 # desktop/THIRD_PARTY_NOTICES.md from the Go modules Brassy.app links and the
 # npm packages in its web UI, after a licence check; desktop-notices-check

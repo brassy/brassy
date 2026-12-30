@@ -108,7 +108,8 @@ implement `playback.Player`. Nothing in `internal/library` or
 | `make desktop-app`              | `make desktop`, then wraps it as `bin/Brassy.app` with its icon, `LICENSE` and `desktop/THIRD_PARTY_NOTICES.md`                                                                                       |
 | `make desktop-zip`              | `make desktop-app` for Apple silicon, on any Mac, then signs a copy ad hoc and zips it as `bin/brassy_<version>_macos_arm64.zip` with its `.sha256` file, as releases carry them                      |
 | `make desktop-icon`             | Redraws the app icon (`desktop/build/AppIcon.icns` and `appicon.png`) from `desktop/build/icon.svg`. Needs `rsvg-convert` (`brew install librsvg`); the outputs are committed, so other targets don't |
-| `make desktop-check`            | `desktop-notices-check`, then `go vet`, `golangci-lint run` and `go test -race` inside `desktop/`. Needs macOS                                                                                        |
+| `make desktop-check`            | `desktop-notices-check`, then `go vet`, `golangci-lint run`, `go test -race` and `desktop-audit` inside `desktop/`. Needs macOS                                                                       |
+| `make desktop-audit`            | `make audit` for the desktop app's module. Needs macOS                                                                                                                                                |
 | `make desktop-notices`          | Writes `desktop/THIRD_PARTY_NOTICES.md` from the Go modules Brassy.app links and the npm packages in its web UI, after checking their licences. Needs what `make desktop` does                        |
 | `make desktop-notices-check`    | Fails on a licence off the allowlist, or when `desktop/THIRD_PARTY_NOTICES.md` is stale                                                                                                               |
 | `make web-deps`                 | Installs the web dependencies                                                                                                                                                                         |
@@ -220,5 +221,6 @@ running `make desktop` and `make desktop-check`. `release.yml` runs the `go.yml`
 and `check.yml` checks on a `v*` tag, then `release-ghcr.yml`, which runs
 GoReleaser and pushes the image, and `release-macos.yml`, which adds Brassy.app
 to the draft release ([RELEASING.md](RELEASING.md)). `pr.yml` runs commitlint
-and the CHANGELOG guard on pull requests, and `vuln.yml` runs govulncheck
-weekly. What passing means stays here, in the Makefile and the configs.
+and the CHANGELOG guard on pull requests, and `vuln.yml` runs `make audit` and
+`make desktop-audit` weekly. What passing means stays here, in the Makefile and
+the configs.

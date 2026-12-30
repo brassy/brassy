@@ -13,3 +13,12 @@ permissions:
 jobs:
   govulncheck:
     uses: "tallica/workflows/.github/workflows/govulncheck.yml@v1"
+
+  # On macOS, as in ci.yml: it loads the app's cgo packages.
+  desktop:
+    uses: "tallica/workflows/.github/workflows/check.yml@v1"
+    with:
+      target: desktop-audit
+      runs-on: macos-26-intel
+      go-directory: desktop
+      format: false
