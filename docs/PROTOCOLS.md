@@ -201,13 +201,13 @@ Playing(i) ── STOPPED by user / other controller ──► Idle (keep queue)
 - Resuming at a position (transfer between players, resume after a restart)
   mutes the renderer, loads the track and sends `Seek` before `Play`; many
   renderers accept that on a stopped transport and start at the right place. If
-  the first `PLAYING` report is not near the position, `Seek` is sent again
-  (retrying a few times, since renderers reject it while `TRANSITIONING`). The
-  renderer is unmuted about 0.4 s after the seek, and always within 15 s. The
-  temporary mute is not shown in the UI. A WiiM Pro Plus has been seen starting
-  at 0:00 despite the early `Seek`, so it relies on the second `Seek`; it then
-  reports `STOPPED` for a moment while it seeks. While loading, the session
-  shows the resume position and ignores reports about any other URI (the
+  the first `PLAYING` report is not near the position, `Seek` is sent again (up
+  to five times within 8 s, since renderers reject it while `TRANSITIONING`).
+  The renderer is unmuted about 0.4 s after the seek, and always within 15 s.
+  The temporary mute is not shown in the UI. A WiiM Pro Plus has been seen
+  starting at 0:00 despite the early `Seek`, so it relies on the second `Seek`;
+  it then reports `STOPPED` for a moment while it seeks. While loading, the
+  session shows the resume position and ignores reports about any other URI (the
   renderer can still report what it played before, including a stream from
   before a restart). After the second `Seek`, `STOPPED` blips and `PLAYING`
   reports far from the target are ignored until the renderer reports a position

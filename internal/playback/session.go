@@ -151,6 +151,9 @@ type Session struct {
 	// startMuted is set while the player is muted to hide the start of a track
 	// that is about to be sought to startAt.
 	startMuted bool
+	// seekLimit bounds all attempts of the deferred seek to startAt together,
+	// since they block the actor.
+	seekLimit time.Duration
 	// starting is set from a load until the player confirms the start position;
 	// meanwhile the session is shown as loading.
 	starting bool
@@ -188,6 +191,7 @@ func newSession(svc *Service, id string) *Session {
 		id: id, svc: svc, log: svc.log.With().Str("session", id).Logger(),
 		cmds: make(chan func(), 16), done: make(chan struct{}),
 		cur: -1, state: StateStopped, volume: -1, repeat: RepeatOff, token: newToken(), nextPos: -1,
+		seekLimit: playerTimeout,
 	}
 	s.publishSnapshot()
 	return s
@@ -1038,12 +1042,11 @@ func (s *Session) seekToStart(reported time.Duration) {
 		s.expPosUntil = time.Time{}
 		return
 	}
+	ctx, cancel := context.WithTimeout(s.svc.ctx, s.seekLimit)
+	defer cancel()
 	var err error
-	for range 5 {
-		c, cancel := s.playerCtx()
-		err = s.player.Seek(c, target)
-		cancel()
-		if err == nil {
+	for try := 0; try < 5 && ctx.Err() == nil; try++ {
+		if err = s.player.Seek(ctx, target); err == nil {
 			s.log.Debug().Dur("position", target).Dur("reported", reported).Msg("resuming at the saved position")
 			// Hold the position until the renderer reports it got there; it
 			// may take a moment to rebuffer.
@@ -1052,22 +1055,26 @@ func (s *Session) seekToStart(reported time.Duration) {
 			s.expect(StatePlaying) // ignore STOPPED/TRANSITIONING blips while seeking
 			return
 		}
-		time.Sleep(300 * time.Millisecond)
+		select {
+		case <-time.After(300 * time.Millisecond):
+		case <-ctx.Done():
+		}
 	}
 	s.log.Warn().Err(err).Dur("position", target).Msg("could not resume at the saved position")
 	s.expPosUntil = time.Time{}
 }
 
 // scheduleUnmute lifts a start mute shortly after the seek, once the renderer
-// has flushed the audio from the old position.
+// has flushed the audio from the old position. A newer start keeps its own mute.
 func (s *Session) scheduleUnmute() {
 	if !s.startMuted {
 		return
 	}
+	started := s.loadStarted
 	go func() {
 		time.Sleep(400 * time.Millisecond)
 		_ = s.do(s.svc.ctx, func() error {
-			if s.startMuted {
+			if s.startMuted && s.loadStarted.Equal(started) {
 				s.unmuteAfterStart()
 			}
 			return nil

@@ -50,6 +50,8 @@ get an entry.
 - A player that drops and reconnects quickly no longer shows as offline or stops
   playing.
 - The queue no longer stalls when a track ends while the server is busy.
+- Pause and other controls no longer hang for up to 40 seconds when a player
+  won't resume at the saved position.
 
 ### Security
 

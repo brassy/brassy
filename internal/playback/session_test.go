@@ -27,6 +27,7 @@ type fakePlayer struct {
 	calls   []string
 	loaded  string
 	next    string
+	onSeek  func(context.Context) error // the result of Seek, if set
 	status  chan PlayerStatus
 }
 
@@ -87,8 +88,11 @@ func (f *fakePlayer) SetNext(_ context.Context, it *StreamItem) error {
 func (f *fakePlayer) Play(context.Context) error  { f.record("play"); return nil }
 func (f *fakePlayer) Pause(context.Context) error { f.record("pause"); return nil }
 func (f *fakePlayer) Stop(context.Context) error  { f.record("stop"); return nil }
-func (f *fakePlayer) Seek(_ context.Context, p time.Duration) error {
+func (f *fakePlayer) Seek(ctx context.Context, p time.Duration) error {
 	f.record(fmt.Sprintf("seek %d", p.Milliseconds()))
+	if f.onSeek != nil {
+		return f.onSeek(ctx)
+	}
 	return nil
 }
 
@@ -2013,4 +2017,95 @@ func TestReplacedBrowserTabPausesAtSavedPosition(t *testing.T) {
 	if c := p2.Calls(); len(c) != 1 || c[0] != "load 1 true" || p2.lastAt.Milliseconds() != snap.PositionMS {
 		t.Errorf("Play: calls = %v at %s, want load 1 at %d ms", c, p2.lastAt, snap.PositionMS)
 	}
+}
+
+// playFrom starts the current entry at 60 s, muted, on a renderer that needs a
+// seek once it plays, and returns its URL.
+func playFrom(t *testing.T, h *harness, s *Session, p *fakePlayer) string {
+	t.Helper()
+	ctx := context.Background()
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, false, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.do(ctx, func() error { return s.loadFrom(0, time.Minute) }); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	return cur
+}
+
+func countCalls(p *fakePlayer, call string) int {
+	n := 0
+	for _, c := range p.Calls() {
+		if c == call {
+			n++
+		}
+	}
+	return n
+}
+
+func TestBlockedResumeSeekIsGivenUp(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 1)
+	defer h.stop()
+	p := newFake("uuid:blocked", false)
+	p.onSeek = func(ctx context.Context) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	s := h.session(p)
+	if err := s.do(context.Background(), func() error { s.seekLimit = 50 * time.Millisecond; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	cur := playFrom(t, h, s, p)
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Volume: -1}
+	waitFor(t, "the seek", func() bool { return countCalls(p, "seek 60000") > 0 })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.Pause(ctx); err != nil {
+		t.Fatalf("Pause during a blocked seek: %v", err)
+	}
+	if n := countCalls(p, "seek 60000"); n != 1 {
+		t.Errorf("%d seeks, want 1 that uses up the limit", n)
+	}
+	waitFor(t, "unmute", func() bool { return countCalls(p, "mute false") == 1 })
+}
+
+func TestRefusedResumeSeekIsRetried(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 1)
+	defer h.stop()
+	p := newFake("uuid:refusing", false)
+	refusals := 2
+	p.onSeek = func(context.Context) error {
+		if refusals > 0 {
+			refusals--
+			return errors.New("transition not available")
+		}
+		return nil
+	}
+	s := h.session(p)
+	cur := playFrom(t, h, s, p)
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Volume: -1}
+	waitFor(t, "the third seek", func() bool { return countCalls(p, "seek 60000") == 3 })
+	waitFor(t, "unmute", func() bool { return countCalls(p, "mute false") == 1 })
+	if snap := s.Snapshot(); snap.PositionMS != 60_000 {
+		t.Errorf("position = %d ms, want 60000", snap.PositionMS)
+	}
+}
+
+func TestLateUnmuteLeavesNewerStartMuted(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 1)
+	defer h.stop()
+	p := newFake("uuid:latemute", false)
+	s := h.session(p)
+	cur := playFrom(t, h, s, p)
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Volume: -1}
+	sync_(t, s) // the first start's unmute is now due in 0.4 s
+	cur = playFrom(t, h, s, p)
+	time.Sleep(600 * time.Millisecond)
+	if c := p.Calls(); c[len(c)-1] == "mute false" {
+		t.Fatalf("unmuted by the earlier start: %v", c)
+	}
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Volume: -1}
+	waitFor(t, "unmute", func() bool { c := p.Calls(); return c[len(c)-1] == "mute false" })
 }
