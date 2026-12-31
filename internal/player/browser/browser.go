@@ -5,6 +5,7 @@ package browser
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -47,23 +48,35 @@ type Status struct {
 // ErrDisconnected is returned when no browser tab is attached.
 var ErrDisconnected = errors.New("browser is not connected")
 
+// maxQueued limits the statuses waiting for a busy session.
+const maxQueued = 256
+
 // Player is a browser tab acting as a player.
 type Player struct {
-	id   string
-	name string
+	id     string
+	name   string
+	send   func(Command) error
+	status chan playback.PlayerStatus // written and closed by forward only
+	done   chan struct{}              // closed by Close
 
 	mu     sync.Mutex
-	send   func(Command) error
-	status chan playback.PlayerStatus
+	queue  []playback.PlayerStatus // reported, not yet taken by forward
+	wake   *sync.Cond              // on mu: queue or closed changed
 	closed bool
 }
 
-// New creates a browser player. send delivers a command to the tab.
+// New creates a browser player, which the caller must Close. send delivers a command to the tab.
 func New(clientID, name string, send func(Command) error) *Player {
 	if name == "" {
 		name = "Web browser"
 	}
-	return &Player{id: IDPrefix + clientID, name: name, send: send, status: make(chan playback.PlayerStatus, 32)}
+	p := &Player{
+		id: IDPrefix + clientID, name: name, send: send,
+		status: make(chan playback.PlayerStatus), done: make(chan struct{}),
+	}
+	p.wake = sync.NewCond(&p.mu)
+	go p.forward()
+	return p
 }
 
 // ValidClientID reports whether id is acceptable as a client id.
@@ -88,12 +101,12 @@ func (p *Player) Capabilities() playback.Capabilities {
 
 func (p *Player) cmd(c Command) error {
 	p.mu.Lock()
-	send, closed := p.send, p.closed
+	closed := p.closed
 	p.mu.Unlock()
-	if closed || send == nil {
+	if closed {
 		return ErrDisconnected
 	}
-	return send(c)
+	return p.send(c)
 }
 
 func (p *Player) Load(_ context.Context, item playback.StreamItem, autoplay bool) error {
@@ -132,7 +145,7 @@ func (p *Player) SetMute(_ context.Context, on bool) error {
 
 func (p *Player) Status() <-chan playback.PlayerStatus { return p.status }
 
-// Report forwards a status message from the browser.
+// Report queues a status message from the browser for the session, and never blocks.
 func (p *Player) Report(s Status) {
 	st := playback.PlayerStatus{
 		State: playback.State(s.State), URI: s.URL, Position: time.Duration(s.PositionMS) * time.Millisecond,
@@ -151,19 +164,58 @@ func (p *Player) Report(s Status) {
 	if p.closed {
 		return
 	}
-	select {
-	case p.status <- st:
-	default: // the session is busy; drop rather than block the socket reader
+	if n := len(p.queue); n > 0 && replaces(st, p.queue[n-1]) {
+		p.queue[n-1] = st
+		return
+	}
+	p.queue = append(p.queue, st)
+	if len(p.queue) > maxQueued {
+		// The oldest goes when every one of them is an end or an error.
+		i := max(0, slices.IndexFunc(p.queue, func(q playback.PlayerStatus) bool { return !mustKeep(q) }))
+		p.queue = slices.Delete(p.queue, i, i+1)
+	}
+	p.wake.Signal()
+}
+
+// mustKeep reports whether the session has to see st, whatever follows it.
+func mustKeep(st playback.PlayerStatus) bool { return st.Ended || st.Err != nil }
+
+// replaces reports whether st only updates old, such as its position or volume.
+func replaces(st, old playback.PlayerStatus) bool {
+	return st.State == old.State && st.URI == old.URI && !mustKeep(st) && !mustKeep(old)
+}
+
+// forward passes queued statuses to the session, in order, until Close.
+func (p *Player) forward() {
+	defer close(p.status)
+	for {
+		p.mu.Lock()
+		for len(p.queue) == 0 && !p.closed {
+			p.wake.Wait()
+		}
+		if p.closed {
+			p.mu.Unlock()
+			return
+		}
+		st := p.queue[0]
+		p.queue = slices.Delete(p.queue, 0, 1)
+		p.mu.Unlock()
+		select {
+		case p.status <- st:
+		case <-p.done:
+			return
+		}
 	}
 }
 
-// Close disconnects the player.
+// Close disconnects the player and drops the statuses still queued.
 func (p *Player) Close() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !p.closed {
 		p.closed = true
-		close(p.status)
+		close(p.done)
+		p.wake.Signal()
 	}
 	return nil
 }

@@ -1226,3 +1226,50 @@ func drainStatus(p *Player) []playback.PlayerStatus {
 	}
 	return out
 }
+
+// fullPlayer is a player near the end of its last track, whose session is too busy
+// to take any more statuses.
+func fullPlayer(t *testing.T) *Player {
+	t.Helper()
+	p := &Player{
+		log: zerolog.Nop(), status: make(chan playback.PlayerStatus, 4), started: true,
+		cur: &track{item: playback.StreamItem{URL: "http://192.168.1.10:8080/stream/1", Duration: time.Minute}},
+	}
+	for range cap(p.status) {
+		p.handleStat(&Stat{Event: "STMt", ElapsedMS: 59000})
+	}
+	return p
+}
+
+func TestEndSurvivesBusySession(t *testing.T) {
+	p := fullPlayer(t)
+	p.handleStat(&Stat{Event: "STMu"})
+	for _, st := range drainStatus(p) {
+		if st.Ended {
+			t.Fatalf("ended before the end: %+v", st)
+		}
+	}
+	p.handleStat(&Stat{Event: "STMt"})
+	p.handleStat(&Stat{Event: "STMt"})
+	got := drainStatus(p)
+	if len(got) != 2 || !got[0].Ended || got[0].State != playback.StateStopped || got[1].Ended {
+		t.Errorf("the end must arrive once: %+v", got)
+	}
+}
+
+// A stop asked for before the session heard of the end wins over it.
+func TestStopDropsUnreportedEnd(t *testing.T) {
+	p := fullPlayer(t)
+	server, client := net.Pipe()
+	defer server.Close()
+	go func() { _, _ = io.Copy(io.Discard, client) }()
+	p.conn = server
+	p.handleStat(&Stat{Event: "STMu"})
+	drainStatus(p)
+	if err := p.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := drainStatus(p); len(got) != 1 || got[0].Ended {
+		t.Errorf("after stop: %+v", got)
+	}
+}

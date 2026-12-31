@@ -81,6 +81,7 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 		player = browser.New(clientID, q.Get("name"), func(c browser.Command) error {
 			return write(events.Event{Type: events.BrowserCommand, Data: c, TS: time.Now().Unix()})
 		})
+		defer player.Close() // also when the stream ends before the player is online
 	}
 
 	// endIfRevoked closes the stream if the login it was opened with is gone, and reports whether

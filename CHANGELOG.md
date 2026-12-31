@@ -49,6 +49,7 @@ get an entry.
   next one.
 - A player that drops and reconnects quickly no longer shows as offline or stops
   playing.
+- The queue no longer stalls when a track ends while the server is busy.
 
 ### Security
 

@@ -505,6 +505,7 @@ func (p *Player) Pause(context.Context) error {
 func (p *Player) Stop(context.Context) error {
 	p.mu.Lock()
 	p.stopped, p.paused, p.pending = true, false, nil
+	p.ended = false // an end not reported yet must not start the next track after a stop
 	p.next, p.nextSent, p.cont, p.contFrame = nil, nil, nil, nil
 	p.mu.Unlock()
 	err := p.send("strm", strm(cmdStop, '0', 'f', 0, netip.AddrPort{}, ""))
@@ -732,11 +733,10 @@ func (p *Player) report() {
 	if p.closed {
 		return
 	}
-	st := p.statusLocked()
-	p.ended = false
 	select {
-	case p.status <- st:
-	default: // the session is busy; the next report follows within a second
+	case p.status <- p.statusLocked():
+		p.ended = false
+	default: // the session is busy; the next report follows within statusInterval
 	}
 }
 
