@@ -49,7 +49,7 @@ func newFixture(t *testing.T, cfg config.Config, dirty bool) *fixture {
 	}, func() { f.alone++ })
 	f.c.probe = func(_ context.Context, base string) error {
 		if f.down[base] {
-			return errors.New("the Brassy server at " + base + " isn't answering")
+			return errors.New("no Brassy server answers at " + base)
 		}
 		return nil
 	}
@@ -95,7 +95,7 @@ func TestSavedServerDownThenAnotherAddress(t *testing.T) {
 		t.Fatal("Connect to a server that is down = nil")
 	}
 	s := f.c.Status()
-	if s.State != Failed || !strings.Contains(s.Error, "isn't answering") || s.Server != "192.168.1.10" {
+	if s.State != Failed || !strings.Contains(s.Error, "no Brassy server answers") || s.Server != "192.168.1.10" {
 		t.Errorf("status = %+v, want failed with the saved server", s)
 	}
 	if len(f.connected) != 0 {
@@ -161,6 +161,7 @@ func TestProbe(t *testing.T) {
 		if r.URL.Path != "/healthz" {
 			t.Errorf("probe asked for %s", r.URL.Path)
 		}
+		_, _ = io.WriteString(w, "ok\n")
 	}))
 	if err := Probe(t.Context(), up.URL+"/"); err != nil {
 		t.Errorf("Probe of a running server: %v", err)
@@ -168,6 +169,23 @@ func TestProbe(t *testing.T) {
 	up.Close()
 	if err := Probe(t.Context(), up.URL); err == nil {
 		t.Error("Probe of a stopped server = nil")
+	}
+
+	for name, h := range map[string]http.HandlerFunc{
+		"a 404":        http.NotFound,
+		"an HTML page": func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "<!doctype html>ok") },
+		"an empty 200": func(http.ResponseWriter, *http.Request) {},
+		"an ok with another status": func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(w, "ok\n")
+		},
+	} {
+		other := httptest.NewServer(h)
+		err := Probe(t.Context(), other.URL)
+		if err == nil || !strings.Contains(err.Error(), "no Brassy server answers at "+other.URL) {
+			t.Errorf("Probe of %s = %v", name, err)
+		}
+		other.Close()
 	}
 }
 

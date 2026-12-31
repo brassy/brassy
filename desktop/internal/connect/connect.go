@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"strings"
@@ -174,7 +175,7 @@ func (c *Connector) attempt(cfg *config.Config, r Request) error {
 	return nil
 }
 
-// Probe checks that the Brassy server answers at base, its http(s)://host:port URL.
+// Probe checks that a Brassy server answers at base, its http(s)://host:port URL.
 func Probe(ctx context.Context, base string) error {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
@@ -182,11 +183,16 @@ func Probe(ctx context.Context, base string) error {
 	if err != nil {
 		return err
 	}
+	noServer := fmt.Errorf("no Brassy server answers at %s", base)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("the Brassy server at %s isn't answering", base)
+		return noServer
 	}
-	_ = resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 16))
+	if err != nil || resp.StatusCode != http.StatusOK || strings.TrimSpace(string(body)) != "ok" {
+		return noServer
+	}
 	return nil
 }
 

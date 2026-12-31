@@ -300,11 +300,12 @@ type StreamItem struct {
   → About shows beside the server's.
 - The window opens whether or not Brassy is found. `desktop/internal/connect`
   finds the server (the saved one, Slimproto discovery, or an address typed in)
-  and checks that `/healthz` answers. Until it does, the proxy serves the
-  connect page in place of the UI and answers the API with 503; the page polls
-  `GET /desktop/status` and retries through `POST /desktop/connect`, which takes
-  JSON only. Once connected, the proxy forwards to that server, the Slimproto
-  player starts and the page reloads into the UI; the config is saved only then.
+  and checks that `/healthz` answers 200 with `ok`, as a Brassy server does.
+  Until it does, the proxy serves the connect page in place of the UI and
+  answers the API with 503; the page polls `GET /desktop/status` and retries
+  through `POST /desktop/connect`, which takes JSON only. Once connected, the
+  proxy forwards to that server, the Slimproto player starts and the page
+  reloads into the UI; the config is saved only then.
   `POST /desktop/spotify-only` makes the proxy serve the UI before that, with
   the API still at 503: the UI reads the mode from `/desktop/status` before it
   mounts, keeps to the routes that need no server, retries the connection
