@@ -13,6 +13,8 @@ get an entry.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-31
+
 ### Added
 
 - Homebrew installs the server with `brew install tallica/tap/brassyd` and the
@@ -32,15 +34,11 @@ get an entry.
   without a leading "v".
 - A damaged WAV or M4A file no longer stops the server during a scan; if
   unreadable, it is listed with the scan errors.
-- An imported playlist is kept when its file or folder can't be read during a
-  scan; it was deleted.
-- Imported playlists are kept when the drive of a music folder that holds only
-  playlists is not mounted; they were deleted.
-- Imported playlists are kept when the drive of a music folder inside another
-  music folder is not mounted; scanning the outer folder deleted them.
-- The tracks of a music folder inside another music folder stay with it. They
-  could be deleted, with their stars and play counts, when its drive was not
-  mounted, and they stayed visible when the inner folder was switched off.
+- Imported playlists are no longer deleted when their file or folder can't be
+  read, or while a music folder's drive is not mounted.
+- The tracks of a music folder inside another one are no longer deleted, with
+  their stars and play counts, while its drive is not mounted.
+- Switching off a music folder inside another one now hides its tracks.
 - Removing a music folder also removes the playlists imported from it. Playlists
   left behind by earlier versions go with the next full scan.
 - Rescans no longer read every file of a music folder inside another one again.
@@ -782,7 +780,8 @@ get an entry.
 - `log.level` accepts `trace`, which logs every status report from the players.
 - `fakerenderer -wiim` mimics quirks seen on a WiiM Pro Plus.
 
-[Unreleased]: https://github.com/brassy/brassy/compare/v0.17.1...master
+[Unreleased]: https://github.com/brassy/brassy/compare/v0.18.0...master
+[0.18.0]: https://github.com/brassy/brassy/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/brassy/brassy/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/brassy/brassy/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/brassy/brassy/compare/v0.15.0...v0.16.0
