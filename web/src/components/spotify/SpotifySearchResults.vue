@@ -282,6 +282,7 @@ function openArtist(a: Parameters<typeof showArtist>[0]) {
             data-testid="spotify-search-artist"
             @click="openArtist(a)"
             @keydown.enter="openArtist(a)"
+            @keydown.space.prevent="openArtist(a)"
           >
             <div
               class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-200 text-zinc-400 dark:bg-zinc-800"

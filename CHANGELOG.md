@@ -52,6 +52,7 @@ get an entry.
 - The queue no longer stalls when a track ends while the server is busy.
 - Pause and other controls no longer hang for up to 40 seconds when a player
   won't resume at the saved position.
+- Space presses the button you tabbed to instead of playing or pausing.
 
 ### Security
 

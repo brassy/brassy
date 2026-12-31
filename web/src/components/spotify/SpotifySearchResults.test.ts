@@ -185,6 +185,21 @@ describe('SpotifySearchResults', () => {
     ]);
   });
 
+  it.each([
+    ['Enter', true],
+    [' ', false],
+  ])('opens an artist with "%s"', async (key, leftToBrowser) => {
+    const { wrapper } = await setup();
+    await type(wrapper, 'sine');
+    await settle();
+    spotifyBrowse().reset();
+    const row = wrapper.find('[data-testid="spotify-search-artist"]').element;
+    const e = new KeyboardEvent('keydown', { key, cancelable: true });
+    // A Space the row did not take would also play or pause.
+    expect(row.dispatchEvent(e)).toBe(leftToBrowser);
+    expect(spotifyBrowse().current.value).toMatchObject({ type: 'artist', name: 'Artist 1' });
+  });
+
   it('fetches the next page of songs only from where the last one ended, and appends it', async () => {
     // Spotify sent 8 songs, then 10 entries of which the app skipped 2.
     const page = (from: number, to: number, next: number, hasMore: boolean) => ({
