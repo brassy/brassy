@@ -30,6 +30,8 @@ get an entry.
   computer", which Brassy.app itself still shows unless you name it.
 - Settings shows the desktop app's version in the same format as the server's,
   without a leading "v".
+- A damaged WAV or M4A file no longer stops the server during a scan; if
+  unreadable, it is listed with the scan errors.
 
 ## [0.17.1] - 2026-12-29
 

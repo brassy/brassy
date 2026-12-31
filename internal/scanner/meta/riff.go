@@ -99,7 +99,7 @@ func parseRIFFInfo(b []byte, tags tagSet) {
 		if key, ok := riffInfoKeys[string(id)]; ok && len(tags[key]) == 0 {
 			tags.add(key, strings.TrimRight(string(b[:n]), "\x00"))
 		}
-		b = b[n+n%2:]
+		b = b[min(n+n%2, len(b)):] // the last chunk may lack its pad byte
 	}
 }
 

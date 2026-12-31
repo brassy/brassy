@@ -3,6 +3,7 @@ package meta
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -35,7 +36,7 @@ func readAtomHeader(r io.ReadSeeker, off, end int64) (mp4Atom, error) {
 	case 0:
 		size = end - off
 	}
-	if size < a.dataOff-off || off+size > end {
+	if size < a.dataOff-off || size > end-off {
 		return a, errors.New("mp4: invalid box size")
 	}
 	a.size = size
@@ -57,6 +58,9 @@ func walkAtoms(r io.ReadSeeker, off, end int64, fn func(a mp4Atom) error) error 
 	}
 	return nil
 }
+
+// maxBoxDepth limits box nesting inside a track; an audio track needs three levels.
+const maxBoxDepth = 8
 
 type mp4State struct {
 	info      *Info
@@ -97,17 +101,9 @@ func (st *mp4State) moov(r io.ReadSeeker, moov mp4Atom) error {
 	return walkAtoms(r, moov.dataOff, end, func(a mp4Atom) error {
 		switch a.typ {
 		case "mvhd":
-			b, err := readAt(r, a.dataOff, int(min(a.dataLength, 32)))
-			if err != nil {
-				return err
-			}
-			if b[0] == 1 && len(b) >= 32 {
-				st.timescale = binary.BigEndian.Uint32(b[20:24])
-				st.duration = binary.BigEndian.Uint64(b[24:32])
-			} else if len(b) >= 20 {
-				st.timescale = binary.BigEndian.Uint32(b[12:16])
-				st.duration = uint64(binary.BigEndian.Uint32(b[16:20]))
-			}
+			var err error
+			st.timescale, st.duration, err = readMediaHeader(r, a)
+			return err
 		case "trak":
 			if st.info.Codec == "" {
 				return st.trak(r, a)
@@ -126,27 +122,39 @@ func (st *mp4State) moov(r io.ReadSeeker, moov mp4Atom) error {
 	})
 }
 
+// readMediaHeader reads the timescale and duration of an mvhd or mdhd box.
+func readMediaHeader(r io.ReadSeeker, a mp4Atom) (timescale uint32, duration uint64, err error) {
+	b, err := readAt(r, a.dataOff, int(min(a.dataLength, 32)))
+	if err != nil {
+		return 0, 0, err
+	}
+	switch {
+	case len(b) >= 32 && b[0] == 1:
+		return binary.BigEndian.Uint32(b[20:24]), binary.BigEndian.Uint64(b[24:32]), nil
+	case len(b) >= 20 && b[0] != 1:
+		return binary.BigEndian.Uint32(b[12:16]), uint64(binary.BigEndian.Uint32(b[16:20])), nil
+	}
+	return 0, 0, fmt.Errorf("mp4: short %s box", a.typ)
+}
+
 func (st *mp4State) trak(r io.ReadSeeker, trak mp4Atom) error {
 	var mdhdScale uint32
 	var mdhdDur uint64
 	st.isAudio = false
-	var visit func(a mp4Atom) error
-	visit = func(a mp4Atom) error {
+	var visit func(a mp4Atom, depth int) error
+	visit = func(a mp4Atom, depth int) error {
 		switch a.typ {
 		case "mdia", "minf", "stbl":
-			return walkAtoms(r, a.dataOff, a.dataOff+a.dataLength, visit)
+			if depth == maxBoxDepth {
+				return errors.New("mp4: boxes nested too deeply")
+			}
+			return walkAtoms(r, a.dataOff, a.dataOff+a.dataLength, func(c mp4Atom) error {
+				return visit(c, depth+1)
+			})
 		case "mdhd":
-			b, err := readAt(r, a.dataOff, int(min(a.dataLength, 32)))
-			if err != nil {
-				return err
-			}
-			if b[0] == 1 && len(b) >= 32 {
-				mdhdScale = binary.BigEndian.Uint32(b[20:24])
-				mdhdDur = binary.BigEndian.Uint64(b[24:32])
-			} else if len(b) >= 20 {
-				mdhdScale = binary.BigEndian.Uint32(b[12:16])
-				mdhdDur = uint64(binary.BigEndian.Uint32(b[16:20]))
-			}
+			var err error
+			mdhdScale, mdhdDur, err = readMediaHeader(r, a)
+			return err
 		case "hdlr":
 			b, err := readAt(r, a.dataOff, int(min(a.dataLength, 12)))
 			if err != nil {
@@ -160,7 +168,10 @@ func (st *mp4State) trak(r io.ReadSeeker, trak mp4Atom) error {
 		}
 		return nil
 	}
-	if err := walkAtoms(r, trak.dataOff, trak.dataOff+trak.dataLength, visit); err != nil {
+	err := walkAtoms(r, trak.dataOff, trak.dataOff+trak.dataLength, func(a mp4Atom) error {
+		return visit(a, 0)
+	})
+	if err != nil {
 		return err
 	}
 	if st.info.Codec != "" && mdhdScale > 0 {
@@ -227,10 +238,11 @@ func (st *mp4State) stsd(r io.ReadSeeker, a mp4Atom) error {
 			}
 		case "esds":
 			cb, err := readAt(r, c.dataOff, int(min(c.dataLength, 256)))
-			if err == nil {
-				if br := esdsAvgBitrate(cb[4:]); br > 0 {
-					info.Bitrate = br / 1000
-				}
+			if err != nil || len(cb) < 4 {
+				return nil //nolint:nilerr // optional box; keep the sample entry values
+			}
+			if br := esdsAvgBitrate(cb[4:]); br > 0 {
+				info.Bitrate = br / 1000
 			}
 		}
 		return nil

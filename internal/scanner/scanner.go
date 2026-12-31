@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"sync"
@@ -80,6 +81,9 @@ type Scanner struct {
 
 	// afterWalk, if set, runs after a root's walk and before missing files are pruned (tests only).
 	afterWalk func()
+	// readTags and prepareArt parse file contents; tests replace them.
+	readTags   func(path string) (*meta.Info, error)
+	prepareArt func(data []byte, mime string) *artwork.Image
 
 	scanMu sync.Mutex // one scan at a time
 
@@ -100,6 +104,7 @@ func New(db *store.DB, art *artwork.Service, bus *events.Bus, log zerolog.Logger
 	}
 	return &Scanner{
 		db: db, art: art, bus: bus, log: log.With().Str("component", "scanner").Logger(), opts: opts,
+		readTags: meta.ReadFile, prepareArt: artwork.Prepare,
 		rootsChanged: make(chan struct{}, 1), rootCheck: defaultRootCheck,
 	}
 }
@@ -465,7 +470,7 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 
 	jobs := make(chan fileJob, 256)
 	results := make(chan parsed, 256)
-	folderArt := newFolderArtCache(s.art)
+	folderArt := newFolderArtCache(s)
 
 	var wg sync.WaitGroup
 	for range s.opts.Workers {
@@ -744,17 +749,15 @@ func (s *Scanner) addError(path string, err error) {
 
 func (s *Scanner) parse(j fileJob, folderArt *folderArtCache) parsed {
 	res := parsed{fileJob: j}
-	info, err := meta.ReadFile(j.osPath)
+	info, err := s.readInfo(j)
 	if err != nil {
 		res.err = err
 		return res
 	}
 	res.info = info
 	if info.Picture != nil {
-		if img := artwork.Prepare(info.Picture.Data, info.Picture.MIME); img != nil {
-			if err := s.art.Save(img); err == nil {
-				res.art, res.artSource, res.artPath = img, "embedded", j.path
-			}
+		if img := s.prepareCover("embedded", j.path, info.Picture.Data, info.Picture.MIME); img != nil {
+			res.art, res.artSource, res.artPath = img, "embedded", j.path
 		}
 		info.Picture = nil // release the bytes early
 	}
@@ -764,6 +767,38 @@ func (s *Scanner) parse(j fileJob, folderArt *folderArtCache) parsed {
 		}
 	}
 	return res
+}
+
+// readInfo reads a file's tags. A panic on malformed data is returned as an error, so
+// that one file can't stop the server.
+func (s *Scanner) readInfo(j fileJob) (info *meta.Info, err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			s.logPanic(j.path, v)
+			info, err = nil, fmt.Errorf("cannot read the tags: %v", v)
+		}
+	}()
+	return s.readTags(j.osPath)
+}
+
+// prepareCover prepares and saves the cover image from path. It returns nil if the image
+// can't be used; a panic while decoding it is also listed as a scan error.
+func (s *Scanner) prepareCover(source, path string, data []byte, mime string) (cover *artwork.Image) {
+	defer func() {
+		if v := recover(); v != nil {
+			s.logPanic(path, v)
+			s.addError(path, fmt.Errorf("cannot read the %s cover image: %v", source, v))
+		}
+	}()
+	img := s.prepareArt(data, mime)
+	if img == nil || s.art.Save(img) != nil {
+		return nil
+	}
+	return img
+}
+
+func (s *Scanner) logPanic(path string, v any) {
+	s.log.Error().Str("path", path).Interface("panic", v).Str("stack", string(debug.Stack())).Msg("scanner panic")
 }
 
 // normPath converts macOS's NFD file names to NFC. Other systems keep names as
@@ -778,7 +813,7 @@ func normPath(p string) string {
 
 // folderArtCache resolves and prepares folder images once per directory.
 type folderArtCache struct {
-	art   *artwork.Service
+	s     *Scanner
 	mu    sync.Mutex
 	names map[string]string // dir -> image file name noted during the walk
 	done  map[string]*folderArtEntry
@@ -790,8 +825,8 @@ type folderArtEntry struct {
 	path string
 }
 
-func newFolderArtCache(art *artwork.Service) *folderArtCache {
-	return &folderArtCache{art: art, names: map[string]string{}, done: map[string]*folderArtEntry{}}
+func newFolderArtCache(s *Scanner) *folderArtCache {
+	return &folderArtCache{s: s, names: map[string]string{}, done: map[string]*folderArtEntry{}}
 }
 
 func (c *folderArtCache) note(dir, name string) {
@@ -824,8 +859,9 @@ func (c *folderArtCache) get(dir string) (*artwork.Image, string) {
 		if err != nil {
 			return
 		}
-		if img := artwork.Prepare(data, ""); img != nil && c.art.Save(img) == nil {
-			e.img, e.path = img, normPath(path)
+		np := normPath(path)
+		if img := c.s.prepareCover("folder", np, data, ""); img != nil {
+			e.img, e.path = img, np
 		}
 	})
 	return e.img, e.path

@@ -2,11 +2,14 @@ package meta
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"flag"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -293,4 +296,154 @@ func TestReadGarbage(t *testing.T) {
 	if _, err := Read(bytes.NewReader([]byte("fLaC\x00\x00\x00\x22")), 8); err == nil {
 		t.Error("expected an error for truncated flac")
 	}
+}
+
+// box builds an ISO base media box.
+func box(typ string, parts ...[]byte) []byte {
+	body := bytes.Join(parts, nil)
+	b := binary.BigEndian.AppendUint32(nil, uint32(8+len(body)))
+	return append(append(b, typ...), body...)
+}
+
+// chunk builds a RIFF chunk without the pad byte of an odd-sized body.
+func chunk(id string, parts ...[]byte) []byte {
+	body := bytes.Join(parts, nil)
+	b := binary.LittleEndian.AppendUint32([]byte(id), uint32(len(body)))
+	return append(b, body...)
+}
+
+// mediaHeader is the body of a version 0 mvhd or mdhd box: 2 s at 44100 Hz.
+func mediaHeader() []byte {
+	b := binary.BigEndian.AppendUint32(make([]byte, 12), 44100)
+	return binary.BigEndian.AppendUint32(b, 2*44100)
+}
+
+func m4a(moov ...[]byte) []byte {
+	return append(box("ftyp", []byte("M4A \x00\x00\x00\x00")), box("moov", moov...)...)
+}
+
+// aacTrack builds a trak box for stereo AAC at 44100 Hz.
+func aacTrack(mdhd, esds []byte) []byte {
+	entry := make([]byte, 28)
+	entry[17] = 2
+	binary.BigEndian.PutUint32(entry[24:], 44100<<16)
+	return box("trak", box("mdia",
+		box("mdhd", mdhd),
+		box("hdlr", make([]byte, 8), []byte("soun")),
+		box("minf", box("stbl", box("stsd", make([]byte, 8), box("mp4a", entry, box("esds", esds))))),
+	))
+}
+
+func wav(chunks ...[]byte) []byte {
+	pcm := []byte{1, 0, 2, 0, 0x44, 0xAC, 0, 0, 0x10, 0xB1, 2, 0, 4, 0, 16, 0} // 16-bit stereo at 44100 Hz
+	return chunk("RIFF", []byte("WAVE"), chunk("fmt ", pcm), bytes.Join(chunks, nil))
+}
+
+// titled wraps an iTunes title item's data box in the boxes around it.
+func titled(data []byte) []byte {
+	return box("udta", box("meta", make([]byte, 4), box("ilst", box("\xa9nam", data))))
+}
+
+// hugeBox is a box whose 64-bit size overflows when added to its offset.
+func hugeBox(typ string) []byte {
+	b := append([]byte{0, 0, 0, 1}, typ...)
+	return binary.BigEndian.AppendUint64(b, math.MaxInt64)
+}
+
+func nestedBoxes(depth int) []byte {
+	b := make([]byte, 0, 8*depth)
+	for i := depth; i > 0; i-- {
+		b = append(binary.BigEndian.AppendUint32(b, uint32(8*i)), "mdia"...)
+	}
+	return b
+}
+
+// malformed are damaged files. Those with an empty err are damaged outside the audio
+// headers and are still read.
+var malformed = []struct {
+	name string
+	data []byte
+	err  string
+	want Info
+}{
+	{
+		name: "odd INFO chunk without its pad byte",
+		data: wav(chunk("LIST", []byte("INFO"), chunk("INAM", []byte("Odd")))),
+		want: Info{Codec: "pcm", Title: "Odd"},
+	},
+	{
+		name: "empty mvhd",
+		data: m4a(box("mvhd"), aacTrack(mediaHeader(), nil)),
+		err:  "short mvhd",
+	},
+	{
+		name: "empty mdhd",
+		data: m4a(box("mvhd", mediaHeader()), aacTrack(nil, nil)),
+		err:  "short mdhd",
+	},
+	{
+		name: "version 1 mdhd with the length of version 0",
+		data: m4a(box("mvhd", mediaHeader()), aacTrack(append([]byte{1}, mediaHeader()[1:]...), nil)),
+		err:  "short mdhd",
+	},
+	{
+		name: "2-byte esds",
+		data: m4a(box("mvhd", mediaHeader()), aacTrack(mediaHeader(), []byte{0, 0})),
+		want: Info{Codec: "aac", Duration: 2 * time.Second},
+	},
+	{
+		name: "64-bit box size near the maximum",
+		data: m4a(box("mvhd", mediaHeader()), aacTrack(mediaHeader(), make([]byte, 4)), titled(hugeBox("data"))),
+		want: Info{Codec: "aac", Duration: 2 * time.Second},
+	},
+	{
+		name: "deeply nested boxes",
+		data: m4a(box("trak", nestedBoxes(1000))),
+		err:  "nested too deeply",
+	},
+}
+
+func TestReadMalformed(t *testing.T) {
+	for _, c := range malformed {
+		t.Run(c.name, func(t *testing.T) {
+			info, err := Read(bytes.NewReader(c.data), int64(len(c.data)))
+			if c.err != "" {
+				if err == nil || !strings.Contains(err.Error(), c.err) {
+					t.Fatalf("info = %+v, err = %v; want an error with %q", info, err, c.err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Codec != c.want.Codec || info.Title != c.want.Title || info.Duration != c.want.Duration {
+				t.Errorf("got %+v, want codec, title and duration of %+v", info, c.want)
+			}
+		})
+	}
+}
+
+func FuzzRead(f *testing.F) {
+	for _, c := range malformed {
+		f.Add(c.data)
+	}
+	f.Add(m4a(box("mvhd", mediaHeader()), aacTrack(mediaHeader(), make([]byte, 32)),
+		titled(box("data", []byte("\x00\x00\x00\x01\x00\x00\x00\x00Title")))))
+	id3 := []byte("ID3\x04\x00\x00\x00\x00\x00\x10TIT2\x00\x00\x00\x06\x00\x00\x03Title")
+	f.Add(wav(chunk("id3 ", id3), chunk("data", make([]byte, 64))))
+	zeros := strings.Repeat("\x00", 64)
+	for _, s := range []string{
+		"FORM\x00\x00\x00\x1eAIFFCOMM\x00\x00\x00\x12\x00\x02\x00\x00\x00\x10\x00\x10\x40\x0e\xac\x44" + zeros[:6],
+		"fLaC\x80\x00\x00\x22" + strings.Repeat("\x10", 34),
+		"OggS\x00\x02" + zeros[:20] + "\x01\x13OpusHead\x01\x02\x00\x00\x80\xbb" + zeros[:5],
+		string(id3) + "\xff\xfb\x90\x00" + zeros,
+	} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		info, err := Read(bytes.NewReader(data), int64(len(data)))
+		if (info == nil) == (err == nil) {
+			t.Errorf("info = %+v, err = %v; want exactly one", info, err)
+		}
+	})
 }

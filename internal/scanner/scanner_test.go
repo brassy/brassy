@@ -19,6 +19,7 @@ import (
 	"github.com/brassy/brassy/internal/artwork"
 	"github.com/brassy/brassy/internal/events"
 	"github.com/brassy/brassy/internal/library"
+	"github.com/brassy/brassy/internal/scanner/meta"
 	"github.com/brassy/brassy/internal/store"
 )
 
@@ -1065,5 +1066,69 @@ func TestLastScanAtNeverMovesBack(t *testing.T) {
 				t.Errorf("LastScanAt = %d after deleting the newest track, was %d", after.LastScanAt, before.LastScanAt)
 			}
 		})
+	}
+}
+
+func TestDamagedFileDoesNotStopScan(t *testing.T) {
+	e := newEnv(t)
+	makeTrack(t, filepath.Join(e.dir, "good.flac"), map[string]string{"title": "Good", "album": "X"})
+	// An M4A file whose mvhd box is empty.
+	damaged := filepath.Join(e.dir, "damaged.m4a")
+	data := []byte("\x00\x00\x00\x08ftyp\x00\x00\x00\x10moov\x00\x00\x00\x08mvhd")
+	// A file that makes the tag reader panic.
+	panics := filepath.Join(e.dir, "panics.wav")
+	for _, p := range []string{damaged, panics} {
+		if err := os.WriteFile(p, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	readTags := e.sc.readTags
+	e.sc.readTags = func(path string) (*meta.Info, error) {
+		if path == panics {
+			panic("malformed")
+		}
+		return readTags(path)
+	}
+	if err := e.sc.ScanAll(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, "track"); n != 1 {
+		t.Errorf("tracks = %d, want the good one", n)
+	}
+	got := map[string]bool{}
+	for _, se := range e.sc.Status().Errors {
+		got[se.Path] = true
+	}
+	if len(got) != 2 || !got[damaged] || !got[panics] {
+		t.Errorf("scan errors = %v, want both damaged files", got)
+	}
+}
+
+func TestDamagedCoverKeepsTrack(t *testing.T) {
+	e := newEnv(t)
+	folderTrack := filepath.Join(e.dir, "Folder", "01.flac")
+	makeTrack(t, folderTrack, map[string]string{"title": "Folder", "album": "X"})
+	cover := filepath.Join(e.dir, "Folder", "cover.png")
+	writePNG(t, cover)
+	embedded := filepath.Join(e.dir, "Embedded", "01.flac")
+	if err := os.MkdirAll(filepath.Dir(embedded), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ffmpeg(t, "-i", folderTrack, "-i", cover, "-map", "0:a", "-map", "1:v", "-c", "copy",
+		"-disposition:v", "attached_pic", embedded)
+
+	e.sc.prepareArt = func([]byte, string) *artwork.Image { panic("malformed") }
+	if err := e.sc.ScanAll(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, "track WHERE artwork_id IS NULL"); n != 2 {
+		t.Errorf("tracks without a cover = %d, want 2", n)
+	}
+	got := map[string]bool{}
+	for _, se := range e.sc.Status().Errors {
+		got[se.Path] = true
+	}
+	if len(got) != 2 || !got[cover] || !got[embedded] {
+		t.Errorf("scan errors = %v, want the folder image and the file with the embedded one", got)
 	}
 }
