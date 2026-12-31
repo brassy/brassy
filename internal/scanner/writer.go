@@ -40,11 +40,20 @@ type writer struct {
 }
 
 func newWriter(s *Scanner, root Root, libraryEmpty bool) *writer {
-	return &writer{
+	w := &writer{
 		s: s, root: root, libraryEmpty: libraryEmpty, now: time.Now().Unix(),
-		artists: map[string]int64{}, genres: map[string]int64{}, albums: map[string]int64{},
-		artworks: map[string]int64{}, albumArtists: map[int64]bool{}, touchedAlbums: map[int64]bool{},
+		touchedAlbums: map[int64]bool{},
 	}
+	w.resetCaches()
+	return w
+}
+
+func (w *writer) resetCaches() {
+	w.artists = map[string]int64{}
+	w.genres = map[string]int64{}
+	w.albums = map[string]int64{}
+	w.artworks = map[string]int64{}
+	w.albumArtists = map[int64]bool{}
 }
 
 func (w *writer) begin(ctx context.Context) error {
@@ -91,8 +100,10 @@ func (w *writer) consume(ctx context.Context, results <-chan parsed) error {
 			firstErr = err
 			continue
 		}
-		if err := w.writeTrack(ctx, res); err != nil {
-			w.s.addError(res.path, err)
+		if saved, err := w.saveTrack(ctx, res); err != nil {
+			firstErr = err
+			continue
+		} else if !saved {
 			continue
 		}
 		w.changed = true
@@ -113,6 +124,26 @@ func (w *writer) consume(ctx context.Context, results <-chan parsed) error {
 		return firstErr
 	}
 	return w.commit()
+}
+
+// saveTrack writes one track in a savepoint. A track that can't be written is undone and
+// listed as a scan error; an error is returned only when the transaction can't go on.
+func (w *writer) saveTrack(ctx context.Context, p parsed) (saved bool, err error) {
+	if _, err := w.tx.ExecContext(ctx, `SAVEPOINT save_track`); err != nil {
+		return false, err
+	}
+	writeErr := w.writeTrack(ctx, p)
+	if writeErr == nil {
+		_, err := w.tx.ExecContext(ctx, `RELEASE save_track`)
+		return err == nil, err
+	}
+	w.s.addError(p.path, writeErr)
+	if _, err := w.tx.ExecContext(ctx, `ROLLBACK TO save_track; RELEASE save_track`); err != nil {
+		return false, fmt.Errorf("undo %s: %w", p.path, err)
+	}
+	// SQLite can give the IDs of undone rows to other rows.
+	w.resetCaches()
+	return false, nil
 }
 
 // finish deletes missing tracks, recomputes album aggregates, garbage-collects
@@ -169,6 +200,9 @@ func finalize(ctx context.Context, tx *sql.Tx, touched map[int64]bool) error {
 			ids = append(ids, id)
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
 	} else {
 		for id := range touched {
 			ids = append(ids, id)

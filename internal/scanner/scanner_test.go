@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1172,5 +1173,150 @@ func TestDamagedCoverKeepsTrack(t *testing.T) {
 	}
 	if len(got) != 2 || !got[cover] || !got[embedded] {
 		t.Errorf("scan errors = %v, want the folder image and the file with the embedded one", got)
+	}
+}
+
+// trackRow is what a track is stored with, read through its links.
+type trackRow struct{ title, artist, album, genre string }
+
+func (e *env) trackRows(t *testing.T) map[string]trackRow {
+	t.Helper()
+	rows, err := e.db.R.Query(`SELECT t.path, t.title, al.title,
+		IFNULL((SELECT group_concat(a.name) FROM track_artist ta JOIN artist a ON a.id = ta.artist_id
+			WHERE ta.track_id = t.id), ''),
+		IFNULL((SELECT group_concat(g.name) FROM track_genre tg JOIN genre g ON g.id = tg.genre_id
+			WHERE tg.track_id = t.id), '')
+		FROM track t JOIN album al ON al.id = t.album_id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	got := map[string]trackRow{}
+	for rows.Next() {
+		var path string
+		var r trackRow
+		if err := rows.Scan(&path, &r.title, &r.album, &r.artist, &r.genre); err != nil {
+			t.Fatal(err)
+		}
+		got[filepath.Base(path)] = r
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func (e *env) exec(t *testing.T, query string) {
+	t.Helper()
+	if _, err := e.db.W.Exec(query); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// failGenre makes saving a track with the genre "Bad" fail with the given RAISE action.
+func (e *env) failGenre(t *testing.T, action string) {
+	t.Helper()
+	e.exec(t, `CREATE TRIGGER fail_genre BEFORE INSERT ON track_genre
+		WHEN NEW.genre_id IN (SELECT id FROM genre WHERE name = 'Bad')
+		BEGIN SELECT RAISE(`+action+`, 'refused'); END`)
+}
+
+func (e *env) makeTrackRow(t *testing.T, name string, r trackRow) {
+	t.Helper()
+	makeTrack(t, filepath.Join(e.dir, name), map[string]string{
+		"title": r.title, "artist": r.artist, "album": r.album, "genre": r.genre,
+	})
+}
+
+func TestFailedTrackIsRetried(t *testing.T) {
+	e := newEnv(t)
+	e.sc.opts.Workers = 1 // files are saved in name order
+	want := map[string]trackRow{
+		"01.flac": {"One", "Artist A", "Album A", "Bad"},
+		"02.flac": {"Two", "Artist B", "Album B", "Rock"},
+		"03.flac": {"Three", "Artist A", "Album A", "Pop"},
+	}
+	for name, r := range want {
+		e.makeTrackRow(t, name, r)
+	}
+	e.failGenre(t, "ABORT")
+	if err := e.sc.ScanAll(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	got := e.trackRows(t)
+	if len(got) != 2 || got["02.flac"] != want["02.flac"] || got["03.flac"] != want["03.flac"] {
+		t.Errorf("tracks after the failure = %+v, want 02 and 03 of %+v", got, want)
+	}
+	if n := e.count(t, "track_fts"); n != 2 {
+		t.Errorf("search entries after the failure = %d, want 2", n)
+	}
+	failed := filepath.Join(e.dir, "01.flac")
+	if st := e.sc.Status(); st.Added != 2 || len(st.Errors) != 1 || st.Errors[0].Path != failed {
+		t.Errorf("status = %+v, want 2 added and an error for %s", st, failed)
+	}
+
+	e.exec(t, `DROP TRIGGER fail_genre`)
+	if err := e.sc.ScanAll(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.trackRows(t); !maps.Equal(got, want) {
+		t.Errorf("tracks after the next scan = %+v, want %+v", got, want)
+	}
+}
+
+func TestFailedTrackUpdateIsRetried(t *testing.T) {
+	e := newEnv(t)
+	e.sc.opts.Workers = 1
+	before := map[string]trackRow{
+		"01.flac": {"One", "Artist A", "Album A", "Rock"},
+		"02.flac": {"Two", "Artist B", "Album B", "Rock"},
+	}
+	after := map[string]trackRow{
+		"01.flac": {"One again", "Artist C", "Album C", "Bad"},
+		"02.flac": {"Two again", "Artist C", "Album C", "Pop"},
+	}
+	for name, r := range before {
+		e.makeTrackRow(t, name, r)
+	}
+	if err := e.sc.ScanAll(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	for name, r := range after {
+		e.makeTrackRow(t, name, r)
+		later := time.Now().Add(time.Hour)
+		if err := os.Chtimes(filepath.Join(e.dir, name), later, later); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.failGenre(t, "ABORT")
+	if err := e.sc.ScanAll(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]trackRow{"01.flac": before["01.flac"], "02.flac": after["02.flac"]}
+	if got := e.trackRows(t); !maps.Equal(got, want) {
+		t.Errorf("tracks after the failure = %+v, want %+v", got, want)
+	}
+
+	e.exec(t, `DROP TRIGGER fail_genre`)
+	if err := e.sc.ScanAll(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.trackRows(t); !maps.Equal(got, after) {
+		t.Errorf("tracks after the next scan = %+v, want %+v", got, after)
+	}
+}
+
+// A trigger that rolls back the whole transaction takes the track's savepoint with it.
+func TestScanStopsWhenFailedTrackCannotBeUndone(t *testing.T) {
+	e := newEnv(t)
+	e.sc.opts.Workers = 1
+	e.makeTrackRow(t, "01.flac", trackRow{"One", "Artist A", "Album A", "Bad"})
+	e.makeTrackRow(t, "02.flac", trackRow{"Two", "Artist B", "Album B", "Rock"})
+	e.failGenre(t, "ROLLBACK")
+	if err := e.sc.ScanAll(context.Background(), false); err == nil {
+		t.Error("scan succeeded, want an error")
+	}
+	if n := e.count(t, "track"); n != 0 {
+		t.Errorf("tracks = %d, want none", n)
 	}
 }

@@ -45,6 +45,8 @@ get an entry.
 - The API answers 400, not 500, for an invalid cursor when listing artists.
 - The desktop app no longer connects to an address that doesn't answer like a
   Brassy server.
+- A track that couldn't be saved completely during a scan is tried again on the
+  next one.
 
 ### Security
 
