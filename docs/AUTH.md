@@ -60,7 +60,7 @@ per-user libraries, and per-user stars, ratings, history and playlists (see
 | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | Web UI (`/`, static files)                                                                  | The HTML and JS load without a login, so the login page can render. All data comes from `/api/v1`                                             |
 | REST API `/api/v1/*`                                                                        | Session cookie or API token, except `/auth/login`, `/auth/setup` and `/auth/status`                                                           |
-| WebSocket `/api/v1/events`                                                                  | Session cookie or API token, checked on upgrade                                                                                               |
+| WebSocket `/api/v1/events`                                                                  | Session cookie or API token, checked on upgrade and while the stream is open (see [Web UI sessions](#web-ui-sessions))                        |
 | OpenSubsonic `/rest/*`                                                                      | App password or API token (see [OpenSubsonic](#opensubsonic))                                                                                 |
 | `/stream/{id}`, `/art/{id}`                                                                 | **Open**, with `lan_only` as today. Renderers and the browser's `<audio>` element cannot send credentials                                     |
 | UPnP (MediaServer `/upnp/ms/desc.xml` and `/upnp/ms/ctl/*`, GENA callbacks `/upnp/event/*`) | **Open**, with `lan_only` (MediaServer HTTP and SSDP, and the renderers' event callbacks). Control points and renderers have no way to log in |
@@ -146,6 +146,11 @@ code than the sessions themselves.
   sessions (device, IP, last used) and can sign any of them out.
 - Sessions are server-side, not JWTs: there is one server and it already has a
   database, and revoking a session must take effect at once.
+- An open event stream ends when the session or API token it was opened with is
+  revoked: at once when that happens through the server, and within about 30
+  seconds when it is done with `brassyd user`. A client that has stopped reading
+  can delay this by about 10 seconds. An open stream counts as use, so a session
+  does not go idle while a tab is open; the 1-year limit still applies.
 
 ### Cross-site requests
 

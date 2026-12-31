@@ -1,11 +1,13 @@
 package rest
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -20,6 +22,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/brassy/brassy/internal/auth"
+	"github.com/brassy/brassy/internal/events"
 	"github.com/brassy/brassy/internal/netutil"
 )
 
@@ -496,6 +499,249 @@ func TestEventsNeedLogin(t *testing.T) {
 		t.Fatalf("first message %q, %v", msg, err)
 	}
 	_ = conn.Close(websocket.StatusNormalClosure, "")
+}
+
+// openEvents connects to the event stream at base with c's login and reads the hello message.
+func openEvents(t *testing.T, base, query string, c *client, opts websocket.DialOptions) *websocket.Conn {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	opts.HTTPClient, opts.HTTPHeader = c.client, c.header
+	conn, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(base, "http")+Prefix+"/events?"+query, &opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Body != nil {
+		resp.Body.Close()
+	}
+	t.Cleanup(func() { _ = conn.CloseNow() })
+	if _, msg, err := conn.Read(ctx); err != nil || !strings.Contains(string(msg), `"hello"`) {
+		t.Fatalf("first message %q, %v", msg, err)
+	}
+	return conn
+}
+
+// wantRevoked reads conn until it ends, which must happen within 2 s and with status 1008.
+func wantRevoked(t *testing.T, conn *websocket.Conn) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	for {
+		if _, _, err := conn.Read(ctx); err != nil {
+			if websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
+				t.Fatalf("stream ended with %v, want status 1008", err)
+			}
+			return
+		}
+	}
+}
+
+// wantOpen checks that conn still gets events. It needs two, since a stream may write one that
+// was already queued before it checks its login.
+func wantOpen(t *testing.T, s *testServer, conn *websocket.Conn) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	s.api.Bus.Publish(events.Event{Type: "test"})
+	s.api.Bus.Publish(events.Event{Type: "test"})
+	for seen := 0; seen < 2; {
+		_, msg, err := conn.Read(ctx)
+		if err != nil {
+			t.Fatalf("stream of a valid login ended: %v", err)
+		}
+		if strings.Contains(string(msg), `"type":"test"`) {
+			seen++
+		}
+	}
+}
+
+// waitPlayer waits until the browser player id is online.
+func waitPlayer(t *testing.T, s *testServer, id string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for s.api.Playback.Registry().Player(id) == nil {
+		if time.Now().After(deadline) {
+			t.Fatalf("player %s did not come online", id)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestEventsEndWithLogin(t *testing.T) {
+	const password = "bob's long password"
+	for _, tc := range []struct {
+		name   string
+		token  bool // the ended stream logs in with an API token instead of a session
+		revoke func(t *testing.T, kept, gone, admin *client, tokenID string)
+		// allEnd is set when bob's other session ends too.
+		allEnd bool
+	}{
+		{name: "logout", revoke: func(_ *testing.T, _, gone, _ *client, _ string) {
+			gone.want("POST", "/auth/logout", nil, 204)
+		}},
+		{name: "session deleted", revoke: func(t *testing.T, kept, _, _ *client, _ string) {
+			t.Helper()
+			for _, it := range kept.want("GET", "/me/sessions", nil, 200).body["items"].([]any) {
+				if sess := it.(map[string]any); sess["current"] != true {
+					kept.want("DELETE", "/me/sessions/"+jsonNum(sess["id"].(float64)), nil, 204)
+					return
+				}
+			}
+			t.Fatal("no other session listed")
+		}},
+		{name: "token deleted", token: true, revoke: func(_ *testing.T, kept, _, _ *client, tokenID string) {
+			kept.want("DELETE", "/me/tokens/"+tokenID, nil, 204)
+		}},
+		{name: "password changed", revoke: func(_ *testing.T, kept, _, _ *client, _ string) {
+			kept.want("PUT", "/me/password", map[string]string{"current": password, "new": "a new password"}, 204)
+		}},
+		{name: "user deleted", allEnd: true, revoke: func(t *testing.T, _, _, admin *client, _ string) {
+			t.Helper()
+			for _, it := range admin.want("GET", "/users", nil, 200).body["items"].([]any) {
+				if u := it.(map[string]any); u["username"] == "bob" {
+					admin.want("DELETE", "/users/"+jsonNum(u["id"].(float64)), nil, 204)
+					return
+				}
+			}
+			t.Fatal("bob is not listed")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newAuthServer(t)
+			admin := login(t, s, "admin", "correct horse battery")
+			kept := login(t, s, "bob", password)
+			var gone *client
+			var tokenID string
+			if tc.token {
+				r := kept.want("POST", "/me/tokens", nameBody{"script"}, 201)
+				tokenID = jsonNum(r.body["id"].(float64))
+				gone = newBrowser(t, s)
+				gone.header.Set("Authorization", "Bearer "+r.body["secret"].(string))
+			} else {
+				gone = login(t, s, "bob", password)
+			}
+			adminConn := openEvents(t, s.URL, "client=admin", admin, websocket.DialOptions{})
+			keptConn := openEvents(t, s.URL, "client=kept", kept, websocket.DialOptions{})
+			goneConn := openEvents(t, s.URL, "client=gone&player=1", gone, websocket.DialOptions{})
+			waitPlayer(t, s, "browser:gone")
+
+			tc.revoke(t, kept, gone, admin, tokenID)
+			wantRevoked(t, goneConn)
+			if s.api.Playback.Registry().Player("browser:gone") != nil {
+				t.Error("the player is still online after the stream ended")
+			}
+			if tc.allEnd {
+				wantRevoked(t, keptConn)
+			} else {
+				wantOpen(t, s, keptConn)
+			}
+			wantOpen(t, s, adminConn)
+		})
+	}
+}
+
+// "brassyd user" revokes logins from another process, so only the keepalive can notice.
+func TestEventsKeepaliveChecksLogin(t *testing.T) {
+	s := newAuthServer(t)
+	s.api.keepalive = 20 * time.Millisecond
+	b := login(t, s, "bob", "bob's long password")
+	pings := make(chan struct{})
+	done := make(chan struct{})
+	defer close(done)
+	conn := openEvents(t, s.URL, "client=c", b, websocket.DialOptions{
+		OnPingReceived: func(context.Context, []byte) bool {
+			select {
+			case pings <- struct{}{}:
+			case <-done:
+			}
+			return true
+		},
+	})
+	exec := func(q string) {
+		t.Helper()
+		if _, err := s.db.W.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ended := make(chan error, 1)
+	go func() {
+		for {
+			if _, _, err := conn.Read(context.Background()); err != nil {
+				ended <- err
+				return
+			}
+		}
+	}()
+	waitPing := func() {
+		t.Helper()
+		select {
+		case <-pings:
+		case err := <-ended:
+			t.Fatalf("stream ended: %v", err)
+		case <-time.After(2 * time.Second):
+			t.Fatal("no keepalive ping")
+		}
+	}
+
+	// A failing database is not a revoked login. The check runs before each ping, so the second
+	// ping comes after a check that failed.
+	exec(`ALTER TABLE login_session RENAME TO login_session_away`)
+	waitPing()
+	waitPing()
+	exec(`ALTER TABLE login_session_away RENAME TO login_session`)
+
+	exec(`DELETE FROM login_session`)
+	timeout := time.After(2 * time.Second)
+	for {
+		select {
+		case <-pings:
+		case err := <-ended:
+			if websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
+				t.Fatalf("stream ended with %v, want status 1008", err)
+			}
+			return
+		case <-timeout:
+			t.Fatal("stream still open after its session was deleted")
+		}
+	}
+}
+
+// hijackHook runs before when a handler takes over the connection, which is during the upgrade.
+type hijackHook struct {
+	http.ResponseWriter
+	before func()
+}
+
+func (h hijackHook) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	h.before()
+	return http.NewResponseController(h.ResponseWriter).Hijack()
+}
+
+func TestEventsLoginRevokedDuringUpgrade(t *testing.T) {
+	s := newAuthServer(t)
+	b := login(t, s, "bob", "bob's long password")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.Config.Handler.ServeHTTP(hijackHook{w, func() {
+			if _, err := s.db.W.Exec(`DELETE FROM login_session`); err != nil {
+				t.Error(err)
+			}
+		}}, r)
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+Prefix+"/events?client=c",
+		&websocket.DialOptions{HTTPClient: b.client})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Body != nil {
+		resp.Body.Close()
+	}
+	defer func() { _ = conn.CloseNow() }()
+	if _, msg, err := conn.Read(ctx); websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
+		t.Fatalf("first read = %q, %v; want status 1008", msg, err)
+	}
 }
 
 func TestNoFraming(t *testing.T) {

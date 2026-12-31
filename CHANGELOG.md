@@ -39,6 +39,8 @@ get an entry.
 
 - Sending many login attempts at once no longer gets around the limit on failed
   logins.
+- Signing out a session, deleting a token or user, or changing a password now
+  also ends its live connection.
 
 ## [0.17.1] - 2026-12-29
 

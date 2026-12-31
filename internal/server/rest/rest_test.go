@@ -30,7 +30,8 @@ import (
 
 type testServer struct {
 	*httptest.Server
-	db *store.DB
+	api *API
+	db  *store.DB
 	// au is set when logins are on; bearer is then an admin's API token that do sends.
 	au     *Auth
 	bearer string
@@ -153,7 +154,7 @@ func newServer(t *testing.T, withAuth bool) *testServer {
 		pb.Wait()
 		db.Close()
 	})
-	return &testServer{Server: srv, db: db, au: au}
+	return &testServer{Server: srv, api: api, db: db, au: au}
 }
 
 func (s *testServer) do(t *testing.T, method, path string, body any, want int) map[string]any {

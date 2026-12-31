@@ -70,6 +70,8 @@ type principalKey struct{}
 type principal struct {
 	User      auth.User
 	SessionID int64 // the web UI session the request came with; 0 for an API token
+	// check looks the session or token up again; auth.ErrNotFound means it was revoked or expired.
+	check func(context.Context) error
 }
 
 func principalFrom(ctx context.Context) (principal, bool) {
@@ -101,7 +103,13 @@ func (au *Auth) protect(next http.Handler) http.Handler {
 			u, sess, err := au.Service.SessionUser(ctx, c.Value)
 			switch {
 			case err == nil:
-				ctx = context.WithValue(ctx, principalKey{}, principal{User: u, SessionID: sess.ID})
+				ctx = context.WithValue(ctx, principalKey{}, principal{
+					User: u, SessionID: sess.ID,
+					check: func(ctx context.Context) error {
+						_, _, err := au.Service.SessionUser(ctx, c.Value)
+						return err
+					},
+				})
 			case !errors.Is(err, auth.ErrNotFound):
 				writeAPIError(w, err)
 				return
@@ -124,7 +132,11 @@ func (au *Auth) protect(next http.Handler) http.Handler {
 				writeAPIError(w, errUnauthorized("invalid API token"))
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, principal{User: u})))
+			p := principal{User: u, check: func(ctx context.Context) error {
+				_, _, err := au.Service.TokenUser(ctx, tok)
+				return err
+			}}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
 			return
 		}
 		withSession.ServeHTTP(w, r)

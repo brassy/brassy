@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rs/zerolog"
 
@@ -51,6 +52,10 @@ type API struct {
 	Auth *Auth
 	// ListenBrainz, if set, submits plays and is set up on the Settings page.
 	ListenBrainz *listenbrainz.Service
+
+	// keepalive is how often an event stream pings its client and checks its login; 0 means 30 s.
+	// Only tests set it.
+	keepalive time.Duration
 }
 
 func (a *API) background() context.Context {

@@ -53,6 +53,9 @@ type Service struct {
 	log    zerolog.Logger
 
 	undecryptable sync.Map // app password IDs already logged as not decrypting
+
+	watchMu  sync.Mutex
+	watchers map[chan struct{}]struct{}
 }
 
 // Option configures a Service.
@@ -71,7 +74,7 @@ func WithClock(now func() time.Time) Option { return func(s *Service) { s.now = 
 
 // New returns a Service backed by db.
 func New(db *store.DB, opts ...Option) *Service {
-	s := &Service{db: db, now: time.Now, log: zerolog.Nop()}
+	s := &Service{db: db, now: time.Now, log: zerolog.Nop(), watchers: map[chan struct{}]struct{}{}}
 	for _, o := range opts {
 		o(s)
 	}
@@ -79,6 +82,33 @@ func New(db *store.DB, opts ...Option) *Service {
 		s.hasher = NewHasher(DefaultParams, 0)
 	}
 	return s
+}
+
+// WatchRevoked returns a channel that gets a value after sessions or tokens are revoked, and a
+// function that ends the watch. It does not say which: the watcher checks its own login again.
+// Changes made by another process, such as "brassyd user", are not seen.
+func (s *Service) WatchRevoked() (<-chan struct{}, func()) {
+	ch := make(chan struct{}, 1)
+	s.watchMu.Lock()
+	defer s.watchMu.Unlock()
+	s.watchers[ch] = struct{}{}
+	return ch, func() {
+		s.watchMu.Lock()
+		defer s.watchMu.Unlock()
+		delete(s.watchers, ch)
+	}
+}
+
+// revoked wakes every watcher without waiting for any of them.
+func (s *Service) revoked() {
+	s.watchMu.Lock()
+	defer s.watchMu.Unlock()
+	for ch := range s.watchers {
+		select {
+		case ch <- struct{}{}:
+		default: // already woken and yet to check
+		}
+	}
 }
 
 // User is an account.

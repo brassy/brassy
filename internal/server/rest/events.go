@@ -1,14 +1,17 @@
 package rest
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/coder/websocket"
 
+	"github.com/brassy/brassy/internal/auth"
 	"github.com/brassy/brassy/internal/events"
 	"github.com/brassy/brassy/internal/player/browser"
 )
@@ -80,6 +83,34 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	// endIfRevoked closes the stream if the login it was opened with is gone, and reports whether
+	// it did. The player goes offline first, because Close waits for the client to answer.
+	endIfRevoked := func() bool { return false }
+	var revoked <-chan struct{}
+	if p, ok := principalFrom(ctx); ok {
+		var stopWatch func()
+		revoked, stopWatch = a.Auth.Service.WatchRevoked()
+		defer stopWatch()
+		endIfRevoked = func() bool {
+			err := p.check(ctx)
+			if !errors.Is(err, auth.ErrNotFound) {
+				if err != nil && ctx.Err() == nil {
+					a.Log.Warn().Err(err).Msg("event stream: check login")
+				}
+				return false
+			}
+			if player != nil {
+				_ = player.Close()
+				a.Playback.Registry().Offline(player.ID(), player)
+			}
+			_ = conn.Close(websocket.StatusPolicyViolation, "login revoked")
+			return true
+		}
+	}
+	if endIfRevoked() {
+		return
+	}
+
 	hello := map[string]any{"version": a.Version, "clientId": clientID}
 	if a.Playback != nil {
 		hello["devices"] = a.Playback.Registry().List()
@@ -134,7 +165,7 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	// Writer: bus events, plus a keepalive ping.
-	keepalive := time.NewTicker(30 * time.Second)
+	keepalive := time.NewTicker(cmp.Or(a.keepalive, 30*time.Second))
 	defer keepalive.Stop()
 	evc := make(chan events.Event)
 	go func() {
@@ -151,11 +182,26 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	for {
+		// Checked first, so a slow client cannot get more events once its login is gone.
+		select {
+		case <-revoked:
+			if endIfRevoked() {
+				return
+			}
+		default:
+		}
 		select {
 		case <-ctx.Done():
 			conn.Close(websocket.StatusNormalClosure, "")
 			return
+		case <-revoked:
+			if endIfRevoked() {
+				return
+			}
 		case <-keepalive.C:
+			if endIfRevoked() {
+				return
+			}
 			pctx, pcancel := context.WithTimeout(ctx, 10*time.Second)
 			err := conn.Ping(pctx)
 			pcancel()

@@ -86,7 +86,11 @@ func (s *Service) Tokens(ctx context.Context, userID int64) ([]Token, error) {
 
 // DeleteToken revokes one of the user's API tokens.
 func (s *Service) DeleteToken(ctx context.Context, userID, id int64) error {
-	return deleteOwned(ctx, s, "api_token", userID, id)
+	if err := deleteOwned(ctx, s, "api_token", userID, id); err != nil {
+		return err
+	}
+	s.revoked()
+	return nil
 }
 
 // deleteOwned deletes the row id of table if it belongs to userID. table is a constant.

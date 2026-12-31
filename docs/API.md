@@ -141,7 +141,8 @@ The server sends JSON frames of the form
 audio as the `browser:<id>` player) and `name=<text>` (its display name). The
 newest connection for a client id owns its player. With logins on, the upgrade
 needs the session cookie or a token, like any other request, and is refused with
-`401` otherwise.
+`401` otherwise. When that session or token is revoked or expires, the server
+closes the stream with status `1008` (policy violation).
 
 The client can send `{ "type": "subscribe", "devices": ["uuid:...", "*"] }` and
 `{ "type": "ping" }`.

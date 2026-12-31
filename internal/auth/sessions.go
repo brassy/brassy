@@ -92,7 +92,11 @@ func (s *Service) SessionUser(ctx context.Context, token string) (User, Session,
 // Logout ends the session for token. An unknown token is not an error.
 func (s *Service) Logout(ctx context.Context, token string) error {
 	_, err := s.db.W.ExecContext(ctx, `DELETE FROM login_session WHERE token_hash = ?`, hashToken(token))
-	return err
+	if err != nil {
+		return err
+	}
+	s.revoked()
+	return nil
 }
 
 // Sessions lists the user's sessions that have not expired, most recently used first.
@@ -118,7 +122,11 @@ func (s *Service) Sessions(ctx context.Context, userID int64) ([]Session, error)
 
 // DeleteSession ends one of the user's sessions.
 func (s *Service) DeleteSession(ctx context.Context, userID, id int64) error {
-	return deleteOwned(ctx, s, "login_session", userID, id)
+	if err := deleteOwned(ctx, s, "login_session", userID, id); err != nil {
+		return err
+	}
+	s.revoked()
+	return nil
 }
 
 // DeleteExpiredSessions removes idle and expired sessions and returns how many there were.

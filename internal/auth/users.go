@@ -142,7 +142,7 @@ func (s *Service) SetPassword(ctx context.Context, id int64, password string, ke
 // DeleteUser removes an account with its sessions, tokens and app passwords. The last admin
 // cannot be deleted (ErrLastAdmin).
 func (s *Service) DeleteUser(ctx context.Context, id int64) error {
-	return s.db.InTx(ctx, func(tx *sql.Tx) error {
+	err := s.db.InTx(ctx, func(tx *sql.Tx) error {
 		if err := checkNotLastAdmin(ctx, tx, id); err != nil {
 			return err
 		}
@@ -155,6 +155,11 @@ func (s *Service) DeleteUser(ctx context.Context, id int64) error {
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	s.revoked()
+	return nil
 }
 
 // UserUpdate is a change to an account; nil fields stay as they are.
@@ -198,6 +203,9 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, up UserUpdate, keepS
 	})
 	if err != nil {
 		return User{}, err
+	}
+	if up.Password != nil {
+		s.revoked()
 	}
 	return u, nil
 }
