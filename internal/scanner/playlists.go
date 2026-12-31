@@ -108,8 +108,9 @@ func resolveEntry(dir, entry string) (string, bool) {
 
 // importPlaylists syncs the playlist files found while scanning dirs with the
 // database: new files are added, changed ones rewritten, and playlists whose file
-// is gone from those folders removed. It reports whether anything changed.
-func (s *Scanner) importPlaylists(ctx context.Context, dirs, files []string) (bool, error) {
+// is gone from those folders removed. Playlists in unreadable, the paths the walk could
+// not read, are kept. It reports whether anything changed.
+func (s *Scanner) importPlaylists(ctx context.Context, dirs, files, unreadable []string) (bool, error) {
 	existing, err := s.importedPlaylists(ctx, dirs)
 	if err != nil {
 		return false, err
@@ -124,7 +125,10 @@ func (s *Scanner) importPlaylists(ctx context.Context, dirs, files []string) (bo
 			}
 			changed = changed || wrote
 		}
-		for _, gone := range existing {
+		for p, gone := range existing {
+			if under(p, unreadable) {
+				continue
+			}
 			if _, err := tx.ExecContext(ctx, `DELETE FROM playlist WHERE id = ?`, gone.id); err != nil {
 				return err
 			}
@@ -140,16 +144,18 @@ func (s *Scanner) importPlaylists(ctx context.Context, dirs, files []string) (bo
 }
 
 // importPlaylist writes f's playlist if it changed, and takes f out of existing,
-// leaving there only the playlists whose file is gone.
+// leaving there only the playlists to remove. A file that can't be read keeps its
+// playlist as it is.
 func (s *Scanner) importPlaylist(
 	ctx context.Context, tx *sql.Tx, f string, existing map[string]*importedPlaylist, now int64,
 ) (bool, error) {
+	np := normPath(f)
 	data, err := readHead(f, maxPlaylistFileBytes)
 	if err != nil {
 		s.addError(f, err)
+		delete(existing, np)
 		return false, nil
 	}
-	np := normPath(f)
 	pl := parsePlaylistFile(np, data)
 	if albumPlaylist(np, pl) {
 		s.log.Debug().Str("path", np).Msg("skipping album playlist")

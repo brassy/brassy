@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -124,6 +126,122 @@ func TestImportPlaylists(t *testing.T) {
 	}
 	if got := titles(); len(got) != 1 || got["Best"] != "Song 01" {
 		t.Fatalf("after deleting a file: %v", got)
+	}
+}
+
+// playlistRows returns every playlist as "id name: track count", in order.
+func playlistRows(t *testing.T, e *env) []string {
+	t.Helper()
+	rows, err := e.db.R.Query(`SELECT p.id || ' ' || p.name || ': ' || COUNT(i.track_id) FROM playlist p
+		LEFT JOIN playlist_item i ON i.playlist_id = p.id GROUP BY p.id ORDER BY p.id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var r string
+		if err := rows.Scan(&r); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestUnreadablePlaylistIsKept(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs permissions to be enforced")
+	}
+	for _, c := range []struct {
+		name   string
+		locked string // made unreadable, relative to the music folder
+		mode   os.FileMode
+	}{
+		{"file", "Lists/Sub/best.m3u", 0o644},
+		{"folder", "Lists/Sub", 0o755},
+		{"folder above", "Lists", 0o755},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			ctx := context.Background()
+			makeTrack(t, filepath.Join(e.dir, "A", "01.flac"), map[string]string{"title": "One", "album": "X"})
+			list := filepath.Join(e.dir, "Lists", "Sub", "best.m3u")
+			// Its folder's name starts like the unreadable one's.
+			other := filepath.Join(e.dir, "Lists 2", "other.m3u")
+			for path, body := range map[string]string{list: "../../A/01.flac\n", other: "../A/01.flac\n"} {
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			scan := func() []string {
+				t.Helper()
+				if err := e.sc.ScanAll(ctx, false); err != nil {
+					t.Fatal(err)
+				}
+				return playlistRows(t, e)
+			}
+			before := scan()
+			if len(before) != 2 {
+				t.Fatalf("imported %q, want 2 playlists", before)
+			}
+			kept := before[:1] // best.m3u, which the walk finds first
+
+			locked := filepath.Join(e.dir, filepath.FromSlash(c.locked))
+			if err := os.Chmod(locked, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(locked, c.mode) })
+			if err := os.Remove(other); err != nil {
+				t.Fatal(err)
+			}
+			if got := scan(); !slices.Equal(got, kept) {
+				t.Errorf("playlists = %q, want only %q", got, kept)
+			}
+			if st := e.sc.Status(); len(st.Errors) != 1 || st.Errors[0].Path != locked {
+				t.Errorf("errors = %+v, want one for %s", st.Errors, locked)
+			}
+
+			if err := os.Chmod(locked, c.mode); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(list); err != nil {
+				t.Fatal(err)
+			}
+			if got := scan(); len(got) != 0 {
+				t.Errorf("after deleting the file: %q", got)
+			}
+		})
+	}
+}
+
+// A file that disappears between the walk and the read keeps its playlist until the
+// next scan, which no longer finds it.
+func TestPlaylistGoneDuringScan(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	makeTrack(t, filepath.Join(e.dir, "A", "01.flac"), map[string]string{"title": "One", "album": "X"})
+	list := filepath.Join(e.dir, "best.m3u")
+	if err := os.WriteFile(list, []byte("A/01.flac\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.sc.ScanAll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	e.sc.afterWalk = func() { _ = os.Remove(list) }
+	for _, want := range []int{1, 0} {
+		if err := e.sc.ScanAll(ctx, false); err != nil {
+			t.Fatal(err)
+		}
+		if got := playlistRows(t, e); len(got) != want {
+			t.Errorf("playlists = %q, want %d", got, want)
+		}
 	}
 }
 

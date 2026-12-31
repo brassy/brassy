@@ -518,7 +518,7 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 		return w.changed, err
 	}
 	// Playlists last, so their entries can match the tracks just written.
-	pc, err := s.importPlaylists(ctx, dirs, wk.playlists)
+	pc, err := s.importPlaylists(ctx, dirs, wk.playlists, wk.unreadable)
 	return w.changed || pc, err
 }
 

@@ -32,6 +32,8 @@ get an entry.
   without a leading "v".
 - A damaged WAV or M4A file no longer stops the server during a scan; if
   unreadable, it is listed with the scan errors.
+- An imported playlist is kept when its file or folder can't be read during a
+  scan; it was deleted.
 
 ## [0.17.1] - 2026-12-29
 

@@ -411,7 +411,8 @@ scan(root):
 - Entries are matched to scanned tracks by path; entries without a track are
   left out. Playlist files are imported after the folder's tracks are written,
   rewritten only when their name or tracks change, and removed when the file is
-  gone from the scanned folders.
+  gone from the scanned folders. A file that can't be read, or is in a folder
+  that can't be read, keeps its playlist unchanged.
 - Album playlists are skipped: a file whose entries all sit in its own folder,
   or in disc folders (`CD1`, `Disc 2`, ...) right below it, only repeats the
   album. Rippers write one per album.
