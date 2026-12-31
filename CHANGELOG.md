@@ -54,6 +54,8 @@ get an entry.
   logins.
 - Signing out a session, deleting a token or user, or changing a password now
   also ends its live connection.
+- Cover images over 64 megapixels are skipped, which limits the memory a scan
+  needs.
 
 ## [0.17.1] - 2026-12-29
 

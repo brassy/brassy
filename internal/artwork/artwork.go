@@ -32,6 +32,9 @@ import (
 // Sizes are the resized variants that can be requested; other sizes snap to the next one up.
 var Sizes = []int{64, 128, 300, 600, 1200}
 
+// maxPixels bounds the memory needed to decode a cover: a small file can claim a huge image.
+const maxPixels = 64_000_000
+
 // Image is a decoded-and-hashed artwork candidate, prepared off the DB writer path.
 type Image struct {
 	Hash   string
@@ -55,13 +58,14 @@ func New(db *store.DB, dataDir string, log zerolog.Logger) *Service {
 	return &Service{db: db, dir: filepath.Join(dataDir, "art"), log: log}
 }
 
-// Prepare hashes and inspects image bytes. It returns nil for data that is not a decodable image.
+// Prepare hashes and inspects image bytes. It returns nil for data that is not a decodable image
+// or is larger than maxPixels.
 func Prepare(data []byte, mime string) *Image {
 	if len(data) == 0 {
 		return nil
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
+	if err != nil || int64(cfg.Width)*int64(cfg.Height) > maxPixels {
 		return nil
 	}
 	sum := sha256.Sum256(data)

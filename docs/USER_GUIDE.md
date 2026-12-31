@@ -63,7 +63,7 @@ folders are only ever read: tags, artwork and playlists are never written back.
   tags and embedded or folder artwork (`cover.jpg`, `folder.png` and the like).
   Zip archives, such as Bandcamp downloads, are scanned like folders and played
   straight from the archive. `.m3u` and `.m3u8` files become read-only
-  playlists.
+  playlists. Cover images over 64 megapixels are skipped.
 - **The same album in several formats** shows once, in the best one: lossless
   before lossy, then the highest quality. The other files stay in **Folders**,
   where you can play them.

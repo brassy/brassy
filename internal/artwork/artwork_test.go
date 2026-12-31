@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/binary"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -12,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -35,6 +38,43 @@ func pngBytes(t *testing.T, w, h int, c color.Color) []byte {
 		t.Fatal(err)
 	}
 	return buf.Bytes()
+}
+
+// claimSize rewrites the size in a PNG's header, leaving its pixel data alone.
+func claimSize(data []byte, w, h uint32) []byte {
+	out := bytes.Clone(data)
+	// The IHDR chunk follows the 8-byte signature: length, type, width, height, ..., CRC.
+	binary.BigEndian.PutUint32(out[16:], w)
+	binary.BigEndian.PutUint32(out[20:], h)
+	binary.BigEndian.PutUint32(out[29:], crc32.ChecksumIEEE(out[12:29]))
+	return out
+}
+
+func TestPrepareOversized(t *testing.T) {
+	var buf bytes.Buffer
+	// Grayscale, so that decoding it by mistake costs 3.6 GB rather than 14.
+	if err := png.Encode(&buf, image.NewGray(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	img := Prepare(claimSize(buf.Bytes(), 60000, 60000), "")
+	runtime.ReadMemStats(&after)
+	if img != nil {
+		t.Errorf("60000 x 60000 accepted: %dx%d", img.Width, img.Height)
+	}
+	if n := after.TotalAlloc - before.TotalAlloc; n > 1<<27 {
+		t.Errorf("decoded before refusing: %d bytes allocated", n)
+	}
+
+	// Cut off after the header, so that the accepted size is never decoded.
+	header := buf.Bytes()[:33]
+	if Prepare(claimSize(header, 8000, 8000), "") == nil {
+		t.Error("64 megapixels refused")
+	}
+	if Prepare(claimSize(header, 8000, 8001), "") != nil {
+		t.Error("over 64 megapixels accepted")
+	}
 }
 
 func TestPrepareAndServe(t *testing.T) {
