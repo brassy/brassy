@@ -11,10 +11,6 @@ not work. An idea that needs more than a paragraph gets its own file in
 
 ## Next
 
-- [ ] **Keep playlists of a music folder inside another one** — scanning the
-      outer folder while the inner one's drive is not mounted deletes the inner
-      folder's imported playlists: playlists are matched by path only, tracks by
-      music folder. Found by reading the code; start with a failing test.
 - [ ] **Remove a music folder's imported playlists with it** — they stay in the
       library after the folder is removed. Adding the folder again while it is
       empty then shows "Not found". Found by reading the code; start with a

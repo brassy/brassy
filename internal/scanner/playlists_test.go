@@ -336,6 +336,95 @@ func TestEmptyFolderKeepsPlaylists(t *testing.T) {
 	}
 }
 
+// A music folder inside another one may be a drive that isn't mounted: scanning the outer
+// folder keeps its playlists, but removes them once the inner folder has files again.
+func TestNestedFolderKeepsPlaylists(t *testing.T) {
+	for _, c := range []struct {
+		name            string
+		missing, during bool // the mount point goes too; the drive goes during the scan
+		off             bool // the inner folder is switched off
+	}{
+		{name: "empty mount point"},
+		{name: "no mount point", missing: true},
+		{name: "gone during the scan", during: true},
+		{name: "switched off", off: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			ctx := context.Background()
+			drive := filepath.Join(e.dir, "Drive")
+			write := func(path string) {
+				t.Helper()
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte("../Elsewhere/01.flac\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(filepath.Join(drive, "inner.m3u"))
+			write(filepath.Join(e.dir, "outer.m3u"))
+			write(filepath.Join(e.dir, "notes.txt"))
+			inner, err := e.sc.AddRoot(ctx, drive)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := e.sc.ScanAll(ctx, false); err != nil {
+				t.Fatal(err)
+			}
+			if got := playlistRows(t, e); len(got) != 2 {
+				t.Fatalf("imported %q, want 2 playlists", got)
+			}
+			if c.off {
+				if _, _, err := e.sc.SetRootEnabled(ctx, inner.ID, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			unmount := func() {
+				if err := os.RemoveAll(drive); err != nil {
+					t.Error(err)
+				}
+				if !c.missing {
+					if err := os.Mkdir(drive, 0o755); err != nil {
+						t.Error(err)
+					}
+				}
+			}
+			if c.during {
+				e.sc.afterWalk = func() {
+					e.sc.afterWalk = nil
+					unmount()
+				}
+			} else {
+				unmount()
+			}
+			if err := os.Remove(filepath.Join(e.dir, "outer.m3u")); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.sc.ScanAll(ctx, false); err != nil && !errors.Is(err, ErrRootUnavailable) {
+				t.Fatal(err)
+			}
+			if got := playlistRows(t, e); len(got) != 1 || !strings.Contains(got[0], "inner") {
+				t.Errorf("playlists = %q, want only the inner folder's", got)
+			}
+
+			// The watcher rescans a changed folder as part of the outer music folder.
+			write(filepath.Join(drive, "other.txt"))
+			roots, err := e.sc.Roots(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := e.sc.ScanDirs(ctx, roots[0], []string{drive}); err != nil {
+				t.Fatal(err)
+			}
+			if got := playlistRows(t, e); len(got) != 0 {
+				t.Errorf("with another file in the inner folder: %q, want none", got)
+			}
+		})
+	}
+}
+
 func TestAlbumPlaylist(t *testing.T) {
 	for _, c := range []struct {
 		entries []string

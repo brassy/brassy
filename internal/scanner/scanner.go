@@ -524,9 +524,29 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 	if err := w.finish(ctx, missing); err != nil {
 		return w.changed, err
 	}
+	unmounted, err := s.unavailableInside(ctx, root)
+	if err != nil {
+		return w.changed, err
+	}
 	// Playlists last, so their entries can match the tracks just written.
-	pc, err := s.importPlaylists(ctx, dirs, wk.playlists, wk.unreadable)
+	pc, err := s.importPlaylists(ctx, dirs, wk.playlists, append(wk.unreadable, unmounted...))
 	return w.changed || pc, err
+}
+
+// unavailableInside returns the paths of the music folders inside root that can't be scanned,
+// switched off or not.
+func (s *Scanner) unavailableInside(ctx context.Context, root Root) ([]string, error) {
+	roots, counts, err := s.rootsWithCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for i, r := range roots {
+		if r.ID != root.ID && under(r.Path, []string{root.Path}) && !rootAvailable(r.Path, counts[i]) {
+			out = append(out, r.Path)
+		}
+	}
+	return out, nil
 }
 
 func (s *Scanner) loadKnown(ctx context.Context, root Root, dirs []string) (map[string]*knownFile, error) {

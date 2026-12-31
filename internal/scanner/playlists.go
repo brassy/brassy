@@ -109,9 +109,9 @@ func resolveEntry(dir, entry string) (string, bool) {
 
 // importPlaylists syncs the playlist files found while scanning dirs with the
 // database: new files are added, changed ones rewritten, and playlists whose file
-// is gone from those folders removed. Playlists in unreadable, the paths the walk could
-// not read, are kept. It reports whether anything changed.
-func (s *Scanner) importPlaylists(ctx context.Context, dirs, files, unreadable []string) (bool, error) {
+// is gone from those folders removed. Playlists in keep, the paths that could not be read
+// and the unavailable music folders, are kept. It reports whether anything changed.
+func (s *Scanner) importPlaylists(ctx context.Context, dirs, files, keep []string) (bool, error) {
 	existing, err := s.importedPlaylists(ctx, dirs)
 	if err != nil {
 		return false, err
@@ -127,7 +127,7 @@ func (s *Scanner) importPlaylists(ctx context.Context, dirs, files, unreadable [
 			changed = changed || wrote
 		}
 		for p, gone := range existing {
-			if under(p, unreadable) {
+			if under(p, keep) {
 				continue
 			}
 			if _, err := tx.ExecContext(ctx, `DELETE FROM playlist WHERE id = ?`, gone.id); err != nil {
