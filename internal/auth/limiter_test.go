@@ -54,10 +54,11 @@ func TestLoginLimiter(t *testing.T) {
 		t.Fatal("no attempt after waiting")
 	}
 	// A success clears that IP and username.
-	l.Fail(a, "bob")
 	l.Succeed(a, "bob")
-	if l.Check(a, "bob") != 0 {
-		t.Fatal("success did not reset")
+	for range LoginLimitIPUser {
+		if l.Fail(a, "bob") != 0 {
+			t.Fatal("success did not reset")
+		}
 	}
 
 	// 50 failures from one IP across usernames limit every login from it.
@@ -73,6 +74,33 @@ func TestLoginLimiter(t *testing.T) {
 	now = now.Add(LoginWindow)
 	if l.Check(a, "bob") != 0 || l.Check(c, "someone-new") != 0 {
 		t.Fatal("still limited after the window")
+	}
+}
+
+// Attempts that all passed Check before any failed still get no more than the limit.
+func TestLoginLimiterParallel(t *testing.T) {
+	l := NewLoginLimiter(nil)
+	ip := netip.MustParseAddr("192.0.2.1")
+	const attempts = LoginLimitIP + 10
+	for range attempts {
+		if w := l.Check(ip, "bob"); w != 0 {
+			t.Fatalf("refused before any failure (%v)", w)
+		}
+	}
+	var counted int
+	for range attempts {
+		if l.Fail(ip, "bob") == 0 {
+			counted++
+		}
+	}
+	if counted != LoginLimitIPUser {
+		t.Errorf("%d failures counted, want %d", counted, LoginLimitIPUser)
+	}
+	if w := l.Check(ip, "carol"); w != 0 {
+		t.Errorf("guesses at bob limited carol (%v)", w)
+	}
+	if l.Succeed(ip, "bob") == 0 || l.Check(ip, "bob") == 0 {
+		t.Error("a success over the limit reset it")
 	}
 }
 

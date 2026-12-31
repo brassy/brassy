@@ -314,12 +314,13 @@ with two limits:
   login.
 
 Usernames are compared case-folded here too, so `BOB` and `bob` share a count.
-Changing your password with a wrong current password counts as a failed login,
-and a successful change resets the count, as a successful login does. IPv6
-clients are counted by their /64, since one host usually has a whole /64 and
-could otherwise use a new address for each attempt. The limiter holds at most
-50,000 counts (an LRU cache, `github.com/hashicorp/golang-lru/v2`); when full,
-it drops the count that failed least recently.
+Changing your password with a wrong current password counts as a failed login. A
+right current password or setup code resets the count, as a successful login
+does, even if the new password is then refused. IPv6 clients are counted by
+their /64, since one host usually has a whole /64 and could otherwise use a new
+address for each attempt. The limiter holds at most 50,000 counts (an LRU cache,
+`github.com/hashicorp/golang-lru/v2`); when full, it drops the count that failed
+least recently.
 
 There is deliberately no limit per username alone. It would let anyone lock a
 user out by failing logins under their name, and for `/rest` it would break apps
@@ -327,12 +328,23 @@ that are already working, because Subsonic apps send their credentials with
 every request. Requests from an IP that is not over a limit are never refused,
 and a successful login resets the count for that IP and username.
 
+An attempt is refused at once when a limit is already used up. Otherwise its
+password, setup code or API key is checked, and only then is the attempt
+counted, so attempts sent in parallel cannot get past the limit. If others have
+used up the limit in the meantime, the web login, the setup endpoint and the
+password change answer `429` even when the password or code was right: nobody is
+logged in, and no account or password changes. On `/rest`, a right login is
+still let in, since app passwords and API keys are long and random, and apps
+send many requests at once. A login that is settled after the limit was used up,
+right or wrong, counts against neither limit and resets nothing.
+
 The same limits, and the same counts, apply to the web login, the setup
 endpoint, the password change and `/rest` logins. On `/rest`, a client over a
 limit gets the Subsonic error `0` with "Too many failed logins; try again in N
-seconds", and a wrong API key counts against the IP alone. Failures are logged
-at `warn` with the IP and whether the username exists, never the password or the
-username itself (people sometimes type their password into the username field).
+seconds". A wrong API key counts under the empty username, so an IP gets 10 of
+them; a right one resets nothing. Failures are logged at `warn` with the IP and
+whether the username exists, never the password or the username itself (people
+sometimes type their password into the username field).
 
 ### Client IP behind a reverse proxy
 

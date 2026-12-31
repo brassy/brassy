@@ -135,8 +135,8 @@ func (a *API) authLogin(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	ip := a.Auth.clientIP(r)
-	if a.Auth.limited(w, ip, in.Username) {
-		return nil
+	if err := a.Auth.checkLimit(w, ip, in.Username); err != nil {
+		return err
 	}
 	if setup, err := a.Auth.needsSetup(ctx); err != nil {
 		return err
@@ -145,13 +145,14 @@ func (a *API) authLogin(w http.ResponseWriter, r *http.Request) error {
 	}
 	u, err := a.Auth.Service.Authenticate(ctx, in.Username, in.Password)
 	if errors.Is(err, auth.ErrInvalidCredentials) {
-		a.Auth.failed(r, ip, in.Username, err, "failed login")
-		return authError(err)
+		return a.Auth.failed(w, r, ip, in.Username, err, "failed login", authError(err))
 	}
 	if err != nil {
 		return err
 	}
-	a.Auth.Limiter.Succeed(ip, in.Username)
+	if err := tooMany(w, a.Auth.Limiter.Succeed(ip, in.Username)); err != nil {
+		return err
+	}
 	if err := a.Auth.startSession(w, r, u, ip); err != nil {
 		return err
 	}
@@ -169,8 +170,8 @@ func (a *API) authSetup(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	ip := a.Auth.clientIP(r)
-	if a.Auth.limited(w, ip, in.Username) {
-		return nil
+	if err := a.Auth.checkLimit(w, ip, in.Username); err != nil {
+		return err
 	}
 	if setup, err := a.Auth.needsSetup(ctx); err != nil {
 		return err
@@ -178,14 +179,16 @@ func (a *API) authSetup(w http.ResponseWriter, r *http.Request) error {
 		return authError(auth.ErrSetupDone)
 	}
 	if !a.Auth.checkSetupCode(in.Code) {
-		a.Auth.failed(r, ip, in.Username, nil, "wrong setup code")
-		return &apiError{http.StatusUnauthorized, "wrong_setup_code", "wrong setup code; it is in the server log"}
+		return a.Auth.failed(w, r, ip, in.Username, nil, "wrong setup code",
+			&apiError{http.StatusUnauthorized, "wrong_setup_code", "wrong setup code; it is in the server log"})
+	}
+	if err := tooMany(w, a.Auth.Limiter.Succeed(ip, in.Username)); err != nil {
+		return err
 	}
 	u, err := a.Auth.Service.CreateFirstAdmin(ctx, in.Username, in.Password)
 	if err != nil {
 		return authError(err)
 	}
-	a.Auth.Limiter.Succeed(ip, in.Username)
 	a.Auth.Log.Info().Str("ip", ip.String()).Msg("admin account created through the setup page")
 	if err := a.Auth.startSession(w, r, u, ip); err != nil {
 		return err
@@ -215,20 +218,25 @@ func (a *API) mePassword(w http.ResponseWriter, r *http.Request, p principal) er
 	}
 	ctx := r.Context()
 	ip := a.Auth.clientIP(r)
-	if a.Auth.limited(w, ip, p.User.Username) {
-		return nil
+	if err := a.Auth.checkLimit(w, ip, p.User.Username); err != nil {
+		return err
 	}
-	// Keep the session this request came with; a token request keeps none.
-	err := a.Auth.Service.ChangePassword(ctx, p.User.ID, in.Current, in.New, p.SessionID)
+	_, err := a.Auth.Service.Authenticate(ctx, p.User.Username, in.Current)
 	if errors.Is(err, auth.ErrInvalidCredentials) {
 		// 403, not 401: the web UI treats any 401 as "logged out" and would leave the page.
-		a.Auth.failed(r, ip, p.User.Username, err, "wrong current password")
-		return &apiError{http.StatusForbidden, "wrong_password", "the current password is wrong"}
+		return a.Auth.failed(w, r, ip, p.User.Username, err, "wrong current password",
+			&apiError{http.StatusForbidden, "wrong_password", "the current password is wrong"})
 	}
 	if err != nil {
+		return err
+	}
+	if err := tooMany(w, a.Auth.Limiter.Succeed(ip, p.User.Username)); err != nil {
+		return err
+	}
+	// Keep the session this request came with; a token request keeps none.
+	if err := a.Auth.Service.SetPassword(ctx, p.User.ID, in.New, p.SessionID); err != nil {
 		return authError(err)
 	}
-	a.Auth.Limiter.Succeed(ip, p.User.Username)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

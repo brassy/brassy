@@ -4,9 +4,12 @@ import (
 	"context"
 	"crypto/md5"
 	"encoding/hex"
+	"net/netip"
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/rs/zerolog"
@@ -36,12 +39,13 @@ func TestPasswordMatchesSpecExample(t *testing.T) {
 
 type accountsFixture struct {
 	*testServer
-	svc     *auth.Service
-	limiter *auth.LoginLimiter
-	admin   auth.User
-	ann     auth.User
-	appPass string // ann's app password
-	token   string // admin's API token
+	svc      *auth.Service
+	limiter  *auth.LoginLimiter
+	accounts *Accounts
+	admin    auth.User
+	ann      auth.User
+	appPass  string // ann's app password
+	token    string // admin's API token
 }
 
 // newAccountsServer is the test server with logins by account: an admin with an API token, and
@@ -69,7 +73,8 @@ func newAccountsServer(t *testing.T) *accountsFixture {
 			t.Fatal(err)
 		}
 		clientIP, _ := netutil.NewClientIP(nil)
-		api.Accounts = &Accounts{Service: f.svc, Limiter: f.limiter, ClientIP: clientIP, Log: zerolog.Nop()}
+		f.accounts = &Accounts{Service: f.svc, Limiter: f.limiter, ClientIP: clientIP, Log: zerolog.Nop()}
+		api.Accounts = f.accounts
 	})
 	return f
 }
@@ -147,5 +152,82 @@ func TestAccountLoginLimits(t *testing.T) {
 	}
 	if code := errCode(f.raw("ping", url.Values{"apiKey": {f.token}, "f": {"json"}})); code != codeGeneric {
 		t.Errorf("after %d wrong API keys, code = %v", auth.LoginLimitIP, code)
+	}
+}
+
+// Apps send valid requests in parallel; none is refused, even when parallel wrong logins use up
+// the limit after their Check.
+func TestParallelValidLogins(t *testing.T) {
+	f := newAccountsServer(t)
+	valid := []struct {
+		name string // the username that failures count under
+		q    url.Values
+	}{
+		{"ann", url.Values{"u": {"ann"}, "p": {f.appPass}, "f": {"json"}}},
+		{"", url.Values{"apiKey": {f.token}, "f": {"json"}}},
+	}
+	const each = 30
+	for _, v := range valid {
+		for _, usedUp := range []bool{false, true} {
+			var checked, done sync.WaitGroup
+			checked.Add(each)
+			f.accounts.afterCheck = func() {
+				checked.Done()
+				checked.Wait()
+				for range auth.LoginLimitIPUser {
+					if usedUp {
+						f.limiter.Fail(netip.MustParseAddr("127.0.0.1"), v.name)
+					}
+				}
+			}
+			for range each {
+				done.Go(func() {
+					if r := f.raw("ping", v.q); r["status"] != "ok" {
+						t.Errorf("user %q, limit used up %v: %v", v.name, usedUp, r["error"])
+					}
+				})
+			}
+			done.Wait()
+		}
+		f.accounts.afterCheck = nil
+		if code := errCode(f.raw("ping", v.q)); code != codeGeneric {
+			t.Errorf("user %q after the limit: code %v, want %v", v.name, code, codeGeneric)
+		}
+	}
+}
+
+// Wrong logins that all pass Check before any is counted get no more than 10 answers.
+func TestParallelWrongLogins(t *testing.T) {
+	f := newAccountsServer(t)
+	const attempts = 2 * auth.LoginLimitIPUser
+	for _, c := range []struct {
+		q    url.Values
+		code float64
+	}{
+		{url.Values{"u": {"ann"}, "p": {"nope"}, "f": {"json"}}, codeWrongCredentials},
+		{url.Values{"u": {"nobody"}, "p": {"nope"}, "f": {"json"}}, codeWrongCredentials},
+		{url.Values{"apiKey": {"brassy_wrong"}, "f": {"json"}}, codeInvalidAPIKey},
+	} {
+		var checked, done sync.WaitGroup
+		checked.Add(attempts)
+		f.accounts.afterCheck = func() { checked.Done(); checked.Wait() }
+		var wrong, limited atomic.Int32
+		for range attempts {
+			done.Go(func() {
+				switch code := errCode(f.raw("ping", c.q)); code {
+				case c.code:
+					wrong.Add(1)
+				case codeGeneric:
+					limited.Add(1)
+				default:
+					t.Errorf("%v: code %v", c.q, code)
+				}
+			})
+		}
+		done.Wait()
+		if wrong.Load() != auth.LoginLimitIPUser || limited.Load() != attempts-auth.LoginLimitIPUser {
+			t.Errorf("%v: %d answers and %d refusals, want %d answers", c.q, wrong.Load(), limited.Load(),
+				auth.LoginLimitIPUser)
+		}
 	}
 }

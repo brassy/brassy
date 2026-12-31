@@ -35,6 +35,9 @@ type Auth struct {
 	// deleted, so the server does not go back to needing setup. Until then, each check asks the
 	// database, so an account created with "brassyd user add" while the server runs counts at once.
 	hasUsers atomic.Bool
+
+	// afterCheck, if set, runs once a login has passed the limiter's Check (tests only).
+	afterCheck func()
 }
 
 // needsSetup reports whether no account exists yet.
@@ -261,27 +264,42 @@ func (au *Auth) checkSetupCode(code string) bool {
 	return subtle.ConstantTimeCompare([]byte(got), []byte(want)) == 1
 }
 
-// limited answers 429 if ip may not try to log in as username yet.
-func (au *Auth) limited(w http.ResponseWriter, ip netip.Addr, username string) bool {
-	wait := au.Limiter.Check(ip, username)
+// checkLimit returns a 429 error if ip may not try to log in as username yet.
+func (au *Auth) checkLimit(w http.ResponseWriter, ip netip.Addr, username string) error {
+	if err := tooMany(w, au.Limiter.Check(ip, username)); err != nil {
+		return err
+	}
+	if au.afterCheck != nil {
+		au.afterCheck()
+	}
+	return nil
+}
+
+// tooMany sets Retry-After and returns a 429 error, or nil if wait is 0.
+func tooMany(w http.ResponseWriter, wait time.Duration) error {
 	if wait <= 0 {
-		return false
+		return nil
 	}
 	w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)))
-	writeAPIError(w, &apiError{
+	return &apiError{
 		http.StatusTooManyRequests, "too_many_attempts",
 		"too many failed logins; try again in " + wait.String(),
-	})
-	return true
+	}
 }
 
 // failed records a failed login and logs it without the username, which people sometimes
-// type their password into. err is the credential error, or nil for a wrong setup code.
-func (au *Auth) failed(r *http.Request, ip netip.Addr, username string, err error, what string) {
-	au.Limiter.Fail(ip, username)
+// type their password into. err is the credential error, or nil for a wrong setup code. It
+// returns answer, or a 429 error if parallel attempts have used up the limit.
+func (au *Auth) failed(
+	w http.ResponseWriter, r *http.Request, ip netip.Addr, username string, err error, what string, answer error,
+) error {
 	ev := au.Log.Warn().Str("ip", ip.String()).Str("path", r.URL.Path)
 	if err != nil {
 		ev = ev.Bool("user_exists", !errors.Is(err, auth.ErrUnknownUser))
 	}
 	ev.Msg(what)
+	if limited := tooMany(w, au.Limiter.Fail(ip, username)); limited != nil {
+		return limited
+	}
+	return answer
 }

@@ -35,6 +35,11 @@ get an entry.
 - An imported playlist is kept when its file or folder can't be read during a
   scan; it was deleted.
 
+### Security
+
+- Sending many login attempts at once no longer gets around the limit on failed
+  logins.
+
 ## [0.17.1] - 2026-12-29
 
 ### Changed

@@ -109,10 +109,7 @@ func TestPasswordChangeSignsOut(t *testing.T) {
 	keep, other := login(t, s, u), login(t, s, u)
 	_, keepID, _ := whoami(s, keep)
 
-	if err := s.ChangePassword(ctx, u.ID, "wrong", "a new password", keepID); !errors.Is(err, ErrInvalidCredentials) {
-		t.Fatalf("wrong current err = %v", err)
-	}
-	if err := s.ChangePassword(ctx, u.ID, "correct horse dave", "a new password", keepID); err != nil {
+	if err := s.SetPassword(ctx, u.ID, "a new password", keepID); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := whoami(s, keep); err != nil {

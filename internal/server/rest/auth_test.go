@@ -9,13 +9,17 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
 
+	"github.com/brassy/brassy/internal/auth"
 	"github.com/brassy/brassy/internal/netutil"
 )
 
@@ -300,6 +304,83 @@ func TestLoginRateLimit(t *testing.T) {
 	other := newBrowser(t, s)
 	other.header.Set("X-Forwarded-For", "198.51.100.7") // the test client counts as a trusted proxy
 	other.want("POST", "/auth/login", credentials{"bob", "bob's long password"}, 204)
+}
+
+// 60 wrong logins that all pass Check before any is counted get no more than 10 answers.
+func TestParallelWrongLogins(t *testing.T) {
+	s := newAuthServer(t)
+	const attempts = auth.LoginLimitIP + 10
+	var checked, done sync.WaitGroup
+	checked.Add(attempts)
+	s.au.afterCheck = func() { checked.Done(); checked.Wait() }
+	var wrong, limited atomic.Int32
+	for range attempts {
+		done.Go(func() {
+			r := newBrowser(t, s).do("POST", "/auth/login", credentials{"bob", "wrong password"})
+			switch {
+			case r.status == 401:
+				wrong.Add(1)
+			case r.status == 429 && r.code() == "too_many_attempts" && r.header.Get("Retry-After") != "":
+				limited.Add(1)
+			default:
+				t.Errorf("status %d: %v", r.status, r.body)
+			}
+		})
+	}
+	done.Wait()
+	if wrong.Load() != auth.LoginLimitIPUser || limited.Load() != attempts-auth.LoginLimitIPUser {
+		t.Errorf("%d answers and %d refusals, want %d answers", wrong.Load(), limited.Load(), auth.LoginLimitIPUser)
+	}
+	s.au.afterCheck = nil
+	login(t, s, "admin", "correct horse battery") // guesses at bob did not use up the IP's count
+}
+
+// useUpLimit makes parallel attempts use up the limit for username after a request's Check.
+func useUpLimit(s *testServer, username string) {
+	s.au.afterCheck = func() {
+		for range auth.LoginLimitIPUser {
+			s.au.Limiter.Fail(netip.MustParseAddr("127.0.0.1"), username)
+		}
+	}
+}
+
+func TestRightLoginOverLimit(t *testing.T) {
+	s := newAuthServer(t)
+	useUpLimit(s, "bob")
+	b := newBrowser(t, s)
+	r := b.want("POST", "/auth/login", credentials{"bob", "bob's long password"}, 429)
+	if c := (&http.Response{Header: r.header}).Cookies(); len(c) != 0 || r.header.Get("Retry-After") == "" {
+		t.Fatalf("cookies %v, headers %v", c, r.header)
+	}
+}
+
+func TestSetupOverLimit(t *testing.T) {
+	s := newTestServerAuth(t)
+	useUpLimit(s, "admin")
+	newBrowser(t, s).want("POST", "/auth/setup",
+		map[string]string{"code": s.au.SetupCode(), "username": "admin", "password": "correct horse battery"}, 429)
+	if n, err := s.au.Service.UserCount(context.Background()); n != 0 || err != nil {
+		t.Fatalf("%d accounts, %v", n, err)
+	}
+}
+
+func TestChangePasswordOverLimit(t *testing.T) {
+	s := newAuthServer(t)
+	b := login(t, s, "bob", "bob's long password")
+	useUpLimit(s, "bob")
+	for _, body := range []map[string]string{
+		{"current": "bob's long password", "new": "a new password"},
+		{"current": "bob's long password", "new": "short"}, // no hint that only the new one is refused
+		{"current": "nope", "new": "a new password"},
+	} {
+		s.au.Limiter = auth.NewLoginLimiter(nil)
+		if r := b.want("PUT", "/me/password", body, 429); r.code() != "too_many_attempts" {
+			t.Errorf("%v: %v", body, r.body)
+		}
+	}
+	s.au.afterCheck = nil
+	s.au.Limiter = auth.NewLoginLimiter(nil)
+	login(t, s, "bob", "bob's long password")
 }
 
 func TestChangePassword(t *testing.T) {

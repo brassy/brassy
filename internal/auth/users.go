@@ -132,20 +132,6 @@ func (s *Service) Authenticate(ctx context.Context, username, password string) (
 	return u, nil
 }
 
-// ChangePassword sets a new password after checking the current one, and signs out every
-// session of the account except keepSession (a Session ID; 0 signs out all of them, for
-// example when there is no current session).
-func (s *Service) ChangePassword(ctx context.Context, id int64, current, password string, keepSession int64) error {
-	u, err := s.User(ctx, id)
-	if err != nil {
-		return err
-	}
-	if _, err := s.Authenticate(ctx, u.Username, current); err != nil {
-		return err
-	}
-	return s.SetPassword(ctx, id, password, keepSession)
-}
-
 // SetPassword sets a new password without checking the current one (for admins and the CLI),
 // and signs out every session of the account except keepSession (0 signs out all of them).
 func (s *Service) SetPassword(ctx context.Context, id int64, password string, keepSession int64) error {

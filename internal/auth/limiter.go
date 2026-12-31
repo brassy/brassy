@@ -78,11 +78,16 @@ func (l *LoginLimiter) bucket(key string, burst int, now time.Time) *rate.Limite
 }
 
 // Check returns 0 if a login from ip for username may be attempted, or how long the client must
-// wait (for a Retry-After header).
+// wait (for a Retry-After header). It is only the cheap gate before the password hash: attempts
+// checked at the same time all pass, so Fail or Succeed settles each one.
 func (l *LoginLimiter) Check(ip netip.Addr, username string) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	now := l.now()
+	return l.wait(ip, username, l.now())
+}
+
+// wait is how long until ip may log in as username, 0 for now. l.mu must be held.
+func (l *LoginLimiter) wait(ip netip.Addr, username string, now time.Time) time.Duration {
 	var wait time.Duration
 	for _, c := range []struct {
 		key   string
@@ -100,18 +105,29 @@ func (l *LoginLimiter) Check(ip netip.Addr, username string) time.Duration {
 	return wait
 }
 
-// Fail records a failed login from ip for username.
-func (l *LoginLimiter) Fail(ip netip.Addr, username string) {
+// Fail records a failed login from ip for username and returns 0. If a limit was used up since
+// Check, it returns the wait and records nothing, so guesses at one username cannot use up the
+// count of everyone behind the same address.
+func (l *LoginLimiter) Fail(ip netip.Addr, username string) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
+	if wait := l.wait(ip, username, now); wait > 0 {
+		return wait
+	}
 	l.bucket(ipUserKey(ip, username), LoginLimitIPUser, now).AllowN(now, 1)
 	l.bucket(ipKey(ip), LoginLimitIP, now).AllowN(now, 1)
+	return 0
 }
 
-// Succeed forgets the failures from ip for username. The count for ip across usernames stays.
-func (l *LoginLimiter) Succeed(ip netip.Addr, username string) {
+// Succeed forgets the failures from ip for username and returns 0; the count for ip across
+// usernames stays. If a limit was used up since Check, it returns the wait and forgets nothing.
+func (l *LoginLimiter) Succeed(ip netip.Addr, username string) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if wait := l.wait(ip, username, l.now()); wait > 0 {
+		return wait
+	}
 	l.buckets.Remove(ipUserKey(ip, username))
+	return 0
 }
