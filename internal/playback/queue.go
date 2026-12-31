@@ -131,10 +131,7 @@ func (s *Session) replaceQueue(ids []int64, play bool, startIndex int) int {
 	}
 	if s.player != nil && (s.state == StatePlaying || s.state == StatePaused || s.state == StateLoading) &&
 		!play {
-		s.expectStop = true
-		c, cancel := s.playerCtx()
-		_ = s.player.Stop(c)
-		cancel()
+		_ = s.stopPlayer()
 		s.state = StateStopped
 	}
 	s.queue = make([]QueueItem, len(ids))
@@ -148,7 +145,7 @@ func (s *Session) replaceQueue(ids []int64, play bool, startIndex int) int {
 	}
 	s.cur = startIndex
 	s.pos = 0
-	s.curURL, s.nextURL, s.nextPos = "", "", -1
+	s.clearStream()
 	return startIndex
 }
 
@@ -281,13 +278,10 @@ func (s *Session) currentRemoved() (played bool, err error) {
 		return true, nil
 	}
 	if s.player != nil && s.curURL != "" {
-		s.expectStop = true
-		c, cancel := s.playerCtx()
-		_ = s.player.Stop(c)
-		cancel()
+		_ = s.stopPlayer()
 	}
 	s.state = StateStopped
-	s.curURL, s.nextURL, s.nextPos = "", "", -1
+	s.clearStream()
 	return false, nil
 }
 
@@ -295,16 +289,13 @@ func (s *Session) currentRemoved() (played bool, err error) {
 func (s *Session) Clear(ctx context.Context) error {
 	return s.do(ctx, func() error {
 		if s.player != nil && s.curURL != "" && s.state != StateStopped {
-			s.expectStop = true
-			c, cancel := s.playerCtx()
-			_ = s.player.Stop(c)
-			cancel()
+			_ = s.stopPlayer()
 		}
 		s.queue = nil
 		s.cur = -1
 		s.state = StateStopped
 		s.pos = 0
-		s.curURL, s.nextURL, s.nextPos = "", "", -1
+		s.clearStream()
 		s.queueChanged()
 		s.publish()
 		return nil

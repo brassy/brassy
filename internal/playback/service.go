@@ -308,13 +308,10 @@ func (s *Service) Transfer(ctx context.Context, from, to string) error {
 		queue = slices.Clone(src.queue)
 		cur, pos, shuffle, repeat = src.cur, src.position(), src.shuffle, src.repeat
 		if src.player != nil && src.curURL != "" && src.state != StateStopped {
-			src.expectStop = true
-			c, cancel := src.playerCtx()
-			_ = src.player.Stop(c)
-			cancel()
+			_ = src.stopPlayer()
 			src.state = StateStopped
 			src.pos = pos
-			src.curURL, src.nextURL, src.nextPos = "", "", -1
+			src.clearStream()
 			src.publish()
 		}
 		return nil

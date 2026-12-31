@@ -256,6 +256,19 @@ func (s *Session) playerCtx() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(s.svc.ctx, playerTimeout)
 }
 
+// stopPlayer stops the player, marking the STOPPED report that follows as expected.
+func (s *Session) stopPlayer() error {
+	s.expectStop = true
+	c, cancel := s.playerCtx()
+	defer cancel()
+	return s.player.Stop(c)
+}
+
+// clearStream forgets the loaded and preloaded streams.
+func (s *Session) clearStream() {
+	s.curURL, s.nextURL, s.nextPos = "", "", -1
+}
+
 // position estimates the current playback position.
 func (s *Session) position() time.Duration {
 	if s.state == StatePlaying && !s.posAt.IsZero() {
@@ -314,7 +327,7 @@ func (s *Session) playerGone() {
 	if s.cur < 0 || len(s.queue) == 0 {
 		s.state = StateStopped
 	}
-	s.curURL, s.nextURL, s.nextPos = "", "", -1
+	s.clearStream()
 }
 
 // --- commands ----------------------------------------------------------------
@@ -406,16 +419,13 @@ func (s *Session) Stop(ctx context.Context) error {
 		if err := s.requirePlayer(); err != nil {
 			return err
 		}
-		s.expectStop = true
-		c, cancel := s.playerCtx()
-		defer cancel()
-		if err := s.player.Stop(c); err != nil {
+		if err := s.stopPlayer(); err != nil {
 			return &PlayerError{err}
 		}
 		s.state = StateStopped
 		s.pos = 0
 		s.resumeOnReturn = false
-		s.curURL, s.nextURL, s.nextPos = "", "", -1
+		s.clearStream()
 		s.dirtyState = true
 		s.publish()
 		return nil
@@ -493,10 +503,7 @@ func (s *Session) playFrom(pos int) error {
 // played, and returns errNothingPlayable.
 func (s *Session) stopNothingPlayable() error {
 	if s.player != nil && s.curURL != "" && s.state != StateStopped {
-		s.expectStop = true
-		c, cancel := s.playerCtx()
-		_ = s.player.Stop(c)
-		cancel()
+		_ = s.stopPlayer()
 	}
 	s.stopAtEnd()
 	return errNothingPlayable
@@ -511,7 +518,7 @@ func (s *Session) moveTo(pos int) error {
 	}
 	s.cur = pos
 	s.pos = 0
-	s.curURL, s.nextURL, s.nextPos = "", "", -1
+	s.clearStream()
 	s.dirtyState = true
 	s.publish()
 	return nil

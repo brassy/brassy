@@ -72,7 +72,7 @@ func (s *Session) playable(pos int) bool {
 func (s *Session) stopAtEnd() {
 	s.state = StateStopped
 	s.pos = 0
-	s.curURL, s.nextURL, s.nextPos = "", "", -1
+	s.clearStream()
 	s.dirtyState = true
 	s.publish()
 }
@@ -168,14 +168,7 @@ func (s *Session) loadFrom(pos int, startAt time.Duration) error {
 	if startAt <= time.Second || !caps.Seek {
 		return s.load(pos, true)
 	}
-	if !caps.StartAt && caps.Volume && !s.muted {
-		c, cancel := s.playerCtx()
-		err := s.player.SetMute(c, true)
-		cancel()
-		if err == nil {
-			s.startMuted = true // internal: the UI keeps showing the user's setting
-		}
-	}
+	s.muteForStart()
 	if err := s.loadAt(pos, true, startAt); err != nil {
 		if s.startMuted {
 			s.unmuteAfterStart()
@@ -192,14 +185,7 @@ func (s *Session) loadFrom(pos int, startAt time.Duration) error {
 // loadFrom: mute, play, seek once the player reports playing, then unmute.
 func (s *Session) resumeAt(target time.Duration) error {
 	s.pendingSeek = false
-	if !s.player.Capabilities().StartAt && s.player.Capabilities().Volume && !s.muted {
-		c, cancel := s.playerCtx()
-		err := s.player.SetMute(c, true)
-		cancel()
-		if err == nil {
-			s.startMuted = true
-		}
-	}
+	s.muteForStart()
 	c, cancel := s.playerCtx()
 	err := s.player.Play(c)
 	cancel()
@@ -270,6 +256,20 @@ func (s *Session) scheduleUnmute() {
 			return nil
 		})
 	}()
+}
+
+// muteForStart mutes a player that can only seek once it plays, to hide the
+// audio before the seek.
+func (s *Session) muteForStart() {
+	caps := s.player.Capabilities()
+	if caps.StartAt || !caps.Volume || s.muted {
+		return
+	}
+	c, cancel := s.playerCtx()
+	defer cancel()
+	if err := s.player.SetMute(c, true); err == nil {
+		s.startMuted = true // internal: the UI keeps showing the user's setting
+	}
 }
 
 // unmuteAfterStart restores sound after a muted start.

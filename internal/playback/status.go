@@ -133,7 +133,7 @@ func (s *Session) takenOver(st PlayerStatus, loading bool) bool {
 			s.pos = s.position()
 		}
 		s.state = StateStopped
-		s.curURL, s.nextURL, s.nextPos = "", "", -1
+		s.clearStream()
 		s.publish()
 		return true
 	}
