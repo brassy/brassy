@@ -69,6 +69,9 @@ func (s *Service) Serve(w http.ResponseWriter, r *http.Request, id int64, size i
 	}
 	if err != nil {
 		s.log.Warn().Err(err).Int64("artwork", id).Msg("artwork unavailable")
+		// The source may come back, so the failure must not be cached like the image.
+		w.Header().Del("ETag")
+		w.Header().Del("Cache-Control")
 		http.NotFound(w, r)
 		return
 	}

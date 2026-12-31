@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/rs/zerolog"
@@ -87,14 +88,45 @@ func TestPrepareAndServe(t *testing.T) {
 		t.Errorf("resized to %v", b)
 	}
 	etag := rec.Header().Get("ETag")
-	if rec := get("/art/"+itoa(id)+"?size=300", "If-None-Match", etag); rec.Code != http.StatusNotModified {
-		t.Errorf("etag revalidation: %d", rec.Code)
+	if etag == "" || !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+		t.Errorf("cache headers: %v", rec.Header())
+	}
+	cached := get("/art/"+itoa(id)+"?size=300", "If-None-Match", etag)
+	if cached.Code != http.StatusNotModified || cached.Header().Get("ETag") != etag ||
+		!strings.Contains(cached.Header().Get("Cache-Control"), "immutable") {
+		t.Errorf("etag revalidation: %d %v", cached.Code, cached.Header())
 	}
 	if rec := get("/art/" + itoa(id)); rec.Code != 200 || rec.Header().Get("Content-Type") != "image/png" {
 		t.Errorf("original: %d %v", rec.Code, rec.Header())
 	}
 	if rec := get("/art/999"); rec.Code != 404 {
 		t.Errorf("missing: %d", rec.Code)
+	}
+}
+
+func TestUnavailableCoverNotCacheable(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	svc := New(db, dir, zerolog.Nop())
+
+	// Neither the cache nor the source file holds the image.
+	img := Prepare(pngBytes(t, 80, 80, color.RGBA{R: 200, A: 255}), "")
+	id, err := Upsert(ctx, db.W, img, "folder", filepath.Join(dir, "cover.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, size := range []int{0, 300} {
+		rec := httptest.NewRecorder()
+		svc.Serve(rec, httptest.NewRequest(http.MethodGet, "/art", nil), id, size)
+		h := rec.Header()
+		if rec.Code != http.StatusNotFound || h.Get("ETag") != "" || h.Get("Cache-Control") != "" {
+			t.Errorf("size %d: %d %v", size, rec.Code, h)
+		}
 	}
 }
 
