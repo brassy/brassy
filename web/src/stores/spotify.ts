@@ -1,178 +1,33 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, watch as watchRef } from 'vue';
 import { api } from '@/api/client';
-import type {
-  SoloistFormat,
-  SoloistSnapshot,
-  SpotifyDevice,
-  SpotifyRepeat,
-  SpotifyState,
-} from '@/api/types';
-import { desktopPlayerId } from '@/lib/desktop';
-import { errorMessage } from '@/lib/errors';
+import type { SoloistSnapshot, SpotifyDevice, SpotifyRepeat, SpotifyState } from '@/api/types';
+import {
+  contextType,
+  contextUri,
+  fromSoloist,
+  mergeTracks,
+  soloistContext,
+  soloistPlaysAccount,
+  type SpotifyNowPlaying,
+  spotifyUrl,
+} from '@/lib/spotifyPlaying';
 import { load, save } from '@/lib/storage';
+import { createCommands } from './spotifyCommands';
+import { createPolling } from './spotifyPolling';
 
-/** What the page shows as playing: the account's playback, or else the Soloist's. */
-export type SpotifyNowPlaying = {
-  source: 'account' | 'soloist';
-  deviceName: string;
-  /** The Connect device's type ("AVR", …), or '' when unknown; the Soloist has none. */
-  deviceType: string;
-  playing: boolean;
-  track: {
-    uri: string;
-    name: string;
-    artists: string[];
-    artistUris?: string[] | null;
-    album: string;
-    albumUri?: string;
-    coverUrl: string;
-    durationMs: number;
-    explicit?: boolean;
-    /** The item on open.spotify.com, or '' when the URI names none. */
-    url: string;
-  } | null;
-  positionMs: number;
-  /** 0 to 100, or null when the device doesn't say or can't set it. */
-  volume: number | null;
-  shuffle: boolean;
-  repeat: SpotifyRepeat;
-  /** Whether the device takes no commands from the app (a car, a receive-only TV). */
-  restricted: boolean;
-  /** The Soloist's stream format, when known; the account's playback has none. */
-  format?: SoloistFormat | null;
-  /**
-   * What the track plays from: type is album, playlist, artist, collection (Liked Songs), show or
-   * another Spotify value. The account's playback carries no name or cover; the Soloist's may.
-   */
-  context: SpotifyPlayingContext | null;
-};
+export {
+  contextType,
+  contextUri,
+  mergeTracks,
+  type SpotifyNowPlaying,
+  type SpotifyPlayingContext,
+  spotifyUrl,
+} from '@/lib/spotifyPlaying';
+export type { SpotifyWatchMode } from './spotifyPolling';
 
-export type SpotifyPlayingContext = { uri: string; type: string; name: string; coverUrl: string };
-
-/** What a watch needs: the page's full detail, or only the player bar's playback. */
-export type SpotifyWatchMode = 'page' | 'background';
-
-const openTypes = new Set(['track', 'episode', 'album', 'artist', 'playlist', 'show']);
-
-/** The open.spotify.com page of a "spotify:<type>:<id>" URI, or '' for any other URI. */
-export function spotifyUrl(uri: string): string {
-  const [scheme, type, id, ...rest] = uri.split(':');
-  if (scheme !== 'spotify' || !openTypes.has(type!) || !id || rest.length) return '';
-  if (!/^[A-Za-z0-9]+$/.test(id)) return '';
-  return `https://open.spotify.com/${type}/${id}`;
-}
-
-/**
- * The context type a URI names: the type of "spotify:<type>:<id>", or collection for Liked Songs
- * ("spotify:user:<id>:collection"), or '' for any other URI.
- */
-export function contextType(uri: string): string {
-  const parts = uri.split(':');
-  if (parts[0] !== 'spotify') return '';
-  if (parts.length === 4 && parts[1] === 'user' && parts[3] === 'collection') return 'collection';
-  return parts.length === 3 && parts[2] ? parts[1]! : '';
-}
-
-/**
- * The context URI the app can list: Soloist names the "Popular" tracks of an artist page by a
- * list URI ("spotify:list:<segment>:artist_<id>"), which stands for the artist. Any other URI is
- * kept.
- */
-export function contextUri(uri: string): string {
-  const m = /^spotify:list:[^:]+:artist_([0-9A-Za-z]+)$/.exec(uri);
-  return m ? `spotify:artist:${m[1]}` : uri;
-}
-
-/**
- * Adds the tracks of seq that the list lacks. Seq is in the list's order, so a track goes before
- * the next track of seq the list already holds, or after the one before it: a list started from
- * its beginning gets its first tracks at the top, not the bottom.
- */
-export function mergeTracks<T extends { uri: string }>(list: T[], seq: T[]) {
-  const at = (t: T) => list.findIndex((x) => x.uri === t.uri);
-  let pos: number | null = null;
-  seq.forEach((t, i) => {
-    const found = at(t);
-    if (found >= 0) {
-      pos = found + 1;
-      return;
-    }
-    if (pos === null) {
-      const later = seq.slice(i).find((x) => at(x) >= 0);
-      pos = later ? at(later) : list.length;
-    }
-    list.splice(pos, 0, t);
-    pos++;
-  });
-}
-
-/**
- * Whether the Soloist is the account's active device, or plays the track the account reports. A
- * skip reaches the account and the Soloist at different times, one track apart, so any track the
- * Soloist has played or queued counts as the same playback.
- */
-function soloistPlaysAccount(snap: SoloistSnapshot | null, uri: string | undefined) {
-  if (!snap?.track) return false;
-  if (snap.active) return true;
-  return [snap.track, ...(snap.upcoming ?? []), ...(snap.previous ?? [])].some(
-    (t) => t.uri === uri,
-  );
-}
-
-function soloistContext(s: SoloistSnapshot): SpotifyNowPlaying['context'] {
-  const uri = s.context?.uri;
-  if (!uri) return null;
-  return { ...s.context!, uri: contextUri(uri), type: contextType(contextUri(uri)) };
-}
-
-function fromSoloist(s: SoloistSnapshot, deviceName: string): SpotifyNowPlaying {
-  const t = s.track;
-  return {
-    source: 'soloist',
-    deviceName: s.deviceName || deviceName,
-    deviceType: '',
-    playing: s.playing,
-    track: t ? { ...t, artists: t.artists ?? [], url: spotifyUrl(t.uri) } : null,
-    positionMs: s.positionMs,
-    volume: s.volume,
-    shuffle: s.shuffle,
-    repeat: s.repeatTrack ? 'track' : s.repeatContext ? 'context' : 'off',
-    restricted: false,
-    format: s.format ?? null,
-    context: soloistContext(s),
-  };
-}
-
-const pollMs = 1000;
-const tickMs = 250;
-/** For burstMs after a command the page polls every tick, so its effect shows sooner. */
-const burstMs = 4000;
 /** How long a transfer shows as done without the app confirming it. */
 const transferMs = 10_000;
-/** How long a control shows what it was set to after its command went, unless a reading agrees. */
-const expectMs = 5000;
-/**
- * How long a command may take before the next one goes: past the app's own limit on a Web API
- * call, so it only frees the queue from a request that never answers.
- */
-const commandMs = 15_000;
-/** How near a reading's position must come to a seek's to show it took. */
-const seekSlackMs = 2000;
-
-/** What a control sets, which the page shows at once, before a reading confirms it. */
-type Settable = Pick<SpotifyNowPlaying, 'playing' | 'shuffle' | 'repeat' | 'volume'>;
-type Field = keyof Settable;
-/** A value a command set; sentAt is when Spotify took it, 0 before. */
-type Expected = { value: unknown; sentAt: number };
-/** A command waiting its turn; one with a key gives way to a later one with the same key. */
-type Job = {
-  key: string;
-  value: unknown;
-  run: () => Promise<void>;
-  done: () => void;
-  fail: (e: unknown) => void;
-};
 
 /** A transfer the page shows as done until the account's playback reports it. */
 type PendingTransfer = {
@@ -190,8 +45,6 @@ type PendingTransfer = {
  */
 export const useSpotifyStore = defineStore('spotify', () => {
   const state = ref<SpotifyState | null>(null);
-  /** Why the last poll failed, or ''. */
-  const error = ref('');
   const now = ref(Date.now());
   /** The position the page counts on from, and when it was taken. */
   const anchor = ref({ positionMs: 0, at: 0 });
@@ -466,59 +319,15 @@ export const useSpotifyStore = defineStore('spotify', () => {
     return np && l ? { ...np, track: { ...np.track!, ...l } } : np;
   });
 
-  /**
-   * What the controls were last set to, shown over the reported playback until a reading taken
-   * after the command agrees, the command fails, or expectMs pass: a reading lags a command by
-   * the app's Web API poll, which would otherwise make a button jump back for a moment.
-   */
-  const expected = shallowRef<Partial<Record<Field, Expected>>>({});
-  /** Where a seek went, held the same way: until a reading comes near it. */
-  let seekHeld: { positionMs: number; at: number; uri: string; sentAt: number } | null = null;
-
-  const nowPlaying = computed<SpotifyNowPlaying | null>(() => {
-    const np = reported.value;
-    const e = expected.value;
-    if (!np) return np;
-    const out = { ...np };
-    if (e.playing) out.playing = e.playing.value as boolean;
-    if (e.shuffle) out.shuffle = e.shuffle.value as boolean;
-    if (e.repeat) out.repeat = e.repeat.value as SpotifyRepeat;
-    if (e.volume && np.volume !== null) out.volume = e.volume.value as number;
-    return out;
+  const polling = createPolling({
+    setState,
+    onTick(t) {
+      now.value = t;
+      if (commands.review(null)) commands.reanchor();
+    },
   });
-
-  /**
-   * Drops the expected values that a reading taken at started confirms, or that ran out; with no
-   * started, only those that ran out. Returns whether the play state or a seek was dropped.
-   */
-  function review(started: number | null): boolean {
-    const t = Date.now();
-    const np = reported.value;
-    const old = (x: { sentAt: number }) => x.sentAt > 0 && t - x.sentAt > expectMs;
-    const after = (x: { sentAt: number }) =>
-      started !== null && x.sentAt > 0 && started >= x.sentAt;
-    let released = false;
-    const e = { ...expected.value };
-    let changed = false;
-    for (const f of Object.keys(e) as Field[]) {
-      const x = e[f]!;
-      if (np && !old(x) && !(after(x) && np[f] === x.value)) continue;
-      delete e[f];
-      changed = true;
-      released ||= f === 'playing';
-    }
-    if (changed) expected.value = e;
-    const h = seekHeld;
-    if (h) {
-      const want = h.positionMs + (nowPlaying.value?.playing ? t - h.at : 0);
-      const near = np?.track?.uri === h.uri && Math.abs(np.positionMs - want) < seekSlackMs;
-      if (np?.track?.uri !== h.uri || old(h) || (after(h) && near)) {
-        seekHeld = null;
-        released = true;
-      }
-    }
-    return released;
-  }
+  const commands = createCommands({ reported, anchor, onDone: polling.hurry });
+  const { nowPlaying, send, setting, start } = commands;
 
   /** The Soloist's queued tracks, when the page follows it; the account's come from the app's API. */
   const upcoming = computed<NonNullable<SpotifyNowPlaying['track']>[]>(() => {
@@ -563,12 +372,10 @@ export const useSpotifyStore = defineStore('spotify', () => {
     ) {
       pending.value = null;
     }
-    // A reading taken since a command was sent tells what it did, so it may be sent again.
-    for (const [k, v] of lastSent) if (v.at <= started) lastSent.delete(k);
-    const released = review(started);
+    const released = commands.review(started);
     const np = nowPlaying.value;
     // A pause, play or seek on its way counts from where it was pressed, not from a reading.
-    if (!released && (expected.value.playing || seekHeld)) return;
+    if (!released && commands.holdsPosition()) return;
     // The account's position is as old as the app's last Web API poll, so a repeat of it is
     // not a fresh reading: keep counting from the first.
     const same =
@@ -582,178 +389,6 @@ export const useSpotifyStore = defineStore('spotify', () => {
     if (!same) anchor.value = { positionMs: np?.positionMs ?? 0, at: Date.now() };
   }
 
-  let inFlight = false;
-  /** A page began watching while a poll was out, which asked for the background's detail only. */
-  let pollAgain = false;
-  /** When the last poll started, and until when the page polls every tick. */
-  let polledAt = 0;
-  let burstUntil = 0;
-  async function refresh() {
-    if (inFlight) return;
-    inFlight = true;
-    const started = Date.now();
-    polledAt = started;
-    try {
-      setState(await api.spotifyState(wantsPage() ? 'page' : 'background'), started);
-      error.value = '';
-    } catch (e) {
-      error.value = errorMessage(e);
-    } finally {
-      inFlight = false;
-      if (pollAgain) {
-        pollAgain = false;
-        void refresh();
-      }
-    }
-  }
-
-  /**
-   * Who wants the state: a page that shows it, or the app's player bar. One entry per watch;
-   * `hidden` ones keep polling while the window is hidden.
-   */
-  const watchers: { mode: SpotifyWatchMode; hidden: boolean }[] = [];
-  let tick: ReturnType<typeof setInterval> | undefined;
-
-  /** A hidden window shows no page, so it only keeps the background's slow poll alive. */
-  const wantsPage = () =>
-    document.visibilityState === 'visible' && watchers.some((w) => w.mode === 'page');
-
-  /** Moves the clock on, and polls when due: each second, or each tick after a command. */
-  function onTick() {
-    const t = Date.now();
-    now.value = t;
-    if (review(null)) reanchor();
-    if (t - polledAt >= (t < burstUntil ? tickMs : pollMs)) void refresh();
-  }
-
-  function schedule() {
-    const run =
-      watchers.length > 0 &&
-      (document.visibilityState === 'visible' || watchers.some((w) => w.hidden));
-    if (run && !tick) {
-      void refresh();
-      tick = setInterval(onTick, tickMs);
-    } else if (!run && tick) {
-      clearInterval(tick);
-      tick = undefined;
-    }
-  }
-
-  /**
-   * Polls while the window is visible, or hidden too when `hidden` is set, until the returned
-   * function is called. Polling lasts while any watch does; the app's service polls Spotify
-   * fully while any of them is a 'page' and slowly otherwise. Does nothing outside the desktop
-   * app.
-   */
-  function watch(mode: SpotifyWatchMode, { hidden = false } = {}): () => void {
-    if (!desktopPlayerId()) return () => {};
-    if (!watchers.length) document.addEventListener('visibilitychange', schedule);
-    const polling = !!tick;
-    const entry = { mode, hidden };
-    watchers.push(entry);
-    schedule();
-    // The poll already running may be the background's; the page wants its own at once.
-    if (mode === 'page' && polling && wantsPage()) {
-      if (inFlight) pollAgain = true;
-      else void refresh();
-    }
-    let done = false;
-    return () => {
-      if (done) return;
-      done = true;
-      watchers.splice(watchers.indexOf(entry), 1);
-      if (!watchers.length) document.removeEventListener('visibilitychange', schedule);
-      schedule();
-    };
-  }
-
-  /** Counts on from the reported position, once nothing on its way holds it. */
-  function reanchor() {
-    anchor.value = { positionMs: nowPlaying.value?.positionMs ?? 0, at: Date.now() };
-  }
-
-  /**
-   * Commands go one at a time, in the order given, so Spotify can't take them out of order. A
-   * command with a key replaces one with the same key that waits its turn, which then resolves
-   * unsent, and is skipped when the last one sent had the same value and no reading has come
-   * since: pressing pause three times pauses once.
-   */
-  const jobs: Job[] = [];
-  let draining = false;
-  const lastSent = new Map<string, { value: unknown; at: number }>();
-  async function drain() {
-    if (draining) return;
-    draining = true;
-    while (jobs.length) {
-      const j = jobs.shift()!;
-      const last = lastSent.get(j.key);
-      if (j.key && last && last.value === j.value) {
-        j.done();
-        continue;
-      }
-      if (!j.key) lastSent.clear();
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        await Promise.race([
-          j.run(),
-          new Promise<never>((_, fail) => {
-            timer = setTimeout(() => fail(new Error("Spotify didn't answer")), commandMs);
-          }),
-        ]);
-        if (j.key) lastSent.set(j.key, { value: j.value, at: Date.now() });
-        j.done();
-      } catch (e) {
-        lastSent.delete(j.key);
-        j.fail(e);
-      } finally {
-        clearTimeout(timer);
-      }
-      // Poll at once and often for a moment, so the page shows the command's effect.
-      burstUntil = Date.now() + burstMs;
-      if (inFlight) pollAgain = true;
-      else void refresh();
-    }
-    draining = false;
-  }
-  function send(run: () => Promise<void>, key = '', value?: unknown): Promise<void> {
-    return new Promise((done, fail) => {
-      const i = key ? jobs.findIndex((j) => j.key === key) : -1;
-      if (i >= 0) jobs.splice(i, 1)[0]!.done();
-      jobs.push({ key, value, run, done, fail });
-      void drain();
-    });
-  }
-
-  /** Sends a command that sets field to value, which shows at once. */
-  async function setting<F extends Field>(field: F, value: Settable[F], run: () => Promise<void>) {
-    const x: Expected = { value, sentAt: 0 };
-    expected.value = { ...expected.value, [field]: x };
-    try {
-      await send(
-        async () => {
-          await run();
-          x.sentAt = Date.now();
-        },
-        field,
-        value,
-      );
-      // Replaced or skipped: what it shows runs out as a sent one would.
-      if (!x.sentAt) x.sentAt = Date.now();
-    } catch (e) {
-      if (expected.value[field] === x) {
-        const { [field]: _, ...rest } = expected.value;
-        expected.value = rest;
-        if (field === 'playing') reanchor();
-      }
-      throw e;
-    }
-  }
-  /** Sends a play of something new, which no value a control set applies to any more. */
-  function start(run: () => Promise<void>) {
-    expected.value = {};
-    seekHeld = null;
-    return send(run);
-  }
   /** Shows the play state as pressed, counting on from where the bar stands. */
   function setPlaying(on: boolean, run: () => Promise<void>) {
     anchor.value = { positionMs: positionMs.value, at: Date.now() };
@@ -808,33 +443,13 @@ export const useSpotifyStore = defineStore('spotify', () => {
       anchor.value = { positionMs: resumeAt.value, at: Date.now() };
       return Promise.resolve();
     }
-    return seekNow(ms);
-  };
-  async function seekNow(ms: number) {
     const positionMs = Math.max(0, Math.round(ms));
-    const h = { positionMs, at: Date.now(), uri: nowPlaying.value?.track?.uri ?? '', sentAt: 0 };
-    seekHeld = h;
-    anchor.value = { positionMs, at: h.at };
-    try {
-      await send(
-        async () => {
-          await (viaAccount()
-            ? api.spotifyPlayer({ action: 'seek', positionMs })
-            : api.spotifySoloist({ command: 'seek', positionMs }));
-          h.sentAt = Date.now();
-        },
-        'seek',
-        positionMs,
-      );
-      if (!h.sentAt) h.sentAt = Date.now();
-    } catch (e) {
-      if (seekHeld === h) {
-        seekHeld = null;
-        reanchor();
-      }
-      throw e;
-    }
-  }
+    return commands.seek(positionMs, () =>
+      viaAccount()
+        ? api.spotifyPlayer({ action: 'seek', positionMs })
+        : api.spotifySoloist({ command: 'seek', positionMs }),
+    );
+  };
   const setVolume = (v: number) => {
     if (heldOn.value) return Promise.resolve();
     const volume = Math.min(100, Math.max(0, Math.round(v)));
@@ -944,7 +559,7 @@ export const useSpotifyStore = defineStore('spotify', () => {
   return {
     state,
     collected,
-    error,
+    error: polling.error,
     now,
     soloist,
     account,
@@ -961,8 +576,8 @@ export const useSpotifyStore = defineStore('spotify', () => {
     canResume: computed(() => !!resumeWhat.value),
     upcoming,
     positionMs,
-    refresh,
-    watch,
+    refresh: polling.refresh,
+    watch: polling.watch,
     play,
     pause,
     next,
