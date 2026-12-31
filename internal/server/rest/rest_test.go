@@ -207,6 +207,9 @@ func testLibraryEndpoints(t *testing.T, s *testServer) {
 	}
 	s.do(t, "GET", "/albums/abc", nil, 400)
 	s.do(t, "GET", "/albums?sort=bogus", nil, 400)
+	for _, list := range []string{"/albums", "/artists", "/history"} {
+		s.do(t, "GET", list+"?cursor=bogus", nil, 400)
+	}
 
 	artist := s.do(t, "GET", "/artists/1", nil, 200)
 	if len(artist["albums"].([]any)) != 2 {
@@ -326,6 +329,7 @@ func testBrowserPlayback(t *testing.T, s *testServer) {
 		cmd["positionMs"].(float64) != 5000 {
 		t.Fatalf("seek: %v", cmd)
 	}
+	s.do(t, "GET", dev+"/queue?cursor=bogus", nil, 400)
 	q := s.do(t, "GET", dev+"/queue", nil, 200)
 	if q["total"].(float64) != 3 || q["index"].(float64) != 1 {
 		t.Fatalf("queue: %v", q)

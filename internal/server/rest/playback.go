@@ -131,7 +131,7 @@ func (a *API) getQueue(w http.ResponseWriter, r *http.Request) error {
 	}
 	offset, err := library.DecodeCursor(r.URL.Query().Get("cursor"))
 	if err != nil {
-		return errBadRequest(err.Error())
+		return err
 	}
 	limit, err := queryInt(r, "limit")
 	if err != nil {

@@ -42,6 +42,7 @@ get an entry.
   cleared.
 - A cover that fails to load is no longer cached by browsers as missing for a
   year.
+- The API answers 400, not 500, for an invalid cursor when listing artists.
 
 ### Security
 

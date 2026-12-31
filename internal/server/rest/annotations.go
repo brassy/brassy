@@ -107,11 +107,7 @@ func (a *API) history(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	cursor := r.URL.Query().Get("cursor")
-	if _, err := library.DecodeCursor(cursor); err != nil {
-		return errBadRequest(err.Error())
-	}
-	page, err := a.Library.History(r.Context(), limit, cursor)
+	page, err := a.Library.History(r.Context(), limit, r.URL.Query().Get("cursor"))
 	if err != nil {
 		return err
 	}

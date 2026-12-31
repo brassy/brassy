@@ -75,9 +75,6 @@ func (a *API) albums(w http.ResponseWriter, r *http.Request) error {
 	}
 	page, err := a.Library.Albums(r.Context(), f)
 	if err != nil {
-		if strings.Contains(err.Error(), "cursor") {
-			return errBadRequest(err.Error())
-		}
 		return err
 	}
 	return ok(w, page)

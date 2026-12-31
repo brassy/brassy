@@ -41,6 +41,8 @@ func EncodeCursor(offset int) string {
 	return base64.RawURLEncoding.EncodeToString([]byte("o:" + strconv.Itoa(offset)))
 }
 
+var errCursor = fmt.Errorf("%w: bad cursor", ErrInvalid)
+
 // DecodeCursor parses a cursor produced by EncodeCursor. An empty cursor is offset 0.
 func DecodeCursor(c string) (int, error) {
 	if c == "" {
@@ -48,11 +50,11 @@ func DecodeCursor(c string) (int, error) {
 	}
 	b, err := base64.RawURLEncoding.DecodeString(c)
 	if err != nil || !strings.HasPrefix(string(b), "o:") {
-		return 0, errors.New("invalid cursor")
+		return 0, errCursor
 	}
 	n, err := strconv.Atoi(string(b[2:]))
 	if err != nil || n < 0 {
-		return 0, errors.New("invalid cursor")
+		return 0, errCursor
 	}
 	return n, nil
 }
