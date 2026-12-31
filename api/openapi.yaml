@@ -1344,7 +1344,7 @@ components:
           description: False while the folder is switched off. Its tracks are kept but hidden from every client.
         available:
           type: boolean
-          description: False while the folder is missing, or empty although it has tracks (an unmounted drive or share).
+          description: False while the folder is missing, or empty although the library has tracks or imported playlists from it (an unmounted drive or share).
     ReplayGain:
       type: object
       description: >-

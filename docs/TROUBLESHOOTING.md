@@ -102,9 +102,9 @@ web UI works on `localhost`.
   (`-v /path/to/music:/music:ro`).
 - **A folder shows "Not found":** Brassy can't see it, for example because a
   drive or share isn't mounted, or a folder given with `--music` or `music_dirs`
-  doesn't exist (the log says `music folder not found`). Its tracks are kept.
-  Once it is back, Brassy notices within about 30 seconds and scans it. The log
-  says `music folder is back; scanning it`.
+  doesn't exist (the log says `music folder not found`). Its tracks and imported
+  playlists are kept. Once it is back, Brassy notices within about 30 seconds
+  and scans it. The log says `music folder is back; scanning it`.
 - **Some files are missing:** Settings lists, for admins, the files the last
   scan couldn't read. Files in other formats, such as DSF, DFF, APE and WavPack,
   are not scanned yet.

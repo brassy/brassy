@@ -75,8 +75,9 @@ folders are only ever read: tags, artwork and playlists are never written back.
   tracks from every client without forgetting their stars, play counts and
   playlist entries. Switching it on brings them back.
 - **A folder that goes missing**, such as an unplugged drive or an unmounted
-  share, keeps its tracks and shows "Not found" in Settings. Within about 30
-  seconds of coming back, it is scanned and watched again.
+  share, keeps its tracks and imported playlists and shows "Not found" in
+  Settings. Within about 30 seconds of coming back, it is scanned and watched
+  again.
 
 Album grouping, compilations and multi-artist tags follow the rules in
 [DATA_MODEL.md](DATA_MODEL.md). Tips for fixing FLAC tags are in

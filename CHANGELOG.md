@@ -34,6 +34,8 @@ get an entry.
   unreadable, it is listed with the scan errors.
 - An imported playlist is kept when its file or folder can't be read during a
   scan; it was deleted.
+- Imported playlists are kept when the drive of a music folder that holds only
+  playlists is not mounted; they were deleted.
 - Files moved to a NAS recycle folder no longer appear in the library while
   Brassy watches for changes.
 - Turning shuffle off after moving playback to another player restores the

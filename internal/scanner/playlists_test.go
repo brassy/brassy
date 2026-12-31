@@ -2,12 +2,16 @@ package scanner
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/fsnotify/fsnotify"
 
 	"github.com/brassy/brassy/internal/library"
 	"github.com/brassy/brassy/internal/store"
@@ -242,6 +246,93 @@ func TestPlaylistGoneDuringScan(t *testing.T) {
 		if got := playlistRows(t, e); len(got) != want {
 			t.Errorf("playlists = %q, want %d", got, want)
 		}
+	}
+}
+
+// An empty folder may be the mount point of a drive that isn't mounted, so its playlists
+// are kept even when it has no tracks.
+func TestEmptyFolderKeepsPlaylists(t *testing.T) {
+	for _, during := range []bool{false, true} {
+		t.Run(fmt.Sprintf("emptied during the scan %v", during), func(t *testing.T) {
+			e := newEnv(t)
+			ctx := context.Background()
+			// Its path starts like the other folder's, whose playlist doesn't count for it.
+			alike := e.dir + " 2"
+			if err := os.Mkdir(alike, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.sc.AddRoot(ctx, alike); err != nil {
+				t.Fatal(err)
+			}
+			list := filepath.Join(e.dir, "best.m3u")
+			write := func(path string) {
+				t.Helper()
+				if err := os.WriteFile(path, []byte("../Elsewhere/01.flac\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(list)
+			if err := e.sc.ScanAll(ctx, false); err != nil {
+				t.Fatal(err)
+			}
+			before := playlistRows(t, e)
+			if len(before) != 1 {
+				t.Fatalf("imported %q, want 1 playlist", before)
+			}
+
+			empty := func() {
+				if err := os.Remove(list); err != nil {
+					t.Error(err)
+				}
+			}
+			if during {
+				e.sc.afterWalk = func() {
+					e.sc.afterWalk = nil
+					empty()
+				}
+			} else {
+				empty()
+			}
+			if err := e.sc.ScanAll(ctx, false); !errors.Is(err, ErrRootUnavailable) {
+				t.Errorf("scan error = %v, want ErrRootUnavailable", err)
+			}
+			if got := playlistRows(t, e); !slices.Equal(got, before) {
+				t.Errorf("playlists = %q, want %q", got, before)
+			}
+
+			roots, err := e.sc.RootsWithAvailability(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w, err := fsnotify.NewWatcher()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer w.Close()
+			watched := map[string]bool{}
+			if _, err := e.sc.watchRoots(ctx, w, watched); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range roots {
+				want := r.Path == normPath(alike)
+				set, _, err := e.sc.SetRootEnabled(ctx, r.ID, true)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if r.Available != want || set.Available != want || watched[r.Path] != want {
+					t.Errorf("%s: listed available %v, switched %v, watched %v, want %v",
+						r.Path, r.Available, set.Available, watched[r.Path], want)
+				}
+			}
+
+			write(filepath.Join(e.dir, "other.txt"))
+			if err := e.sc.ScanAll(ctx, false); err != nil {
+				t.Fatal(err)
+			}
+			if got := playlistRows(t, e); len(got) != 0 {
+				t.Errorf("with another file in the folder: %q, want none", got)
+			}
+		})
 	}
 }
 

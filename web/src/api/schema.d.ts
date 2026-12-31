@@ -1449,7 +1449,7 @@ export interface components {
             name: string;
             /** @description False while the folder is switched off. Its tracks are kept but hidden from every client. */
             enabled: boolean;
-            /** @description False while the folder is missing, or empty although it has tracks (an unmounted drive or share). */
+            /** @description False while the folder is missing, or empty although the library has tracks or imported playlists from it (an unmounted drive or share). */
             available: boolean;
         };
         /** @description How ReplayGain tags are applied. Squeezelite (Slimproto) players and the browser player apply it; UPnP renderers do not. */

@@ -99,12 +99,12 @@ flowchart TB
   new or changed files. Deleted files are pruned, and orphaned albums and
   artists are garbage-collected.
 - **Missing roots:** a music folder that is missing, or empty although the
-  library has tracks from it (an unmounted drive or share), is skipped with a
-  scan error and keeps its tracks, so their stars, play counts and playlist
-  entries survive. A folder the scan can't read (permissions, I/O errors) keeps
-  its tracks too. A missing subfolder of a present folder is a real deletion. A
-  folder in `music_dirs` that doesn't exist at start is registered anyway, with
-  a warning, so Brassy still starts.
+  library has tracks or imported playlists from it (an unmounted drive or
+  share), is skipped with a scan error and keeps them, so their stars, play
+  counts and playlist entries survive. A folder the scan can't read
+  (permissions, I/O errors) keeps its tracks too. A missing subfolder of a
+  present folder is a real deletion. A folder in `music_dirs` that doesn't exist
+  at start is registered anyway, with a warning, so Brassy still starts.
 - **Watch mode:** fsnotify watches every directory of the switched-on music
   folders, and starts or stops watching a folder when it is added, removed, or
   switched on or off. Every 30 s it checks the switched-on folders: one that has

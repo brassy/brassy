@@ -45,8 +45,8 @@ type Root struct {
 	Path    string `json:"path"`
 	Name    string `json:"name"`
 	Enabled bool   `json:"enabled"`
-	// Available is false while the folder is missing, or empty although it has tracks,
-	// as with an unmounted drive or network share.
+	// Available is false while the folder is missing, or empty although the library has
+	// tracks or playlists from it, as with an unmounted drive or network share.
 	Available bool `json:"available"`
 }
 
@@ -224,12 +224,12 @@ var ErrRootNotFound = errors.New("no such music folder")
 // already had that state; nothing is then written. The returned root has Available set.
 // Switching a folder on doesn't scan it: the caller starts a scan.
 func (s *Scanner) SetRootEnabled(ctx context.Context, id int64, enabled bool) (r Root, changed bool, err error) {
-	var tracks int
+	var items int
 	s.scanMu.Lock()
 	err = s.db.InTx(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, `SELECT r.id, r.path, r.name, r.enabled,
-			(SELECT COUNT(*) FROM track t WHERE t.root_id = r.id) FROM library_root r WHERE r.id = ?`, id).
-			Scan(&r.ID, &r.Path, &r.Name, &r.Enabled, &tracks)
+		err := tx.QueryRowContext(ctx, `SELECT r.id, r.path, r.name, r.enabled, `+rootItems+`
+			FROM library_root r WHERE r.id = ?`, id).
+			Scan(&r.ID, &r.Path, &r.Name, &r.Enabled, &items)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrRootNotFound
 		}
@@ -250,7 +250,7 @@ func (s *Scanner) SetRootEnabled(ctx context.Context, id int64, enabled bool) (r
 		s.publishChanged(ctx)
 		s.notifyRootsChanged()
 	}
-	r.Available = rootAvailable(r.Path, tracks)
+	r.Available = rootAvailable(r.Path, items)
 	return r, changed, nil
 }
 
@@ -282,9 +282,16 @@ func (s *Scanner) RootsWithAvailability(ctx context.Context) ([]Root, error) {
 	return roots, nil
 }
 
+// rootItems counts the tracks of library_root r and the playlists imported from files in it.
+// The range on source_path is every path inside the folder, as in importedPlaylists.
+const rootItems = `((SELECT COUNT(*) FROM track t WHERE t.root_id = r.id) +
+	(SELECT COUNT(*) FROM playlist p WHERE p.source_path >= r.path || '` + string(filepath.Separator) + `'
+		AND p.source_path < r.path || '` + string(rune(filepath.Separator+1)) + `'))`
+
+// rootsWithCounts lists the library roots, and how many tracks and imported playlists each has.
 func (s *Scanner) rootsWithCounts(ctx context.Context) ([]Root, []int, error) {
-	rows, err := s.db.R.QueryContext(ctx, `SELECT r.id, r.path, r.name, r.enabled,
-		(SELECT COUNT(*) FROM track t WHERE t.root_id = r.id) FROM library_root r ORDER BY r.path`)
+	rows, err := s.db.R.QueryContext(ctx, `SELECT r.id, r.path, r.name, r.enabled, `+rootItems+`
+		FROM library_root r ORDER BY r.path`)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -304,18 +311,18 @@ func (s *Scanner) rootsWithCounts(ctx context.Context) ([]Root, []int, error) {
 }
 
 // ErrRootUnavailable is returned when a music folder is missing, or is empty although the
-// library has tracks from it. Its tracks are kept, because the folder is most likely an
-// unmounted drive or share.
+// library has tracks or playlists from it. They are kept, because the folder is most likely
+// an unmounted drive or share.
 var ErrRootUnavailable = errors.New("music folder is missing or empty")
 
 // rootAvailable reports whether the folder at path can be scanned. A folder with no entries
-// counts as unavailable when the library already has tracks from it.
-func rootAvailable(path string, tracks int) bool {
+// counts as unavailable when the library already has items (tracks or playlists) from it.
+func rootAvailable(path string, items int) bool {
 	fi, err := os.Stat(path)
 	if err != nil || !fi.IsDir() {
 		return false
 	}
-	if tracks == 0 {
+	if items == 0 {
 		return true
 	}
 	f, err := os.Open(path)
@@ -446,12 +453,12 @@ type parsed struct {
 
 // scanRoot scans root (or only the given subdirectories) and reports whether anything changed.
 func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full bool) (bool, error) {
-	var rootTracks int
-	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM track WHERE root_id = ?`, root.ID).
-		Scan(&rootTracks); err != nil {
+	var items int
+	if err := s.db.R.QueryRowContext(ctx, `SELECT `+rootItems+` FROM library_root r WHERE r.id = ?`, root.ID).
+		Scan(&items); err != nil {
 		return false, err
 	}
-	if !rootAvailable(root.Path, rootTracks) {
+	if !rootAvailable(root.Path, items) {
 		s.addError(root.Path, ErrRootUnavailable)
 		return false, ErrRootUnavailable
 	}
@@ -503,7 +510,7 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 	if s.afterWalk != nil {
 		s.afterWalk()
 	}
-	if !rootAvailable(root.Path, rootTracks) {
+	if !rootAvailable(root.Path, items) {
 		s.addError(root.Path, ErrRootUnavailable)
 		// Finalize what was written, but prune nothing.
 		return w.changed, errors.Join(ErrRootUnavailable, w.finish(ctx, nil))
