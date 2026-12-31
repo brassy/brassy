@@ -11,6 +11,15 @@ not work. An idea that needs more than a paragraph gets its own file in
 
 ## Next
 
+- [ ] **Keep playlists of a music folder inside another one** — scanning the
+      outer folder while the inner one's drive is not mounted deletes the inner
+      folder's imported playlists: playlists are matched by path only, tracks by
+      music folder. Found by reading the code; start with a failing test.
+- [ ] **Remove a music folder's imported playlists with it** — they stay in the
+      library after the folder is removed. Adding the folder again while it is
+      empty then shows "Not found". Found by reading the code; start with a
+      failing test.
+
 ## Later
 
 - [ ] **Notarize Brassy.app** — releases carry it ad-hoc signed and arm64 only.
@@ -32,6 +41,16 @@ not work. An idea that needs more than a paragraph gets its own file in
     the API comes out public whatever is sent (seen in December 2026 with a
     Personal-tier app); the switch was dropped from the edit dialog. Worth
     trying again if Spotify fixes it.
+- [ ] **Send device events in order** — the registry publishes `device.offline`
+      and `device.online` after releasing its lock, so when a player reconnects
+      at once, a late offline event could leave the web UI showing it as offline
+      until its next update. Found by reading the code, not seen in use.
+- [ ] **Stop against an end already queued** — if a playing report and the end
+      of the track are both waiting when stop is pressed, the session takes the
+      old stream up again and the end starts the next track. Seen by reading the
+      code only: start with a failing test in `internal/playback`. It affects
+      browser tabs, and Slimproto players whose end is already in the status
+      channel.
 
 ## Not planned
 
