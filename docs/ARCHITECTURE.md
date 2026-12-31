@@ -105,6 +105,10 @@ flowchart TB
   (permissions, I/O errors) keeps its tracks too. A missing subfolder of a
   present folder is a real deletion. A folder in `music_dirs` that doesn't exist
   at start is registered anyway, with a warning, so Brassy still starts.
+- **A music folder inside another one** is scanned on its own: the outer
+  folder's scan leaves it out, so its tracks and playlists belong to the inner
+  folder only, also while that one is missing or switched off. Adding a folder
+  inside a scanned one moves its tracks there, with the same IDs.
 - **Watch mode:** fsnotify watches every directory of the switched-on music
   folders, and starts or stops watching a folder when it is added, removed, or
   switched on or off. Every 30 s it checks the switched-on folders: one that has

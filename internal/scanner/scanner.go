@@ -13,10 +13,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rs/zerolog"
 	"golang.org/x/text/unicode/norm"
@@ -451,8 +453,19 @@ type parsed struct {
 	err       error
 }
 
-// scanRoot scans root (or only the given subdirectories) and reports whether anything changed.
+// scanRoot scans root (or only the given subdirectories), without the music folders inside it,
+// and reports whether anything changed.
 func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full bool) (bool, error) {
+	nested, claimed, err := s.claimNested(ctx, root)
+	if err != nil {
+		return false, err
+	}
+	changed, err := s.scanWithout(ctx, root, nested, dirs, full)
+	return claimed || changed, err
+}
+
+// scanWithout is scanRoot's scan, which leaves out the nested music folders.
+func (s *Scanner) scanWithout(ctx context.Context, root Root, nested, dirs []string, full bool) (bool, error) {
 	var items int
 	if err := s.db.R.QueryRowContext(ctx, `SELECT `+rootItems+` FROM library_root r WHERE r.id = ?`, root.ID).
 		Scan(&items); err != nil {
@@ -489,7 +502,7 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 	}
 
 	var walkErr error
-	wk := &walker{s: s, root: root, known: known, full: full, jobs: jobs, folderArt: folderArt}
+	wk := &walker{s: s, root: root, nested: nested, known: known, full: full, jobs: jobs, folderArt: folderArt}
 	go func() {
 		defer close(jobs)
 		walkErr = wk.walk(ctx, dirs)
@@ -524,29 +537,52 @@ func (s *Scanner) scanRoot(ctx context.Context, root Root, dirs []string, full b
 	if err := w.finish(ctx, missing); err != nil {
 		return w.changed, err
 	}
-	unmounted, err := s.unavailableInside(ctx, root)
-	if err != nil {
-		return w.changed, err
-	}
 	// Playlists last, so their entries can match the tracks just written.
-	pc, err := s.importPlaylists(ctx, dirs, wk.playlists, append(wk.unreadable, unmounted...))
+	pc, err := s.importPlaylists(ctx, dirs, wk.playlists, append(wk.unreadable, nested...))
 	return w.changed || pc, err
 }
 
-// unavailableInside returns the paths of the music folders inside root that can't be scanned,
-// switched off or not.
-func (s *Scanner) unavailableInside(ctx context.Context, root Root) ([]string, error) {
-	roots, counts, err := s.rootsWithCounts(ctx)
+// claimNested gives the tracks of every music folder inside another one to the inner folder,
+// keeping their IDs, and returns the paths of the folders inside root. Tracks are in the outer
+// folder until the inner one is added.
+func (s *Scanner) claimNested(ctx context.Context, root Root) (nested []string, changed bool, err error) {
+	roots, err := s.Roots(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	var out []string
-	for i, r := range roots {
-		if r.ID != root.ID && under(r.Path, []string{root.Path}) && !rootAvailable(r.Path, counts[i]) {
-			out = append(out, r.Path)
+	const sep = string(filepath.Separator)
+	err = s.db.InTx(ctx, func(tx *sql.Tx) error {
+		// Roots are sorted by path, so a folder comes after those around it.
+		for i, inner := range roots {
+			for _, outer := range roots[:i] {
+				rel, inside := strings.CutPrefix(inner.Path, strings.TrimSuffix(outer.Path, sep)+sep)
+				if !inside {
+					continue
+				}
+				if outer.ID == root.ID {
+					nested = append(nested, inner.Path)
+				}
+				// The cleared mtime makes the next scan read the files again, as rel_dir can be
+				// part of an album's key.
+				res, err := tx.ExecContext(ctx, `UPDATE track SET root_id = ?, rel_dir = substr(rel_dir, ?), mtime = 0
+					WHERE root_id = ? AND path >= ? AND path < ?`, inner.ID, utf8.RuneCountInString(rel)+2, outer.ID,
+					inner.Path+sep, inner.Path+string(rune(filepath.Separator+1)))
+				if err != nil {
+					return err
+				}
+				n, err := res.RowsAffected()
+				if err != nil {
+					return err
+				}
+				changed = changed || n > 0
+			}
 		}
-	}
-	return out, nil
+		if !changed {
+			return nil
+		}
+		return finalize(ctx, tx, nil) // the inner folder may be switched off
+	})
+	return nested, changed && err == nil, err
 }
 
 func (s *Scanner) loadKnown(ctx context.Context, root Root, dirs []string) (map[string]*knownFile, error) {
@@ -608,6 +644,7 @@ func skipFile(name string) bool {
 type walker struct {
 	s         *Scanner
 	root      Root
+	nested    []string // music folders inside root, which have their own scan
 	known     map[string]*knownFile
 	full      bool
 	jobs      chan<- fileJob
@@ -627,7 +664,7 @@ func (w *walker) walk(ctx context.Context, dirs []string) error {
 				return w.walkError(p, d, err)
 			}
 			if d.IsDir() {
-				if p != dir && skipDir(d.Name()) {
+				if p != dir && (skipDir(d.Name()) || slices.Contains(w.nested, normPath(p))) {
 					return fs.SkipDir
 				}
 				return nil

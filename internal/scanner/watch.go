@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -210,12 +211,16 @@ func (s *Scanner) rescan(ctx context.Context, changed map[string]bool) {
 	byRoot := map[int64][]string{}
 	rootByID := map[int64]Root{}
 	for p := range changed {
-		for _, r := range roots {
-			if r.Enabled && (p == r.Path || strings.HasPrefix(p, r.Path+string(filepath.Separator))) {
+		// Roots are sorted by path, so the last match is the innermost.
+		for _, r := range slices.Backward(roots) {
+			if !under(p, []string{r.Path}) {
+				continue
+			}
+			if r.Enabled {
 				byRoot[r.ID] = append(byRoot[r.ID], p)
 				rootByID[r.ID] = r
-				break
 			}
+			break
 		}
 	}
 	for id, dirs := range byRoot {

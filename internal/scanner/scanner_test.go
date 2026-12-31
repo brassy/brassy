@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -879,6 +880,99 @@ func TestSetRootEnabled(t *testing.T) {
 
 	if _, _, err := e.sc.SetRootEnabled(ctx, 999, false); !errors.Is(err, ErrRootNotFound) {
 		t.Errorf("unknown root error = %v", err)
+	}
+}
+
+// The tracks of a music folder inside another one stay with the inner folder, so they survive
+// its drive not being mounted, whatever scanned the outer folder last.
+func TestNestedFolderKeepsTracks(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		later  bool // the inner folder is added after the outer one was scanned
+		off    bool // the inner folder is switched off
+		before func(t *testing.T, e *env, drive string)
+	}{
+		{name: "change inside", before: func(_ *testing.T, e *env, drive string) {
+			e.sc.rescan(context.Background(), map[string]bool{filepath.Join(drive, "Żółw", "Album"): true})
+		}},
+		{name: "change beside", before: func(_ *testing.T, e *env, _ string) {
+			e.sc.rescan(context.Background(), map[string]bool{e.dir: true})
+		}},
+		{name: "added later", later: true},
+		{name: "switched off", off: true},
+		{name: "switched off, added later", later: true, off: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			ctx := context.Background()
+			drive := filepath.Join(e.dir, "Dysk Ł")
+			makeTrack(t, filepath.Join(drive, "Żółw", "Album", "01.flac"), map[string]string{"title": "Inner"})
+			makeTrack(t, filepath.Join(drive, "02.flac"), map[string]string{"title": "Inner top"})
+			makeTrack(t, filepath.Join(e.dir, "Other", "01.flac"), map[string]string{"title": "Outer"})
+			scan := func() {
+				t.Helper()
+				if err := e.sc.ScanAll(ctx, false); err != nil && !errors.Is(err, ErrRootUnavailable) {
+					t.Fatal(err)
+				}
+			}
+			tracks := func() string {
+				t.Helper()
+				var got string
+				if err := e.db.R.QueryRow(`SELECT group_concat(id || ' ' || title || ' in ' || root_id || ':' || rel_dir, ', ')
+					FROM (SELECT * FROM track ORDER BY path)`).
+					Scan(&got); err != nil {
+					t.Fatal(err)
+				}
+				return got
+			}
+			if c.later {
+				scan()
+			}
+			inner, err := e.sc.AddRoot(ctx, drive)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !c.off || !c.later {
+				scan()
+			}
+			if c.off {
+				if _, _, err := e.sc.SetRootEnabled(ctx, inner.ID, false); err != nil {
+					t.Fatal(err)
+				}
+				scan()
+			}
+			if c.before != nil {
+				c.before(t, e, drive)
+			}
+
+			got := tracks()
+			for _, want := range []string{
+				fmt.Sprintf("Inner in %d:Żółw/Album", inner.ID), fmt.Sprintf("Inner top in %d:,", inner.ID),
+				"Outer in 1:Other",
+			} {
+				if !strings.Contains(got, want) {
+					t.Errorf("tracks = %q, want %q among them", got, want)
+				}
+			}
+			if n, want := e.count(t, "visible_track"), 3; !c.off && n != want || c.off && n != 1 {
+				t.Errorf("%d visible tracks with the inner folder off %v", n, c.off)
+			}
+			scan()
+			if st := e.sc.Status(); st.Added+st.Updated+st.Removed != 0 {
+				t.Errorf("an unchanged library was rescanned: %+v", st)
+			}
+
+			if err := os.RemoveAll(drive); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(drive, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			scan()
+			if after := tracks(); after != got {
+				t.Errorf("with the drive not mounted: %q, want %q", after, got)
+			}
+		})
 	}
 }
 

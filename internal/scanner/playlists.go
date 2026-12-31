@@ -110,7 +110,7 @@ func resolveEntry(dir, entry string) (string, bool) {
 // importPlaylists syncs the playlist files found while scanning dirs with the
 // database: new files are added, changed ones rewritten, and playlists whose file
 // is gone from those folders removed. Playlists in keep, the paths that could not be read
-// and the unavailable music folders, are kept. It reports whether anything changed.
+// and the music folders inside the scanned one, are kept. It reports whether anything changed.
 func (s *Scanner) importPlaylists(ctx context.Context, dirs, files, keep []string) (bool, error) {
 	existing, err := s.importedPlaylists(ctx, dirs)
 	if err != nil {

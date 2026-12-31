@@ -38,6 +38,10 @@ get an entry.
   playlists is not mounted; they were deleted.
 - Imported playlists are kept when the drive of a music folder inside another
   music folder is not mounted; scanning the outer folder deleted them.
+- The tracks of a music folder inside another music folder stay with it. They
+  could be deleted, with their stars and play counts, when its drive was not
+  mounted, and they stayed visible when the inner folder was switched off.
+- Rescans no longer read every file of a music folder inside another one again.
 - Files moved to a NAS recycle folder no longer appear in the library while
   Brassy watches for changes.
 - Turning shuffle off after moving playback to another player restores the

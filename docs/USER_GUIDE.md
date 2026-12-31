@@ -74,6 +74,9 @@ folders are only ever read: tags, artwork and playlists are never written back.
 - **Switching a folder off:** the switch next to a folder in Settings hides its
   tracks from every client without forgetting their stars, play counts and
   playlist entries. Switching it on brings them back.
+- **A folder inside another one**, such as a drive mounted in your music folder,
+  can be added as its own music folder. Switching it off or unplugging it then
+  leaves the outer folder as it is.
 - **A folder that goes missing**, such as an unplugged drive or an unmounted
   share, keeps its tracks and imported playlists and shows "Not found" in
   Settings. Within about 30 seconds of coming back, it is scanned and watched

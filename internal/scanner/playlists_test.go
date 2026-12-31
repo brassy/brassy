@@ -409,17 +409,14 @@ func TestNestedFolderKeepsPlaylists(t *testing.T) {
 				t.Errorf("playlists = %q, want only the inner folder's", got)
 			}
 
-			// The watcher rescans a changed folder as part of the outer music folder.
 			write(filepath.Join(drive, "other.txt"))
-			roots, err := e.sc.Roots(ctx)
-			if err != nil {
-				t.Fatal(err)
+			e.sc.rescan(ctx, map[string]bool{drive: true})
+			want := 0
+			if c.off {
+				want = 1 // a switched-off folder isn't scanned
 			}
-			if err := e.sc.ScanDirs(ctx, roots[0], []string{drive}); err != nil {
-				t.Fatal(err)
-			}
-			if got := playlistRows(t, e); len(got) != 0 {
-				t.Errorf("with another file in the inner folder: %q, want none", got)
+			if got := playlistRows(t, e); len(got) != want {
+				t.Errorf("with another file in the inner folder: %q, want %d", got, want)
 			}
 		})
 	}
