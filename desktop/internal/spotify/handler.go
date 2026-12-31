@@ -406,6 +406,44 @@ func (s *Service) webAPILocked() (*webAPI, uint64, error) {
 	}, ts.gen, nil
 }
 
+// runCall runs f against the Web API for the current sign-in gen, within timeout, and reports
+// whether f succeeded; otherwise it has answered, as runWebAPI says, with failed as the 502's
+// message unless f returns a failedError. While Spotify asks to wait, it doesn't run f.
+func (s *Service) runCall(
+	w http.ResponseWriter,
+	r *http.Request,
+	timeout time.Duration,
+	failed string,
+	f func(ctx context.Context, a *webAPI, gen uint64) error,
+) bool {
+	if d := s.poll.heldFor(); d > 0 {
+		tooMany(w, d)
+		return false
+	}
+	api, gen, err := s.webAPI()
+	if err == nil {
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
+		defer cancel()
+		err = f(ctx, api, gen)
+	}
+	if err != nil {
+		if fe, ok := errors.AsType[failedError](err); ok {
+			failed = fe.failed
+		}
+		s.webAPIError(w, r, err, failed)
+		return false
+	}
+	return true
+}
+
+// failedError is a Web API error with its own 502 message, for a later call of one request.
+type failedError struct {
+	error
+	failed string
+}
+
+func (e failedError) Unwrap() error { return e.error }
+
 // webAPIError answers a failed Web API call as runWebAPI says; failed is the 502's message.
 func (s *Service) webAPIError(w http.ResponseWriter, r *http.Request, err error, failed string) {
 	var rl *RateLimitError

@@ -554,6 +554,23 @@ func TestContextFailureNamesTheList(t *testing.T) {
 	}
 }
 
+// Liked Songs' tracks can arrive and the account's name, a later call, still fail.
+func TestContextFailureNamesTheAccountName(t *testing.T) {
+	api := newFakeSpotify(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/me/tracks" {
+			answer(http.StatusOK, `{"items":[],"total":0}`)(w, r)
+			return
+		}
+		answer(http.StatusInternalServerError, `{"error":{"status":500,"message":"Server error"}}`)(w, r)
+	})
+	s, _, _ := newConnectedService(t, validToken(), api)
+	r := call(t, s, http.MethodGet, "/desktop/spotify/context?uri=spotify:user:user-1:collection", "")
+	const want = "Spotify didn't send the account's name"
+	if r.status != http.StatusBadGateway || strings.TrimSpace(r.body) != want {
+		t.Errorf("status %d, body %q; want 502 and %q", r.status, r.body, want)
+	}
+}
+
 func TestContextWithoutAccount(t *testing.T) {
 	s, _ := newService(t, Settings{})
 	if r := call(

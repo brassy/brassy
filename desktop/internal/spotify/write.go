@@ -247,9 +247,8 @@ func (s *Service) serveCreatePlaylist(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	name := strings.TrimSpace(req.Name)
-	if n := utf8.RuneCountInString(name); n == 0 || n > maxPlaylistName {
-		http.Error(w, "name needs 1 to "+strconv.Itoa(maxPlaylistName)+" characters", http.StatusBadRequest)
+	name, ok := playlistName(w, req.Name)
+	if !ok {
 		return
 	}
 	var pl *PlaylistRef
@@ -270,9 +269,8 @@ func (s *Service) serveCreatePlaylist(w http.ResponseWriter, r *http.Request) {
 // serveAddPlaylistItems adds tracks and episodes to the end of the playlist {id} and answers 204,
 // with runWrite's errors and 400 for a bad id or list.
 func (s *Service) serveAddPlaylistItems(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	if !base62(id) {
-		http.Error(w, "the playlist id is not valid", http.StatusBadRequest)
+	id, ok := playlistID(w, r)
+	if !ok {
 		return
 	}
 	var req urisRequest
@@ -306,6 +304,16 @@ func playlistID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return id, true
 }
 
+// playlistName trims the name of a playlist, or answers 400 when it is blank or over-long.
+func playlistName(w http.ResponseWriter, name string) (string, bool) {
+	name = strings.TrimSpace(name)
+	if n := utf8.RuneCountInString(name); n == 0 || n > maxPlaylistName {
+		http.Error(w, "name needs 1 to "+strconv.Itoa(maxPlaylistName)+" characters", http.StatusBadRequest)
+		return "", false
+	}
+	return name, true
+}
+
 // serveUpdatePlaylist reads PlaylistChanges as its body, changes the name, description or
 // visibility of a playlist and answers 204, with runWrite's errors and 400 for a bad id, no
 // field or a blank or over-long name.
@@ -323,9 +331,8 @@ func (s *Service) serveUpdatePlaylist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Name != nil {
-		name := strings.TrimSpace(*req.Name)
-		if n := utf8.RuneCountInString(name); n == 0 || n > maxPlaylistName {
-			http.Error(w, "name needs 1 to "+strconv.Itoa(maxPlaylistName)+" characters", http.StatusBadRequest)
+		name, ok := playlistName(w, *req.Name)
+		if !ok {
 			return
 		}
 		req.Name = &name

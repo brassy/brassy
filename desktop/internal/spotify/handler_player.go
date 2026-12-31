@@ -171,23 +171,13 @@ func (s *Service) runWebAPI(
 	target string,
 	f func(context.Context, *webAPI) error,
 ) {
-	if d := s.poll.heldFor(); d > 0 {
-		tooMany(w, d)
-		return
-	}
 	before := s.poll.current()
-	api, _, err := s.webAPI()
-	if err == nil {
-		ctx, cancel := context.WithTimeout(r.Context(), commandTimeout)
-		defer cancel()
-		err = f(ctx, api)
+	if s.runCall(w, r, commandTimeout, "Spotify didn't take the command",
+		func(ctx context.Context, a *webAPI, _ uint64) error { return f(ctx, a) },
+	) {
+		s.poll.refresh(before, target)
+		w.WriteHeader(http.StatusNoContent)
 	}
-	if err != nil {
-		s.webAPIError(w, r, err, "Spotify didn't take the command")
-		return
-	}
-	s.poll.refresh(before, target)
-	w.WriteHeader(http.StatusNoContent)
 }
 
 // queueView is GET /desktop/spotify/queue.
@@ -198,20 +188,13 @@ type queueView struct {
 // serveQueue answers what is queued after the track playing on the account, fetched from the
 // Web API on each request, with runWebAPI's errors.
 func (s *Service) serveQueue(w http.ResponseWriter, r *http.Request) {
-	if d := s.poll.heldFor(); d > 0 {
-		tooMany(w, d)
-		return
-	}
-	api, _, err := s.webAPI()
 	var tracks []Track
-	if err == nil {
-		ctx, cancel := context.WithTimeout(r.Context(), commandTimeout)
-		defer cancel()
-		tracks, err = api.Queue(ctx)
+	if s.runCall(w, r, commandTimeout, "Spotify didn't send the queue",
+		func(ctx context.Context, a *webAPI, _ uint64) (err error) {
+			tracks, err = a.Queue(ctx)
+			return err
+		},
+	) {
+		writeJSON(w, http.StatusOK, queueView{Tracks: tracks})
 	}
-	if err != nil {
-		s.webAPIError(w, r, err, "Spotify didn't send the queue")
-		return
-	}
-	writeJSON(w, http.StatusOK, queueView{Tracks: tracks})
 }

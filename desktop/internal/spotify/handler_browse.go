@@ -77,49 +77,44 @@ func (s *Service) serveContext(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "uri must name an album, a playlist, an artist, a show or Liked Songs", http.StatusBadRequest)
 		return
 	}
-	if d := s.poll.heldFor(); d > 0 {
-		tooMany(w, d)
-		return
-	}
 	s.mu.Lock()
 	reconnect := !hasAllOf(s.settings.Account.Scopes, ref.scopes()...)
 	s.mu.Unlock()
-	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
-	defer cancel()
-	api, gen, err := s.webAPI()
 	var pc *PlayingContext
-	if err == nil {
-		switch ref.kind {
-		case "album":
-			pc, err = api.Album(ctx, ref.id)
-		case "playlist":
-			pc, err = api.Playlist(ctx, ref.id)
-		case "artist":
-			pc, err = api.Artist(ctx, ref.id)
-		case "show":
-			pc, err = api.Show(ctx, ref.id)
-		case "collection":
-			pc, err = api.SavedTracks(ctx)
-		}
+	if s.runCall(w, r, contextTimeout, "Spotify didn't send "+ref.name(),
+		func(ctx context.Context, api *webAPI, gen uint64) (err error) {
+			switch ref.kind {
+			case "album":
+				pc, err = api.Album(ctx, ref.id)
+			case "playlist":
+				pc, err = api.Playlist(ctx, ref.id)
+			case "artist":
+				pc, err = api.Artist(ctx, ref.id)
+			case "show":
+				pc, err = api.Show(ctx, ref.id)
+			case "collection":
+				pc, err = api.SavedTracks(ctx)
+			}
+			if err != nil {
+				return err
+			}
+			if ref.kind == "collection" {
+				pc.URI = uri
+				if pc.Owner, err = s.userName(ctx, api, gen); err != nil {
+					return failedError{err, "Spotify didn't send the account's name"}
+				}
+			}
+			if pc.Unavailable == UnavailableRestricted && reconnect {
+				pc.Unavailable = UnavailableReconnect
+			}
+			if ref.kind == "playlist" && pc.Unavailable == UnavailableRestricted {
+				s.fillPrivatePlaylist(ctx, pc)
+			}
+			return nil
+		},
+	) {
+		writeJSON(w, http.StatusOK, pc)
 	}
-	if err != nil {
-		s.webAPIError(w, r, err, "Spotify didn't send "+ref.name())
-		return
-	}
-	if ref.kind == "collection" {
-		pc.URI = uri
-		if pc.Owner, err = s.userName(ctx, api, gen); err != nil {
-			s.webAPIError(w, r, err, "Spotify didn't send the account's name")
-			return
-		}
-	}
-	if pc.Unavailable == UnavailableRestricted && reconnect {
-		pc.Unavailable = UnavailableReconnect
-	}
-	if ref.kind == "playlist" && pc.Unavailable == UnavailableRestricted {
-		s.fillPrivatePlaylist(ctx, pc)
-	}
-	writeJSON(w, http.StatusOK, pc)
 }
 
 // maxSearchQuery caps a search term, in bytes; maxSearchOffset is the largest offset Spotify takes.
@@ -169,22 +164,15 @@ func (s *Service) serveSearch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if d := s.poll.heldFor(); d > 0 {
-		tooMany(w, d)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
-	defer cancel()
-	api, _, err := s.webAPI()
 	var res *SearchResult
-	if err == nil {
-		res, err = api.Search(ctx, term, types, offset)
+	if s.runCall(w, r, contextTimeout, "Spotify didn't send the search results",
+		func(ctx context.Context, api *webAPI, _ uint64) (err error) {
+			res, err = api.Search(ctx, term, types, offset)
+			return err
+		},
+	) {
+		writeJSON(w, http.StatusOK, res)
 	}
-	if err != nil {
-		s.webAPIError(w, r, err, "Spotify didn't send the search results")
-		return
-	}
-	writeJSON(w, http.StatusOK, res)
 }
 
 // serveTrack answers the track ?id= (base62) as the Web API describes it, so that a track the
@@ -196,22 +184,15 @@ func (s *Service) serveTrack(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "id must be a Spotify id", http.StatusBadRequest)
 		return
 	}
-	if d := s.poll.heldFor(); d > 0 {
-		tooMany(w, d)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
-	defer cancel()
-	api, _, err := s.webAPI()
 	var res *Track
-	if err == nil {
-		res, err = api.Track(ctx, id)
+	if s.runCall(w, r, contextTimeout, "Spotify didn't send the track",
+		func(ctx context.Context, api *webAPI, _ uint64) (err error) {
+			res, err = api.Track(ctx, id)
+			return err
+		},
+	) {
+		writeJSON(w, http.StatusOK, res)
 	}
-	if err != nil {
-		s.webAPIError(w, r, err, "Spotify didn't send the track")
-		return
-	}
-	writeJSON(w, http.StatusOK, res)
 }
 
 // serveArtistAlbums answers the page of the releases of the artist ?id= (base62) in ?group= (album,
@@ -238,22 +219,15 @@ func (s *Service) serveArtistAlbums(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if d := s.poll.heldFor(); d > 0 {
-		tooMany(w, d)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
-	defer cancel()
-	api, _, err := s.webAPI()
 	var res *Page[AlbumSummary]
-	if err == nil {
-		res, err = api.ArtistAlbums(ctx, id, group, offset)
+	if s.runCall(w, r, contextTimeout, "Spotify didn't send the artist's albums",
+		func(ctx context.Context, api *webAPI, _ uint64) (err error) {
+			res, err = api.ArtistAlbums(ctx, id, group, offset)
+			return err
+		},
+	) {
+		writeJSON(w, http.StatusOK, res)
 	}
-	if err != nil {
-		s.webAPIError(w, r, err, "Spotify didn't send the artist's albums")
-		return
-	}
-	writeJSON(w, http.StatusOK, res)
 }
 
 // homeOffset reads ?offset= (0 to 1000), writing 400 and returning false when it is bad.
@@ -276,25 +250,16 @@ func homeOffset(w http.ResponseWriter, r *http.Request) (int, bool) {
 func serveHomePage[T any](s *Service, w http.ResponseWriter, r *http.Request, failed string, offset int,
 	fetch func(context.Context, *webAPI, uint64) (*Page[T], error), wrap func(*Page[T]) any,
 ) {
-	if d := s.poll.heldFor(); d > 0 {
-		tooMany(w, d)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
-	defer cancel()
-	api, gen, err := s.webAPI()
 	var res *Page[T]
-	if err == nil {
+	if s.runCall(w, r, contextTimeout, failed, func(ctx context.Context, api *webAPI, gen uint64) (err error) {
 		res, err = fetch(ctx, api, gen)
 		if refused(err) {
 			res, err = &Page[T]{Items: []T{}, Next: offset}, nil
 		}
+		return err
+	}) {
+		writeJSON(w, http.StatusOK, wrap(res))
 	}
-	if err != nil {
-		s.webAPIError(w, r, err, failed)
-		return
-	}
-	writeJSON(w, http.StatusOK, wrap(res))
 }
 
 func plainPage[T any](p *Page[T]) any { return p }
@@ -404,23 +369,16 @@ func (s *Service) serveFollowedArtists(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, followedArtistsView{Unavailable: UnavailableReconnect, Page: empty})
 		return
 	}
-	if d := s.poll.heldFor(); d > 0 {
-		tooMany(w, d)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), contextTimeout)
-	defer cancel()
-	api, _, err := s.webAPI()
 	var page *CursorPage[ArtistSummary]
-	if err == nil {
-		page, err = api.FollowedArtists(ctx, after)
-		if refused(err) {
-			page, err = empty, nil
-		}
+	if s.runCall(w, r, contextTimeout, failed,
+		func(ctx context.Context, api *webAPI, _ uint64) (err error) {
+			page, err = api.FollowedArtists(ctx, after)
+			if refused(err) {
+				page, err = empty, nil
+			}
+			return err
+		},
+	) {
+		writeJSON(w, http.StatusOK, followedArtistsView{Page: page})
 	}
-	if err != nil {
-		s.webAPIError(w, r, err, failed)
-		return
-	}
-	writeJSON(w, http.StatusOK, followedArtistsView{Page: page})
 }
