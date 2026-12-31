@@ -26,6 +26,7 @@ import (
 
 	"github.com/brassy/brassy/internal/scanner/meta"
 	"github.com/brassy/brassy/internal/store"
+	"github.com/brassy/brassy/internal/zipfs"
 )
 
 // Sizes are the resized variants that can be requested; other sizes snap to the next one up.
@@ -141,7 +142,7 @@ func (s *Service) original(r record) ([]byte, error) {
 	var data []byte
 	switch r.source {
 	case "folder":
-		b, err := os.ReadFile(r.path)
+		b, err := zipfs.ReadFile(r.path)
 		if err != nil {
 			return nil, err
 		}

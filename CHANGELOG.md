@@ -38,6 +38,8 @@ get an entry.
   Brassy watches for changes.
 - Turning shuffle off after moving playback to another player restores the
   original order.
+- Album covers stored inside zip archives come back after the artwork cache is
+  cleared.
 
 ### Security
 

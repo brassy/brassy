@@ -1,6 +1,7 @@
 package artwork
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"image"
@@ -9,6 +10,7 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -16,6 +18,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/brassy/brassy/internal/store"
+	"github.com/brassy/brassy/internal/zipfs"
 )
 
 func pngBytes(t *testing.T, w, h int, c color.Color) []byte {
@@ -92,6 +95,46 @@ func TestPrepareAndServe(t *testing.T) {
 	}
 	if rec := get("/art/999"); rec.Code != 404 {
 		t.Errorf("missing: %d", rec.Code)
+	}
+}
+
+func TestFolderCoverInZipAfterCacheCleared(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	svc := New(db, dir, zerolog.Nop())
+
+	cover := pngBytes(t, 80, 80, color.RGBA{R: 200, A: 255})
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.CreateHeader(&zip.FileHeader{Name: "cover.png", Method: zip.Store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(cover); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(dir, "Album.zip")
+	if err := os.WriteFile(archive, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Nothing is saved to the cache, as after it has been cleared.
+	id, err := Upsert(ctx, db.W, Prepare(cover, ""), "folder", zipfs.Join(archive, "cover.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	svc.Serve(rec, httptest.NewRequest(http.MethodGet, "/art", nil), id, 0)
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), cover) {
+		t.Fatalf("original: %d, %d bytes", rec.Code, rec.Body.Len())
 	}
 }
 
