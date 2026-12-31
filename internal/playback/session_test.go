@@ -768,6 +768,37 @@ func TestTransferMovesPlayback(t *testing.T) {
 	}
 }
 
+func TestTransferKeepsOriginalOrder(t *testing.T) {
+	// Enough tracks that a shuffle practically never leaves them in order.
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 20)
+	defer h.stop()
+	ctx := context.Background()
+	from := newFake("uuid:from", false)
+	to := newFake("uuid:to", false)
+	src := h.session(from)
+	dst := h.session(to)
+	if err := src.Enqueue(ctx, h.ids, ModeReplace, false, 0); err != nil {
+		t.Fatal(err)
+	}
+	on, off := true, false
+	if err := src.SetMode(ctx, &on, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.svc.Transfer(ctx, from.id, to.id); err != nil {
+		t.Fatal(err)
+	}
+	if err := dst.SetMode(ctx, &off, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, _, _, err := dst.TrackIDs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(got) != fmt.Sprint(h.ids) {
+		t.Errorf("unshuffled order = %v, want %v", got, h.ids)
+	}
+}
+
 func TestTransferFromPausedStartsPlayback(t *testing.T) {
 	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 2)
 	defer h.stop()

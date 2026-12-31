@@ -36,6 +36,8 @@ get an entry.
   scan; it was deleted.
 - Files moved to a NAS recycle folder no longer appear in the library while
   Brassy watches for changes.
+- Turning shuffle off after moving playback to another player restores the
+  original order.
 
 ### Security
 

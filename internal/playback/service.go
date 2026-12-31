@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -297,15 +298,13 @@ func (s *Service) Transfer(ctx context.Context, from, to string) error {
 	if err != nil {
 		return err
 	}
-	var ids []int64
+	var queue []QueueItem
 	var cur int
 	var pos time.Duration
 	var shuffle bool
 	var repeat string
 	err = src.do(ctx, func() error {
-		for _, it := range src.queue {
-			ids = append(ids, it.TrackID)
-		}
+		queue = slices.Clone(src.queue)
 		cur, pos, shuffle, repeat = src.cur, src.position(), src.shuffle, src.repeat
 		if src.player != nil && src.curURL != "" && src.state != StateStopped {
 			src.expectStop = true
@@ -322,14 +321,11 @@ func (s *Service) Transfer(ctx context.Context, from, to string) error {
 	if err != nil {
 		return err
 	}
-	if len(ids) == 0 {
+	if len(queue) == 0 {
 		return ErrEmptyQueue
 	}
 	return dst.do(ctx, func() error {
-		dst.queue = make([]QueueItem, len(ids))
-		for i, id := range ids {
-			dst.queue[i] = QueueItem{TrackID: id, Orig: i}
-		}
+		dst.queue = queue
 		dst.shuffle, dst.repeat = shuffle, repeat
 		dst.cur = max(cur, 0)
 		dst.pos = pos
