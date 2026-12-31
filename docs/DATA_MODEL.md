@@ -371,8 +371,9 @@ scan(root):
 
 - Supported extensions: `flac mp3 m4a mp4 m4b wav aiff aif aifc ogg oga opus`
   (`meta.Extensions`).
-- Skip hidden files and folders, `@eaDir` and `.AppleDouble` directories, and
-  AppleDouble `._*` files.
+- Skip hidden files and folders, `@eaDir` directories, the recycle folders
+  `#recycle` and `$RECYCLE.BIN`, and AppleDouble `._*` files. Watching skips
+  them too.
 - On macOS, paths are normalized to NFC, because macOS file names are NFD and
   its file systems are normalization-insensitive. Other systems store paths as
   found, because their file systems are normalization-sensitive and the stored

@@ -117,8 +117,7 @@ func (s *Scanner) relevant(ev fsnotify.Event) bool {
 	if ev.Op == fsnotify.Chmod {
 		return false
 	}
-	name := filepath.Base(ev.Name)
-	return !strings.HasPrefix(name, ".") && name != "@eaDir"
+	return !skipDir(filepath.Base(ev.Name))
 }
 
 // watchRoots makes w watch the enabled roots that are available and stop watching the

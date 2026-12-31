@@ -320,6 +320,48 @@ func TestWatch(t *testing.T) {
 	<-done
 }
 
+func TestWatchIgnoresRecycleFolders(t *testing.T) {
+	e := newEnv(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := e.sc.ScanAll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = e.sc.Watch(ctx, 0, 100*time.Millisecond)
+	}()
+	time.Sleep(200 * time.Millisecond) // let the watcher register
+
+	// moveIn moves a folder that already holds a track into the music folder.
+	moveIn := func(name string) {
+		t.Helper()
+		tmp := filepath.Join(t.TempDir(), name)
+		makeTrack(t, filepath.Join(tmp, "01.flac"), map[string]string{"title": name, "album": name})
+		if err := os.Rename(tmp, filepath.Join(e.dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	moveIn("#recycle")
+	moveIn("$RECYCLE.BIN")
+	// A folder moved in a debounce later shows the watcher has had its chance.
+	time.Sleep(300 * time.Millisecond)
+	moveIn("Marker")
+	start := time.Now()
+	for e.count(t, "track WHERE title = 'Marker'") != 1 {
+		if time.Since(start) > 5*time.Second {
+			t.Fatal("Marker did not appear within 5 s")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if n := e.count(t, "track"); n != 1 {
+		t.Errorf("tracks = %d, want only the one outside the recycle folders", n)
+	}
+	cancel()
+	<-done
+}
+
 func TestGroupKey(t *testing.T) {
 	cases := []struct {
 		mb, artist, album string

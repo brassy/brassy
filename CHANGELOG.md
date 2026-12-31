@@ -34,6 +34,8 @@ get an entry.
   unreadable, it is listed with the scan errors.
 - An imported playlist is kept when its file or folder can't be read during a
   scan; it was deleted.
+- Files moved to a NAS recycle folder no longer appear in the library while
+  Brassy watches for changes.
 
 ### Security
 
