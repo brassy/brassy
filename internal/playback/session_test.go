@@ -1895,3 +1895,122 @@ func TestRestartContinuesOnTheFirstReturnOnly(t *testing.T) {
 		t.Errorf("continued again on a later return: %v", c)
 	}
 }
+
+// block keeps the session's actor busy until the returned func is called.
+func block(t *testing.T, s *Session) (release func()) {
+	t.Helper()
+	busy, free := make(chan struct{}), make(chan struct{})
+	s.cmds <- func() { close(busy); <-free }
+	<-busy
+	release = sync.OnceFunc(func() { close(free) })
+	t.Cleanup(release)
+	return release
+}
+
+// reconnectLate replaces old with p while the session is busy, and delivers the
+// notice that old went offline after the one that p came online.
+func (h *harness) reconnectLate(s *Session, old, p *fakePlayer) {
+	h.t.Helper()
+	release := block(h.t, s)
+	h.reg.mu.Lock()
+	listeners := h.reg.listeners
+	h.reg.listeners = nil
+	h.reg.mu.Unlock()
+	h.reg.Offline(old.id, old)
+	h.reg.Online(context.Background(), p)
+	h.reg.mu.Lock()
+	h.reg.listeners = listeners
+	h.reg.mu.Unlock()
+	for i, notice := range []Player{p, nil} {
+		for _, fn := range listeners {
+			fn(p.id, notice)
+		}
+		waitFor(h.t, "the notice queued", func() bool { return len(s.cmds) == i+1 })
+	}
+	release()
+	sync_(h.t, s)
+}
+
+// replace brings p online in place of the session's player, which never went offline.
+func (h *harness) replace(s *Session, _, p *fakePlayer) {
+	h.t.Helper()
+	h.reg.Online(context.Background(), p)
+	waitFor(h.t, "the player replaced", func() bool {
+		var attached bool
+		_ = s.do(context.Background(), func() error { attached = s.player == p; return nil })
+		return attached
+	})
+}
+
+func TestLateOfflineNoticeKeepsTheCurrentPlayer(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 1)
+	defer h.stop()
+	p := newFake("slimproto:late", true)
+	s := h.session(p)
+	p2 := newFake("slimproto:late", true)
+	h.reconnectLate(s, p, p2)
+	if !s.Snapshot().Online {
+		t.Fatal("the session is offline though its player is back")
+	}
+	p2.status <- PlayerStatus{State: StateStopped, Volume: 42}
+	waitFor(t, "the current player followed", func() bool { return s.Snapshot().Volume == 42 })
+}
+
+func TestQuickReconnectContinuesPlayback(t *testing.T) {
+	for name, reconnect := range map[string]func(h *harness, s *Session, old, p *fakePlayer){
+		"offline then online": (*harness).reconnectLate,
+		"replaced":            (*harness).replace,
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 3)
+			defer h.stop()
+			p := newFake("slimproto:quick", true)
+			s := h.session(p)
+			if err := s.Enqueue(context.Background(), h.ids, ModeReplace, true, 1); err != nil {
+				t.Fatal(err)
+			}
+			cur, _ := p.URLs()
+			started(t, s, p, cur)
+
+			p2 := newFake("slimproto:quick", true)
+			p2.startAt = true
+			reconnect(h, s, p, p2)
+			p2.status <- PlayerStatus{State: StatePlaying, Position: 30 * time.Second, Volume: -1}
+			waitFor(t, "the entry continued", func() bool { return len(p2.Calls()) > 0 })
+			if c := p2.Calls(); c[0] != "load 2 true" || p2.lastAt != 30*time.Second {
+				t.Errorf("calls = %v at %s, want load 2 at 30s", c, p2.lastAt)
+			}
+		})
+	}
+}
+
+func TestReplacedBrowserTabPausesAtSavedPosition(t *testing.T) {
+	h := newHarness(t, filepath.Join(t.TempDir(), "t.db"), 1)
+	defer h.stop()
+	ctx := context.Background()
+	p := newFake("browser:tabs", false)
+	p.startAt = true
+	s := h.session(p)
+	if err := s.Enqueue(ctx, h.ids, ModeReplace, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := p.URLs()
+	started(t, s, p, cur)
+	p.status <- PlayerStatus{State: StatePlaying, URI: cur, Position: 40 * time.Second, Volume: -1}
+	sync_(t, s)
+
+	p2 := newFake("browser:tabs", false)
+	p2.startAt = true
+	h.replace(s, p, p2)
+	snap := s.Snapshot()
+	if !snap.Online || snap.State != StatePaused || snap.PositionMS < 40_000 || snap.PositionMS > 45_000 {
+		t.Fatalf("after the replacement: online %v, %s at %d ms, want paused at about 40 s",
+			snap.Online, snap.State, snap.PositionMS)
+	}
+	if err := s.Play(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if c := p2.Calls(); len(c) != 1 || c[0] != "load 1 true" || p2.lastAt.Milliseconds() != snap.PositionMS {
+		t.Errorf("Play: calls = %v at %s, want load 1 at %d ms", c, p2.lastAt, snap.PositionMS)
+	}
+}

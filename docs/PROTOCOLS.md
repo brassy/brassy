@@ -553,25 +553,26 @@ and TCP 3483.
   it playing with no URI, and the restored session loads its current entry again
   at that position (or at the persisted one, if the elapsed time is more than 5
   s behind it). It does so only if the session was playing when the player went
-  away, offline or because Brassy stopped (`session.playing`), and only on that
-  return: a WiiM reports playing after it reconnects even when it had been
-  paused, or when Spotify plays on it. An elapsed time past the end of the entry
-  is ignored: a WiiM left idle at the end of its queue can report one. The
-  driver does not restart the player. The stream handler records how far each
-  stream got (track, end offset, finished or not) for the player at that
-  address, also when shutdown cuts it off. If the last stream was cut,
-  `flacseek.FrameBefore` finds the frame the cut came in, and the rest of the
-  track from there is sent as the next stream when the cut one is decoded, with
-  no gap. If it was sent whole, the playing track is simply taken over and the
-  next one follows gaplessly. The player's own counters are not used: between a
-  cut stream and its continuation, its elapsed time and bytes received describe
-  different streams. It falls back to a restart (a short gap) when the last
-  stream was for another track, when the cut is not ahead of what plays, or for
-  other formats. A player that reports no buffer sizes in `STAT` (a WiiM Pro
-  Plus) is not continued: it goes silent as soon as its stream is cut, while it
-  reports playing on with an elapsed time that counts the silence. The driver
-  reports its playback at position 0, so the session uses its saved position,
-  where the sound stopped, and the track starts again there at once.
+  away, offline, replaced by its own new connection or because Brassy stopped
+  (`session.playing`), and only on that return: a WiiM reports playing after it
+  reconnects even when it had been paused, or when Spotify plays on it. An
+  elapsed time past the end of the entry is ignored: a WiiM left idle at the end
+  of its queue can report one. The driver does not restart the player. The
+  stream handler records how far each stream got (track, end offset, finished or
+  not) for the player at that address, also when shutdown cuts it off. If the
+  last stream was cut, `flacseek.FrameBefore` finds the frame the cut came in,
+  and the rest of the track from there is sent as the next stream when the cut
+  one is decoded, with no gap. If it was sent whole, the playing track is simply
+  taken over and the next one follows gaplessly. The player's own counters are
+  not used: between a cut stream and its continuation, its elapsed time and
+  bytes received describe different streams. It falls back to a restart (a short
+  gap) when the last stream was for another track, when the cut is not ahead of
+  what plays, or for other formats. A player that reports no buffer sizes in
+  `STAT` (a WiiM Pro Plus) is not continued: it goes silent as soon as its
+  stream is cut, while it reports playing on with an elapsed time that counts
+  the silence. The driver reports its playback at position 0, so the session
+  uses its saved position, where the sound stopped, and the track starts again
+  there at once.
 
 ### Observed on a WiiM Pro Plus (firmware 4.8.827634)
 

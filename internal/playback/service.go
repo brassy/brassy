@@ -63,7 +63,8 @@ func NewService(ctx context.Context, db *store.DB, lib *library.Service, reg *Re
 			return // Session attached the player already
 		}
 		go func() {
-			_ = sess.do(s.ctx, func() error { sess.attach(p); return nil })
+			// Notices can run out of order, so take the player the registry has now, not p.
+			_ = sess.do(s.ctx, func() error { sess.attach(reg.Player(id)); return nil })
 		}()
 	})
 	return s

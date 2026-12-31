@@ -289,6 +289,9 @@ func (s *Session) attach(p Player) {
 	if s.player == p {
 		return
 	}
+	if s.player != nil {
+		s.playerGone()
+	}
 	s.player = p
 	s.statusCh = nil
 	if p != nil {
@@ -297,18 +300,22 @@ func (s *Session) attach(p Player) {
 		s.statusCh = p.Status()
 		s.detached, s.ext = false, nil
 		s.lastErr = ""
-	} else {
-		s.playingWhenGone = s.state == StatePlaying || s.state == StateLoading
-		if s.playingWhenGone {
-			s.pos = s.position()
-		}
-		s.state = StatePaused
-		if s.cur < 0 || len(s.queue) == 0 {
-			s.state = StateStopped
-		}
-		s.curURL, s.nextURL, s.nextPos = "", "", -1
 	}
 	s.publish()
+}
+
+// playerGone pauses the session where its player left off, also when another
+// player takes that one's place at once.
+func (s *Session) playerGone() {
+	s.playingWhenGone = s.state == StatePlaying || s.state == StateLoading
+	if s.playingWhenGone {
+		s.pos = s.position()
+	}
+	s.state = StatePaused
+	if s.cur < 0 || len(s.queue) == 0 {
+		s.state = StateStopped
+	}
+	s.curURL, s.nextURL, s.nextPos = "", "", -1
 }
 
 // --- status handling --------------------------------------------------------

@@ -47,6 +47,8 @@ get an entry.
   Brassy server.
 - A track that couldn't be saved completely during a scan is tried again on the
   next one.
+- A player that drops and reconnects quickly no longer shows as offline or stops
+  playing.
 
 ### Security
 
