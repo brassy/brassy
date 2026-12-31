@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { api } from '@/api/client';
 import { errorMessage } from '@/lib/errors';
+import { refetchesOnLibraryChange } from '@/lib/queries';
 import { useAuthStore } from '@/stores/auth';
 import { useToastsStore } from '@/stores/toasts';
 
@@ -41,7 +42,7 @@ async function setRootEnabled(id: number, enabled: boolean) {
   switchErrors.value = rest;
   try {
     await api.setRootEnabled(id, enabled);
-    await qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'queue' });
+    await qc.invalidateQueries({ predicate: refetchesOnLibraryChange });
   } catch (e) {
     switchErrors.value = { ...switchErrors.value, [id]: errorMessage(e) };
   } finally {

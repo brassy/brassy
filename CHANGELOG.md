@@ -53,6 +53,8 @@ get an entry.
 - Pause and other controls no longer hang for up to 40 seconds when a player
   won't resume at the saved position.
 - Space presses the button you tabbed to instead of playing or pausing.
+- Starring, rating, or turning a music folder on or off no longer reloads
+  Spotify's lists.
 
 ### Security
 

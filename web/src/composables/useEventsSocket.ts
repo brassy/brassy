@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/vue-query';
 import { api, reportUnauthorized } from '@/api/client';
 import type { Device, Session } from '@/api/types';
 import { connected, connectedAt, disconnectedAt } from '@/lib/connection';
+import { refetchesOnLibraryChange } from '@/lib/queries';
 import { useAuthStore } from '@/stores/auth';
 import { useDevicesStore } from '@/stores/devices';
 import { usePlayerStore } from '@/stores/player';
@@ -24,13 +25,6 @@ let player: BrowserPlayer | null = null;
 let resume: (() => void) | null = null;
 let stopped = false;
 let retry: ReturnType<typeof setTimeout> | undefined;
-
-// A library or annotation change refetches everything but the queue, and the Spotify queries,
-// which the local library doesn't affect and which cost Spotify API calls.
-export const refetchesOnLibraryChange = (q: { queryKey: readonly unknown[] }) => {
-  const key = q.queryKey[0];
-  return key !== 'queue' && !(typeof key === 'string' && key.startsWith('spotify-'));
-};
 
 function send(msg: unknown) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
