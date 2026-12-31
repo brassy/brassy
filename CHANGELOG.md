@@ -55,6 +55,7 @@ get an entry.
 - Space presses the button you tabbed to instead of playing or pausing.
 - Starring, rating, or turning a music folder on or off no longer reloads
   Spotify's lists.
+- The accent colour adapts as soon as you switch between light and dark.
 
 ### Security
 

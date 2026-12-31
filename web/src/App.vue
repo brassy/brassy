@@ -11,6 +11,7 @@ import { useKeyboard } from '@/composables/useKeyboard';
 import { useNowPlayingSource } from '@/composables/useNowPlayingSource';
 import { coverColor } from '@/lib/coverColor';
 import { accentFrom } from '@/lib/color';
+import { theme } from '@/lib/theme';
 import { usePlayerStore } from '@/stores/player';
 import { useSpotifyStore } from '@/stores/spotify';
 
@@ -44,8 +45,7 @@ const color = computed(() =>
 );
 
 watchEffect(() => {
-  const dark = document.documentElement.classList.contains('dark');
-  const accent = accentFrom(color.value, dark);
+  const accent = accentFrom(color.value, theme.value === 'dark');
   if (accent) document.documentElement.style.setProperty('--accent', accent);
   else document.documentElement.style.removeProperty('--accent');
 });

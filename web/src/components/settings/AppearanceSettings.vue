@@ -1,13 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { applyTheme, currentTheme, type Theme } from '@/lib/theme';
-
-// The dark or light theme, kept in this browser.
-const theme = ref<Theme>(currentTheme());
-function setTheme(t: Theme) {
-  theme.value = t;
-  applyTheme(t);
-}
+import { applyTheme, theme } from '@/lib/theme';
 </script>
 
 <template>
@@ -17,14 +9,14 @@ function setTheme(t: Theme) {
       <button
         class="btn-outline"
         :class="{ 'ring-2 ring-accent': theme === 'dark' }"
-        @click="setTheme('dark')"
+        @click="applyTheme('dark')"
       >
         Dark
       </button>
       <button
         class="btn-outline"
         :class="{ 'ring-2 ring-accent': theme === 'light' }"
-        @click="setTheme('light')"
+        @click="applyTheme('light')"
       >
         Light
       </button>
