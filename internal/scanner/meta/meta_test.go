@@ -263,9 +263,6 @@ func TestHelpers(t *testing.T) {
 	if got := expandID3Genre("(17)Indie Rock"); len(got) != 1 || got[0] != "Indie Rock" {
 		t.Errorf("expandID3Genre refinement = %v", got)
 	}
-	if v := extended80([]byte{0x40, 0x0E, 0xAC, 0x44, 0, 0, 0, 0, 0, 0}); v != 44100 {
-		t.Errorf("extended80 = %v", v)
-	}
 	if s := decodeText(1, []byte{0xFF, 0xFE, 'h', 0, 'i', 0}); s != "hi" {
 		t.Errorf("utf16 = %q", s)
 	}

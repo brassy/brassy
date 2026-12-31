@@ -31,6 +31,7 @@ brassy/
 │   ├── auth/                # accounts, passwords, sessions, tokens, app passwords, login limits
 │   ├── version/             # build version and commit
 │   ├── zipfs/               # zip archives read as folders
+│   ├── binread/             # reads the audio file parsers share
 │   ├── flacseek/            # frame-accurate FLAC seeking
 │   ├── pcmseek/             # sample-accurate WAV and AIFF seeking
 │   ├── oggseek/             # page-accurate Ogg Vorbis seeking

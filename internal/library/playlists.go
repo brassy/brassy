@@ -95,7 +95,7 @@ func (s *Service) CreatePlaylist(ctx context.Context, name, comment string, trac
 			VALUES (?, ?, ?, ?) RETURNING id`, name, nullIfEmpty(comment), now, now).Scan(&id); err != nil {
 			return err
 		}
-		return writeItems(ctx, tx, id, trackIDs)
+		return WritePlaylistItems(ctx, tx, id, trackIDs)
 	})
 	if err != nil {
 		return nil, err
@@ -300,7 +300,7 @@ func (s *Service) editPlaylist(
 			return err
 		}
 		if changed {
-			if err := writeItems(ctx, tx, id, e.flatten()); err != nil {
+			if err := WritePlaylistItems(ctx, tx, id, e.flatten()); err != nil {
 				return err
 			}
 		}
@@ -439,8 +439,8 @@ func playlistItems(ctx context.Context, tx *sql.Tx, id int64) (*playlistEntries,
 	return e, rows.Err()
 }
 
-// writeItems replaces a playlist's entries.
-func writeItems(ctx context.Context, tx *sql.Tx, id int64, trackIDs []int64) error {
+// WritePlaylistItems replaces a playlist's entries.
+func WritePlaylistItems(ctx context.Context, tx *sql.Tx, id int64, trackIDs []int64) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM playlist_item WHERE playlist_id = ?`, id); err != nil {
 		return err
 	}

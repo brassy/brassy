@@ -6,6 +6,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+
+	"github.com/brassy/brassy/internal/binread"
 )
 
 // oggReader reassembles packets of the first logical bitstream in an Ogg file (RFC 3533).
@@ -160,7 +162,7 @@ func readOgg(r io.ReadSeeker, size int64) (*Info, error) {
 func lastGranule(r io.ReadSeeker, size int64, serial uint32) int64 {
 	const window = 128 << 10
 	start := max(size-window, 0)
-	buf, err := readAt(r, start, int(size-start))
+	buf, err := binread.Full(r, start, int(size-start))
 	if err != nil {
 		return 0
 	}

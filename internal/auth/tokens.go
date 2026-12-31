@@ -93,7 +93,6 @@ func (s *Service) DeleteToken(ctx context.Context, userID, id int64) error {
 	return nil
 }
 
-// deleteOwned deletes the row id of table if it belongs to userID. table is a constant.
 // listOwned lists the user's rows of table, a credential table with name, created_at and
 // last_used_at columns, newest first.
 func listOwned[T any](
@@ -119,6 +118,7 @@ func listOwned[T any](
 	return out, rows.Err()
 }
 
+// deleteOwned deletes the row id of table if it belongs to userID. table is a constant.
 func deleteOwned(ctx context.Context, s *Service, table string, userID, id int64) error {
 	res, err := s.db.W.ExecContext(ctx, `DELETE FROM `+table+` WHERE id = ? AND user_id = ?`, id, userID)
 	if err != nil {

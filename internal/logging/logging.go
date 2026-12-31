@@ -23,9 +23,6 @@ func New(level, format string, w io.Writer) zerolog.Logger {
 	return zerolog.New(out).Level(lvl).With().Timestamp().Logger()
 }
 
-// Nop returns a logger that discards everything, for tests.
-func Nop() zerolog.Logger { return zerolog.Nop() }
-
 type fdWriter interface{ Fd() uintptr }
 
 func isTerminal(w io.Writer) bool {

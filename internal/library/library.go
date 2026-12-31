@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -901,6 +900,3 @@ func (s *Service) FolderTracks(ctx context.Context, path string) ([]Track, error
 		AND (? = '' OR t.rel_dir = ? OR (t.rel_dir >= ? AND t.rel_dir < ?))
 		ORDER BY t.rel_dir, IFNULL(t.disc_no, 1), IFNULL(t.track_no, 0), t.path`, rootID, rel, rel, rel+"/", rel+"0")
 }
-
-// RandomSeed returns a seed for paginated random album lists.
-func RandomSeed() int64 { return rand.Int64N(1 << 40) }

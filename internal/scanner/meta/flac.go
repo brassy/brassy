@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+
+	"github.com/brassy/brassy/internal/binread"
 )
 
 const (
@@ -27,7 +29,7 @@ func readFLACAt(r io.ReadSeeker, size, start int64, tags tagSet) (*Info, error) 
 	off := start + 4
 	haveStreamInfo := false
 	for {
-		hdr, err := readAt(r, off, 4)
+		hdr, err := binread.Full(r, off, 4)
 		if err != nil {
 			return nil, err
 		}
@@ -43,7 +45,7 @@ func readFLACAt(r io.ReadSeeker, size, start int64, tags tagSet) (*Info, error) 
 			if n > maxTagBytes {
 				return nil, errors.New("flac: metadata block too large")
 			}
-			b, err := readAt(r, off, n)
+			b, err := binread.Full(r, off, n)
 			if err != nil {
 				return nil, err
 			}

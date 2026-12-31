@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/text/encoding/charmap"
 
+	"github.com/brassy/brassy/internal/library"
 	"github.com/brassy/brassy/internal/store"
 )
 
@@ -185,7 +186,7 @@ func (s *Scanner) importPlaylist(
 		VALUES (?, ?, ?, ?) RETURNING id`, pl.name, np, now, now).Scan(&id); err != nil {
 		return false, err
 	}
-	return true, writePlaylistItems(ctx, tx, id, ids)
+	return true, library.WritePlaylistItems(ctx, tx, id, ids)
 }
 
 type importedPlaylist struct {
@@ -252,19 +253,6 @@ func trackIDsByPath(ctx context.Context, tx *sql.Tx, paths []string) ([]int64, e
 		ids = append(ids, id)
 	}
 	return ids, nil
-}
-
-func writePlaylistItems(ctx context.Context, tx *sql.Tx, id int64, trackIDs []int64) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM playlist_item WHERE playlist_id = ?`, id); err != nil {
-		return err
-	}
-	for i, t := range trackIDs {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO playlist_item(playlist_id, position, track_id) VALUES (?, ?, ?)`,
-			id, i, t); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func readHead(path string, limit int64) ([]byte, error) {

@@ -7,6 +7,8 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/brassy/brassy/internal/binread"
 )
 
 // mp4Atom is a box header in an ISO base media file (ISO/IEC 14496-12).
@@ -19,7 +21,7 @@ type mp4Atom struct {
 }
 
 func readAtomHeader(r io.ReadSeeker, off, end int64) (mp4Atom, error) {
-	b, err := readAt(r, off, 8)
+	b, err := binread.Full(r, off, 8)
 	if err != nil {
 		return mp4Atom{}, err
 	}
@@ -27,7 +29,7 @@ func readAtomHeader(r io.ReadSeeker, off, end int64) (mp4Atom, error) {
 	size := int64(binary.BigEndian.Uint32(b))
 	switch size {
 	case 1:
-		ext, err := readAt(r, off+8, 8)
+		ext, err := binread.Full(r, off+8, 8)
 		if err != nil {
 			return a, err
 		}
@@ -124,7 +126,7 @@ func (st *mp4State) moov(r io.ReadSeeker, moov mp4Atom) error {
 
 // readMediaHeader reads the timescale and duration of an mvhd or mdhd box.
 func readMediaHeader(r io.ReadSeeker, a mp4Atom) (timescale uint32, duration uint64, err error) {
-	b, err := readAt(r, a.dataOff, int(min(a.dataLength, 32)))
+	b, err := binread.Full(r, a.dataOff, int(min(a.dataLength, 32)))
 	if err != nil {
 		return 0, 0, err
 	}
@@ -156,7 +158,7 @@ func (st *mp4State) trak(r io.ReadSeeker, trak mp4Atom) error {
 			mdhdScale, mdhdDur, err = readMediaHeader(r, a)
 			return err
 		case "hdlr":
-			b, err := readAt(r, a.dataOff, int(min(a.dataLength, 12)))
+			b, err := binread.Full(r, a.dataOff, int(min(a.dataLength, 12)))
 			if err != nil {
 				return err
 			}
@@ -196,7 +198,7 @@ func (st *mp4State) stsd(r io.ReadSeeker, a mp4Atom) error {
 	if entry.dataLength < 28 {
 		return nil
 	}
-	b, err := readAt(r, entry.dataOff, 28)
+	b, err := binread.Full(r, entry.dataOff, 28)
 	if err != nil {
 		return err
 	}
@@ -224,7 +226,7 @@ func (st *mp4State) stsd(r io.ReadSeeker, a mp4Atom) error {
 		switch c.typ {
 		case "alac":
 			// ALACSpecificConfig after a 4-byte full box header.
-			cb, err := readAt(r, c.dataOff, int(min(c.dataLength, 28)))
+			cb, err := binread.Full(r, c.dataOff, int(min(c.dataLength, 28)))
 			if err != nil || len(cb) < 28 {
 				return nil //nolint:nilerr // optional box; keep the sample entry values
 			}
@@ -237,7 +239,7 @@ func (st *mp4State) stsd(r io.ReadSeeker, a mp4Atom) error {
 				info.SampleRate = int(sr)
 			}
 		case "esds":
-			cb, err := readAt(r, c.dataOff, int(min(c.dataLength, 256)))
+			cb, err := binread.Full(r, c.dataOff, int(min(c.dataLength, 256)))
 			if err != nil || len(cb) < 4 {
 				return nil //nolint:nilerr // optional box; keep the sample entry values
 			}
@@ -296,7 +298,7 @@ func (st *mp4State) meta(r io.ReadSeeker, meta mp4Atom) error {
 	off := meta.dataOff
 	end := meta.dataOff + meta.dataLength
 	// ISO 'meta' is a full box (4 bytes version/flags); QuickTime 'meta' is not.
-	if b, err := readAt(r, off, 8); err == nil && string(b[4:8]) != "hdlr" {
+	if b, err := binread.Full(r, off, 8); err == nil && string(b[4:8]) != "hdlr" {
 		off += 4
 	}
 	return walkAtoms(r, off, end, func(a mp4Atom) error {
@@ -325,7 +327,7 @@ func (st *mp4State) ilstItem(r io.ReadSeeker, item mp4Atom) {
 	var values [][]byte
 	var types []uint32
 	_ = walkAtoms(r, item.dataOff, item.dataOff+item.dataLength, func(c mp4Atom) error {
-		b, err := readAt(r, c.dataOff, int(c.dataLength))
+		b, err := binread.Full(r, c.dataOff, int(c.dataLength))
 		if err != nil {
 			return err
 		}

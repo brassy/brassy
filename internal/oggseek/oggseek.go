@@ -16,6 +16,8 @@ import (
 	"fmt"
 	"io"
 	"time"
+
+	"github.com/brassy/brassy/internal/binread"
 )
 
 // ErrNotVorbis is returned for files that are not Ogg Vorbis.
@@ -48,7 +50,7 @@ func Offset(r io.ReadSeeker, size int64, pos time.Duration) (Point, error) {
 	if first.flags&2 == 0 {
 		return Point{}, ErrNotVorbis
 	}
-	id, err := readAt(r, first.off+first.headerLen, min(30, int(first.bodyLen)))
+	id, err := binread.UpTo(r, first.off+first.headerLen, min(30, int(first.bodyLen)))
 	if err != nil || len(id) < 16 || !bytes.Equal(id[:7], []byte("\x01vorbis")) {
 		return Point{}, ErrNotVorbis
 	}
@@ -147,7 +149,7 @@ func readPage(r io.ReadSeeker, off, size int64) (page, error) {
 	if off+27 > size {
 		return page{}, io.ErrUnexpectedEOF
 	}
-	h, err := readAt(r, off, 27)
+	h, err := binread.UpTo(r, off, 27)
 	if err != nil {
 		return page{}, err
 	}
@@ -155,7 +157,7 @@ func readPage(r io.ReadSeeker, off, size int64) (page, error) {
 		return page{}, ErrNotVorbis
 	}
 	n := int(h[26])
-	lacing, err := readAt(r, off+27, n)
+	lacing, err := binread.UpTo(r, off+27, n)
 	if err != nil {
 		return page{}, err
 	}
@@ -178,7 +180,7 @@ func readPage(r io.ReadSeeker, off, size int64) (page, error) {
 // nextPage finds the first page of the stream serial that starts at or after off
 // and ends a packet: its granule position is known.
 func nextPage(r io.ReadSeeker, off, size int64, serial uint32) (page, error) {
-	buf, err := readAt(r, off, int(min(2*maxPage, size-off)))
+	buf, err := binread.UpTo(r, off, int(min(2*maxPage, size-off)))
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
 		return page{}, err
 	}
@@ -203,13 +205,4 @@ func nextPage(r io.ReadSeeker, off, size int64, serial uint32) (page, error) {
 			return p, nil
 		}
 	}
-}
-
-func readAt(r io.ReadSeeker, off int64, n int) ([]byte, error) {
-	if _, err := r.Seek(off, io.SeekStart); err != nil {
-		return nil, err
-	}
-	b := make([]byte, n)
-	k, err := io.ReadFull(r, b)
-	return b[:k], err
 }

@@ -18,6 +18,7 @@ import SpotifyLogo from '@/components/spotify/SpotifyLogo.vue';
 import SpotifyRowMenu from '@/components/spotify/SpotifyRowMenu.vue';
 import { useSpotifyBrowse } from '@/composables/useSpotifyBrowse';
 import { useSpotifyPlayback } from '@/composables/useSpotifyPlayback';
+import { useSpotifyPlayable } from '@/composables/useSpotifyRows';
 import { formatDuration } from '@/lib/format';
 import { findPlaying } from '@/lib/spotifyTrack';
 import { useSpotifyStore } from '@/stores/spotify';
@@ -113,14 +114,7 @@ const failure = computed(() => {
 });
 const pending = computed(() => !!term.value && connected.value && q.isPending.value);
 
-// A song plays through the account, on a device that takes commands: with no account playback,
-// the start device, which is the Soloist unless another was picked.
-const playable = computed(
-  () =>
-    connected.value &&
-    !(spotify.accountIdle && !spotify.startDevice) &&
-    !spotify.nowPlaying?.restricted,
-);
+const playable = useSpotifyPlayable();
 
 function play(uri: string) {
   if (!playable.value) return;

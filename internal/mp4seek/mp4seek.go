@@ -17,6 +17,8 @@ import (
 	"io"
 	"math"
 	"time"
+
+	"github.com/brassy/brassy/internal/binread"
 )
 
 // ErrUnsupported is returned for MP4 files this package cannot start mid-file:
@@ -207,7 +209,7 @@ type file struct {
 func parse(r io.ReadSeeker, size int64) (*file, error) {
 	var tops []topBox
 	for off := int64(0); off+8 <= size; {
-		h, err := readAt(r, off, 16)
+		h, err := binread.UpTo(r, off, 16)
 		if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
 			return nil, err
 		}
@@ -234,7 +236,7 @@ func parse(r io.ReadSeeker, size int64) (*file, error) {
 	for _, t := range tops {
 		switch t.typ {
 		case "ftyp":
-			b, err := readAt(r, t.off, int(t.total))
+			b, err := binread.UpTo(r, t.off, int(t.total))
 			if err != nil {
 				return nil, err
 			}
@@ -243,7 +245,7 @@ func parse(r io.ReadSeeker, size int64) (*file, error) {
 			if t.total > maxMoov {
 				return nil, fmt.Errorf("%w: moov of %d bytes", ErrUnsupported, t.total)
 			}
-			b, err := readAt(r, t.off, int(t.total))
+			b, err := binread.UpTo(r, t.off, int(t.total))
 			if err != nil {
 				return nil, err
 			}
@@ -666,13 +668,4 @@ func setDuration(b *box, d int64, kind int) {
 	} else if len(p) >= off+4 {
 		binary.BigEndian.PutUint32(p[off:], uint32(min(d, math.MaxUint32)))
 	}
-}
-
-func readAt(r io.ReadSeeker, off int64, n int) ([]byte, error) {
-	if _, err := r.Seek(off, io.SeekStart); err != nil {
-		return nil, err
-	}
-	b := make([]byte, n)
-	k, err := io.ReadFull(r, b)
-	return b[:k], err
 }

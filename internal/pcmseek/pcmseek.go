@@ -13,6 +13,8 @@ import (
 	"io"
 	"math"
 	"time"
+
+	"github.com/brassy/brassy/internal/binread"
 )
 
 // ErrNotPCM is returned for files that are not WAV or AIFF.
@@ -41,7 +43,7 @@ type Point struct {
 // Offset returns the byte offset of the sample frame at pos, the time it plays at
 // and the samples' format. r reads the whole file; size is its length.
 func Offset(r io.ReadSeeker, size int64, pos time.Duration) (Point, error) {
-	head, err := readAt(r, 0, 12)
+	head, err := binread.Full(r, 0, 12)
 	if err != nil {
 		return Point{}, err
 	}
@@ -94,7 +96,7 @@ func readWAV(r io.ReadSeeker, size int64) (data, error) {
 	var d data
 	haveFmt := false
 	for off := int64(12); off+8 <= size; {
-		hdr, err := readAt(r, off, 8)
+		hdr, err := binread.Full(r, off, 8)
 		if err != nil {
 			return d, err
 		}
@@ -102,7 +104,7 @@ func readWAV(r io.ReadSeeker, size int64) (data, error) {
 		body := off + 8
 		switch string(hdr[:4]) {
 		case "fmt ":
-			b, err := readAt(r, body, int(min(n, 40)))
+			b, err := binread.Full(r, body, int(min(n, 40)))
 			if err != nil || len(b) < 16 {
 				return d, errors.New("pcmseek: short WAV fmt chunk")
 			}
@@ -143,7 +145,7 @@ func readAIFF(r io.ReadSeeker, size int64, aifc bool) (data, error) {
 	var d data
 	haveComm := false
 	for off := int64(12); off+8 <= size; {
-		hdr, err := readAt(r, off, 8)
+		hdr, err := binread.Full(r, off, 8)
 		if err != nil {
 			return d, err
 		}
@@ -151,7 +153,7 @@ func readAIFF(r io.ReadSeeker, size int64, aifc bool) (data, error) {
 		body := off + 8
 		switch string(hdr[:4]) {
 		case "COMM":
-			b, err := readAt(r, body, int(min(n, 22)))
+			b, err := binread.Full(r, body, int(min(n, 22)))
 			if err != nil || len(b) < 18 {
 				return d, errors.New("pcmseek: short AIFF COMM chunk")
 			}
@@ -159,7 +161,7 @@ func readAIFF(r io.ReadSeeker, size int64, aifc bool) (data, error) {
 			d.frames = int64(binary.BigEndian.Uint32(b[2:]))
 			d.format = Format{
 				Bits:      (bits + 7) / 8 * 8, // sizes that are not whole bytes are stored padded
-				Rate:      int(math.Round(extended80(b[8:18]))),
+				Rate:      int(math.Round(binread.Extended80(b[8:18]))),
 				Channels:  int(binary.BigEndian.Uint16(b[0:])),
 				BigEndian: true,
 			}
@@ -177,7 +179,7 @@ func readAIFF(r io.ReadSeeker, size int64, aifc bool) (data, error) {
 			if !haveComm {
 				return d, errors.New("pcmseek: AIFF SSND before COMM")
 			}
-			b, err := readAt(r, body, 8)
+			b, err := binread.Full(r, body, 8)
 			if err != nil {
 				return d, err
 			}
@@ -191,29 +193,4 @@ func readAIFF(r io.ReadSeeker, size int64, aifc bool) (data, error) {
 		off = body + n + n%2
 	}
 	return d, errors.New("pcmseek: AIFF without an SSND chunk")
-}
-
-func readAt(r io.ReadSeeker, off int64, n int) ([]byte, error) {
-	if _, err := r.Seek(off, io.SeekStart); err != nil {
-		return nil, err
-	}
-	b := make([]byte, n)
-	if _, err := io.ReadFull(r, b); err != nil {
-		return nil, err
-	}
-	return b, nil
-}
-
-// extended80 decodes the 80-bit IEEE 754 extended float AIFF stores the rate in.
-func extended80(b []byte) float64 {
-	exp := int(binary.BigEndian.Uint16(b[0:]) & 0x7fff)
-	mant := binary.BigEndian.Uint64(b[2:])
-	if exp == 0 && mant == 0 {
-		return 0
-	}
-	v := math.Ldexp(float64(mant), exp-16383-63)
-	if b[0]&0x80 != 0 {
-		v = -v
-	}
-	return v
 }

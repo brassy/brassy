@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/brassy/brassy/internal/binread"
 )
 
 // id3Tag is a parsed ID3v2 tag.
@@ -35,7 +37,7 @@ var id3TextFrames = map[string]string{
 
 // readID3v2 parses an ID3v2 tag at offset off. It returns nil if there is none.
 func readID3v2(r io.ReadSeeker, off int64) (*id3Tag, error) {
-	hdr, err := readAt(r, off, 10)
+	hdr, err := binread.Full(r, off, 10)
 	if err != nil || string(hdr[:3]) != "ID3" {
 		return nil, err
 	}
@@ -50,7 +52,7 @@ func readID3v2(r io.ReadSeeker, off int64) (*id3Tag, error) {
 	if major < 2 || major > 4 || size > maxTagBytes {
 		return t, nil // unknown version: skip it but keep the size
 	}
-	body, err := readAt(r, off+10, int(size))
+	body, err := binread.Full(r, off+10, int(size))
 	if err != nil {
 		return t, nil //nolint:nilerr // a truncated tag is skipped; the audio may still be readable
 	}
@@ -398,7 +400,7 @@ func readID3v1(r io.ReadSeeker, size int64) tagSet {
 	if size < 128 {
 		return nil
 	}
-	b, err := readAt(r, size-128, 128)
+	b, err := binread.Full(r, size-128, 128)
 	if err != nil || string(b[:3]) != "TAG" {
 		return nil
 	}
@@ -432,7 +434,7 @@ func readID3Prefixed(r io.ReadSeeker, size int64) (*Info, error) {
 	if tag != nil {
 		off = tag.size
 	}
-	if b, err := readAt(r, off, 4); err == nil && string(b) == "fLaC" {
+	if b, err := binread.Full(r, off, 4); err == nil && string(b) == "fLaC" {
 		var tags tagSet
 		if tag != nil {
 			tags = tag.tags

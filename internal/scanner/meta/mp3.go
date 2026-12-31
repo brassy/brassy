@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"io"
 	"time"
+
+	"github.com/brassy/brassy/internal/binread"
 )
 
 // mpegHeader is a decoded MPEG audio frame header (ISO/IEC 11172-3, 13818-3).
@@ -118,7 +120,7 @@ func readMP3(r io.ReadSeeker, size int64) (*Info, error) {
 	// Search for two consecutive valid frame headers.
 	const searchWindow = 256 << 10
 	n := int(min(searchWindow, max(audioEnd-start, 0)))
-	buf, err := readAt(r, start, n)
+	buf, err := binread.Full(r, start, n)
 	if err != nil {
 		return nil, err
 	}

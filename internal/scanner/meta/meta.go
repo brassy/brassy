@@ -8,7 +8,6 @@ package meta
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"path/filepath"
 	"strconv"
@@ -345,18 +344,6 @@ func durationFromSamples(samples uint64, rate int) time.Duration {
 	sec := samples / uint64(rate)
 	rem := samples % uint64(rate)
 	return time.Duration(sec)*time.Second + time.Duration(rem)*time.Second/time.Duration(rate)
-}
-
-// readAt reads exactly n bytes at offset off.
-func readAt(r io.ReadSeeker, off int64, n int) ([]byte, error) {
-	if _, err := r.Seek(off, io.SeekStart); err != nil {
-		return nil, err
-	}
-	b := make([]byte, n)
-	if _, err := io.ReadFull(r, b); err != nil {
-		return nil, fmt.Errorf("read %d bytes at %d: %w", n, off, err)
-	}
-	return b, nil
 }
 
 // maxTagBytes bounds how much tag data is read into memory for one block/frame/atom.

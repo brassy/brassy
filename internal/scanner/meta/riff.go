@@ -4,8 +4,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
-	"math"
 	"strings"
+
+	"github.com/brassy/brassy/internal/binread"
 )
 
 // readWAV parses a RIFF/WAVE file: the fmt and data chunks, plus tags from an
@@ -20,7 +21,7 @@ func readWAV(r io.ReadSeeker, size int64) (*Info, error) {
 	var formatTag uint16
 	off := int64(12)
 	for off+8 <= size {
-		hdr, err := readAt(r, off, 8)
+		hdr, err := binread.Full(r, off, 8)
 		if err != nil {
 			break
 		}
@@ -29,7 +30,7 @@ func readWAV(r io.ReadSeeker, size int64) (*Info, error) {
 		body := off + 8
 		switch id {
 		case "fmt ":
-			b, err := readAt(r, body, int(min(n, 40)))
+			b, err := binread.Full(r, body, int(min(n, 40)))
 			if err != nil || len(b) < 16 {
 				return nil, errors.New("wav: short fmt chunk")
 			}
@@ -58,7 +59,7 @@ func readWAV(r io.ReadSeeker, size int64) (*Info, error) {
 			}
 		case "LIST":
 			if n >= 4 && n < maxTagBytes {
-				if b, err := readAt(r, body, int(n)); err == nil && string(b[:4]) == "INFO" {
+				if b, err := binread.Full(r, body, int(n)); err == nil && string(b[:4]) == "INFO" {
 					parseRIFFInfo(b[4:], tags)
 				}
 			}
@@ -110,7 +111,7 @@ func readAIFF(r io.ReadSeeker, size int64) (*Info, error) {
 	haveComm := false
 	off := int64(12)
 	for off+8 <= size {
-		hdr, err := readAt(r, off, 8)
+		hdr, err := binread.Full(r, off, 8)
 		if err != nil {
 			break
 		}
@@ -119,14 +120,14 @@ func readAIFF(r io.ReadSeeker, size int64) (*Info, error) {
 		body := off + 8
 		switch id {
 		case "COMM":
-			b, err := readAt(r, body, int(min(n, 24)))
+			b, err := binread.Full(r, body, int(min(n, 24)))
 			if err != nil || len(b) < 18 {
 				return nil, errors.New("aiff: short COMM chunk")
 			}
 			info.Channels = int(binary.BigEndian.Uint16(b[0:2]))
 			frames := binary.BigEndian.Uint32(b[2:6])
 			info.BitDepth = int(binary.BigEndian.Uint16(b[6:8]))
-			info.SampleRate = int(extended80(b[8:18]))
+			info.SampleRate = int(binread.Extended80(b[8:18]))
 			info.Duration = durationFromSamples(uint64(frames), info.SampleRate)
 			if len(b) >= 22 { // AIFF-C compression type
 				switch string(b[18:22]) {
@@ -147,7 +148,7 @@ func readAIFF(r io.ReadSeeker, size int64) (*Info, error) {
 				info.Picture = pickPicture(info.Picture, t.picture)
 			}
 		case "NAME":
-			if b, err := readAt(r, body, int(min(n, 1024))); err == nil && len(tags["TITLE"]) == 0 {
+			if b, err := binread.Full(r, body, int(min(n, 1024))); err == nil && len(tags["TITLE"]) == 0 {
 				tags.add("TITLE", string(b))
 			}
 		}
@@ -161,21 +162,6 @@ func readAIFF(r io.ReadSeeker, size int64) (*Info, error) {
 	}
 	tags.apply(info)
 	return info, nil
-}
-
-// extended80 converts an IEEE 754 80-bit extended float (big-endian) to float64.
-func extended80(b []byte) float64 {
-	exp := int(binary.BigEndian.Uint16(b[0:2]))
-	mant := binary.BigEndian.Uint64(b[2:10])
-	sign := 1.0
-	if exp&0x8000 != 0 {
-		sign = -1
-		exp &= 0x7FFF
-	}
-	if exp == 0 && mant == 0 {
-		return 0
-	}
-	return sign * float64(mant) * math.Pow(2, float64(exp-16383-63))
 }
 
 func hex16(v uint16) string {
