@@ -189,6 +189,20 @@ func (s *Scanner) importPlaylist(
 	return true, library.WritePlaylistItems(ctx, tx, id, ids)
 }
 
+// removeStrayPlaylists deletes the imported playlists that are in no music folder, and reports
+// whether there were any.
+func removeStrayPlaylists(ctx context.Context, tx *sql.Tx) (bool, error) {
+	const sep = string(filepath.Separator)
+	res, err := tx.ExecContext(ctx, `DELETE FROM playlist WHERE source_path IS NOT NULL AND NOT EXISTS (
+		SELECT 1 FROM library_root r WHERE source_path >= rtrim(r.path, ?) || ? AND source_path < rtrim(r.path, ?) || ?)`,
+		sep, sep, sep, string(rune(filepath.Separator+1)))
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 type importedPlaylist struct {
 	id     int64
 	name   string

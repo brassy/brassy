@@ -194,7 +194,7 @@ func (s *Scanner) insertRoot(ctx context.Context, abs string) (Root, error) {
 	return r, nil
 }
 
-// RemoveRoot deletes a music folder and all its tracks from the library.
+// RemoveRoot deletes a music folder and all its tracks and imported playlists from the library.
 func (s *Scanner) RemoveRoot(ctx context.Context, id int64) error {
 	s.scanMu.Lock()
 	defer s.scanMu.Unlock()
@@ -207,6 +207,9 @@ func (s *Scanner) RemoveRoot(ctx context.Context, id int64) error {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM library_root WHERE id = ?`, id); err != nil {
+			return err
+		}
+		if _, err := removeStrayPlaylists(ctx, tx); err != nil {
 			return err
 		}
 		return finalize(ctx, tx, nil)
@@ -369,6 +372,18 @@ func (s *Scanner) scanAllLocked(ctx context.Context, full bool) error {
 	changed, err := s.refreshLibrary(ctx)
 	if err != nil {
 		errs = append(errs, fmt.Errorf("refresh the library: %w", err))
+	}
+	// Versions up to 0.17.1 left the playlists of a removed music folder behind.
+	if err := s.db.InTx(ctx, func(tx *sql.Tx) error {
+		stray, err := removeStrayPlaylists(ctx, tx)
+		if err != nil || !stray {
+			return err
+		}
+		changed = true
+		_, err = store.BumpSystemUpdateID(ctx, tx)
+		return err
+	}); err != nil {
+		errs = append(errs, fmt.Errorf("remove stray playlists: %w", err))
 	}
 	for _, r := range roots {
 		if !r.Enabled {

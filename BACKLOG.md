@@ -11,11 +11,6 @@ not work. An idea that needs more than a paragraph gets its own file in
 
 ## Next
 
-- [ ] **Remove a music folder's imported playlists with it** — they stay in the
-      library after the folder is removed. Adding the folder again while it is
-      empty then shows "Not found". Found by reading the code; start with a
-      failing test.
-
 ## Later
 
 - [ ] **Notarize Brassy.app** — releases carry it ad-hoc signed and arm64 only.

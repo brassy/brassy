@@ -422,6 +422,75 @@ func TestNestedFolderKeepsPlaylists(t *testing.T) {
 	}
 }
 
+// Removing a music folder removes the playlists imported from it, but not those another
+// folder has or the ones made by the user.
+func TestRemovedFolderPlaylists(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	alike, inner := e.dir+" 2", filepath.Join(e.dir, "Inner")
+	ids := map[string]int64{}
+	for _, dir := range []string{alike, inner} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		r, err := e.sc.AddRoot(ctx, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[dir] = r.ID
+	}
+	for _, dir := range []string{e.dir, alike, inner} {
+		list := filepath.Join(dir, "in "+filepath.Base(dir)+".m3u")
+		if err := os.WriteFile(list, []byte("../Elsewhere/01.flac\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add := func(name string, source any) {
+		t.Helper()
+		if _, err := e.db.W.Exec(`INSERT INTO playlist(name, source_path, created_at, updated_at)
+			VALUES (?, ?, 0, 0)`, name, source); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(when string, want ...string) {
+		t.Helper()
+		rows := playlistRows(t, e)
+		got := make([]string, 0, len(rows))
+		for _, r := range rows {
+			_, name, _ := strings.Cut(strings.TrimSuffix(r, ": 0"), " ")
+			got = append(got, name)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: playlists = %q, want %q", when, got, want)
+		}
+	}
+	scan := func() {
+		t.Helper()
+		if err := e.sc.ScanAll(ctx, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remove := func(id int64) {
+		t.Helper()
+		if err := e.sc.RemoveRoot(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	add("by hand", nil)
+	add("left behind", e.dir+" 3"+string(filepath.Separator)+"old.m3u")
+	scan()
+	check("after a scan", "by hand", "in Inner", "in music", "in music 2")
+	remove(ids[alike])
+	check("folder removed", "by hand", "in Inner", "in music")
+	remove(ids[inner])
+	scan()
+	check("inner folder removed", "by hand", "in Inner", "in music")
+	remove(1)
+	check("every folder removed", "by hand")
+}
+
 func TestAlbumPlaylist(t *testing.T) {
 	for _, c := range []struct {
 		entries []string

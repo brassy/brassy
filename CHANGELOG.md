@@ -41,6 +41,8 @@ get an entry.
 - The tracks of a music folder inside another music folder stay with it. They
   could be deleted, with their stars and play counts, when its drive was not
   mounted, and they stayed visible when the inner folder was switched off.
+- Removing a music folder also removes the playlists imported from it. Playlists
+  left behind by earlier versions go with the next full scan.
 - Rescans no longer read every file of a music folder inside another one again.
 - Files moved to a NAS recycle folder no longer appear in the library while
   Brassy watches for changes.
