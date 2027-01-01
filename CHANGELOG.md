@@ -13,6 +13,11 @@ get an entry.
 
 ## [Unreleased]
 
+### Fixed
+
+- A violet border no longer appears around the page after clicking an empty spot
+  and pressing a key.
+
 ## [0.18.0] - 2026-12-31
 
 ### Added

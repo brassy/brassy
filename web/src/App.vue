@@ -65,7 +65,7 @@ watchEffect(() => {
       <aside class="hidden w-56 shrink-0 border-r border-zinc-200 md:block dark:border-zinc-800">
         <AppSidebar />
       </aside>
-      <main id="main-scroll" class="min-w-0 flex-1 overflow-y-auto" tabindex="-1">
+      <main id="main-scroll" class="min-w-0 flex-1 overflow-y-auto outline-none" tabindex="-1">
         <RouterView v-slot="{ Component, route }">
           <component :is="Component" :key="route.fullPath" />
         </RouterView>
